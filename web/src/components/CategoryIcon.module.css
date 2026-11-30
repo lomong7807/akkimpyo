@@ -1,4 +1,4 @@
-/* 옅은 색 원 위의 카테고리 아이콘(docs/design/plan-b.md 5.2). 색은 3절이고 아이콘과 원에만 쓴다(7절). */
+/* 옅은 색 원 위의 카테고리 아이콘(docs/design/guide.md 10.5). 색은 2.5절이고 아이콘과 원에만 쓴다(1절). */
 .circle {
   display: inline-flex;
   flex: none;

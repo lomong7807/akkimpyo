@@ -14,7 +14,7 @@ export interface NameBook {
   category(id: string): string | undefined
   /** 하위 카테고리면 상위 이름을 괄호로 붙인다: "외식 (식비)"(D-06 (5)). */
   categoryWithParent(id: string): string | undefined
-  /** 줄의 카테고리 아이콘(plan-b 5.2). 하위 카테고리는 상위의 것이고, 미분류와 목록에 없는 id는 미분류의 것이다. */
+  /** 줄의 카테고리 아이콘(guide 10.5). 하위 카테고리는 상위의 것이고, 미분류와 목록에 없는 id는 미분류의 것이다. */
   look(id: string): CategoryLook
 }
 

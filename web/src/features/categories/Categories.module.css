@@ -18,7 +18,7 @@
   padding-inline-start: var(--space-16);
 }
 
-/* 줄은 [아이콘 40 · 이름]이고 간격은 카테고리 고르기 판의 줄과 같다(plan-b 6.4, 6.5). 줄 좌우 여백은 카드의 안쪽 여백이다 */
+/* 줄은 [아이콘 40 · 이름]이고 간격은 카테고리 고르기 판의 줄과 같다(guide 9.3). 줄 좌우 여백은 카드의 안쪽 여백이다 */
 .row {
   display: flex;
   align-items: center;
@@ -32,7 +32,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 미분류는 위 목록과 선 없이 여백으로 나눈다. 카드 안에는 구분선을 두지 않는다(plan-b 4절) */
+/* 미분류는 위 목록과 선 없이 여백으로 나눈다. 카드 안에는 구분선을 두지 않는다(guide 10.2) */
 .fixed:not(:first-child) {
   margin-top: var(--space-24);
 }

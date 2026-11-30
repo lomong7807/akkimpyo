@@ -1,7 +1,7 @@
 /*
- * 홈(C-01). 구역마다 흰 카드 하나이고 카드 사이는 12px이다(plan-b 4절). 선으로 나누지 않는다.
+ * 홈(C-01). 구역마다 흰 카드 하나이고 카드 사이는 12px이다(guide 10.2). 선으로 나누지 않는다.
  * 휴대폰 배치는 네 카드가 화면 좌우 여백(16px) 안에서 한 줄로 이어진다. 넓은 화면(1024px 이상)은 한 줄 입력 카드(전체 폭)
- * 아래 두 칸이고 본문 폭은 --width-content-wide다(plan-b 6.1).
+ * 아래 두 칸이고 본문 폭은 --width-content-wide다(guide 9.2).
  * 최근 거래의 날짜 머리와 거래 줄은 카드 안쪽 여백에 맞추므로 줄 자체의 좌우 여백(--row-inset)을 0으로 둔다.
  */
 .home {
@@ -34,7 +34,7 @@
   gap: var(--space-8);
 }
 
-/* 넓은 화면의 입력 줄은 전체 화면 입력과 같은 폭까지다(plan-b 6.1) */
+/* 넓은 화면의 입력 줄은 전체 화면 입력과 같은 폭까지다(guide 9.2) */
 @media (width >= 1024px) {
   .oneLineRow {
     max-width: var(--width-full-screen-form);
@@ -166,7 +166,7 @@
   }
 }
 
-/* 숫자의 글자 사이는 큰 숫자에만 준다(plan-b 5.1). em 값이라 작은 짝(text-title)이 물려받지 않게 여기에 둔다 */
+/* 숫자의 글자 사이는 큰 숫자에만 준다(guide 3.2). em 값이라 작은 짝(text-title)이 물려받지 않게 여기에 둔다 */
 .heroAmount {
   flex: 1000000 0 auto;
   height: 0;
@@ -233,7 +233,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 금액은 홈의 수입·차액과 같은 text-body-strong이다(plan-b 5.1, B-1: 새 굵기를 만들지 않는다) */
+/* 금액은 홈의 수입·차액과 같은 text-body-strong이다(guide 3.2, B-1: 새 굵기를 만들지 않는다) */
 .balanceAmount {
   flex: 0 1 auto;
   margin: 0;
@@ -242,7 +242,7 @@
   text-align: end;
 }
 
-/* 종류별 합계 아래 24px 뒤의 자산 합계. 카드 안에 선을 두지 않는다(plan-b 4절). 이름과 금액 모두 text-body-strong, 본문 글자색이다 */
+/* 종류별 합계 아래 24px 뒤의 자산 합계. 카드 안에 선을 두지 않는다(guide 10.2). 이름과 금액 모두 text-body-strong, 본문 글자색이다 */
 .balance.assets {
   margin-top: var(--space-24);
 }

@@ -4,7 +4,7 @@
   gap: var(--space-4);
 }
 
-/* 이름과 칸 사이는 8px이다. 색은 둘레가 --field-label-color로 정할 수 있고(거래 입력, plan-b 6.3) 없으면 물려받는다 */
+/* 이름과 칸 사이는 8px이다. 색은 둘레가 --field-label-color로 정할 수 있고(거래 입력, guide 9.3) 없으면 물려받는다 */
 .label {
   margin-bottom: var(--space-4);
   color: var(--field-label-color, inherit);

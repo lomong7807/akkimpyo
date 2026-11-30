@@ -20,7 +20,7 @@ import {
 import type { IconSvg } from '../../components/Icon'
 import type { CategoryKind } from './categories'
 
-/** 카테고리 아이콘의 색 키와 아이콘(docs/design/plan-b.md 3절). 색 키와 아이콘은 따로 잇는다. */
+/** 카테고리 아이콘의 색 키와 아이콘(docs/design/guide.md 2.5). 색 키와 아이콘은 따로 잇는다. */
 export interface CategoryLook {
   color: CategoryColor
   icon: IconSvg
@@ -35,7 +35,7 @@ export const transferLook: CategoryLook = { color: 'neutral', icon: ArrowsLeftRi
 const etcLook: CategoryLook = { color: 'neutral', icon: DotsThreeCircleFill }
 
 /*
- * 서버 응답에 키가 없어 가입할 때 서버가 넣는 기본 카테고리의 이름(P-223, 서버 DefaultCategories)으로 잇는다(plan-b 8.2 B-5).
+ * 서버 응답에 키가 없어 가입할 때 서버가 넣는 기본 카테고리의 이름(P-223, 서버 DefaultCategories)으로 잇는다(guide 10.10 B-5).
  * 기본 이름을 바꾸면 회색이 되고, 기본 이름과 같게 만든 카테고리는 색이 붙는다.
  */
 const defaults: Record<CategoryKind, ReadonlyMap<string, CategoryLook>> = {

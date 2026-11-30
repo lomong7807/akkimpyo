@@ -61,7 +61,7 @@ export function SubScreen({ children, ...titleBarProps }: TitleBarProps & { chil
 
 /**
  * 내용 자리. 넓은 화면의 두 칸 화면(D-01, G-01)이면 목록 칸과 오른쪽 칸으로 나눈다(00-common 2.5, L-10).
- * 내역(D-01, 주 화면)은 본문 폭(60rem) 안에서 나누고(plan-b B-4), 두 칸 하위 화면(G-01)은 내용 영역 전체 폭을 나눈다.
+ * 내역(D-01, 주 화면)은 본문 폭(60rem) 안에서 나누고(guide 10.10 B-4), 두 칸 하위 화면(G-01)은 내용 영역 전체 폭을 나눈다.
  * 오른쪽 칸은 목록 칸 뒤에 둔다. 초점과 화면 읽기 순서도 목록 다음이다.
  */
 function Content({ fullWidth, children }: { fullWidth?: boolean; children: ReactNode }) {

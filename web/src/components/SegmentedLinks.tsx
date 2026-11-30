@@ -9,7 +9,7 @@ interface SegmentedLinksProps {
 }
 
 /**
- * 화면을 바꾸는 유형 고르기 모양의 전환(내역의 목록 | 달력, plan-b 6.2·B-6). 고르기(SegmentedChoice)와 모양이 같고, 다른 칸은
+ * 화면을 바꾸는 유형 고르기 모양의 전환(내역의 목록 | 달력, guide 9.3·B-6). 고르기(SegmentedChoice)와 모양이 같고, 다른 칸은
  * 그 화면으로 가는 링크, 지금 화면의 칸은 aria-current="page"인 글이다.
  */
 export default function SegmentedLinks({ items }: SegmentedLinksProps) {

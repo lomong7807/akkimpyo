@@ -34,7 +34,7 @@ export function CategoryField({ kind, value, onChange, ...field }: PickerProps &
   const categories = useEntryCategories()
   const chosen = value === '' ? undefined : chosenCategory(categories.data ?? [], value)
   const valueText = value === '' ? UNCATEGORIZED : (chosen?.name ?? '')
-  // 값 앞의 28px 아이콘(plan-b 5.2). 목록을 받기 전이거나 목록에 없는 값이면 이름처럼 비워 둔다
+  // 값 앞의 28px 아이콘(guide 10.5). 목록을 받기 전이거나 목록에 없는 값이면 이름처럼 비워 둔다
   const look = value === '' ? uncategorizedLook : chosen && categoryLookOf(chosen.top.kind, chosen.top.name)
   return (
     <PickerField
@@ -140,7 +140,7 @@ function categorySections(categories: Category[], kind: CategoryKind): PickerSec
     {
       options: [
         ...made.map(({ id, name, children }) => {
-          // 줄마다 이름 앞에 40px 아이콘 하나(plan-b 6.5). 하위 줄은 상위의 색과 아이콘을 따른다
+          // 줄마다 이름 앞에 40px 아이콘 하나(guide 9.3). 하위 줄은 상위의 색과 아이콘을 따른다
           const icon = <CategoryIcon {...categoryLookOf(kind, name)} size="large" />
           return {
             value: id,

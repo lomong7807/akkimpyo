@@ -216,7 +216,7 @@ function TopExpenses({ items, categories }: { items: TopExpense[]; categories: C
 }
 
 /**
- * 막대 폭. 계산한 비율만 CSS 변수로 넘긴다(docs/design/components.md 5절). 금액이 아니라 폭의 비율이라 소수이고, 소수 둘째 자리까지
+ * 막대 폭. 계산한 비율만 CSS 변수로 넘긴다(docs/design/guide.md 10.5). 금액이 아니라 폭의 비율이라 소수이고, 소수 둘째 자리까지
  * 반올림한다.
  */
 function shareOf(amount: number, largest: number): CSSProperties {

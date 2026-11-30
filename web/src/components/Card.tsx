@@ -5,7 +5,7 @@ import { Link } from './Link'
 
 interface CardProps {
   /**
-   * 카드 머리. 카드 구역의 이름이 된다. 없으면 머리와 구역 이름 없이 카드 면만 둔다(내역의 합계·날짜 카드, plan-b 6.2).
+   * 카드 머리. 카드 구역의 이름이 된다. 없으면 머리와 구역 이름 없이 카드 면만 둔다(내역의 합계·날짜 카드, guide 9.3).
    * 머리 없는 카드는 덧붙일 것(action)과 링크(to)를 쓰지 않는다.
    */
   title?: string
@@ -18,7 +18,7 @@ interface CardProps {
   children?: ReactNode
 }
 
-/** 흰 카드(plan-b 4절). 구역 하나를 묶는다. 링크 카드는 마우스를 올렸을 때와 누를 때만 바탕이 바뀐다. */
+/** 흰 카드(guide 10.2). 구역 하나를 묶는다. 링크 카드는 마우스를 올렸을 때와 누를 때만 바탕이 바뀐다. */
 export default function Card({ title, action, to, label, children }: CardProps) {
   const headingId = useId()
   if (title === undefined) return <div className={styles.card}>{children}</div>
