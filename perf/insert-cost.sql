@@ -1,6 +1,7 @@
 -- 거래 1,000건(라인 1,100건)을 넣는 시간. perf/run-diagnosis.sh의 insert와 e7이 쓴다.
 -- 장부 1~1000에 하나씩, 날짜는 2026-10-31, 지출 850 / 수입 50 / 이체 100. 커밋까지 한다.
--- V12와 V9까지의 스키마에서 모두 돈다. transaction_line에 ledger_id가 있으면(V10부터) 그 값도 넣는다.
+-- V9, V12, V24(2026-11-30 main)의 스키마에서 모두 돈다. transaction_line에 ledger_id가 있으면(V10부터) 그 값도 넣는다.
+-- V24의 transaction.refund_kind는 넣지 않는다(NULL). 넣는 지출의 라인이 음수라 앱도 비워 둔다.
 --
 -- 변수: run_no(회차. id가 겹치지 않게 회차마다 다르게 준다)
 \set ON_ERROR_STOP on

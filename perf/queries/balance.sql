@@ -3,6 +3,7 @@
 -- SQL은 손으로 쓴 것이 아니다. 테스트를 SQL 로그를 켜고 돌려 Hibernate가 보낸 문장을 그대로 가져왔고,
 -- ?만 psql 변수로 바꿨다(BalanceQueryTest).
 -- 가져온 날 2026-11-26, 코드 main a55e96f, Spring Boot 4.2.0, Hibernate 7.4.15.Final, pgJDBC 42.7.14.
+-- 2026-11-30에 main 4ff4524(V24)에서 같은 명령으로 다시 가져와 글자 단위로 같은 것을 확인했다.
 --
 -- 변수: ledger_no(기본 1), account_no(기본 1)
 --       explain(기본 'EXPLAIN (ANALYZE, BUFFERS)', -v explain= 로 비우면 쿼리만 실행)

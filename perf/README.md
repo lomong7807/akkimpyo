@@ -11,7 +11,7 @@
 | [`queries/candidates/`](queries/candidates/) | 후보 쿼리. 앱이 보내는 SQL이 아니다. 8번의 `cand`만 쓴다 |
 | [`run-diagnosis.sh`](run-diagnosis.sh) | 진단 측정(7번)과 #58 앞뒤 비교(8번)를 단계별로 돌린다 |
 | [`summarize-diagnosis.mjs`](summarize-diagnosis.mjs) | 진단 측정이 남긴 실행 계획 원문에서 숫자를 뽑는다 |
-| [`insert-cost.sql`](insert-cost.sql) | 거래 1,000건을 넣는 시간(진단 측정 E7, 8번의 `insert`). V9까지와 V12에서 모두 돈다 |
+| [`insert-cost.sql`](insert-cost.sql) | 거래 1,000건을 넣는 시간(진단 측정 E7, 8번의 `insert`). V9, V12, V24에서 모두 돈다 |
 | [`compose.diag.yaml`](compose.diag.yaml) | 진단 측정용 덮어쓰기. 셸이 PostgreSQL을 감싸 컨테이너를 유지한 채 `pg_ctl`로만 재시작한다. `PG_SHARED_BUFFERS`, `PG_MEM_LIMIT` 환경변수로 E3의 설정을 준다 |
 | [`PrepareThresholdCheck.java`](PrepareThresholdCheck.java) | pgJDBC가 몇 번째 실행부터 서버 쪽 준비된 문장을 쓰는지 본다(진단 측정 E4) |
 
@@ -60,7 +60,7 @@ mkdb() {
 mkdb perf_l1_12k
 ```
 
-`seed.sql`과 `queries/`는 V12 스키마 기준이다. V9까지의 스키마로 만들 때는 시드를 `git show c415677:perf/seed.sql`로 넣는다(8번의 `v12-seed`가 그렇게 한다). 만드는 값은 `transaction_line.ledger_id`를 빼면 같다.
+`seed.sql`과 `queries/`는 V10 이후의 스키마에서 돈다(V12와 V24에서 확인). `queries/`는 2026-11-30 main(V24)의 문장이다. V9까지의 스키마로 만들 때는 시드를 `git show c415677:perf/seed.sql`로 넣는다(8번의 `v12-seed`가 그렇게 한다). 만드는 값은 `transaction_line.ledger_id`를 빼면 같다.
 
 ## 3. 시험 데이터 넣기
 
@@ -149,10 +149,10 @@ SELECT calls, round(total_exec_time::numeric, 3) AS total_ms, rows, left(query, 
 perfsql -At -d perf_l1_12k < perf/queries/balance.sql
 ```
 
-큰 DB에서는 문장에 시간 제한을 건다. 나쁜 계획 하나가 30분 동안 끝나지 않은 일이 있다(PR #170 dba 댓글). `run-diagnosis.sh`는 재는 문장마다 `statement_timeout`을 120초(`STATEMENT_TIMEOUT`으로 바꾼다)로 건다.
+큰 DB에서는 문장에 시간 제한을 건다. 나쁜 계획 하나가 30분 동안 끝나지 않은 일이 있다(PR #170 dba 댓글). `run-diagnosis.sh`는 재는 문장마다 `statement_timeout`을 30초(`STATEMENT_TIMEOUT`으로 바꾼다)로 건다. 2026-11-26까지는 120초였다. 시드, 마이그레이션 적용, `VACUUM`, 인덱스·통계 만들기에는 걸지 않는다. V11의 한 문장이 `perf_mix_50k`에서 127.7초 걸린다(2026-11-30).
 
 ```sh
-timedsql() { dc exec -T -e PGOPTIONS='-c statement_timeout=120s' db psql -X -q -v ON_ERROR_STOP=1 -U accountbook "$@"; }
+timedsql() { dc exec -T -e PGOPTIONS='-c statement_timeout=30s' db psql -X -q -v ON_ERROR_STOP=1 -U accountbook "$@"; }
 timedsql -At -d perf_l1_12k < perf/queries/balance.sql
 ```
 
@@ -161,8 +161,7 @@ timedsql -At -d perf_l1_12k < perf/queries/balance.sql
 | `balance.sql` | `BalanceQuery.balance` (계좌 하나 잔액) | `ledger_no`(1), `account_no`(1) |
 | `balances.sql` | `BalanceQuery.balances` (장부 전체 잔액) | `ledger_no`(1) |
 | `monthly-stats.sql` | `MonthlyStatsQuery.monthly` (월별 통계) | `ledger_no`(1), `month`(2026-10) |
-| `trash-list.sql` | `TransactionService.listDeleted` (휴지통 목록) | `ledger_no`(1) |
-| `category-in-use.sql` | `TransactionLineRepository.existsByCategoryId` (카테고리 사용 여부) | `ledger_no`(1), `category_kind`(EXPENSE), `category_no`(24) |
+| `trash-list.sql` | `TransactionTrashQuery.page` (휴지통 목록의 첫 쪽, 51건까지) | `ledger_no`(1) |
 
 값을 문장에 넣지 않고 앱처럼 바인드 변수로 보낼 때의 계획을 보려면 `-v generic=on`을 준다. `PREPARE`한 뒤 `plan_cache_mode = force_generic_plan`으로 `EXECUTE`한다.
 
@@ -170,7 +169,6 @@ timedsql -At -d perf_l1_12k < perf/queries/balance.sql
 perfsql -At -d perf_l1_12k -v generic=on < perf/queries/balance.sql
 ```
 
-`category_no`의 기본값 24는 거래가 없는 카테고리다. 거래가 있는 카테고리는 `-v category_no=1`로 잰다.
 
 한 세션에서 10번 돌려 앞의 3번(캐시 데우기)을 버리고 7번의 최솟값, 중앙값, 최댓값을 낸다.
 
@@ -182,7 +180,7 @@ measure() {
     | awk '{v[NR] = $1} END {print "min " v[1] " median " v[4] " max " v[7] " (ms, n=" NR ")"}'
 }
 measure perf_l1_12k perf/queries/balance.sql
-measure perf_l1_12k perf/queries/category-in-use.sql -v category_no=1
+measure perf_l1_12k perf/queries/trash-list.sql -v ledger_no=1001
 ```
 
 7번으로는 p95를 말할 수 없다. 백분위라고 적지 않는다.
@@ -242,12 +240,10 @@ java -cp "$(find ~/.gradle/caches/modules-2 -name 'postgresql-42.7.14.jar' | hea
 
 ## 8. #58(V10~V12) 앞뒤 비교와 후보
 
-이슈 #58(PR #170)의 V10~V12가 `transaction_line`에 `ledger_id`와 복합 FK를, `transaction`·`account`·`category`에 `(id, ledger_id)` 유니크를 더했고 잔액 쿼리 두 개가 장부 조건으로 바뀌었다. 같은 DB에서 앞뒤를 잰다. 결과는 [2026-11-26 #58 뒤 다시 재기](../docs/perf/results/2026-11-26-remeasure-line-ledger.md)에 있다. 띄우는 방법과 캐시 상태를 맞추는 방법(`fresh`)은 7번과 같다.
+이슈 #58(PR #170)의 V10~V12가 `transaction_line`에 `ledger_id`와 복합 FK를, `transaction`·`account`·`category`에 `(id, ledger_id)` 유니크를 더했고 잔액 쿼리 두 개가 장부 조건으로 바뀌었다. 같은 DB에서 앞뒤를 잰다. 결과는 [2026-11-26 #58 뒤 다시 재기](../docs/perf/results/2026-11-26-remeasure-line-ledger.md)와 [2026-11-30 V24에서 다시 재기](../docs/perf/results/2026-11-30-remeasure-v24.md)에 있다. 띄우는 방법과 캐시 상태를 맞추는 방법(`fresh`)은 7번과 같다.
 
 ```sh
-OUT=~/akkimpyo-perf-out DBS="perf_mix_50k perf_l1000_3m" perf/run-diagnosis.sh up v12-seed v12
-OUT=~/akkimpyo-perf-out DBS="perf_mix_50k_new perf_l1000_3m_new" perf/run-diagnosis.sh seed base
-OUT=~/akkimpyo-perf-out DBS=perf_mix_50k perf/run-diagnosis.sh insert cand judge sleep-log
+OUT=~/akkimpyo-perf-out DBS=perf_mix_50k perf/run-diagnosis.sh up v12-seed v12 insert cand judge sleep-log
 node perf/summarize-diagnosis.mjs ~/akkimpyo-perf-out
 OUT=~/akkimpyo-perf-out perf/run-diagnosis.sh down
 ```
@@ -255,14 +251,15 @@ OUT=~/akkimpyo-perf-out perf/run-diagnosis.sh down
 | 단계 | 하는 일 |
 |---|---|
 | `v12-seed` | `DBS`의 DB를 만들 때 V1~V9까지만 적용하고 c415677의 시드를 넣는다(점검 쿼리까지) |
-| `v12` | DB마다 차례로: V9에서 `before-58`의 문장으로 두 회차, `VACUUM (FULL, ANALYZE)` 뒤 한 회차, V10·V11·V12를 한 파일씩 한 트랜잭션으로 적용(`v12.apply.<DB>.V<번호>.txt`에 문장별 시간), `VACUUM (FULL, ANALYZE)` 뒤 지금 문장으로 두 회차. 앞뒤의 건수·해시·크기는 `v12.state.<DB>.txt`에 남긴다 |
-| `seed base`(이름이 `_new`로 끝나는 DB) | V12에 바로 지금 시드를 넣은 DB. 이관한 DB와 내용·계획이 같은지 본다 |
-| `insert` | `v12`가 남긴 V9 사본(`<DB>_ins9`)과 V12 사본에서 거래 1,000건 넣기. 번갈아 두 번, 한 번에 여섯 회(첫 회는 데우기) |
+| `v12` | DB마다 차례로: V9에서 `before-58`의 문장으로 두 회차(`1-v9`, `2-v9`), `VACUUM (FULL, ANALYZE)` 뒤 한 회차(`3-v9-full`), V10·V11·V12를 한 파일씩 한 트랜잭션으로 적용(`v12.apply.<DB>.V<번호>.txt`에 문장별 시간), `VACUUM (FULL, ANALYZE)` 뒤 지금 문장으로 한 회차(`4-v12`)와 넣기 비용용 V12 사본(`<DB>_ins12`), 이어서 V13부터 main의 마지막 마이그레이션까지 같은 식으로 적용하고 `VACUUM (FULL, ANALYZE)` 뒤 두 회차(`5-v24`, `6-v24`. 번호는 마지막 버전). 단계마다의 건수·해시·크기는 `v12.state.<DB>.txt`에 남긴다 |
+| `seed base`(이름이 `_new`로 끝나는 DB) | main의 스키마에 바로 지금 시드를 넣은 DB. 이관한 DB와 내용·계획이 같은지 본다(2026-11-26에 V12로 확인. 2026-11-30에는 재지 않았다) |
+| `insert` | `v12`가 남긴 V9 사본(`<DB>_ins9`), V12 사본(`<DB>_ins12`)과 원본(main 스키마)의 사본(`<DB>_ins24`)에서 거래 1,000건 넣기. 셋을 번갈아 두 번, 한 번에 여섯 회(첫 회는 데우기) |
 | `cand` | dba 후보(PR #170 댓글). 결과가 모든 장부에서 같은지 본 뒤 account 조인을 없앤 문장 둘과, 확장 통계(`dependencies`)를 잰다. 사본 DB에서 하고 지운다 |
 | `judge` | 큰 장부 상한 판정용으로 장부 전체 잔액만 한 회차. `MAX_LOAD`를 주지 않으면 기다리지 않는다 |
 
 - 저장 상태를 맞추려고 V9에서도 `VACUUM (FULL, ANALYZE)` 뒤의 회차를 하나 둔다. `VACUUM FULL`은 visibility map을 만들지 않으므로 뒤에 `VACUUM (ANALYZE)`와 `CHECKPOINT`를 한 번 더 한다(7번의 `e7`과 같다).
-- 해시의 `content`는 `transaction_line.ledger_id`를 뺀 값이라 V9와 V12를 견줄 수 있다. `content_all`은 모든 열이다.
+- 해시의 `content`는 V9 뒤에 더해진 열(`transaction_line.ledger_id`, V21의 `account.hidden`, V24의 `transaction.refund_kind`)을 뺀 값이라 V9, V12, V24를 견줄 수 있다. `content_all`은 모든 열이다.
+- V9 DB의 점검 쿼리는 c415677의 `docs/db/integrity-checks.sql`을 쓴다. 지금 것은 V13의 `change_log.version`을 읽는다.
 - `perf_l1000_3m`에는 큰 장부(1001)가 없어 보통 장부만 잰다.
 - `v12`는 되돌리지 않는다. 다시 재려면 DB를 지우고 `v12-seed`부터 한다.
 - 맥에서 다른 worker가 같이 돌면 `MAX_LOAD`(1분 load average의 상한)를 줘서 회차마다 그 아래로 내려올 때까지(최대 `MAX_WAIT`초, 기본 1800) 기다릴 수 있다. 회차마다의 load는 `OUT/timeline.tsv`에 남는다.
@@ -275,11 +272,19 @@ SQL은 손으로 쓰지 않았다. 기존 테스트를 SQL 로그를 켜고 돌�
 ```sh
 (cd server && SPRING_APPLICATION_JSON='{"logging.level.org.hibernate.SQL":"debug","logging.level.org.hibernate.orm.jdbc.bind":"trace"}' \
   ./gradlew test --rerun-tasks --tests '*BalanceQueryTest' --tests '*MonthlyStatsQueryTest' \
-  --tests '*CategoryServiceTest' --tests '*TransactionServiceTest.delete_thenRestore_roundTrips')
+  --tests '*CategoryDeleteTest' --tests '*TransactionServiceTest')
 grep -h org.hibernate.SQL server/build/test-results/test/*.xml | sed 's/.*org.hibernate.SQL[^:]*: //' | sort -u
 ```
 
-지금 파일은 2026-11-26에 main a55e96f(V12, Spring Boot 4.2.0, Hibernate 7.4.15.Final, PostgreSQL JDBC 42.7.14)에서 가져왔다(c3ef222에서도 같다). 다섯 문장이 로그의 문장과 글자 단위로 같고 `PREPARE`의 타입은 로그의 바인드 타입과 같다. 앞의 파일(main 48aa00e)과 달라진 것은 넷이다.
+2026-11-30에 main 4ff4524(V24, Spring Boot 4.2.0, Hibernate 7.4.15.Final)에서 위 명령(`--max-workers=2`)으로 다시 가져왔다. 네 문장이 로그의 문장과 글자 단위로 같고 `PREPARE`의 타입은 로그의 바인드 타입과 같다. 2026-11-26의 파일과 달라진 것은 셋이다.
+
+- `monthly-stats.sql`: PR #380의 최상위 카테고리 묶음(`coalesce(parent_id, id)`)과 라인의 장부 조건, 반열린 기간(`>=`, `<`). 바인드가 5개다
+- `trash-list.sql`: PR #360의 쪽 나누기(`TransactionTrashQuery.page`의 첫 쪽, 51건)와 V24의 `refund_kind` 열. 다음 쪽 조건이 붙은 문장은 가져오지 않았다
+- `category-in-use.sql`: 지웠다. `TransactionLineRepository.existsByCategoryId`를 부르는 코드가 없다(PR #370 뒤 카테고리 삭제는 거래를 옮긴다)
+
+`balance.sql`, `balances.sql`은 2026-11-26의 파일 그대로다.
+
+2026-11-26에 main a55e96f(V12, PostgreSQL JDBC 42.7.14)에서 가져온 파일이 그 앞의 파일(main 48aa00e)과 달랐던 것은 넷이다.
 
 - `balance.sql`, `balances.sql`: PR #154의 `cast(... as numeric(38,0))`와 PR #170의 장부 조건(바인드가 5개, 3개로 늘었다)
 - `monthly-stats.sql`: PR #154의 `cast`
@@ -297,6 +302,7 @@ grep -h org.hibernate.SQL server/build/test-results/test/*.xml | sed 's/.*org.hi
 ## 확인한 날짜와 환경
 
 1~6번의 명령은 2026-11-24에, 7번(진단 측정)은 2026-11-25에 아래 환경에서 처음 실행해 확인했다. 2026-11-26에 main a55e96f(V12)에서 시드와 7번의 모든 단계(작은 DB `perf_small`), 8번의 모든 단계를 돌렸다. main c3ef222(V13~V15는 `change_log`만 바꾼다)에서도 작은 DB로 시드와 `base`가 돌고, 다섯 문장이 글자 단위로 같다.
+2026-11-30에 main 4ff4524(V24)에서 8번의 `v12-seed`, `v12`, `insert`, `cand`, `judge`를 `perf_mix_50k`로, 시드와 7번의 모든 단계(`base`, `e1`~`e7`, `base-again`)를 `perf_small`로 돌렸다. 오류와 시간 초과는 없었다([결과](../docs/perf/results/2026-11-30-remeasure-v24.md)).
 
 - 맥(Apple M5 Pro, 메모리 48GB), macOS 27.0.1, zsh
 - Docker Desktop(Docker 29.9.2, Compose 5.6.1). Docker VM에 CPU 10개, 메모리 약 7.7GB

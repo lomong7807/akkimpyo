@@ -3,7 +3,8 @@
 #
 #   OUT=<결과 폴더> perf/run-diagnosis.sh <단계> [단계...]
 #   단계: up seed base e1 e2 e3 e4 e5 e6 e7 base-again down
-#   #58(V10~V12) 앞뒤 비교(새로 띄운 DB에서): DBS="perf_mix_50k perf_l1000_3m" ... up v12-seed v12 insert cand sleep-log down
+#   #58(V10~V12) 앞뒤 비교(새로 띄운 DB에서): DBS=perf_mix_50k ... up v12-seed v12 insert cand judge sleep-log down
+#   v12는 V12에서 멈춘 뒤 main의 마지막 마이그레이션까지 올린다(2026-11-30 기준 V24).
 #   #6(V6) 앞뒤 비교(v6-seed, v6)와 ledger_id를 손으로 넣는 옛 e7은 c415677의 이 스크립트에만 있다.
 #
 # 측정용 프로젝트 akkimpyo-perf(포트 5434)와 이름이 perf_로 시작하는 DB만 건드린다.
@@ -29,7 +30,7 @@ C_UNNEST=perf/queries/candidates/balances-unnest.sql
 C_LATERAL=perf/queries/candidates/balances-lateral.sql
 
 # 재는 문장 하나의 시간 제한. 시드, 마이그레이션, VACUUM, 인덱스 만들기에는 걸지 않는다.
-STATEMENT_TIMEOUT=${STATEMENT_TIMEOUT:-120s}
+STATEMENT_TIMEOUT=${STATEMENT_TIMEOUT:-30s}
 
 INDEX_A="CREATE INDEX ix_transaction_line_ledger_account ON transaction_line (ledger_id, account_id) INCLUDE (transaction_id, amount)"
 INDEX_B="CREATE INDEX ix_transaction_ledger_live ON transaction (ledger_id, occurred_on) INCLUDE (id, status) WHERE deleted_at IS NULL"
@@ -177,14 +178,19 @@ clone_db() {
 }
 drop_db() {
   case "$1" in
-    perf_*_e6 | perf_*_e7 | perf_*_ins9 | perf_*_ins12 | perf_*_cand) sql postgres -c "DROP DATABASE $1" ;;
+    perf_*_e6 | perf_*_e7 | perf_*_ins[0-9]* | perf_*_cand) sql postgres -c "DROP DATABASE $1" ;;
     *) echo "사본만 지운다: $1" >&2; exit 1 ;;
   esac
 }
 
 migrations() { ls server/src/main/resources/db/migration/V*.sql | sort -V; }
+latest_version() { migrations | tail -1 | sed 's/.*\/V\([0-9]*\)__.*/\1/'; }
 # V9까지의 스키마에는 transaction_line.ledger_id가 없어 c415677의 시드를 쓴다.
 seed_file() { if [ -n "${1:-}" ] && [ "$1" -lt 10 ]; then git show c415677:perf/seed.sql; else cat perf/seed.sql; fi; }
+# 점검 쿼리도 V13부터 change_log.version을 읽어, V9 DB에는 같은 커밋의 것을 쓴다.
+integrity_file() {
+  if [ -n "${1:-}" ] && [ "$1" -lt 10 ]; then git show c415677:docs/db/integrity-checks.sql; else cat docs/db/integrity-checks.sql; fi
+}
 mkdb() { # mkdb <db> [마지막 버전]: 버전을 주면 그 버전까지만 적용한다
   local f version
   sql postgres -c "CREATE DATABASE $1"
@@ -215,11 +221,16 @@ scatter_sql() {
 VACUUMS="SELECT relname, last_vacuum, last_autovacuum, last_analyze, last_autoanalyze, n_dead_tup FROM pg_stat_user_tables WHERE relname IN ('transaction', 'transaction_line', 'account') ORDER BY 1"
 
 # 테이블마다 건수, 내용 해시, 저장 위치(ctid) 해시. 데이터와 저장 순서가 같은지 본다.
-# content는 transaction_line의 ledger_id를 뺀 것(V9와 V12에서 견줄 수 있다), content_all은 모든 열이다.
+# content는 V9 뒤에 더해진 열(V10 transaction_line.ledger_id, V21 account.hidden, V24 transaction.refund_kind)을
+# 뺀 것이라 V9와 V12, V24에서 견줄 수 있다. content_all은 모든 열이다.
 HASHES=""
 for t in account category ledger ledger_member transaction transaction_line users; do
-  row="x::text"
-  if [ "$t" = transaction_line ]; then row="ROW(x.id, x.transaction_id, x.account_id, x.category_id, x.amount, x.created_at)::text"; fi
+  case $t in
+    transaction_line) row="(to_jsonb(x) - 'ledger_id')::text" ;;
+    account) row="(to_jsonb(x) - 'hidden')::text" ;;
+    transaction) row="(to_jsonb(x) - 'refund_kind')::text" ;;
+    *) row="to_jsonb(x)::text" ;;
+  esac
   HASHES="${HASHES:+$HASHES UNION ALL }SELECT '$t' AS table_name, count(*), sum(hashtextextended($row, 0)::numeric) AS content, sum(hashtextextended(x::text, 0)::numeric) AS content_all, sum(hashtextextended(x.id::text || x.ctid::text, 0)::numeric) AS placement FROM $t x"
 done
 HASHES="SELECT * FROM ($HASHES) h ORDER BY 1"
@@ -238,7 +249,7 @@ do_seed() { # do_seed [마지막 마이그레이션 버전]
       perf_mix_200k*) perfsql -d "$db" -v ledgers=1000 -v tx_per_ledger=3000 -v big_ledger_tx=200000 -v big_one_account=on ;;
       *) perfsql -d "$db" -v ledgers=1000 -v tx_per_ledger="${TX_PER_LEDGER:-20}" -v big_ledger_tx="${BIG_TX:-500}" ;;
     esac | tee "$OUT/seed.$db.txt"
-    grep -v flyway_schema_history docs/db/integrity-checks.sql | perfsql -d "$db" > "$OUT/integrity.$db.txt"
+    integrity_file "${1:-}" | grep -v flyway_schema_history | perfsql -d "$db" > "$OUT/integrity.$db.txt"
     facts "seed-facts.$db.txt" "$db" "SELECT pg_size_pretty(pg_database_size(current_database()))" "$SIZES" \
       "$(scatter_sql "$BIG")" "$(scatter_sql "$NORMAL")" \
       "SELECT count(*) AS accounts, count(DISTINCT ledger_id) AS ledgers FROM account" "$HASHES"
@@ -445,9 +456,11 @@ apply_migration() { # apply_migration <db> <버전>
 }
 
 # #58(V10~V12, PR #170) 앞뒤를 같은 DB에서 잰다(이슈 #171). v12-seed가 V1~V9까지 적용하고 옛 시드를 넣은 DB에서 시작한다.
-# 앞은 #58 앞의 문장(before-58), 뒤는 지금 main의 문장이다.
+# 앞은 #58 앞의 문장(before-58), 뒤는 지금 main의 문장이다. V12에서 한 회차를 잰 뒤 넣기 비용의 V12 사본을 만들고,
+# main의 마지막 마이그레이션까지 올려 두 회차를 잰다.
 do_v12() {
-  local db round version
+  local db round version latest
+  latest=$(latest_version)
   for db in "${DBS[@]}"; do
     v12_state "$db" "V9, 시드 직후"
     for round in 1-v9 2-v9; do v12_round "$db" "$round" "$B_BALANCES" "$B_BALANCE"; done
@@ -462,7 +475,15 @@ do_v12() {
     v12_state "$db" "V12, 적용 직후"
     vacuum_full "$db"
     v12_state "$db" "V12, VACUUM (FULL, ANALYZE) 뒤"
-    for round in 4-v12 5-v12; do v12_round "$db" "$round" "$BALANCES" "$BALANCE"; done
+    v12_round "$db" 4-v12 "$BALANCES" "$BALANCE"
+    clone_db "$db" "${db}_ins12" # 넣기 비용의 #58 직후
+
+    fresh
+    for version in $(seq 13 "$latest"); do apply_migration "$db" "$version"; done
+    v12_state "$db" "V$latest, 적용 직후"
+    vacuum_full "$db"
+    v12_state "$db" "V$latest, VACUUM (FULL, ANALYZE) 뒤"
+    for round in 5 6; do v12_round "$db" "$round-v$latest" "$BALANCES" "$BALANCE"; done
   done
 }
 v12_state() { facts "v12.state.$1.txt" "$1" "SELECT '$2' AS state" "$HASHES" "$SIZES" "$(scatter_sql "$BIG")" "$(scatter_sql "$NORMAL")" "$VACUUMS"; }
@@ -486,22 +507,24 @@ do_judge() {
   done
 }
 
-# 거래 1,000건 넣기를 #58 앞(V9 사본)과 뒤(V12 사본)에서. 앞뒤를 번갈아 두 번 되풀이한다.
+# 거래 1,000건 넣기를 #58 앞(V9 사본), #58 직후(V12 사본), main(마지막 마이그레이션, 원본의 사본)에서.
+# 셋을 번갈아 두 번 되풀이한다. V9, V12 사본은 v12 단계가 만든다.
 do_insert() {
-  local db turn
+  local db turn copy copies
   step insert
   for db in "${DBS[@]}"; do
-    clone_db "$db" "${db}_ins12"
+    copies=("${db}_ins9" "${db}_ins12" "${db}_ins$(latest_version)")
+    clone_db "$db" "${copies[2]}"
     for turn in 1 2; do
-      fresh
-      insert_cost insert "${db}_ins9" "turn$turn" $((turn * 10))
-      fresh
-      insert_cost insert "${db}_ins12" "turn$turn" $((turn * 10))
+      for copy in "${copies[@]}"; do
+        fresh
+        insert_cost insert "$copy" "turn$turn" $((turn * 10))
+      done
     done
-    facts "insert.sizes.$db.txt" "${db}_ins9" "SELECT 'V9 사본, 넣은 뒤' AS state" "$SIZES" "$VACUUMS"
-    facts "insert.sizes.$db.txt" "${db}_ins12" "SELECT 'V12 사본, 넣은 뒤' AS state" "$SIZES" "$VACUUMS"
-    drop_db "${db}_ins9"
-    drop_db "${db}_ins12"
+    for copy in "${copies[@]}"; do
+      facts "insert.sizes.$db.txt" "$copy" "SELECT '$copy, 넣은 뒤' AS state" "$SIZES" "$VACUUMS"
+      drop_db "$copy"
+    done
   done
 }
 
