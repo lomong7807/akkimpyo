@@ -1,15 +1,16 @@
 # ADR 002: API 공통 규칙과 오류 응답 형식
 
-- 상태: 제안됨 (2026-11-24)
+- 상태: 채택 (2026-11-30. 로그인부터 거래까지 1A API가 이 규칙으로 main에 들어갔다)
 - 보완: 2026-11-25, 5절에서 `TOO_MANY_REQUESTS`에 비밀번호 해시의 상한과 `Retry-After`의 값을 더하고 예외 목록을 main과 맞춘다. "지금 코드와 다른 점"의 `IdConflictException` 줄을 맞춘다(PR #167)
 - 보완: 2026-11-26, `MALFORMED_REQUEST`의 뜻과 표에 없는 상태의 처리, 본문 전체 오류의 `field`, 장부 경로의 구성원 확인 자리, 쓰기 API가 `Accept`를 거절하는 때, JSON 값의 형을 바꿔 받지 않는 것을 더한다. 4절의 `ProblemDetail` 문장과 오류 응답을 만드는 곳, 예외 목록, `InvalidRequestException` 줄을 지금에 맞춘다(PR #182)
+- 보완: 2026-11-30, 배경의 컨트롤러 줄, 2절의 거래 고치기의 `refundKind`와 응답의 사람 값, 4절의 거래 예시와 헤더 오류의 `field`, 5절의 방화벽 거절과 검사 순서(출처, 본문 상한), 8절의 열거 값 추가를 지금 main에 맞춘다. "지금 코드와 다른 점"에서 끝난 줄을 적는다(PR #__PR__)
 - 결정한 사람: architect (검토: owner, 의견: frontend)
 
 ## 배경
 
 - 서버와 화면은 `/api/v1` 아래 JSON API 하나로 만난다. 웹앱과 4단계의 네이티브 앱(SwiftUI)이 같은 API를 쓰고, 웹 전용 지름길 API는 만들지 않는다(설계 5.1). 네이티브 앱이 나간 뒤에는 고치기 어려운 결정이다.
 - API 명세는 코드에서 OpenAPI로 만든다(ADR 003, #32).
-- 컨트롤러는 아직 없다(확인, main `baaa2a4`). 로그인 API(#12)가 이 ADR을 선행으로 둔다.
+- 처음 쓸 때는 컨트롤러가 없었다(확인, main `baaa2a4`). 지금은 로그인부터 거래까지 1A API의 컨트롤러가 있고, 그 명세는 `server/openapi.json`에 있다(ADR 003, 확인, main `014821b`).
 - 앞서 frontend에 보낸 초안(`code`, `message`, `fieldErrors`)은 이 ADR로 대체된다.
 - 금액은 원 단위 정수다(P-201). 날짜와 시각은 사용자가 입력한 값을 시간대 변환 없이 저장한다(P-202). 거래 id는 기기가 만든 UUID다(P-225).
 
@@ -35,6 +36,10 @@
 - 자원 응답에서 값이 없는 필드는 빼지 않고 `null`로 넣는다. 오류 응답의 확장 필드(`fieldErrors`, `current`)는 해당할 때만 넣고 아니면 뺀다.
 - 수정 충돌 검사를 하는 자원(지금은 거래뿐, P-217)의 응답에만 `version`(정수)이 있고, 그 자원의 수정, 삭제, 상태 변경 요청만 자기가 본 `version`을 보낸다. 계좌, 카테고리 등은 나중 저장이 덮어쓴다(P-217).
 - 수정 충돌 검사를 하는 자원의 응답에는 `version`과 함께 `updatedAt`, `updatedBy`(`id`와 `displayName`)가 있다. 화면이 "누가 언제 먼저 고쳤는지"를 보이는 데 쓴다(F-909, N-04). `displayName`은 api가 응답을 만들 때 붙인다. 변경 이력의 전후 값에는 사람 이름을 넣지 않는다(ADR 007, #73). 고친 사람이 탈퇴했으면 `updatedBy`는 `null`이다.
+- 응답에서 사람을 가리키는 값(거래의 `paidBy`, `createdBy`, `updatedBy`)은 모두 `{id, displayName}` 또는 `null`이다(확인, main `014821b`).
+- 거래의 `refundKind`는 `null`(일반 지출), `REFUND`, `REIMBURSEMENT`다. 같은 id 재전송의 내용 비교(6절)에 든다(#102, #8. 확인, main `014821b`).
+- 수정(`PUT`) 요청에는 본문에 그 필드가 없는 것과 `null`인 것을 다르게 읽는 필드가 있다. 거래의 `refundKind`는 없으면 저장된 값을 두고, `null`이면 일반 지출이 된다(#102, #8, #14. 확인, main `014821b`).
+- 필드 하나하나(예: `purgeAt`, `deletedAt`)의 뜻은 이 ADR에 옮기지 않는다. `server/openapi.json`이 기준이다(1절).
 - 수정 요청과 상태 변경 `POST`는 `version`을 본문에 넣는다. 삭제는 `DELETE`로 하고 쿼리 문자열로 보낸다: `DELETE .../transactions/{id}?version=3`. DELETE에는 본문을 쓰지 않는다.
 - 삭제(`DELETE`)와 상태 변경 `POST`는 바뀐 자원 전체를 200으로 돌려준다. 삭제 직후 "되돌리기"가 새 `version`을 알아야 하기 때문이다(F-227). 완전히 지우기처럼 자원이 남지 않는 동작은 204다.
 
@@ -54,7 +59,7 @@
 - 오류 응답은 전부 서버 코드가 한 모양으로 만들고(컨트롤러의 공통 처리기, `/error`, Tomcat 밸브), 프레임워크의 기본 오류 응답(`spring.mvc.problemdetails` 포함)은 그대로 내보내지 않는다(`code`와 `requestId`가 없고 `detail`에 요청 값이 들어간다, PR #100).
 - 필드 순서는 정하지 않으며, 본문 문자열을 통째로 비교하는 테스트는 쓰지 않는다.
 - 오류 종류는 `code`로 구분한다. 화면은 화면설계서의 문구를 `code`로 골라 쓰고, 모르는 `code`는 `status`로 처리한다. `code`는 추가만 하고 뜻을 바꾸거나 없애지 않는다.
-- `fieldErrors`는 입력란별 검증 오류의 배열이다. 항목은 `field`(요청 본문의 경로, 예: `lines[0].amount`), `code`, `message`다. 어느 입력란도 아닌 오류(본문 전체)의 `field`는 빈 글자다. `message`와 `detail`은 개발자가 읽는 글이고 화면 문구로 쓰지 않는다. 거래 요청의 줄 순서와 금액 부호 규칙은 OpenAPI 문서에 적는다(#14).
+- `fieldErrors`는 입력란별 검증 오류의 배열이다. 항목은 `field`(요청 본문의 경로, 예: `amount`), `code`, `message`다. 어느 입력란도 아닌 오류(본문 전체)의 `field`는 빈 글자다. 헤더 값이 틀린 오류의 `field`는 그 헤더의 이름이다(기기 값은 `X-Akkimpyo-Device`, #14, #102. 확인, main `014821b`). `message`와 `detail`은 개발자가 읽는 글이고 화면 문구로 쓰지 않는다. 거래 요청은 줄(`lines`) 없이 한 모양이다. 금액은 늘 양수이고 방향은 `type`과 `refundKind`, 이체의 두 계좌가 정한다. 칸마다의 규칙은 OpenAPI 문서에 적는다(#14. 확인, main `014821b`).
 - `detail`과 `message`에는 요청으로 받은 값을 그대로 넣지 않는다. `MALFORMED_REQUEST`의 `detail`은 고정 문구다.
 - `fieldErrors[].code`의 시작 목록은 `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `DUPLICATE`, `NOT_FOUND`(가리킨 계좌나 카테고리가 없음), `NOT_ALLOWED`(형식은 맞지만 규칙상 받을 수 없는 값이나 조합: 같은 계좌 사이 이체, 카테고리 구분 불일치 등), `INCORRECT`(현재 비밀번호가 맞지 않음)다. 추가만 한다.
 - 화면 문구가 갈리는 경우에는 `fieldErrors[].code`를 따로 둔다. 예:
@@ -90,10 +95,15 @@
   "code": "STALE_VERSION", "requestId": "req-example-2",
   "current": {
     "id": "0b9f6c1e-3d52-4a7e-9c11-5f2e8a7d4b60", "version": 4, "type": "EXPENSE", "status": "POSTED",
-    "occurredOn": "2026-11-24", "occurredTime": "12:30", "payee": "예시 식당", "memo": null,
-    "lines": [ { "accountId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", "categoryId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", "amount": -12000 } ],
-    "createdAt": "2026-11-24T03:15:00.123Z", "updatedAt": "2026-11-24T04:02:10.456Z",
-    "updatedBy": { "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "displayName": "예시 사용자" }
+    "occurredOn": "2026-11-24", "occurredTime": "12:30",
+    "accountId": "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f", "categoryId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+    "amount": 12000, "payee": "예시 식당", "memo": null, "refundKind": null,
+    "paidBy": { "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "displayName": "예시 사용자" },
+    "fromAccountId": null, "toAccountId": null,
+    "createdAt": "2026-11-24T03:15:00.123Z", "createdBy": { "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "displayName": "예시 사용자" },
+    "updatedAt": "2026-11-24T04:02:10.456Z",
+    "updatedBy": { "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "displayName": "예시 사용자" },
+    "deletedAt": null, "purgeAt": null
   }
 }
 ```
@@ -110,7 +120,7 @@
 | 상태 | code | 언제 |
 |---|---|---|
 | 400 | `VALIDATION_FAILED` | 입력란에 붙일 수 있는 오류 전부와 본문 전체의 검증 오류(`field`가 빈 글자). 본문 전체의 오류를 화면에서 보일 자리는 화면설계서와 frontend가 정한다. 겹치는 이름과 이메일도 여기에 넣는다(`fieldErrors[].code`는 `DUPLICATE`). `fieldErrors`가 항상 1개 이상 있다 |
-| 400 | `MALFORMED_REQUEST` | 요청을 읽을 수 없거나 받을 수 없는 모양(JSON이 아닌 본문, JSON 뒤에 글자가 더 있는 본문, 깨진 인코딩, 받을 수 없는 Accept, 너무 큰 헤더, Tomcat이 거절한 요청) |
+| 400 | `MALFORMED_REQUEST` | 요청을 읽을 수 없거나 받을 수 없는 모양(JSON이 아닌 본문, JSON 뒤에 글자가 더 있는 본문, 깨진 인코딩, 받을 수 없는 Accept, 너무 큰 헤더, Tomcat이 거절한 요청, 방화벽이 거절한 요청(HTTP에 없는 메서드, 꾸민 경로). PR #187·#188) |
 | 401 | `UNAUTHENTICATED` | 토큰이 없거나 만료됐거나 틀렸다. 갱신 요청이 실패했을 때도 같으며, 화면은 갱신 요청의 401을 로그인 풀림으로 처리한다 |
 | 401 | `INVALID_CREDENTIALS` | 로그인 실패. 이메일과 비밀번호 중 무엇이 틀렸는지 구분하지 않는다(P-105) |
 | 403 | `FORBIDDEN` | 구성원이지만 권한이 모자란다(보기 전용의 쓰기, 소유자 전용 동작) |
@@ -138,7 +148,12 @@
 
 만들기는 입력 검증을 형식 검증과 참조 검증으로 나누고 그 사이에 같은 id 조회를 둔다(ADR 006).
 
-요청 형식 자체의 오류(405, 413, 415, `MALFORMED_REQUEST`)는 인증보다 먼저 나올 수 있다. 대상 자원이 없는 404는 구성원 확인 다음이고, 만들기에서 `ID_CONFLICT`가 나오는 자리는 ADR 006 결정 4를 따른다.
+요청 형식 자체의 오류(405, 413, 415, `MALFORMED_REQUEST`)는 인증보다 먼저 나올 수 있다.
+
+인증 앞의 순서는 다음과 같다(확인, main `014821b`).
+
+- 본문 상한은 64KB다. 본문을 먼저 다 받은 뒤 안쪽으로 넘기고, 넘으면 413이다. 413은 인증과 `ORIGIN_NOT_ALLOWED`보다 먼저다(PR #197).
+- `/api/v1/auth` 아래에서 `ORIGIN_NOT_ALLOWED`(403)는 인증(토큰 확인)과 메서드 검사(405)보다 먼저다(#191~#194). 대상 자원이 없는 404는 구성원 확인 다음이고, 만들기에서 `ID_CONFLICT`가 나오는 자리는 ADR 006 결정 4를 따른다.
 
 휴지통에 있는(소프트 삭제된) 거래를 낡은 version으로 고치려 하면 404가 아니라 409 `STALE_VERSION`이고 `current`에 `deletedAt`이 채워져 온다. 완전히 지워진 거래는 404 `NOT_FOUND`다.
 
@@ -172,6 +187,7 @@
 
 - `/api/v1` 안에서는 더하기만 한다(필드, 경로, code 추가). 필드를 없애거나 뜻을 바꾸는 변경은 `/api/v2`로 한다. 화면은 모르는 필드를 무시해야 한다.
 - 예외: 네이티브 앱이 나가기 전(웹앱만 있고 서버와 같이 배포되는 동안)에는 owner 승인으로 v1을 깨는 변경을 할 수 있다.
+- 응답의 열거 값(오류 `code`가 아닌 것. 예: 거래 상태, 이력의 action)을 더하는 변경은 그 값을 아는 화면과 같은 배포에 싣는다. 네이티브 앱이 나간 뒤에는 열거 값 추가도 깨는 변경으로 다룬다(#102, #82).
 
 ## 검토한 대안
 
@@ -191,11 +207,11 @@
 
 - `LedgerAccess.requireOwner`는 구성원이 아니어도 `NotLedgerOwnerException`을 던진다. 404가 먼저여야 한다.
 - `IdConflictException`이 내용이 다를 때와 다른 장부의 id일 때를 함께 다루던 것은 끝났다(#21, PR #151). 이제 앞의 경우만 저장된 거래(`current`)를 담는다(확인, main `38a65a3`).
-- `InvalidRequestException`은 입력란 정보가 없고 상태 오류에도 쓰인다(확인, main `e3376c3`). 입력란을 담게 되고(PR #178, 2026-11-26 머지 전), 409 `INVALID_STATE`가 되는 상태 오류는 #36~#38을 열기 전에 다른 예외로 나눈다(#14).
-- 거래 서비스의 조회, 수정, 취소, 삭제, 복원은 거래 id만 받는다. 거래 API는 경로의 `ledgerId`와 거래의 장부가 같은지 확인해야 한다. 다르면 404다.
-- 거래에 마지막으로 고친 사람을 담는 값이 없다. V1의 `transaction`과 `TransactionView`에는 고친 시각만 있고, 바꾼 사람은 `change_log.actor_id`에만 남는다.
-- `TransactionService.update`는 version을 입력 검증보다 먼저 본다. 검사 순서(검증 400 → version 409)와 맞춰야 한다.
-- UUID가 아닌 경로 id는 프레임워크 기본이 400이라 404로 바꾸는 처리가 필요하다(#12, 확인한 곳은 PR #100).
+- `InvalidRequestException`은 입력란 정보가 없고 상태 오류에도 쓰인다(확인, main `e3376c3`). 입력란을 담게 되고(PR #178, 2026-11-26 머지 전), 409 `INVALID_STATE`가 되는 상태 오류는 #36~#38을 열기 전에 다른 예외로 나눈다(#14). 끝났다. 입력란을 담고 상태 오류는 `InvalidStateException`이 409 `INVALID_STATE`로 낸다(PR #178, 확인, main `014821b`).
+- 거래 서비스의 조회, 수정, 취소, 삭제, 복원은 거래 id만 받는다. 거래 API는 경로의 `ledgerId`와 거래의 장부가 같은지 확인해야 한다. 다르면 404다. 끝났다. 서비스는 그대로 거래 id만 받고, 거래 API가 서비스를 부르기 전에 장부를 맞춰 본다(확인, main `014821b`).
+- 거래에 마지막으로 고친 사람을 담는 값이 없다. V1의 `transaction`과 `TransactionView`에는 고친 시각만 있고, 바꾼 사람은 `change_log.actor_id`에만 남는다. 끝났다. `TransactionView`와 거래 응답에 `updatedBy`가 있다(확인, main `014821b`).
+- `TransactionService.update`는 version을 입력 검증보다 먼저 본다. 검사 순서(검증 400 → version 409)와 맞춰야 한다. 끝났다. 형식 검증 뒤에 version을 본다(확인, main `014821b`).
+- UUID가 아닌 경로 id는 프레임워크 기본이 400이라 404로 바꾸는 처리가 필요하다(#12, 확인한 곳은 PR #100). 끝났다(PR #178, 확인, main `014821b`).
 
 ## 결과
 
