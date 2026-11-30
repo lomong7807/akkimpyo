@@ -881,6 +881,17 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect(readCssRule(LIST_CSS, '.dayHead')).toContain('var(--row-inset, var(--space-16))')
   })
 
+  it('최근 거래 카드 안의 날짜 머리는 붙어도 카드 면 색이고, 날짜는 내역의 날짜 카드와 같은 보조 글자다(plan-b 4절)', async () => {
+    putTransactions()
+    await openHome()
+    const heading = within(recentRegion()).getAllByRole('heading', { level: 3 })[0]
+    const head = heading.parentElement!
+    expect(head.className).toMatch(/_dayHead_/)
+    expect(styleOf(head).position).toBe('sticky')
+    expect(styleOf(head).backgroundColor).toBe('var(--color-surface)')
+    expect([styleOf(heading).color, styleOf(heading).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
+  })
+
   it('넓은 화면의 본문 폭은 --width-content-wide(60rem)이다(plan-b 6.1)', async () => {
     putTransactions()
     await openHome()
@@ -922,6 +933,13 @@ describe('불러오는 중', () => {
     expect(bones(accountsRegion()).querySelectorAll('[class*="bar"]')).toHaveLength(8)
     expect(bones(recentRegion()).querySelectorAll('[class*="dayHead"]')).toHaveLength(1)
     expect(bones(recentRegion()).querySelectorAll('[class*="row"]')).toHaveLength(3)
+  })
+
+  it('최근 거래 뼈대의 날짜 머리도 카드 면 색이다(plan-b 4절)', async () => {
+    await enterHomeWaiting()
+    await screen.findByText('불러오고 있어요.')
+    const head = bones(recentRegion()).querySelector('[class*="dayHead"]')!
+    expect(styleOf(head).backgroundColor).toBe('var(--color-surface)')
   })
 
   it('뼈대는 실제 줄과 같은 CSS로 놓는다(밀리지 않게)', async () => {

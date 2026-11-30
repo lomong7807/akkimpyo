@@ -434,7 +434,7 @@ function RecentSection({ today, recent, accounts, categories, state, queries, sk
       {state === 'failed' && <SectionFailure queries={queries} />}
       {state === 'loading' && (
         <SkeletonSpace shown={skeletonShown}>
-          <DayHeadSkeleton />
+          <DayHeadSkeleton onCard />
           <RowsSkeleton count={3} />
         </SkeletonSpace>
       )}
@@ -490,6 +490,7 @@ function RecentList({ today, recent, names, categories }: RecentListProps) {
           items={group.items}
           names={names}
           headingLevel={3}
+          onCard
         />
       ))}
     </div>
