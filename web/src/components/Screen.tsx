@@ -11,12 +11,10 @@ import styles from './Screen.module.css'
 
 interface MainScreenProps {
   children: ReactNode
-  /** 넓은 화면에서 가운데 720px로 모으지 않고 내용 영역 전체 폭을 쓴다. 두 칸 화면(홈)만 쓴다(00-common 2.5). */
-  fullWidth?: boolean
 }
 
 /** 주 화면: 탭의 첫 화면과 N 그룹. 상단 바에 장부 이름을 둔다. */
-export function MainScreen({ children, fullWidth = false }: MainScreenProps) {
+export function MainScreen({ children }: MainScreenProps) {
   const ledgerName = use(LedgerNameContext)
   const { band, syncStatus } = use(ShellContext)
   return (
@@ -26,7 +24,7 @@ export function MainScreen({ children, fullWidth = false }: MainScreenProps) {
         {syncStatus && <div className={styles.sync}>{syncStatus}</div>}
       </header>
       {band}
-      <Content fullWidth={fullWidth}>{children}</Content>
+      <Content>{children}</Content>
     </>
   )
 }

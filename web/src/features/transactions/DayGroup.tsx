@@ -15,7 +15,7 @@ import styles from './TransactionList.module.css'
 
 /*
  * 날짜 묶음 머리(0.5)와 거래 줄(0.4). 내역(D-01)과 홈의 최근 거래(C-01), 달력(D-02)이 같은 것을 쓴다.
- * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 넓은 화면 홈은 0, 내역의 날짜 카드는 20px).
+ * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 홈의 최근 거래 카드는 0, 내역의 날짜 카드는 20px).
  */
 
 interface DayGroupProps {
@@ -35,15 +35,18 @@ interface DayGroupProps {
   headingLevel: 2 | 3
   /** 날짜마다 머리 없는 카드 하나로 묶는다(내역, plan-b 6.2). 카드 머리 자리에 날짜와 그날 합계를 둔다 */
   card?: boolean
+  /** 이미 카드 안에 놓인다(홈의 최근 거래 카드, plan-b 4절). 날짜 머리는 카드 면 색이고 날짜는 내역의 날짜 카드와 같은 모양이다 */
+  onCard?: boolean
 }
 
 export function DayGroup(props: DayGroupProps) {
-  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel, card = false } = props
+  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel, card = false, onCard = false } =
+    props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
   const group = (
     <div className={card ? styles.cardGroup : undefined}>
-      <div className={styles.dayHead}>
+      <div className={onCard ? `${styles.dayHead} ${styles.onCard}` : styles.dayHead}>
         <Heading id={headingId} className={styles.date}>
           {formatDate(date, today)}
         </Heading>

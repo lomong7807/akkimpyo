@@ -1,48 +1,44 @@
 /*
- * 홈(C-01). 구역은 상자로 감싸지 않고 1px 선과 선 위아래 24px로 나눈다(designer 결정 13, L-11).
- * 휴대폰 배치에서는 내용의 좌우 여백만큼 넓혀 선과 누름 바탕이 화면 끝까지 닿게 하고, 글은 --inset으로 내용의 선에 맞춘다.
- * 내용을 가운데로 모으는 폭(768px 이상)에서는 선이 내용 폭이고 글은 거래 줄과 같이 16px 안쪽이다(내역과 같다).
- * 넓은 화면(1024px 이상)은 두 칸이고 선과 줄은 칸의 폭, 글은 칸의 끝에 맞춘다(L-18).
+ * 홈(C-01). 구역마다 흰 카드 하나이고 카드 사이는 12px이다(plan-b 4절). 선으로 나누지 않는다.
+ * 휴대폰 배치는 네 카드가 화면 좌우 여백(16px) 안에서 한 줄로 이어진다. 넓은 화면(1024px 이상)은 한 줄 입력 카드(전체 폭)
+ * 아래 두 칸이고 본문 폭은 --width-content-wide다(plan-b 6.1).
+ * 최근 거래의 날짜 머리와 거래 줄은 카드 안쪽 여백에 맞추므로 줄 자체의 좌우 여백(--row-inset)을 0으로 둔다.
  */
 .home {
-  --bleed: var(--space-16);
-  --inset: var(--space-16);
+  --row-inset: 0px;
 
-  margin-inline: calc(-1 * var(--bleed));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
 }
 
-@media (width >= 768px) {
-  .home {
-    --bleed: 0px;
-  }
-}
-
-/* 왼쪽 칸(합계, 계좌 잔액)은 칸 사이 24px을 뺀 폭의 40%, 오른쪽 칸(최근 거래)은 나머지다. 두 칸은 함께 스크롤한다(L-13) */
+/* 왼쪽 칸(합계, 계좌 잔액)은 칸 사이 12px을 뺀 폭의 40%, 오른쪽 칸(최근 거래)은 나머지다. 두 칸은 함께 스크롤한다(L-13) */
 @media (width >= 1024px) {
   .home {
-    --inset: 0px;
-    --row-inset: 0px;
-
-    display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    column-gap: var(--space-24);
     align-items: start;
   }
 }
 
 /*
- * (1) 한 줄 입력(C-01, #233). 휴대폰 배치는 화면 맨 위 첫 구역이고 넓은 화면은 화면 이름 아래 전체 폭이다. 아래 선으로 다른 구역과
- * 나눈다(designer #233 5). 결과 확인(D-05)을 넓은 화면에서 펼치면 이 구역 안에서 아래로 늘어난다
+ * (1) 한 줄 입력(C-01, #233). 휴대폰 배치는 화면 맨 위 첫 카드이고 넓은 화면은 화면 이름 아래 전체 폭이다. 결과 확인(D-05)을
+ * 넓은 화면에서 펼치면 이 카드 안에서 아래로 늘어난다
  */
 .oneLine {
   grid-column: 1 / -1;
-  border-bottom: 1px solid var(--color-border);
 }
 
 /* 입력칸 오른쪽의 "입력"(보조 버튼). 입력칸과 같은 높이로 선다 */
 .oneLineRow {
   display: flex;
   gap: var(--space-8);
+}
+
+/* 넓은 화면의 입력 줄은 전체 화면 입력과 같은 폭까지다(plan-b 6.1) */
+@media (width >= 1024px) {
+  .oneLineRow {
+    max-width: var(--width-full-screen-form);
+  }
 }
 
 .oneLineInput {
@@ -67,7 +63,7 @@
   white-space: nowrap;
 }
 
-/* 넓은 화면은 상단 바가 없어 내용 맨 위에 화면 이름을 두고(하위 화면의 제목 줄과 같은 높이), 아래 8px 뒤에 구역이 온다(L-18) */
+/* 넓은 화면은 상단 바가 없어 내용 맨 위에 화면 이름을 두고(하위 화면의 제목 줄과 같은 높이), 아래 8px 뒤에 카드가 온다(L-18) */
 @media (width >= 1024px) {
   .title {
     position: static;
@@ -84,63 +80,14 @@
   }
 }
 
-.section {
-  padding-top: var(--space-24);
-  padding-bottom: var(--space-24);
-}
-
-/* 구역 사이의 선. 휴대폰 배치에서는 세 구역이 한 줄로 이어진다 */
-.section + .section,
-.column + .column > .section:first-child {
-  border-top: 1px solid var(--color-border);
-}
-
-/* 화면 맨 아래 여백은 공통 틀의 24px만 둔다 */
-.column:last-child > .section:last-child {
-  padding-bottom: 0;
-}
-
-@media (width >= 1024px) {
-  .column + .column > .section:first-child {
-    border-top: 0;
-  }
-
-  .column > .section:last-child {
-    padding-bottom: 0;
-  }
-}
-
-.inset {
-  padding-inline: var(--inset);
-}
-
-/*
- * 구역의 머리 줄. 오른쪽 끝의 화살표나 글자 버튼과 제목의 가운데를 맞춘다.
- * 제목은 줄을 바꾸지 않는다. 제목과 오른쪽 것이 한 줄에 안 들어가면(글자 200% 등) 오른쪽 것이 다음 줄 오른쪽으로 간다
- * (계좌 줄의 금액과 같다. designer 검토 #90).
- */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-8);
-  row-gap: var(--space-8);
-  font: var(--text-body-strong);
-}
-
-.heading {
-  flex: 1 0 auto;
-  font: var(--text-body-strong);
-  white-space: nowrap;
-}
-
+/* 링크 카드 머리 오른쪽 끝의 이동 화살표 */
 .caret {
   display: flex;
   margin-inline-start: auto;
   color: var(--color-text-secondary);
 }
 
-/* 연결이 없거나 새로 불러오지 못했을 때 머리 줄 오른쪽의 "10:42 기준"(N-03 (5), 보조 글자 13px) */
+/* 연결이 없거나 새로 불러오지 못했을 때 카드 머리 오른쪽의 "10:42 기준"(N-03 (5), 보조 글자 13px) */
 .basis {
   flex: none;
   color: var(--color-text-secondary);
@@ -148,8 +95,8 @@
 }
 
 /*
- * "모두 보기": 글자 버튼의 안쪽 여백만큼 당겨 화살표를 내용의 오른쪽 선에 맞춘다(상단 바의 화면별 버튼과 같다).
- * 누름 영역 44px이 머리 줄(24px)을 늘리지 않도록 위아래로 넘치게 둔다. 그래야 두 칸의 첫 머리 줄이 같은 높이에 선다.
+ * "모두 보기": 글자 버튼의 안쪽 여백만큼 당겨 화살표를 카드 안쪽의 오른쪽 선에 맞춘다(상단 바의 화면별 버튼과 같다).
+ * 누름 영역 44px이 카드 머리(24px)를 늘리지 않도록 위아래로 넘치게 둔다. 그래야 두 칸의 첫 카드 머리가 같은 높이에 선다.
  */
 .headAction {
   flex: none;
@@ -162,41 +109,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-}
-
-/* 머리 줄 아래 내용. 구역 안 요소 사이 12px */
-.body {
-  margin-top: var(--space-12);
-}
-
-/* 구역 전체가 링크인 계좌 잔액. 누름 바탕이 선과 선 사이를 다 채우도록 여백을 링크가 갖는다 */
-.linkSection {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-
-.sectionLink {
-  display: block;
-  padding: var(--space-24) var(--inset);
-  color: var(--color-text);
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.sectionLink:active {
-  background-color: var(--color-press);
-}
-
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
-@media (hover: hover) {
-  .sectionLink:hover {
-    background-color: var(--color-press);
-  }
-}
-
-/* 링크가 화면 끝까지 닿아 바깥에 그리면 좌우가 잘린다 */
-.sectionLink:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 /* 이번 달 합계 */
@@ -254,9 +166,11 @@
   }
 }
 
+/* 숫자의 글자 사이는 큰 숫자에만 준다(plan-b 5.1). em 값이라 작은 짝(text-title)이 물려받지 않게 여기에 둔다 */
 .heroAmount {
   flex: 1000000 0 auto;
   height: 0;
+  letter-spacing: var(--letter-spacing-amount);
   white-space: nowrap;
 }
 
@@ -297,7 +211,7 @@
 
 /* 계좌 잔액 */
 .sums {
-  margin-bottom: 0;
+  margin: 0;
 }
 
 .balance {
@@ -319,19 +233,18 @@
   overflow-wrap: anywhere;
 }
 
+/* 금액은 홈의 수입·차액과 같은 text-body-strong이다(plan-b 5.1, B-1: 새 굵기를 만들지 않는다) */
 .balanceAmount {
   flex: 0 1 auto;
   margin: 0;
   margin-inline-start: auto;
-  font: var(--text-body);
+  font: var(--text-body-strong);
   text-align: end;
 }
 
-/* 선 아래 자산 합계. 이름과 금액 모두 text-body-strong, 본문 글자색이다 */
+/* 종류별 합계 아래 24px 뒤의 자산 합계. 카드 안에 선을 두지 않는다(plan-b 4절). 이름과 금액 모두 text-body-strong, 본문 글자색이다 */
 .balance.assets {
-  margin-top: var(--space-12);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-24);
 }
 
 .assets .balanceName,

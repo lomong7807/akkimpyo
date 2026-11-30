@@ -62,6 +62,12 @@ describe('카드 (plan-b 4절)', () => {
     expect(styleOf(first).borderRadius).toBe('var(--radius-16)')
     expect(styleOf(second).marginTop).toBe('var(--space-12)')
   })
+
+  it('머리와 오른쪽 것이 한 줄에 안 들어가면(글자 200% 등) 오른쪽 것이 다음 줄로 간다', () => {
+    const head = readCssRule(CSS, '.head')
+    expect(head).toContain('flex-wrap: wrap')
+    expect(head).toContain('gap: var(--space-8)')
+  })
 })
 
 describe('링크 카드', () => {
@@ -102,5 +108,9 @@ describe('링크 카드', () => {
     expect(readWebFile(CSS)).toMatch(
       /@media \(hover: hover\) \{\s*\.link:hover \{\s*background-color: var\(--color-press\);\s*\}\s*\}/,
     )
+  })
+
+  it('초점 테두리는 링크 안쪽(-2px)에 그린다', () => {
+    expect(readCssRule(CSS, '.link:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
   })
 })

@@ -54,10 +54,10 @@ export function HistorySkeleton() {
   )
 }
 
-/** 날짜 묶음 머리 모양의 뼈대. 날짜와 그날 합계 자리에 막대를 둔다. */
-export function DayHeadSkeleton() {
+/** 날짜 묶음 머리 모양의 뼈대. 날짜와 그날 합계 자리에 막대를 둔다. onCard는 DayGroup의 같은 이름 선택값과 같다. */
+export function DayHeadSkeleton({ onCard = false }: { onCard?: boolean }) {
   return (
-    <div className={styles.dayHead}>
+    <div className={onCard ? `${styles.dayHead} ${styles.onCard}` : styles.dayHead}>
       <SkeletonBar kind="name" text="label" />
       <SkeletonBar kind="amount" text="label" />
     </div>

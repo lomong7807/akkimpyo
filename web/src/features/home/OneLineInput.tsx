@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } f
 import { connection } from '../../api/connection'
 import { sessionUserId } from '../../api/session'
 import { Button } from '../../components/Button'
+import Card from '../../components/Card'
 import Field from '../../components/Field'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { keepComposingEnter } from '../transactions/composingKey'
@@ -86,33 +87,35 @@ export default function OneLineInput() {
 
   const message = problem && (isUnloaded(problem) ? unloaded[problem] : chunk?.problemMessages[problem])
   return (
-    <div className={`${styles.section} ${styles.oneLine} ${styles.inset}`}>
-      <form noValidate onSubmit={(event) => void submit(event)}>
-        <Field label="한 줄 입력" help="예: 점심 12000" error={message}>
-          {(control) => (
-            <div className={styles.oneLineRow}>
-              <input
-                {...control}
-                ref={input}
-                type="text"
-                className={`${control.className} ${styles.oneLineInput}`}
-                value={text}
-                enterKeyHint="done"
-                autoComplete="off"
-                aria-invalid={problem ? true : undefined}
-                onChange={(event) => change(event.target.value)}
-                onFocus={preload}
-                onKeyDown={keepComposingEnter}
-              />
-              <Button kind="secondary" type="submit">
-                입력
-              </Button>
-            </div>
-          )}
-        </Field>
-        {problem === 'not-found' && chunk && <chunk.DetailEntry text={text} />}
-      </form>
-      {chunk && <chunk.OneLineResult request={request} text={text} setText={setText} input={input} />}
+    <div className={styles.oneLine}>
+      <Card>
+        <form noValidate onSubmit={(event) => void submit(event)}>
+          <Field label="한 줄 입력" help="예: 점심 12000" error={message}>
+            {(control) => (
+              <div className={styles.oneLineRow}>
+                <input
+                  {...control}
+                  ref={input}
+                  type="text"
+                  className={`${control.className} ${styles.oneLineInput}`}
+                  value={text}
+                  enterKeyHint="done"
+                  autoComplete="off"
+                  aria-invalid={problem ? true : undefined}
+                  onChange={(event) => change(event.target.value)}
+                  onFocus={preload}
+                  onKeyDown={keepComposingEnter}
+                />
+                <Button kind="secondary" type="submit">
+                  입력
+                </Button>
+              </div>
+            )}
+          </Field>
+          {problem === 'not-found' && chunk && <chunk.DetailEntry text={text} />}
+        </form>
+        {chunk && <chunk.OneLineResult request={request} text={text} setText={setText} input={input} />}
+      </Card>
     </div>
   )
 }

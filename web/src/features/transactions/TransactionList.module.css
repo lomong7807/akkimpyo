@@ -143,7 +143,7 @@
 
 /*
  * 거래 줄(0.4, plan-b 6.2): 카테고리 아이콘 칸 40px, 아이콘과 제목 사이 12px. 아이콘은 줄 가운데에 놓는다.
- * 좌우 여백은 16px이고, 면으로 감싸지 않은 칸에 놓는 곳(넓은 화면 홈, designer 2026-11-24)은 --row-inset을 0으로 둔다.
+ * 좌우 여백은 16px이고, 카드 안쪽 여백에 맞추는 곳(홈의 최근 거래 카드, plan-b 4절)은 --row-inset을 0으로 둔다.
  * 날짜 묶음 머리도 같은 값을 쓴다.
  */
 .row {
@@ -181,7 +181,13 @@
   background-color: var(--color-surface);
 }
 
-.cardGroup .date {
+/* 이미 카드 안에 놓인 날짜 머리(홈의 최근 거래 카드, plan-b 4절). 붙어도 카드 면 색이고 날짜는 날짜 카드와 같다 */
+.onCard {
+  background-color: var(--color-surface);
+}
+
+.cardGroup .date,
+.onCard .date {
   color: var(--color-text-secondary);
   font: var(--text-secondary);
 }
