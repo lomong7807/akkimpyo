@@ -220,6 +220,7 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
   it('보인 문구는 그 까닭을 고치면 바로 지운다. 쓰는 동안 새 문구를 띄우지 않는다(00-common 4.4)', async () => {
     const { user } = await openHome()
     await user.click(enterButton())
+    await untilChunk()
     expect(errorOf(oneLine())).toBe(EMPTY)
     await user.keyboard('점')
     expect(errorOf(oneLine())).toBeUndefined()

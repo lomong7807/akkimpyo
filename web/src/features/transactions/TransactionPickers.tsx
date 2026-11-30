@@ -1,5 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { ReactNode, Ref } from 'react'
+import CategoryIcon from '../../components/CategoryIcon'
 import EmptyState from '../../components/EmptyState'
 import OptionList, { type PickerSection } from '../../components/OptionList'
 import PickerField from '../../components/PickerField'
@@ -7,6 +8,7 @@ import { useLoadingMessage } from '../../components/useLoadingMessage'
 import { accountTypes, type Account } from '../accounts/accounts'
 import { accountTypeNames } from '../accounts/accountTypeNames'
 import type { Category, CategoryKind } from '../categories/categories'
+import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useEntryAccounts, useEntryCategories } from './entryLists'
 import styles from './TransactionNew.module.css'
@@ -30,9 +32,18 @@ interface PickerProps {
  */
 export function CategoryField({ kind, value, onChange, ...field }: PickerProps & { kind: CategoryKind }) {
   const categories = useEntryCategories()
-  const valueText = value === '' ? UNCATEGORIZED : (categoryName(categories.data ?? [], value) ?? '')
+  const chosen = value === '' ? undefined : chosenCategory(categories.data ?? [], value)
+  const valueText = value === '' ? UNCATEGORIZED : (chosen?.name ?? '')
+  // 값 앞의 28px 아이콘(plan-b 5.2). 목록을 받기 전이거나 목록에 없는 값이면 이름처럼 비워 둔다
+  const look = value === '' ? uncategorizedLook : chosen && categoryLookOf(chosen.top.kind, chosen.top.name)
   return (
-    <PickerField label="카테고리" optional valueText={valueText} {...field}>
+    <PickerField
+      label="카테고리"
+      optional
+      valueText={valueText}
+      leading={look && <CategoryIcon {...look} size="small" />}
+      {...field}
+    >
       {({ close, focusVisible }) => (
         <PickerState query={categories}>
           {(data) => (
@@ -112,12 +123,12 @@ function PickerLoading() {
   )
 }
 
-/** 고른 카테고리의 이름. 하위면 하위 이름만이다(D 0.4). 목록에 없으면 없다. */
-function categoryName(categories: Category[], id: string): string | undefined {
+/** 고른 카테고리의 이름과 그 최상위 카테고리. 이름은 하위면 하위 이름만이다(D 0.4). 목록에 없으면 없다. */
+function chosenCategory(categories: Category[], id: string): { name: string; top: Category } | undefined {
   for (const category of categories) {
-    if (category.id === id) return category.name
+    if (category.id === id) return { name: category.name, top: category }
     const child = category.children.find((each) => each.id === id)
-    if (child) return child.name
+    if (child) return { name: child.name, top: category }
   }
 }
 
@@ -128,13 +139,18 @@ function categorySections(categories: Category[], kind: CategoryKind): PickerSec
   return [
     {
       options: [
-        ...made.map(({ id, name, children }) => ({
-          value: id,
-          label: name,
-          children: children.map((child) => ({ value: child.id, label: child.name })),
-        })),
+        ...made.map(({ id, name, children }) => {
+          // 줄마다 이름 앞에 40px 아이콘 하나(plan-b 6.5). 하위 줄은 상위의 색과 아이콘을 따른다
+          const icon = <CategoryIcon {...categoryLookOf(kind, name)} size="large" />
+          return {
+            value: id,
+            label: name,
+            icon,
+            children: children.map((child) => ({ value: child.id, label: child.name, icon })),
+          }
+        }),
         // 미분류는 맨 아래이고 고르면 칸을 비운다(서버가 미분류로 저장한다)
-        { value: '', label: uncategorized?.name ?? UNCATEGORIZED },
+        { value: '', label: uncategorized?.name ?? UNCATEGORIZED, icon: <CategoryIcon {...uncategorizedLook} size="large" /> },
       ],
     },
   ]

@@ -21,6 +21,32 @@ const colors = {
   '--color-press': ['#EFF1F3', '#21262A'],
 } as const
 
+/** 카테고리 색(plan-b 3절). 키마다 [밝은 화면 아이콘, 밝은 화면 원, 어두운 화면 아이콘, 어두운 화면 원]이고 hex는 표와 글자 그대로다. */
+const categoryHexes = {
+  food: ['#c06325', '#ffe8da', '#f5a06f', '#422616'],
+  cafe: ['#b07100', '#fdecd5', '#e4ac59', '#3c2a0e'],
+  transport: ['#3284d0', '#ddf1ff', '#7abdff', '#192f46'],
+  housing: ['#7971d0', '#ebecff', '#afacff', '#2b2a46'],
+  household: ['#00989a', '#d5f6f6', '#3bcfcf', '#023536'],
+  health: ['#c6585d', '#ffe6e5', '#fb9797', '#442323'],
+  culture: ['#a462b4', '#f9e7fe', '#d99ee7', '#39253d'],
+  shopping: ['#bc598c', '#ffe5f2', '#f197c2', '#412331'],
+  gift: ['#c35775', '#ffe5eb', '#f896ad', '#43232a'],
+  education: ['#008fbe', '#d7f4ff', '#51c7f1', '#0a3341'],
+  salary: ['#1c985a', '#ddf6e4', '#73ce95', '#173523'],
+  'side-income': ['#599234', '#e5f4dd', '#96c979', '#233319'],
+  allowance: ['#009a7b', '#d7f7ed', '#52d0b3', '#0a362c'],
+  neutral: ['#808080', '#eeeeee', '#b7b7b7', '#2e2e2e'],
+} as const
+
+/** 카테고리 아이콘 색(`--color-category-{키}`)과 원 바탕(`-weak`)의 [밝은 화면, 어두운 화면] */
+const categoryColors: Record<string, readonly [string, string]> = Object.fromEntries(
+  Object.entries(categoryHexes).flatMap(([key, [icon, circle, darkIcon, darkCircle]]) => [
+    [`--color-category-${key}`, [icon, darkIcon]],
+    [`--color-category-${key}-weak`, [circle, darkCircle]],
+  ]),
+)
+
 const shadows = {
   '--shadow-quick-entry': ['0 4px 12px rgba(15, 18, 20, 0.16)', '0 4px 12px rgba(0, 0, 0, 0.48)'],
   '--shadow-sheet': ['0 -2px 16px rgba(15, 18, 20, 0.12)', '0 -2px 16px rgba(0, 0, 0, 0.48)'],
@@ -66,6 +92,8 @@ const sizes = {
   '--size-row': 56,
   '--size-toast': 56,
   '--size-sheet-handle': 36,
+  '--size-category-icon': 40,
+  '--size-category-icon-small': 28,
 } as const
 
 const widths = {
@@ -141,7 +169,7 @@ afterEach(() => {
 })
 
 describe('색과 그림자', () => {
-  const themed = Object.entries({ ...colors, ...shadows })
+  const themed = Object.entries({ ...colors, ...categoryColors, ...shadows })
 
   it.each(themed)('%s의 밝은 화면 값과 어두운 화면 값', (name, [light, dark]) => {
     expect(tokensIn()(name)).toBe(compact(light))
@@ -150,7 +178,7 @@ describe('색과 그림자', () => {
   })
 
   it('문서에 없는 색과 그림자가 없다', () => {
-    expect(declaredNames('--color-')).toEqual(Object.keys(colors).sort())
+    expect(declaredNames('--color-')).toEqual(Object.keys({ ...colors, ...categoryColors }).sort())
     expect(declaredNames('--shadow-')).toEqual(Object.keys(shadows).sort())
   })
 })
@@ -168,7 +196,7 @@ describe('테마', () => {
     ({ systemDark, dataTheme, expected }) => {
       const token = tokensIn({ systemDark, dataTheme })
       const column = expected === 'light' ? 0 : 1
-      for (const [name, values] of Object.entries({ ...colors, ...shadows })) {
+      for (const [name, values] of Object.entries({ ...colors, ...categoryColors, ...shadows })) {
         expect(token(name), name).toBe(compact(values[column]))
       }
       // 스크롤바와 입력칸 같은 브라우저 기본 요소도 같은 테마로 그린다.

@@ -27,6 +27,7 @@ import {
   startServer,
   typeRadio,
   type User,
+  untilDefaultAccount,
 } from './support/transactionScreen'
 import { holdClock, passTime, releaseClock } from './support/testClock'
 import type { Transactions } from './support/transactions'
@@ -223,7 +224,7 @@ describe('확인하지 못한 로그인으로 연 입력', () => {
     await seedLedgerCopy('user-1', LEDGER, 'categories', categoryItems, now - DAY)
     backend.refreshResponse = () => HttpResponse.error()
     const opened = await openApp('/transactions/new')
-    await screen.findByRole('heading', { level: 1, name: '거래 입력' })
+    await untilDefaultAccount()
     act(() => goOffline())
     await opened.user.click(amount())
     await opened.user.keyboard('12000')
