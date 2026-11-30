@@ -123,6 +123,28 @@ export const discardQuestion = () => screen.queryByRole('dialog', { name: '쓰�
 export const settle = (ms = 50) => act(() => wait(ms))
 export const path = ({ router }: Opened) => router.state.location.pathname
 
+/** 칸 묶음을 담은 흰 카드(plan-b 4절, 6.3). 카드 모서리(--radius-16)를 가진 가장 가까운 조상이다. 없으면 null. */
+export function cardOf(element: Element): HTMLElement | null {
+  let node = element.parentElement
+  while (node && getComputedStyle(node).borderRadius !== 'var(--radius-16)') node = node.parentElement
+  return node
+}
+
+/**
+ * 칸 이름의 글자색. 칸 이름은 둘레가 정한 --field-label-color를 쓰고 없으면 물려받는다(Field). jsdom은 var()를 풀지 않으므로
+ * 브라우저처럼 그 변수를 정한 가장 가까운 조상의 값을 돌려준다. 정한 조상이 없으면 'inherit'이다.
+ */
+export function labelColorOf(label: Element): string {
+  const declared = getComputedStyle(label).color
+  const hook = /^var\((--[\w-]+), inherit\)$/.exec(declared)
+  if (!hook) return declared
+  for (let node = label.parentElement; node; node = node.parentElement) {
+    const value = getComputedStyle(node).getPropertyValue(hook[1]).trim()
+    if (value) return value
+  }
+  return 'inherit'
+}
+
 /** 칸 아래에 이어진 오류 문구. 없으면 없다. */
 export function errorOf(control: HTMLElement): string | undefined {
   const ids = control.getAttribute('aria-describedby')?.split(' ') ?? []

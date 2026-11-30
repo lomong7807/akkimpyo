@@ -21,7 +21,10 @@ import { savedOf } from './support/transactions'
 import {
   accountField,
   amount,
+  cardOf,
   discardQuestion,
+  labelColorOf,
+  moreButton,
   openApp,
   payee,
   resetGlobals,
@@ -108,6 +111,18 @@ describe('상세의 "수정"(D-04 수정 넓은 화면)', () => {
     // 띠가 없으므로 머리 다음 줄이 남은 높이를 다 쓴다(짧은 입력도 저장 자리가 맨 아래다)
     expect(form.children).toHaveLength(2)
     expect(getComputedStyle(form).gridTemplateRows).toBe('auto minmax(0, 1fr)')
+    expect(saveButton().closest('form')!.lastElementChild!.contains(saveButton())).toBe(true)
+  })
+
+  it('칸의 수정도 전체 화면과 같은 모양이다: 칸 묶음은 흰 카드 한 장, 금액은 큰 글자, 저장 자리는 카드 밖 칸 맨 아래', async () => {
+    await openEditInPane()
+    const card = cardOf(amount())!
+    expect(pane().contains(card)).toBe(true)
+    expect(getComputedStyle(card).backgroundColor).toBe('var(--color-surface)')
+    expect([payee(), accountField(), moreButton()].every((element) => card.contains(element))).toBe(true)
+    expect(getComputedStyle(amount()).font).toBe('var(--text-amount-input)')
+    expect(labelColorOf(screen.getByText('금액', { selector: 'label' }))).toBe('var(--color-text-secondary)')
+    expect(cardOf(saveButton())).toBeNull()
     expect(saveButton().closest('form')!.lastElementChild!.contains(saveButton())).toBe(true)
   })
 
