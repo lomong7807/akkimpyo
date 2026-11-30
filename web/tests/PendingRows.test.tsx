@@ -280,7 +280,8 @@ describe('홈 최근 거래(C-01)', () => {
 
   const recentTitles = () => {
     const section = screen.getByRole('region', { name: '최근 거래' })
-    return [...section.querySelectorAll('[class*="_title_"]')].map((element) => element.textContent)
+    // 거래 줄의 제목만 본다. 카드 머리의 "최근 거래"(h2)도 같은 이름의 클래스를 쓴다(plan-b 4절)
+    return [...section.querySelectorAll('li [class*="_title_"]')].map((element) => element.textContent)
   }
 
   it('보내지 않은 입력을 같은 순서 규칙으로 섞고 위에서 10건만 보인다(planner Q6)', async () => {
