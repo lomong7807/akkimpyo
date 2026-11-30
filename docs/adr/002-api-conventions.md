@@ -153,7 +153,9 @@
 인증 앞의 순서는 다음과 같다(확인, main `014821b`).
 
 - 본문 상한은 64KB다. 본문을 먼저 다 받은 뒤 안쪽으로 넘기고, 넘으면 413이다. 413은 인증과 `ORIGIN_NOT_ALLOWED`보다 먼저다(PR #197).
-- `/api/v1/auth` 아래에서 `ORIGIN_NOT_ALLOWED`(403)는 인증(토큰 확인)과 메서드 검사(405)보다 먼저다(#191~#194). 대상 자원이 없는 404는 구성원 확인 다음이고, 만들기에서 `ID_CONFLICT`가 나오는 자리는 ADR 006 결정 4를 따른다.
+- `/api/v1/auth` 아래에서 `ORIGIN_NOT_ALLOWED`(403)는 인증(토큰 확인)과 메서드 검사(405)보다 먼저다(#191~#194).
+
+대상 자원이 없는 404는 구성원 확인 다음이고, 만들기에서 `ID_CONFLICT`가 나오는 자리는 ADR 006 결정 4를 따른다.
 
 휴지통에 있는(소프트 삭제된) 거래를 낡은 version으로 고치려 하면 404가 아니라 409 `STALE_VERSION`이고 `current`에 `deletedAt`이 채워져 온다. 완전히 지워진 거래는 404 `NOT_FOUND`다.
 
@@ -205,7 +207,7 @@
 
 구현 이슈에서 맞춘다. 이 PR은 코드를 바꾸지 않는다(확인, main `baaa2a4`).
 
-- `LedgerAccess.requireOwner`는 구성원이 아니어도 `NotLedgerOwnerException`을 던진다. 404가 먼저여야 한다.
+- `LedgerAccess.requireOwner`는 구성원이 아니어도 `NotLedgerOwnerException`을 던진다. 404가 먼저여야 한다. API에서는 끝났다. 장부 경로는 인터셉터가 구성원을 먼저 확인해 404를 낸다. `requireOwner` 자체는 그대로다(확인, main `014821b`).
 - `IdConflictException`이 내용이 다를 때와 다른 장부의 id일 때를 함께 다루던 것은 끝났다(#21, PR #151). 이제 앞의 경우만 저장된 거래(`current`)를 담는다(확인, main `38a65a3`).
 - `InvalidRequestException`은 입력란 정보가 없고 상태 오류에도 쓰인다(확인, main `e3376c3`). 입력란을 담게 되고(PR #178, 2026-11-26 머지 전), 409 `INVALID_STATE`가 되는 상태 오류는 #36~#38을 열기 전에 다른 예외로 나눈다(#14). 끝났다. 입력란을 담고 상태 오류는 `InvalidStateException`이 409 `INVALID_STATE`로 낸다(PR #178, 확인, main `014821b`).
 - 거래 서비스의 조회, 수정, 취소, 삭제, 복원은 거래 id만 받는다. 거래 API는 경로의 `ledgerId`와 거래의 장부가 같은지 확인해야 한다. 다르면 404다. 끝났다. 서비스는 그대로 거래 id만 받고, 거래 API가 서비스를 부르기 전에 장부를 맞춰 본다(확인, main `014821b`).
