@@ -1,0 +1,55 @@
+/*
+ * 흰 카드(plan-b 4절). 바탕(--color-bg)과의 면 색 차이로만 나뉘고 그림자와 테두리가 없다.
+ * 카드 안에 카드나 구분선을 두지 않는다. 카드 안의 묶음은 여백으로 나눈다.
+ */
+.card {
+  margin: 0;
+  padding: var(--space-20);
+  border-radius: var(--radius-16);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.card + .card {
+  margin-top: var(--space-12);
+}
+
+/* 머리와 그 오른쪽의 이동 화살표나 "모두 보기" */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font: var(--text-card-title);
+}
+
+/* 링크 카드: 여백과 모서리를 링크가 가져 눌림 바탕이 카드를 꼭 채우고 모서리 밖으로 나오지 않는다 */
+.linkCard {
+  padding: 0;
+}
+
+.link {
+  display: block;
+  padding: var(--space-20);
+  border-radius: var(--radius-16);
+  color: var(--color-text);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.link:active {
+  background-color: var(--color-press);
+}
+
+/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
+@media (hover: hover) {
+  .link:hover {
+    background-color: var(--color-press);
+  }
+}

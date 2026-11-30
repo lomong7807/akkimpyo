@@ -1,0 +1,86 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it } from 'vitest'
+import Card from '../src/components/Card'
+import { readCssRule } from './support/cssRule'
+import { readWebFile } from './support/webFile'
+
+const CSS = 'src/components/Card.module.css'
+const styleOf = (element: Element) => getComputedStyle(element)
+
+afterEach(cleanup)
+
+describe('카드 (plan-b 4절)', () => {
+  it('머리를 이름으로 가진 구역이고 머리 오른쪽에 덧붙일 것을 둘 수 있다', () => {
+    render(
+      <Card title="최근 거래" action={<button type="button">모두 보기</button>}>
+        <p>내용</p>
+      </Card>,
+    )
+    const card = screen.getByRole('region', { name: '최근 거래' })
+    expect(screen.getByRole('heading', { level: 2, name: '최근 거래' })).toBeTruthy()
+    expect(card.contains(screen.getByRole('button', { name: '모두 보기' }))).toBe(true)
+    expect(card.textContent).toContain('내용')
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('카드 바탕, 모서리 16px, 안쪽 여백 20px이고 그림자와 테두리가 없다', () => {
+    render(<Card title="11월 합계">내용</Card>)
+    const card = screen.getByRole('region', { name: '11월 합계' })
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    // jsdom은 한 줄로 쓴 padding의 var()를 계산하지 못해 규칙을 글자로 읽는다
+    expect(readCssRule(CSS, '.card')).toContain('padding: var(--space-20)')
+    expect(readWebFile(CSS)).not.toMatch(/box-shadow|border:|border-(top|right|bottom|left|width|style|color)/)
+  })
+
+  it('머리는 카드 머리 글자다', () => {
+    render(<Card title="11월 합계">내용</Card>)
+    expect(styleOf(screen.getByRole('heading', { name: '11월 합계' })).font).toBe('var(--text-card-title)')
+  })
+
+  it('카드 사이는 12px이다', () => {
+    expect(readCssRule(CSS, '.card + .card')).toContain('margin-top: var(--space-12)')
+  })
+})
+
+describe('링크 카드', () => {
+  function renderLinkCard() {
+    render(
+      <MemoryRouter>
+        <Card title="계좌 잔액" to="/accounts" label="계좌 잔액, 계좌 화면으로">
+          은행 1,202,900원
+        </Card>
+      </MemoryRouter>,
+    )
+    return { card: screen.getByRole('region', { name: '계좌 잔액' }), link: screen.getByRole('link') }
+  }
+
+  it('카드 전체가 다른 화면으로 가는 링크다', () => {
+    const { card, link } = renderLinkCard()
+    expect(link.getAttribute('href')).toBe('/accounts')
+    expect(link.getAttribute('aria-label')).toBe('계좌 잔액, 계좌 화면으로')
+    expect(card.firstElementChild).toBe(link)
+    expect(link.contains(screen.getByRole('heading', { name: '계좌 잔액' }))).toBe(true)
+    expect(link.textContent).toContain('은행 1,202,900원')
+  })
+
+  it('평소 바탕은 카드와 같고, 여백과 모서리는 링크가 가져 눌림 바탕이 카드 모서리 밖으로 나오지 않는다', () => {
+    const { card, link } = renderLinkCard()
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(card.className).toContain('linkCard')
+    expect(readCssRule(CSS, '.linkCard')).toContain('padding: 0')
+    expect(styleOf(link).backgroundColor).not.toBe('var(--color-press)')
+    expect(readCssRule(CSS, '.link')).toContain('padding: var(--space-20)')
+    expect(styleOf(link).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(link).color).toBe('var(--color-text)')
+    expect(styleOf(link).textDecoration).toBe('none')
+  })
+
+  it('누르는 동안과 마우스를 올린 동안만 color-press 바탕이다. 손가락으로 누른 뒤에는 남지 않는다', () => {
+    expect(readCssRule(CSS, '.link:active')).toContain('background-color: var(--color-press)')
+    expect(readWebFile(CSS)).toMatch(
+      /@media \(hover: hover\) \{\s*\.link:hover \{\s*background-color: var\(--color-press\);\s*\}\s*\}/,
+    )
+  })
+})
