@@ -3,6 +3,7 @@
 - 작성일: 2026-11-23
 - 근거: [화면설계서 00-common](../planning/05-screen-spec/00-common.md) 2장. 값은 설계서와 글자 그대로 같다. 추가 2개(`color-accent-weak`, `color-press`)는 owner 결정 2(2026-11-23)다. owner 결정 7, 8(2026-11-23)의 쓰임도 반영했다.
 - CSS 변수 이름은 설계서 토큰 이름 앞에 `--`를 붙인다. 값은 `web/src/styles/tokens.css` 한 곳에만 둔다([README](README.md) 5절).
+- B안 2판(README 결정 18)의 새 토큰과 바뀐 값은 [plan-b.md](plan-b.md) 2절에 있다. 이 문서와 어긋나면 plan-b.md가 맞고, 적용 이슈(#427)가 끝나면 이 문서를 고친다.
 - 설계서에 토큰 이름이 없는 값(간격, 모서리, 그림자, 움직임)은 이름을 새로 짓지 않고 값과 쓰는 곳만 적는다. 변수 이름은 frontend가 tokens.css PR에서 제안하고 designer가 확인한다.
 
 ## 1. 색

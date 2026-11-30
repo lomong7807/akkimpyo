@@ -18,6 +18,8 @@
 | [layout-decisions.md](layout-decisions.md) | 배치 결정(owner 결정 10~12, designer 결정 13~17)의 수치, 버린 안과 이유, 확인 필요 |
 | [drafts/](drafts/) | 홈 시안 그림 2장(PNG, 390x844와 1280x800). designer가 2026-11-24에 화면설계서에 맞게 바로잡은 것이다. 참고이고 기준은 layout-decisions.md의 수치다 |
 | [mockup-differences.md](mockup-differences.md) | 목업이 화면설계서와 다른 곳 14건과 따를 값 |
+| [plan-b.md](plan-b.md) | B안 2판(결정 18): 새 토큰과 값, 카테고리 색과 아이콘, 카드, 숫자 위계, 화면별 규칙, 어두운 화면 확인. 다른 문서와 어긋나면 이 문서가 맞다 |
+| [plan-b/](plan-b/) | B안 기준 그림 20장(PNG, `화면-폭-모드.png`). 5개 화면 × 390·1280 × 밝음·어두움. 왼쪽이 지금, 오른쪽이 B안 |
 
 ## 3. 기준의 우선순서
 
@@ -54,6 +56,7 @@
 | 15 | (designer 결정, 이슈 #102) 넓은 화면(1024px 이상)의 홈은 상단 바가 없고 내용 영역 맨 위에 화면 이름 "홈"(`text-title`), 그 아래 전체 폭 한 줄 입력, 그 아래 두 칸이다. 왼쪽 칸은 내용 폭의 40%(화면설계서 01 C-01), 오른쪽은 나머지, 칸 사이 24px(안쪽 폭에서 24px을 뺀 나머지를 2:3으로 나눈다). 사이드바는 화면설계서 00-common 6.1~6.7 수치를 따르고 설계서에 없는 값은 L-14로 정했다. 지금 화면 줄은 색만 `color-accent`로 바꾸고 굵기는 바꾸지 않는다 | [layout-decisions.md](layout-decisions.md) 1절, 5절 L-13, L-14, [components.md](components.md) 2절, 10절 C-8, [tokens.md](tokens.md) 7절 |
 | 16 | (designer 결정, 이슈 #102) 하단 탭의 거래 입력 칸은 하단 탭이 보이는 모든 화면에서 보이고 보기 전용 구성원에게만 숨긴다. 권한을 아직 모를 때는 칸의 자리를 비워 둔다 | [layout-decisions.md](layout-decisions.md) 2절, 5절 L-16, [components.md](components.md) 2절 |
 | 17 | (designer 결정, 이슈 #102) 홈의 예산 막대 채움은 `color-accent`, 초과하면 `color-danger`다(화면설계서 01 C-01 (3)). 공통편 2.6의 "지출 막대는 `color-text-secondary`"는 통계 그래프에 적용한다 | [layout-decisions.md](layout-decisions.md) 4.3, [components.md](components.md) 5절, [tokens.md](tokens.md) 8절, [mockup-differences.md](mockup-differences.md) 11번 |
+| 18 | (owner 결정, 2026-11-30, coordinator 전달) designer의 B안 2판(2026-11-28)을 따른다. 구역은 흰 카드(모서리 16px, 안쪽 20px, 그림자 없음)로 나누고, 카테고리는 fill 아이콘을 옅은 색 원에 얹는다. 결정 13(구분선)을 뒤집고, 결정 3(간격 20 추가), 결정 8(입력 금액 32px), 5절의 아이콘 규칙(카테고리 아이콘만 fill)에 예외를 둔다. 사용자가 만든 카테고리는 회색 태그 아이콘이다 | [plan-b.md](plan-b.md), 적용 이슈 #422~#427 |
 
 ## 5. 구현 방식 (frontend와 합의)
 
