@@ -18,7 +18,9 @@
 --
 -- 안전장치: DB 이름이 perf_로 시작하고 비어 있을 때만 넣는다. 지우는 문장은 없다.
 --
--- V12 스키마 기준이다(V10부터 transaction_line에 ledger_id가 있다).
+-- V10 이후의 스키마에서 돈다(V10부터 transaction_line에 ledger_id가 있다). V12와 V24(2026-11-30 main)에서 확인했다.
+-- V21의 account.hidden은 기본값(false)이고, V24의 transaction.refund_kind는 비워 둔다. 지출 라인은 모두 음수라
+-- V24가 'REFUND'로 채울 거래가 없다.
 -- V9까지의 스키마에는 git show c415677:perf/seed.sql을 쓴다. 만드는 값은 ledger_id를 빼면 같다.
 
 \set ON_ERROR_STOP on
