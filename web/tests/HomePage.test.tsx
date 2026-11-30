@@ -31,6 +31,7 @@ import { readWebFile } from './support/webFile'
 /* C-01 홈(1A 최소판, #90). 목록 API(#15)와 계좌 목록(#13)은 가짜 서버가 계약대로 답한다. */
 
 const CSS = 'src/features/home/Home.module.css'
+const CARD_CSS = 'src/components/Card.module.css'
 const LIST_CSS = 'src/features/transactions/TransactionList.module.css'
 const failed = '불러오지 못했어요.'
 const later = '잠시 후 다시 시도해 주세요.'
@@ -288,8 +289,9 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(link.getAttribute('href')).toBe('/stats/monthly?month=2026-11')
     expect(link.contains(head)).toBe(true)
     expect(head.parentElement!.querySelector('svg')).not.toBeNull()
-    expect(link.className).toMatch(/sectionLink/)
-    expect(totalsRegion().className).toMatch(/linkSection/)
+    // 공통 링크 카드(plan-b 4절)
+    expect(totalsRegion().className).toContain('linkCard')
+    expect(totalsRegion().firstElementChild).toBe(link)
   })
 
   it('합계 링크의 이름은 "{달}월 합계, 지출 {금액}, 수입 {금액}, 차액 {금액}"이다(designer #242)', async () => {
@@ -392,6 +394,24 @@ describe('이번 달 합계(F-111, P-205)', () => {
     const fallback = spending.querySelector('[aria-hidden="true"]')!
     expect(fallback.textContent).toBe('1,052,500원')
     expect(styleOf(fallback.querySelector('.tabular-nums')!.parentElement!).font).toBe('var(--text-title)')
+  })
+
+  it('큰 지출 숫자의 글자 사이는 --letter-spacing-amount이고, 넘칠 때의 text-title 짝은 아니다(plan-b 5.1)', async () => {
+    putTransactions()
+    list.totals.set('2026-11', { income: 0, expense: 1052500 })
+    await openHome()
+    const spending = valueOf(totalsRegion(), '지출')
+    const [fallback, big] = [...spending.querySelectorAll('.tabular-nums')].map((copy) => copy.parentElement!)
+    expect(styleOf(big).letterSpacing).toBe('var(--letter-spacing-amount)')
+    expect(styleOf(fallback).letterSpacing).not.toBe('var(--letter-spacing-amount)')
+  })
+
+  it('큰 지출 숫자 아래에 지난달과 견주는 줄을 두지 않는다(plan-b 5.1, B-8)', async () => {
+    putTransactions()
+    list.totals.set('2026-11', { income: 3245000, expense: 1052500 })
+    await openHome()
+    expect(totalsRegion().textContent).not.toMatch(/지난달|이때보다/)
+    expect(totals().map(([name]) => name)).toEqual(['지출', '수입', '차액'])
   })
 
   it('큰 숫자를 재지 않고 CSS로 내린다: 한 줄에 들어가면 큰 숫자, 넘치면 작은 짝이 첫 줄을 차지한다', () => {
@@ -503,28 +523,33 @@ describe('계좌 잔액(F-112, P-220)', () => {
     expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toBe('계좌 잔액, 자산 합계 -612,400원')
   })
 
-  it('종류 이름은 text-body 보조색, 금액은 text-body이고 자산 합계는 둘 다 text-body-strong이다', async () => {
+  it('종류 이름은 text-body 보조색, 금액은 text-body-strong이고 자산 합계는 둘 다 text-body-strong이다(plan-b 5.1)', async () => {
     await openHome()
     const bank = [...accountsRegion().querySelectorAll('dt')].find((each) => each.textContent === '은행')!
     expect(styleOf(bank).font).toBe('var(--text-body)')
     expect(styleOf(bank).color).toBe('var(--color-text-secondary)')
-    expect(styleOf(bank.nextElementSibling!).font).toBe('var(--text-body)')
+    expect(styleOf(bank.nextElementSibling!).font).toBe('var(--text-body-strong)')
     const total = [...accountsRegion().querySelectorAll('dt')].find((each) => each.textContent === '자산 합계')!
     expect(styleOf(total).font).toBe('var(--text-body-strong)')
     expect(styleOf(total).color).toBe('var(--color-text)')
     expect(styleOf(total.nextElementSibling!).font).toBe('var(--text-body-strong)')
     expect(total.parentElement!.className).toMatch(/assets/)
+    // 카드 안에는 선을 두지 않고 여백으로 나눈다(plan-b 4절)
     const line = readCssRule(CSS, '.balance.assets')
-    expect(line).toContain('border-top: 1px solid var(--color-border);')
-    expect(line).toContain('margin-top: var(--space-12);')
-    expect(line).toContain('padding-top: var(--space-12);')
+    expect(line).not.toMatch(/border|padding/)
+    expect(line).toContain('margin-top: var(--space-24);')
     expect(readCssRule(CSS, '.balance + .balance')).toContain('margin-top: var(--space-8);')
   })
 
-  it('누름·올림은 color-press 바탕이고 초점 테두리는 안쪽(-2px)에 그린다', () => {
-    expect(readCssRule(CSS, '.sectionLink:active')).toContain('background-color: var(--color-press);')
-    expect(readCssRule(CSS, '.sectionLink:hover')).toContain('background-color: var(--color-press);')
-    expect(readCssRule(CSS, '.sectionLink:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width));')
+  it('평소 바탕은 카드 바탕이고 누름·올림만 color-press 바탕이며 초점 테두리는 안쪽(-2px)에 그린다(plan-b 4절)', async () => {
+    await openHome()
+    const link = within(accountsRegion()).getByRole('link')
+    expect(accountsRegion().className).toContain('linkCard')
+    expect(styleOf(accountsRegion()).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(link).backgroundColor).not.toBe('var(--color-press)')
+    expect(readCssRule(CARD_CSS, '.link:active')).toContain('background-color: var(--color-press);')
+    expect(readCssRule(CARD_CSS, '.link:hover')).toContain('background-color: var(--color-press);')
+    expect(readCssRule(CARD_CSS, '.link:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width));')
   })
 
   it('보기 전용이고 계좌가 없으면 머리 줄 아래 "계좌가 없어요"만 보인다. 화살표와 링크가 없다(C-01 데이터 없음)', async () => {
@@ -535,7 +560,9 @@ describe('계좌 잔액(F-112, P-220)', () => {
     const none = within(accountsRegion()).getByText('계좌가 없어요')
     expect(styleOf(none).font).toBe('var(--text-body)')
     expect(styleOf(none).color).toBe('var(--color-text-secondary)')
-    expect(none.parentElement!.className).toMatch(/body/)
+    // 카드 머리 바로 아래다
+    expect(none.parentElement).toBe(accountsRegion())
+    expect(none.previousElementSibling!.contains(within(accountsRegion()).getByRole('heading', { level: 2 }))).toBe(true)
     expect(within(accountsRegion()).queryByRole('link')).toBeNull()
     expect(accountsRegion().querySelector('svg')).toBeNull()
     expect(accountsRegion().querySelector('dl')).toBeNull()
@@ -721,13 +748,15 @@ describe('최근 거래(F-113)', () => {
   })
 
   // designer 검토(#90): 계좌 줄의 금액과 같은 규칙
-  it('구역 제목은 줄을 바꾸지 않고, 제목과 "모두 보기"가 한 줄에 안 들어가면 "모두 보기"가 다음 줄 오른쪽으로 간다', () => {
-    const head = readCssRule(CSS, '.head')
+  it('구역 제목과 "모두 보기"가 한 줄에 안 들어가면 "모두 보기"가 다음 줄 오른쪽으로 간다(카드 머리, plan-b 4절)', async () => {
+    putTransactions()
+    await openHome()
+    const heading = within(recentRegion()).getByRole('heading', { level: 2 })
+    expect(styleOf(heading).font).toBe('var(--text-card-title)')
+    const head = readCssRule(CARD_CSS, '.head')
     expect(head).toContain('flex-wrap: wrap;')
-    expect(head).toContain('row-gap: var(--space-8);')
-    const heading = readCssRule(CSS, '.heading')
-    expect(heading).toContain('flex: 1 0 auto;')
-    expect(heading).toContain('white-space: nowrap;')
+    expect(head).toContain('gap: var(--space-8);')
+    expect(readCssRule(CARD_CSS, '.title')).toContain('flex: 1 1 auto;')
     expect(readCssRule(CSS, '.headAction')).toContain('margin-inline-start: auto;')
     expect(readCssRule(CSS, '.caret')).toContain('margin-inline-start: auto;')
   })
@@ -759,61 +788,63 @@ describe('최근 거래(F-113)', () => {
   })
 })
 
-describe('배치(화면설계서 C-01, designer 결정 13·15)', () => {
-  it('구역은 상자 없이 1px color-border 선과 위아래 24px로 나눈다. 휴대폰 배치는 세 구역이 한 줄로 이어진다', async () => {
+describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
+  /** 한 줄 입력 카드, 이번 달 합계, 계좌 잔액, 최근 거래 */
+  const cards = () => [
+    within(main()).getByRole('textbox', { name: '한 줄 입력' }).closest('[class*="card"]')!,
+    totalsRegion(),
+    accountsRegion(),
+    recentRegion(),
+  ]
+
+  it('한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래가 각각 흰 카드이고 선이 없다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
-    const [totalsSection, accountsSection, recentSection] = [totalsRegion(), accountsRegion(), recentRegion()]
-    // 이번 달 합계와 계좌 잔액은 구역의 여백을 링크가 갖는다(누름 바탕이 선과 선 사이를 채운다, #242)
-    for (const linked of [totalsSection, accountsSection]) {
-      expect(linked.className).toMatch(/linkSection/)
-      expect(within(linked).getByRole('link').className).toMatch(/sectionLink/)
+    for (const card of cards()) {
+      expect(card.className).toContain('card')
+      expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+      expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
     }
-    expect(readCssRule(CSS, '.sectionLink')).toContain('padding: var(--space-24) var(--inset);')
-    expect(readCssRule(CSS, '.section')).toContain('padding-top: var(--space-24);')
-    expect(readCssRule(CSS, '.section')).toContain('padding-bottom: var(--space-24);')
-    // jsdom은 아래 여백 0을 건 요소의 위 여백을 계산하지 못해 같은 규칙(.section)을 쓰는지만 본다
-    expect(recentSection.className).toMatch(/section/)
-    expect(recentSection.className).not.toMatch(/linkSection/)
-    // 선은 둘째 구역(같은 칸)과 셋째 구역(다음 칸의 첫 구역) 위에 있다
-    expect(accountsSection.previousElementSibling).toBe(totalsSection)
-    expect(recentSection.parentElement!.previousElementSibling).toBe(accountsSection.parentElement)
-    expect(readCssRule(CSS, '.column + .column > .section:first-child')).toContain(
-      'border-top: 1px solid var(--color-border);',
-    )
-    expect(readWebFile(CSS)).toContain('.section + .section,\n.column + .column > .section:first-child {')
-    for (const selector of ['.section', '.sectionLink']) {
-      expect(readCssRule(CSS, selector)).not.toMatch(/background|border-radius|box-shadow/)
-    }
+    // 한 줄 입력 카드는 머리가 없다(입력칸 이름이 머리를 대신한다)
+    expect(cards()[0].tagName).toBe('DIV')
+    expect(cards()[0].querySelector('h2')).toBeNull()
+    expect(readWebFile(CSS)).not.toMatch(/border(-top|-bottom)?:/)
   })
 
-  it('휴대폰 배치에서 선은 화면 끝까지 닿고 글은 16px 안쪽에서 시작한다', async () => {
+  it('휴대폰 배치는 네 카드가 한 줄로 이어지고 카드 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
     const home = main().querySelector('[class*="home"]')!
-    expect(styleOf(home).getPropertyValue('--bleed')).toBe('var(--space-16)')
-    expect(styleOf(home).getPropertyValue('--inset')).toBe('var(--space-16)')
-    expect(readCssRule(CSS, '.home')).toContain('margin-inline: calc(-1 * var(--bleed));')
+    expect(styleOf(home).display).toBe('grid')
+    expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 1fr)')
+    expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
+    // 같은 칸의 두 카드 사이는 카드의 12px이다
+    expect(accountsRegion().previousElementSibling).toBe(totalsRegion())
+    expect(readCssRule(CARD_CSS, '.card + .card')).toContain('margin-top: var(--space-12);')
+    // 화면 끝까지 넓히지 않는다
+    expect(readCssRule(CSS, '.home')).not.toContain('margin')
+    expect(readWebFile(CSS)).not.toMatch(/--bleed|--inset/)
+    expect(styleOf(main()).getPropertyValue('--gutter')).toBe('var(--space-16)')
   })
 
-  it('화면 맨 아래 여백은 24px이다(마지막 구역은 아래 여백 없이 공통 틀의 24px만 둔다)', async () => {
+  it('화면 맨 아래 여백은 공통 틀의 24px이다(마지막 카드는 아래 바깥 여백이 없다)', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
-    expect(styleOf(recentRegion()).paddingBottom).toMatch(/^0(px)?$/)
+    expect(styleOf(recentRegion()).marginBottom).toMatch(/^0(px)?$/)
     expect(styleOf(main()).paddingBottom).toBe('var(--space-24)')
   })
 
-  it('넓은 화면은 한 줄 입력(전체 폭) 아래 두 칸이다: 칸 사이 24px을 뺀 폭을 2:3으로 나누고 함께 스크롤한다', async () => {
+  it('넓은 화면은 한 줄 입력 카드(전체 폭) 아래 두 칸이다: 칸 사이 12px을 뺀 폭을 2:3으로 나누고 함께 스크롤한다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(1280)
     const home = main().querySelector('[class*="home"]')!
     expect(styleOf(home).display).toBe('grid')
     expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 3fr)')
-    expect(styleOf(home).columnGap).toBe('var(--space-24)')
+    expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
     const [oneLine, left, right] = [...home.children]
     expect(within(oneLine as HTMLElement).getByRole('textbox', { name: '한 줄 입력' })).toBeTruthy()
     expect(styleOf(oneLine).gridColumn).toBe('1 / -1')
@@ -828,27 +859,33 @@ describe('배치(화면설계서 C-01, designer 결정 13·15)', () => {
     expect(styleOf(right).overflowY).not.toBe('auto')
   })
 
-  it('넓은 화면에서 오른쪽 칸의 첫 구역 위에는 선이 없고, 선과 거래 줄은 칸의 폭이다(좌우 여백 0)', async () => {
+  it('넓은 화면에서 한 줄 입력 카드 안의 입력 줄은 35rem까지다(plan-b 6.1)', async () => {
     putTransactions()
     await openHome()
+    const row = within(main()).getByRole('textbox', { name: '한 줄 입력' }).parentElement!
+    setViewportWidth(390)
+    expect(styleOf(row).maxWidth).not.toBe('var(--width-full-screen-form)')
     setViewportWidth(1280)
-    expect(styleOf(recentRegion()).borderTopWidth).toBe('0px')
-    expect(readWebFile(CSS)).toMatch(
-      /@media \(width >= 1024px\) \{\s*\.column \+ \.column > \.section:first-child \{\s*border-top: 0;/,
-    )
+    expect(styleOf(row).maxWidth).toBe('var(--width-full-screen-form)')
+  })
+
+  it('최근 거래 카드 안의 날짜 머리와 거래 줄은 카드 안쪽 여백에 맞춘다(좌우 여백 0)', async () => {
+    putTransactions()
+    await openHome()
     const home = main().querySelector('[class*="home"]')!
-    expect(styleOf(home).getPropertyValue('--bleed')).toBe('0px')
-    expect(styleOf(home).getPropertyValue('--inset')).toBe('0px')
-    expect(styleOf(home).getPropertyValue('--row-inset')).toBe('0px')
+    for (const width of [390, 1280]) {
+      setViewportWidth(width)
+      expect(styleOf(home).getPropertyValue('--row-inset')).toBe('0px')
+    }
     expect(readCssRule(LIST_CSS, '.row')).toContain('var(--row-inset, var(--space-16))')
     expect(readCssRule(LIST_CSS, '.dayHead')).toContain('var(--row-inset, var(--space-16))')
   })
 
-  it('넓은 화면에서 홈은 가운데 720px로 모으지 않고 내용 영역 전체 폭을 쓴다(00-common 2.5)', async () => {
+  it('넓은 화면의 본문 폭은 --width-content-wide(60rem)이다(plan-b 6.1)', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(1280)
-    expect(styleOf(main()).getPropertyValue('--content-width')).toBe('100%')
+    expect(styleOf(main()).getPropertyValue('--content-width')).toBe('var(--width-content-wide)')
   })
 })
 

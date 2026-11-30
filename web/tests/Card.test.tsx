@@ -42,6 +42,27 @@ describe('카드 (plan-b 4절)', () => {
   it('카드 사이는 12px이다', () => {
     expect(readCssRule(CSS, '.card + .card')).toContain('margin-top: var(--space-12)')
   })
+
+  it('머리가 없으면 구역이 아닌 흰 카드 하나이고 머리 줄이 없다', () => {
+    const { container } = render(
+      <Card>
+        <p>한 줄 입력</p>
+      </Card>,
+    )
+    const card = container.firstElementChild!
+    expect(card.tagName).toBe('DIV')
+    expect(card.className).toContain('card')
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(card.textContent).toBe('한 줄 입력')
+    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('머리와 오른쪽 것이 한 줄에 안 들어가면(글자 200% 등) 오른쪽 것이 다음 줄로 간다', () => {
+    const head = readCssRule(CSS, '.head')
+    expect(head).toContain('flex-wrap: wrap')
+    expect(head).toContain('gap: var(--space-8)')
+  })
 })
 
 describe('링크 카드', () => {
@@ -82,5 +103,9 @@ describe('링크 카드', () => {
     expect(readWebFile(CSS)).toMatch(
       /@media \(hover: hover\) \{\s*\.link:hover \{\s*background-color: var\(--color-press\);\s*\}\s*\}/,
     )
+  })
+
+  it('초점 테두리는 링크 안쪽(-2px)에 그린다', () => {
+    expect(readCssRule(CSS, '.link:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
   })
 })

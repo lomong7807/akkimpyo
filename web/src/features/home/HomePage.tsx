@@ -1,12 +1,12 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
 import { Button, ButtonLink } from '../../components/Button'
+import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
 import Icon from '../../components/Icon'
 import { CaretRight } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
-import { Link } from '../../components/Link'
 import { MainScreen } from '../../components/Screen'
 import { LoadingStatus, SkeletonBar, SkeletonSpace } from '../../components/Skeleton'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
@@ -86,7 +86,8 @@ function keptFrom<T>(kept: Kept<LastMonth> | null | undefined, pick: (value: Las
  * 맨 위는 한 줄 입력(C-01 (1), #233)이고 보기 전용에게는 없다. 이번 달 합계를 누르면 이번 달 월별 통계(E-01, #242)다.
  * 1A 임시: 숨긴 계좌가 없다.
  * 예산·진행 중 이벤트·확인할 거래는 2·3단계다.
- * 넓은 화면은 한 줄 입력(전체 폭) 아래 두 칸이다: 왼쪽에 합계와 계좌 잔액, 오른쪽에 최근 거래.
+ * 구역마다 흰 카드 하나다(plan-b 4절). 넓은 화면은 한 줄 입력 카드(전체 폭) 아래 두 칸이다: 왼쪽에 합계와 계좌 잔액, 오른쪽에
+ * 최근 거래(plan-b 6.1).
  */
 export default function HomePage() {
   // 화면을 연 날의 오늘. 이번 달(기기의 오늘이 속한 달, planner 결정 2026-11-25)과 날짜 이름(올해인지)을 정한다
@@ -121,7 +122,7 @@ export default function HomePage() {
   const dataOf = <T,>(each: Shown<T>) => (each.state === 'ready' ? each.data : undefined)
 
   return (
-    <MainScreen fullWidth>
+    <MainScreen>
       <h1 className={styles.title}>홈</h1>
       {/* 뼈대는 구역마다 있지만 화면 읽기에는 한 번만 알린다 */}
       <LoadingStatus message={loading ? message : undefined} />
@@ -168,30 +169,18 @@ interface SectionProps {
   skeletonShown: boolean
 }
 
-interface SectionHeadProps {
-  id: string
-  children: string
-  /** 머리 줄 오른쪽의 기준 시각(N-03 (5)) */
-  basis?: number
-  action?: ReactNode
-}
-
-/** 구역의 머리 줄: 제목(h2)과 오른쪽 끝의 기준 시각이나 동작 */
-function SectionHead({ id, children, basis, action }: SectionHeadProps) {
+/** 카드 머리 오른쪽의 기준 시각(N-03 (5))과 링크 카드의 이동 화살표 */
+function HeadAction({ basis, caret }: { basis: number | undefined; caret?: boolean }) {
   return (
-    <div className={`${styles.head} ${styles.inset}`}>
-      <h2 id={id} className={styles.heading}>
-        {children}
-      </h2>
+    <>
       {basis !== undefined && <BasisTime at={basis} className={styles.basis} />}
-      {action}
-    </div>
+      {caret && (
+        <span className={styles.caret}>
+          <Icon icon={CaretRight} size={20} />
+        </span>
+      )}
+    </>
   )
-}
-
-/** 구역 안의 내용 자리. 머리 줄 아래 12px이다. */
-function SectionBody({ children }: { children: ReactNode }) {
-  return <div className={`${styles.body} ${styles.inset}`}>{children}</div>
 }
 
 /**
@@ -236,7 +225,6 @@ interface MonthTotalsProps extends SectionProps {
  * 링크 이름에 머리 줄, 세 값, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
  */
 function MonthTotals({ month, label, totals, basis, state, queries, skeletonShown }: MonthTotalsProps) {
-  const headingId = useId()
   const pending = usePendingTransactions()
   const pendingCount = useMemo(() => pendingCountInMonth(pending, month), [pending, month])
   if (state === 'ready') {
@@ -252,39 +240,26 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
       .filter((part) => part !== undefined)
       .join(', ')
     return (
-      <section aria-labelledby={headingId} className={`${styles.section} ${styles.linkSection}`}>
-        <Link to={monthlyStatsAddressOf(month)} className={styles.sectionLink} aria-label={name}>
-          <div className={styles.head}>
-            <h2 id={headingId} className={styles.heading}>
-              {label}
-            </h2>
-            {basis !== undefined && <BasisTime at={basis} className={styles.basis} />}
-            <span className={styles.caret}>
-              <Icon icon={CaretRight} size={20} />
-            </span>
-          </div>
-          <div className={styles.body}>
-            <Figures totals={totals!} />
-            {pendingNote && <p className={styles.pendingNote}>{pendingNote}</p>}
-          </div>
-        </Link>
-      </section>
+      <Card
+        title={label}
+        to={monthlyStatsAddressOf(month)}
+        label={name}
+        action={<HeadAction basis={basis} caret />}
+      >
+        <Figures totals={totals!} />
+        {pendingNote && <p className={styles.pendingNote}>{pendingNote}</p>}
+      </Card>
     )
   }
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <SectionHead id={headingId} basis={basis}>
-        {label}
-      </SectionHead>
-      <SectionBody>
-        {state === 'failed' && <SectionFailure queries={queries} />}
-        {state === 'loading' && (
-          <SkeletonSpace shown={skeletonShown}>
-            <FiguresSkeleton />
-          </SkeletonSpace>
-        )}
-      </SectionBody>
-    </section>
+    <Card title={label} action={<HeadAction basis={basis} />}>
+      {state === 'failed' && <SectionFailure queries={queries} />}
+      {state === 'loading' && (
+        <SkeletonSpace shown={skeletonShown}>
+          <FiguresSkeleton />
+        </SkeletonSpace>
+      )}
+    </Card>
   )
 }
 
@@ -354,47 +329,30 @@ interface AccountBalancesProps extends SectionProps {
 }
 
 /**
- * (5) 계좌 잔액 요약(F-112, P-220). 종류별 합계(계좌가 없는 종류는 숨김)와 선 아래 자산 합계.
+ * (5) 계좌 잔액 요약(F-112, P-220). 종류별 합계(계좌가 없는 종류는 숨김)와 그 아래 24px 뒤의 자산 합계.
  * 구역 전체가 계좌 목록(G-01)으로 가는 링크 하나다. 계좌 목록 화면과 같은 캐시를 쓴다.
  */
 function AccountBalances({ accounts, basis, state, queries, skeletonShown }: AccountBalancesProps) {
-  const headingId = useId()
   if (state === 'ready' && accounts!.length > 0) {
     const total = sumOf(accounts!)
     // 링크의 이름이 안의 글을 대신하므로 기준 시각도 이름에 넣는다
     const name = `계좌 잔액, 자산 합계 ${wonOf(total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
     return (
-      <section aria-labelledby={headingId} className={`${styles.section} ${styles.linkSection}`}>
-        <Link to="/accounts" className={styles.sectionLink} aria-label={name}>
-          <div className={styles.head}>
-            <h2 id={headingId} className={styles.heading}>
-              계좌 잔액
-            </h2>
-            {basis !== undefined && <BasisTime at={basis} className={styles.basis} />}
-            <span className={styles.caret}>
-              <Icon icon={CaretRight} size={20} />
-            </span>
-          </div>
-          <Balances accounts={accounts!} total={total} />
-        </Link>
-      </section>
+      <Card title="계좌 잔액" to="/accounts" label={name} action={<HeadAction basis={basis} caret />}>
+        <Balances accounts={accounts!} total={total} />
+      </Card>
     )
   }
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <SectionHead id={headingId} basis={basis}>
-        계좌 잔액
-      </SectionHead>
-      <SectionBody>
-        {state === 'ready' && <p className={styles.none}>계좌가 없어요</p>}
-        {state === 'failed' && <SectionFailure queries={queries} />}
-        {state === 'loading' && (
-          <SkeletonSpace shown={skeletonShown}>
-            <BalancesSkeleton />
-          </SkeletonSpace>
-        )}
-      </SectionBody>
-    </section>
+    <Card title="계좌 잔액" action={<HeadAction basis={basis} />}>
+      {state === 'ready' && <p className={styles.none}>계좌가 없어요</p>}
+      {state === 'failed' && <SectionFailure queries={queries} />}
+      {state === 'loading' && (
+        <SkeletonSpace shown={skeletonShown}>
+          <BalancesSkeleton />
+        </SkeletonSpace>
+      )}
+    </Card>
   )
 }
 
@@ -403,7 +361,7 @@ function Balances({ accounts, total }: { accounts: Account[]; total: number }) {
     .map((type) => accounts.filter((account) => account.type === type))
     .filter((group) => group.length > 0)
   return (
-    <dl className={`${styles.body} ${styles.sums}`}>
+    <dl className={styles.sums}>
       {groups.map((group) => (
         <div key={group[0].type} className={styles.balance}>
           <dt className={styles.balanceName}>{accountTypeNames[group[0].type]}</dt>
@@ -466,33 +424,25 @@ interface RecentSectionProps extends SectionProps {
  * 합계는 그날 전체다(작성자 판단 41). 저장하고 돌아와도 줄을 강조하지 않는다(C-01에 없다).
  */
 function RecentSection({ today, recent, accounts, categories, state, queries, skeletonShown }: RecentSectionProps) {
-  const headingId = useId()
   const names = useMemo(
     () => accounts && categories && nameBookOf(accounts, categories),
     [accounts, categories],
   )
   return (
-    <section aria-labelledby={headingId} className={styles.section}>
-      <SectionHead id={headingId} action={<AllTransactionsLink />}>
-        최근 거래
-      </SectionHead>
+    <Card title="최근 거래" action={<AllTransactionsLink />}>
       {state === 'ready' && <RecentList today={today} recent={recent!} names={names!} categories={categories!} />}
-      {state === 'failed' && (
-        <SectionBody>
-          <SectionFailure queries={queries} />
-        </SectionBody>
-      )}
+      {state === 'failed' && <SectionFailure queries={queries} />}
       {state === 'loading' && (
         <SkeletonSpace shown={skeletonShown}>
           <DayHeadSkeleton />
           <RowsSkeleton count={3} />
         </SkeletonSpace>
       )}
-    </section>
+    </Card>
   )
 }
 
-/** 머리 줄 오른쪽의 "모두 보기". 글자를 내용 오른쪽 선에 맞추고, 44px 누름 영역이 머리 줄 높이를 늘리지 않는다. */
+/** 카드 머리 오른쪽의 "모두 보기". 글자를 내용 오른쪽 선에 맞추고, 44px 누름 영역이 머리 높이를 늘리지 않는다. */
 function AllTransactionsLink() {
   return (
     <div className={styles.headAction}>
@@ -550,7 +500,7 @@ function RecentList({ today, recent, names, categories }: RecentListProps) {
 function NoTransactions() {
   const ledger = useCurrentLedger()
   return (
-    <div className={styles.inset}>
+    <div>
       {canEdit(ledger) ? (
         <EmptyState description="거래를 입력하면 여기에 보여요">
           <ButtonLink kind="primary" to="/transactions/new" onClick={holdKeyboard}>
