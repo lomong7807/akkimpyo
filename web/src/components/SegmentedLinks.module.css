@@ -1,0 +1,19 @@
+/* 칸의 모양은 SegmentedChoice.module.css의 것이다. 여기에는 링크와 글로 놓을 때 더할 것만 둔다 */
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-16);
+  text-decoration: none;
+}
+
+.link:active {
+  background-color: var(--color-press);
+}
+
+/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
+@media (hover: hover) {
+  .link:hover {
+    background-color: var(--color-press);
+  }
+}

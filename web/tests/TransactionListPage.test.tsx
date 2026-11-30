@@ -31,6 +31,7 @@ import {
 import { holdClock, passTime } from './support/testClock'
 import { savedOf, type Transactions } from './support/transactions'
 import { resetViewport, setViewportWidth } from './support/viewport'
+import { readWebFile } from './support/webFile'
 
 const CSS = 'src/features/transactions/TransactionList.module.css'
 const loading = '불러오고 있어요.'
@@ -333,12 +334,12 @@ describe('그 달의 수입·지출 합계', () => {
     expect(styleOf(totalOf('지출').firstElementChild!).color).toBe('var(--color-text)')
   })
 
-  it('이름은 보조 글자색 본문, 금액은 굵은 본문이다', async () => {
+  it('이름은 보조 글자색 본문, 금액은 합계 글자(--text-title)다(plan-b 5.1)', async () => {
     putNovember()
     await openList()
     const name = totals().querySelector('dt')!
     expect([styleOf(name).color, styleOf(name).font]).toEqual(['var(--color-text-secondary)', 'var(--text-body)'])
-    expect(styleOf(totalOf('수입')).font).toBe('var(--text-body-strong)')
+    expect(styleOf(totalOf('수입')).font).toBe('var(--text-title)')
   })
 
   it('휴대폰 배치는 두 줄(사이 8px)이고 금액이 오른쪽 끝에 붙는다', async () => {
@@ -359,22 +360,27 @@ describe('그 달의 수입·지출 합계', () => {
     expect(styleOf(totals()).columnGap).toBe('var(--space-24)')
   })
 
-  it('달 이동과 8px, 아래 24px에 1px 선을 긋는다', () => {
-    const rule = readCssRule(CSS, '.totals')
-    expect(rule).toContain('margin: var(--space-8) 0 0')
-    expect(rule).toContain('padding: 0 var(--space-16) var(--space-24)')
-    expect(rule).toContain('border-bottom: 1px solid var(--color-border)')
+  it('합계는 머리 없는 카드 안에 있고 달 이동과 8px이다. 선과 합계 자신의 안쪽 여백은 없다(plan-b 4절·6.2)', async () => {
+    putNovember()
+    await openList()
+    const card = totals().parentElement!
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    expect(within(card).queryByRole('heading')).toBeNull()
+    expect(readCssRule(CSS, '.totalsCard')).toContain('margin-top: var(--space-8)')
+    // 목록(dl)의 기본 바깥 여백만 지운다
+    expect(readCssRule(CSS, '.totals')).not.toMatch(/border|padding/)
+    expect(readCssRule(CSS, '.totals')).toContain('margin: 0;')
   })
 
-  it('선은 휴대폰 배치에서 화면 끝까지, 768px부터 내용 폭이다(계좌 목록과 같다)', async () => {
+  it('카드는 휴대폰 배치에서도 내용의 좌우 여백 16px 안에 놓는다. 화면 끝까지 넓히지 않는다(plan-b 6.2)', async () => {
     putNovember()
     await openList()
     const history = main().firstElementChild!
     setViewportWidth(390)
-    expect(styleOf(history).marginInline).toBe('calc(-1 * var(--bleed))')
-    expect(styleOf(history).getPropertyValue('--bleed')).toBe('var(--space-16)')
-    setViewportWidth(768)
-    expect(styleOf(history).getPropertyValue('--bleed')).toBe('0px')
+    expect(styleOf(history).getPropertyValue('--bleed')).toBe('')
+    expect(readWebFile(CSS)).not.toMatch(/--bleed|margin-inline: calc\(-1/)
+    expect(styleOf(main()).getPropertyValue('--gutter')).toBe('var(--space-16)')
   })
 })
 
@@ -438,30 +444,92 @@ describe('날짜 묶음 머리(0.5)', () => {
     expect(styleOf(sums).columnGap).toBe('var(--space-12)')
   })
 
-  it('날짜는 본문 글자색 라벨이고, 날짜와 합계가 한 줄에 안 들어가면 합계가 다음 줄 오른쪽으로 내려간다', async () => {
+  it('카드 머리의 날짜는 보조 글자색 보조 글자이고, 날짜와 합계가 한 줄에 안 들어가면 합계가 다음 줄 오른쪽으로 내려간다(plan-b 6.2 그림)', async () => {
     putNovember()
     await openList()
     const heading = dayHeading('11월 25일 (수)')
-    expect([styleOf(heading).color, styleOf(heading).font]).toEqual(['var(--color-text)', 'var(--text-label)'])
+    expect([styleOf(heading).color, styleOf(heading).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
+    // 카드 밖(홈의 최근 거래)은 지금 그대로 본문 글자색 라벨이다
+    expect(readCssRule(CSS, '.date')).toContain('font: var(--text-label)')
     expect(styleOf(heading.parentElement!).flexWrap).toBe('wrap')
     expect(styleOf(heading.nextElementSibling!).marginInlineStart).toBe('auto')
     expect(styleOf(heading.nextElementSibling!).justifyContent).toBe('flex-end')
   })
 
-  it('스크롤하면 위에 붙는다: 휴대폰 배치는 상단 바 아래, 넓은 화면은 화면 위. 바탕은 화면 바탕색이고 선이 없다', async () => {
+  it('스크롤하면 위에 붙는다: 휴대폰 배치는 상단 바 아래, 넓은 화면은 화면 위. 바탕은 카드 면 색이고 선이 없다(plan-b 4절)', async () => {
     putNovember()
     await openList()
     const head = dayHeading('11월 26일 (목)').parentElement!
     expect(styleOf(head).position).toBe('sticky')
-    expect(styleOf(head).backgroundColor).toBe('var(--color-bg)')
+    expect(styleOf(head).backgroundColor).toBe('var(--color-surface)')
     expect(readCssRule(CSS, '.dayHead')).toContain('top: calc(var(--size-topbar) + env(safe-area-inset-top))')
     expect(readCssRule(CSS, '.dayHead')).not.toContain('border')
     setViewportWidth(1280)
     expect(styleOf(head).top).toBe('0px')
   })
 
-  it('머리는 위 16px, 아래 4px이다', () => {
+  it('머리는 위 16px, 아래 4px이고, 카드 안에서는 위가 카드 안쪽 여백 20px이다(plan-b 4절)', () => {
     expect(readCssRule(CSS, '.dayHead')).toContain('padding: var(--space-16) var(--row-inset, var(--space-16)) var(--space-4)')
+    expect(readCssRule(CSS, '.cardGroup .dayHead')).toContain('padding-top: var(--space-20)')
+  })
+})
+
+describe('날짜별 카드(plan-b 4절·6.2)', () => {
+  it('날짜마다 머리 없는 카드 하나다. 카드 머리 자리에 날짜와 그날 합계가 있고 그 아래 그날 줄이 있다', async () => {
+    putNovember()
+    await openList()
+    const cards = ['11월 26일 (목)', '11월 25일 (수)'].map((date) => {
+      const group = dayHeading(date).parentElement!.parentElement!
+      expect(group.contains(screen.getByRole('list', { name: date }))).toBe(true)
+      return group.parentElement!
+    })
+    expect(cards[0]).not.toBe(cards[1])
+    for (const card of cards) {
+      expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+      expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+      expect(card.getAttribute('aria-labelledby')).toBeNull()
+    }
+    expect(styleOf(cards[1]).marginTop).toBe('var(--space-12)')
+  })
+
+  it('줄은 카드 안쪽 여백 20px까지 닿고 위아래 12px이다. 누름 바탕과 초점 테두리는 카드 모서리 안에 그린다', () => {
+    const group = readCssRule(CSS, '.cardGroup')
+    expect(group).toContain('--row-inset: var(--space-20)')
+    expect(group).toContain('margin: calc(-1 * var(--space-20))')
+    expect(group).toContain('border-radius: var(--radius-16)')
+    expect(group).toContain('overflow: clip')
+    expect(readCssRule(CSS, '.cardGroup .row')).toContain('padding-block: var(--space-12)')
+    expect(readCssRule(CSS, '.cardGroup .row:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
+  })
+
+  it('첫 카드는 합계 카드와 12px이다', () => {
+    expect(readCssRule(CSS, '.days')).toContain('margin-top: var(--space-12)')
+  })
+})
+
+describe('목록 | 달력 전환(plan-b 6.2, B-6·B-7)', () => {
+  it('월 이동 오른쪽에 기존 고르기 모양의 전환이 있다. "목록"은 지금 화면이고 "달력"은 그 달의 달력으로 가는 링크다', async () => {
+    putNovember()
+    await openList()
+    const list = within(main()).getByText('목록')
+    const calendar = within(main()).getByRole('link', { name: '달력' })
+    expect(list.getAttribute('aria-current')).toBe('page')
+    expect(list.tagName).not.toBe('A')
+    expect(calendar.getAttribute('href')).toBe('/transactions/calendar?month=2026-11')
+    expect(list.parentElement).toBe(calendar.parentElement)
+    expect(list.parentElement!.className).toMatch(/_box_/)
+    expect(list.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const next = within(main()).getByRole('button', { name: '다음 달' })
+    expect(next.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('달력 아이콘 버튼은 없앴다. 전환에는 아이콘이 없다', async () => {
+    putNovember()
+    await openList()
+    const calendar = within(main()).getByRole('link', { name: '달력' })
+    expect(calendar.querySelector('svg')).toBeNull()
+    expect(calendar.textContent).toBe('달력')
+    expect(within(main()).getAllByRole('link', { name: '달력' })).toHaveLength(1)
   })
 })
 
@@ -481,13 +549,37 @@ describe('거래 줄(0.4)', () => {
     ])
   })
 
-  it('시각, 제목, 금액, "카테고리 · 계좌"를 보인다. 하위 카테고리면 하위 이름만이다', async () => {
+  it('제목, 금액, "카테고리 · 계좌 · 시각"을 보인다. 하위 카테고리면 하위 이름만이다(plan-b 6.2)', async () => {
     putNovember()
     await openList()
     expect(texts(rowsOf('11월 26일 (목)'))).toEqual([
-      '12:30올래국수외식 · 신한카드9,000원',
-      '08:10이름이 아주 길어서 한 줄에 다 들어가지 않는 가맹점 이름식비 · 급여통장19,500원',
+      '올래국수외식 · 신한카드 · 12:309,000원',
+      '이름이 아주 길어서 한 줄에 다 들어가지 않는 가맹점 이름식비 · 급여통장 · 08:1019,500원',
     ])
+  })
+
+  it('맨 앞은 카테고리 아이콘(40px 원, 화면 낭독기는 읽지 않음)이다. 하위 카테고리는 상위의 것, 이체와 미분류는 회색이다(plan-b 5.2)', async () => {
+    list.months.set('2026-11', [
+      expenseOf({ occurredOn: '2026-11-26', accountId: id.card, categoryId: id.dining, amount: 1000 }),
+      expenseOf({ occurredOn: '2026-11-26', accountId: id.card, categoryId: id.traffic, amount: 2000 }),
+      incomeOf({ occurredOn: '2026-11-26', accountId: id.salary, categoryId: id.bonus, amount: 3000 }),
+      expenseOf({ occurredOn: '2026-11-26', accountId: id.wallet, categoryId: id.expenseNone, amount: 4000 }),
+      transferOf({ occurredOn: '2026-11-26', fromAccountId: id.salary, toAccountId: id.card, amount: 5000 }),
+    ])
+    await openList()
+    const icons = rowsOf('11월 26일 (목)').map((row) => row.firstElementChild!)
+    expect(icons.map((icon) => styleOf(icon).getPropertyValue('--category-fg'))).toEqual([
+      'var(--color-category-food)',
+      'var(--color-category-transport)',
+      'var(--color-category-salary)',
+      'var(--color-category-neutral)',
+      'var(--color-category-neutral)',
+    ])
+    for (const icon of icons) {
+      expect(icon.getAttribute('aria-hidden')).toBe('true')
+      expect(styleOf(icon).width).toBe('var(--size-category-icon)')
+    }
+    expect(rowsOf('11월 26일 (목)').map((row) => row.getAttribute('aria-labelledby')!.split(' ').length)).toEqual([4, 4, 4, 4, 4])
   })
 
   it('가맹점이 없으면 카테고리 이름, 미분류면 "미분류"가 제목이다', async () => {
@@ -537,7 +629,7 @@ describe('거래 줄(0.4)', () => {
     const amount = within(row).getByText('25,000원')
     expect(styleOf(amount).color).toBe('var(--color-text-secondary)')
     expect(styleOf(amount).textDecoration).toBe('line-through')
-    expect(row.textContent).toBe('13:05김밥천국식비 · 지갑25,000원취소')
+    expect(row.textContent).toBe('김밥천국식비 · 지갑 · 13:0525,000원취소')
     const chip = within(row).getByText('취소')
     expect(styleOf(chip).borderRadius).toBe('var(--radius-full)')
     expect(readCssRule(CSS, '.status')).toContain('margin-top: var(--space-4)')
@@ -557,7 +649,7 @@ describe('거래 줄(0.4)', () => {
     list.months.set('2026-11', [refundOf(refundKind)])
     await openList()
     const [row] = rowsOf('11월 26일 (목)')
-    expect(row.textContent).toBe(`15:40올래국수식비 · 신한카드+12,000원${chip}`)
+    expect(row.textContent).toBe(`올래국수식비 · 신한카드 · 15:40+12,000원${chip}`)
     expect(styleOf(within(row).getByText('+12,000원')).color).toBe('var(--color-accent)')
     const shown = within(row).getByText(chip)
     expect([styleOf(shown).backgroundColor, styleOf(shown).color]).toEqual(['var(--color-border)', 'var(--color-text-secondary)'])
@@ -570,7 +662,7 @@ describe('거래 줄(0.4)', () => {
     const [row] = rowsOf('11월 26일 (목)')
     const amount = within(row).getByText('+12,000원')
     expect([styleOf(amount).color, styleOf(amount).textDecoration]).toEqual(['var(--color-text-secondary)', 'line-through'])
-    expect(row.textContent).toBe('15:40올래국수식비 · 신한카드+12,000원취소환불')
+    expect(row.textContent).toBe('올래국수식비 · 신한카드 · 15:40+12,000원취소환불')
     const status = within(row).getByText('취소').parentElement!
     expect([...status.children].map((chip) => chip.textContent)).toEqual(['취소', '환불'])
     expect(readCssRule(CSS, '.status')).toContain('flex-wrap: wrap')
@@ -582,7 +674,7 @@ describe('거래 줄(0.4)', () => {
     // undefined인 칸은 JSON에 실리지 않는다(전에 받아 기기에 남긴 사본의 모양)
     list.months.set('2026-11', [{ ...refundOf('REFUND'), refundKind: null }, { ...refundOf('REFUND'), refundKind: undefined }])
     await openList()
-    expect(texts(rowsOf('11월 26일 (목)'))).toEqual(['15:40올래국수식비 · 신한카드12,000원', '15:40올래국수식비 · 신한카드12,000원'])
+    expect(texts(rowsOf('11월 26일 (목)'))).toEqual(['올래국수식비 · 신한카드 · 15:4012,000원', '올래국수식비 · 신한카드 · 15:4012,000원'])
   })
 
   it('시각이 없으면 시각 자리를 비운다', async () => {
@@ -648,18 +740,31 @@ describe('거래 줄(0.4)', () => {
     expect(styleOf(title).font).toBe('var(--text-body)')
     expect(styleOf(row.querySelector('[class*="first"]')!).columnGap).toBe('var(--space-12)')
     const amount = row.querySelector('[class*="amount"]')!
-    expect([styleOf(amount).font, styleOf(amount).marginInlineStart]).toEqual(['var(--text-body)', 'auto'])
+    // 본문 금액(plan-b 5.1)은 굵기 토큰이 600뿐이라 굵은 본문이다(B-1, #423과 같다)
+    expect([styleOf(amount).font, styleOf(amount).marginInlineStart]).toEqual(['var(--text-body-strong)', 'auto'])
   })
 
-  it('시각 칸은 40px, 보조 글자색 보조 글자, 고정폭 숫자이고 제목과 12px이다', async () => {
+  it('아이콘 칸은 40px이고 제목과 12px이며 줄 가운데에 놓는다. 시각은 둘째 줄 끝의 보조 글자색 보조 글자, 고정폭 숫자다(plan-b 6.2)', async () => {
     putNovember()
     await openList()
     const [row] = rowsOf('11월 26일 (목)')
-    const time = row.firstElementChild!
-    expect(styleOf(row).gridTemplateColumns).toBe('var(--space-40) minmax(0, 1fr)')
+    const time = row.querySelector('[id$="-time"]')!
+    expect(styleOf(row).gridTemplateColumns).toBe('var(--size-category-icon) minmax(0, 1fr)')
     expect(styleOf(row).columnGap).toBe('var(--space-12)')
+    expect(styleOf(row).alignItems).toBe('center')
+    expect(row.querySelector('[id$="-detail"]')!.contains(time)).toBe(true)
+    expect(time.parentElement!.getAttribute('aria-hidden')).toBe('true')
+    expect(time.parentElement!.textContent).toBe(' · 12:30')
     expect([styleOf(time).color, styleOf(time).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
     expect(time.classList).toContain('tabular-nums')
+  })
+
+  it('시각이 없는 줄은 둘째 줄에 " · "를 붙이지 않는다', async () => {
+    putNovember()
+    await openList()
+    const bus = rowsOf('11월 25일 (수)').find((row) => row.textContent!.startsWith('교통'))!
+    expect(bus.querySelector('[id$="-detail"]')!.textContent).toBe('교통 · 신한카드')
+    expect(bus.querySelector('[id$="-time"]')).toBeNull()
   })
 
   it('둘째 줄은 보조 글자색 보조 글자다', async () => {
@@ -852,9 +957,15 @@ describe('첫 불러오기', () => {
     await passTime(350)
     expect(screen.getByText(loading)).toBeTruthy()
     const shape = main().querySelector('div[aria-hidden="true"]')!
-    const kinds = [...shape.children].map((child) => /_(totals|dayHead|row)_/.exec(child.className)?.[1])
+    const parts = shape.querySelectorAll('[class*="_totals_"], [class*="_dayHead_"], [class*="_row_"]')
+    const kinds = [...parts].map((part) => /_(totals|dayHead|row)_/.exec(part.className)?.[1])
     expect(kinds).toEqual(['totals', 'dayHead', 'row', 'row', 'row', 'row', 'row'])
-    expect(shape.firstElementChild!.children).toHaveLength(2)
+    expect(parts[0].children).toHaveLength(2)
+    // 합계와 날짜 묶음은 실제처럼 각각 카드 안이다(plan-b 6.2)
+    expect([...shape.children].map((child) => child.firstElementChild!.className)).toEqual([
+      expect.stringMatching(/_card_/),
+      expect.stringMatching(/_card_/),
+    ])
     expect(monthButton('이전 달')).not.toBeNull()
     slow.answer(HttpResponse.json(pageOf('2026-11', Object.values(november()), 0, 50)))
     await screen.findAllByText('수입')
@@ -868,8 +979,8 @@ describe('첫 불러오기', () => {
     await screen.findByRole('heading', { level: 1 })
     await passTime(350)
     const shape = main().querySelector('div[aria-hidden="true"]')!
-    const row = shape.lastElementChild!
-    // 시각 칸, 제목과 금액의 첫 줄, 둘째 줄
+    const row = [...shape.querySelectorAll('[class*="_row_"]')].at(-1)!
+    // 아이콘 칸(plan-b 6.2), 제목과 금액의 첫 줄, 둘째 줄
     expect(row.children).toHaveLength(2)
     expect(row.children[1].children).toHaveLength(2)
     const [first, second] = row.children[1].children
@@ -1078,7 +1189,8 @@ describe('저장한 뒤 돌아오면', () => {
     await waitFor(() => expect(savedRow()?.className).toMatch(/_highlighted_/))
     expect(pageRequests().length).toBeGreaterThan(requestsBefore)
     expect(allRows().filter((row) => /_highlighted_/.test(row.className))).toHaveLength(1)
-    expect(styleOf(savedRow()!).backgroundColor).toBe('var(--color-surface)')
+    // 카드 면(surface) 위라 화면 바탕색으로 칠한다(카드 밖의 강조와 같은 면 차이)
+    expect(styleOf(savedRow()!).backgroundColor).toBe('var(--color-bg)')
     await passTime(1100)
     expect(savedRow()!.className).not.toMatch(/_highlighted_/)
   })
@@ -1087,6 +1199,9 @@ describe('저장한 뒤 돌아오면', () => {
     const rule = readCssRule(CSS, '.highlighted')
     expect(rule).toContain('background-color: var(--color-surface)')
     expect(rule).not.toMatch(/transition|animation/)
+    const inCard = readCssRule(CSS, '.cardGroup .highlighted')
+    expect(inCard).toContain('background-color: var(--color-bg)')
+    expect(inCard).not.toMatch(/transition|animation/)
   })
 
   it('다른 달의 거래면 보던 달을 그대로 두고 토스트만 보인다', async () => {
@@ -1113,17 +1228,20 @@ describe('저장한 뒤 돌아오면', () => {
     expect(savedRow()!.className).not.toMatch(/_highlighted_/)
   })
 
-  it('강조 자리는 휴대폰 배치에서 줄 전체 폭, 768px부터 내용 폭이다', async () => {
+  it('강조 자리는 휴대폰 배치와 넓은 화면 모두 날짜 카드의 한 끝에서 다른 끝까지다(plan-b 6.2)', async () => {
     putNovember()
     await openList()
-    const history = main().firstElementChild!
     const [row] = rowsOf('11월 26일 (목)')
-    setViewportWidth(390)
-    expect(styleOf(history).marginInline).toBe('calc(-1 * var(--bleed))')
+    const group = row.closest('ul')!.parentElement!
+    expect(group.className).toMatch(/_cardGroup_/)
     expect(row.className).toMatch(/_row_/)
     expect(readCssRule(CSS, '.row')).toContain('padding: var(--space-8) var(--row-inset, var(--space-16))')
-    setViewportWidth(1280)
-    expect(styleOf(history).getPropertyValue('--bleed')).toBe('0px')
+    for (const width of [390, 1280]) {
+      setViewportWidth(width)
+      expect(styleOf(group).getPropertyValue('--row-inset')).toBe('var(--space-20)')
+      expect(styleOf(group).overflow).toBe('clip')
+    }
+    expect(readCssRule(CSS, '.cardGroup')).toContain('margin: calc(-1 * var(--space-20))')
   })
 })
 

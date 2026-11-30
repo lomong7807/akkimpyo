@@ -261,6 +261,23 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     )
   })
 
+  it('어두운 화면에서는 고른 칸 양옆의 칸 사이 선을 입력칸 테두리 색으로 긋는다(plan-b B-6). 밝은 화면은 그대로다', () => {
+    const css = readWebFile(CSS)
+    const sides = (root: string) =>
+      [
+        `${root} .option[aria-checked='true'] + .option`,
+        `${root} .option + .option[aria-checked='true']`,
+        `${root} .option[aria-current='page'] + .option`,
+        `${root} .option + .option[aria-current='page']`,
+      ].join(',\n')
+    const declaration = ' {\n    border-inline-start-color: var(--color-border-strong);\n  }'
+    expect(css).toContain(
+      `@media (prefers-color-scheme: dark) {\n  ${sides(":root:not([data-theme='light'])").replaceAll('\n', '\n  ')}${declaration}\n}`,
+    )
+    expect(css).toContain(`${sides(":root[data-theme='dark']")} {\n  border-inline-start-color: var(--color-border-strong);\n}`)
+    expect(css.match(/border-inline-start-color/g)).toHaveLength(2)
+  })
+
   it('고른 칸은 누르거나 마우스를 올려도 그대로이고, 칸은 작아지지 않는다. 비활성 모양은 없다', () => {
     const css = readWebFile(CSS)
     expect(css.match(/:(active|hover)/g)).toHaveLength(2)
