@@ -6,7 +6,7 @@ import { Link } from './Link'
 interface CardProps {
   /** 카드 머리. 카드 구역의 이름이 된다 */
   title: string
-  /** 머리 오른쪽의 이동 화살표나 "모두 보기" */
+  /** 머리 오른쪽의 이동 화살표나 "모두 보기". 링크 카드(to)에서는 링크 안에 놓이므로 버튼·링크 같은 누를 수 있는 것을 넣지 않는다 */
   action?: ReactNode
   /** 주면 카드 전체가 이 주소로 가는 링크다(링크 카드) */
   to?: To
