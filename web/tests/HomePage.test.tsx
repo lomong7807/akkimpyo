@@ -640,18 +640,18 @@ describe('최근 거래(F-113)', () => {
     expect(dayHeadings()).toEqual(['11월 28일 (토)', '11월 26일 (목)'])
   })
 
-  it('줄은 내역과 같은 구성이다: 시각, 제목, 금액(금액 색), 둘째 줄, 취소 표시. 누르면 상세로 간다', async () => {
+  it('줄은 내역과 같은 구성이다: 카테고리 아이콘, 제목, 금액(금액 색), "카테고리 · 계좌 · 시각", 취소 표시(plan-b 6.2). 누르면 상세로 간다', async () => {
     const { lunch } = putTransactions()
     detail.put(lunch)
     const opened = await openHome()
     const row = within(recentRegion()).getByRole('link', { name: /^올래국수/ })
     expect(row.getAttribute('href')).toBe(`/transactions/${lunch.id}`)
-    expect(row.textContent).toBe('12:30올래국수외식 · 신한카드9,000원')
+    expect(row.textContent).toBe('올래국수외식 · 신한카드 · 12:309,000원')
     const day25 = within(recentRegion()).getByRole('list', { name: '11월 25일 (수)' })
     // 시각 없는 두 건은 id 역순(나중에 만든 버스가 먼저)이다
     expect(within(day25).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      '18:00급여급여 · 급여통장+3,200,000원',
-      '13:05김밥천국식비 · 지갑25,000원취소',
+      '급여급여 · 급여통장 · 18:00+3,200,000원',
+      '김밥천국식비 · 지갑 · 13:0525,000원취소',
       '교통교통 · 신한카드20,000원',
       '이체급여통장에서 신한카드로450,000원',
     ])
@@ -669,19 +669,19 @@ describe('최근 거래(F-113)', () => {
     await openHome()
     const links = within(within(recentRegion()).getByRole('list', { name: '11월 26일 (목)' })).getAllByRole('link')
     expect(links.map((link) => link.textContent)).toEqual([
-      '15:40올래국수식비 · 신한카드+12,000원환불',
-      '09:00모임 회비식비 · 신한카드+3,000원돌려받음',
+      '올래국수식비 · 신한카드 · 15:40+12,000원환불',
+      '모임 회비식비 · 신한카드 · 09:00+3,000원돌려받음',
     ])
     expect(styleOf(within(links[0]).getByText('+12,000원')).color).toBe('var(--color-accent)')
     expect(styleOf(within(links[1]).getByText('+3,000원')).color).toBe('var(--color-accent)')
   })
 
-  it('줄의 금액은 text-body이고 내역의 줄과 같은 CSS를 쓴다', async () => {
+  it('줄의 금액은 text-body-strong이고 내역의 줄과 같은 CSS를 쓴다(plan-b 5.1)', async () => {
     putTransactions()
     await openHome()
     const row = within(recentRegion()).getByRole('link', { name: /^올래국수/ })
     const amount = within(row).getByText('9,000원').parentElement!
-    expect(styleOf(amount).font).toBe('var(--text-body)')
+    expect(styleOf(amount).font).toBe('var(--text-body-strong)')
     expect(row.className).toMatch(/row/)
   })
 

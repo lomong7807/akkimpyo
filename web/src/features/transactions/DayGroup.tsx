@@ -1,9 +1,12 @@
 import { useId } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
+import Card from '../../components/Card'
+import CategoryIcon from '../../components/CategoryIcon'
 import { Link } from '../../components/Link'
 import StatusChip from '../../components/StatusChip'
 import { formatDate } from '../../lib/calendarDate'
+import { transferLook } from '../categories/categoryLook'
 import { PENDING_PATH } from '../sync/useSyncState'
 import { detailOf, titleOf, type NameBook } from './listedText'
 import type { ShownTransaction } from './pendingTransactions'
@@ -11,8 +14,8 @@ import type { DayTotal } from './transactions'
 import styles from './TransactionList.module.css'
 
 /*
- * 날짜 묶음 머리(0.5)와 거래 줄(0.4). 내역(D-01)과 홈의 최근 거래(C-01)가 같은 것을 쓴다.
- * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 넓은 화면 홈은 0).
+ * 날짜 묶음 머리(0.5)와 거래 줄(0.4). 내역(D-01)과 홈의 최근 거래(C-01), 달력(D-02)이 같은 것을 쓴다.
+ * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 넓은 화면 홈은 0, 내역의 날짜 카드는 20px).
  */
 
 interface DayGroupProps {
@@ -30,14 +33,16 @@ interface DayGroupProps {
   preventScrollReset?: boolean
   /** 날짜 머리의 제목 단계. 화면 이름(h1) 바로 아래면 2, 구역 제목(h2) 아래면 3이다. 모양은 같다. */
   headingLevel: 2 | 3
+  /** 날짜마다 머리 없는 카드 하나로 묶는다(내역, plan-b 6.2). 카드 머리 자리에 날짜와 그날 합계를 둔다 */
+  card?: boolean
 }
 
 export function DayGroup(props: DayGroupProps) {
-  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel } = props
+  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel, card = false } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
-  return (
-    <div>
+  const group = (
+    <div className={card ? styles.cardGroup : undefined}>
       <div className={styles.dayHead}>
         <Heading id={headingId} className={styles.date}>
           {formatDate(date, today)}
@@ -62,6 +67,7 @@ export function DayGroup(props: DayGroupProps) {
       )}
     </div>
   )
+  return card ? <Card>{group}</Card> : group
 }
 
 /**
@@ -108,8 +114,10 @@ interface TransactionRowProps {
 }
 
 /**
- * 거래 줄(0.4). 줄 전체가 상세로 가는 링크다. 링크 이름은 aria-labelledby로 제목 전체, 금액, 날짜(묶음 머리), 시각,
+ * 거래 줄(0.4, plan-b 6.2). 줄 전체가 상세로 가는 링크다. 링크 이름은 aria-labelledby로 제목 전체, 금액, 날짜(묶음 머리), 시각,
  * 둘째 줄, 상태를 차례로 잇는다. 말줄임으로 잘린 제목도 화면 읽기에는 다 읽힌다.
+ * 맨 앞은 카테고리 아이콘이고(이체는 이체 아이콘) 화면 읽기에는 없다. 시각은 둘째 줄 끝에 " · 12:30"으로 붙이되 화면 읽기에는
+ * 지금처럼 날짜 다음에 한 번만 읽히도록 덧붙인 글을 숨기고 시각만 이름에 잇는다.
  * 기기에 쌓여 아직 서버에 없는 줄은 셋째 줄에 표시 칩 "보내지 않음"을 붙이고(C-01 (10), D-01 (11)), 서버가 거부한 줄은 그 자리에
  * 오류 칩 "보낼 수 없음"을 붙인다(D-01 (11), designer #235 Q2). 칩은 "취소"와 같은 자리다(0.4, designer #234 B). 이 줄은 서버에
  * 없어 상세를 열 수 없으므로 누르면 보내지 않은 입력 목록(B-05)으로 간다(0.4, C-01 (10), 작성자 판단 42, #236).
@@ -121,6 +129,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
   const id = useId()
   const title = titleOf(transaction, names)
   const detail = detailOf(transaction, names)
+  const look = transaction.type === 'TRANSFER' ? transferLook : names.look(transaction.categoryId)
   const time = transaction.occurredTime
   const canceled = transaction.status === 'CANCELED'
   const refund = transaction.type === 'TRANSFER' || !transaction.refundKind ? undefined : refundChips[transaction.refundKind]
@@ -150,18 +159,24 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
   const className = highlighted || selected ? `${styles.row} ${styles.highlighted}` : styles.row
   const content = (
     <>
-      <span id={`${id}-time`} className={`${styles.time} tabular-nums`}>
-        {time ?? ''}
-      </span>
+      <CategoryIcon {...look} size="large" />
       <span className={styles.body}>
         <span className={styles.first}>
           <span className={styles.lead}>
             <span id={`${id}-title`} className={styles.title}>
               {title}
             </span>
-            {detail && (
+            {(detail || time) && (
               <span id={`${id}-detail`} className={styles.detail}>
                 {detail}
+                {time && (
+                  <span aria-hidden="true">
+                    {detail && ' · '}
+                    <span id={`${id}-time`} className={`${styles.time} tabular-nums`}>
+                      {time}
+                    </span>
+                  </span>
+                )}
               </span>
             )}
           </span>

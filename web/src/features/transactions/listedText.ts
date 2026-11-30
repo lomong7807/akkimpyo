@@ -1,6 +1,7 @@
 import { towardParticle } from '../../lib/particle'
 import type { Account } from '../accounts/accounts'
 import type { Category } from '../categories/categories'
+import { categoryLookOf, uncategorizedLook, type CategoryLook } from '../categories/categoryLook'
 import type { ListedTransaction } from './transactions'
 
 /** 미분류 카테고리의 이름. 미분류는 이름이 아니라 system 표시로 안다. */
@@ -13,6 +14,8 @@ export interface NameBook {
   category(id: string): string | undefined
   /** 하위 카테고리면 상위 이름을 괄호로 붙인다: "외식 (식비)"(D-06 (5)). */
   categoryWithParent(id: string): string | undefined
+  /** 줄의 카테고리 아이콘(plan-b 5.2). 하위 카테고리는 상위의 것이고, 미분류와 목록에 없는 id는 미분류의 것이다. */
+  look(id: string): CategoryLook
 }
 
 export function nameBookOf(accounts: Account[], categories: Category[]): NameBook {
@@ -23,10 +26,17 @@ export function nameBookOf(accounts: Account[], categories: Category[]): NameBoo
   )
   const categoryNames = new Map([...topNames, ...childNames.map(({ id, name }) => [id, name] as const)])
   const withParent = new Map([...topNames, ...childNames.map(({ id, name, parent }) => [id, `${name} (${parent})`] as const)])
+  const looks = new Map(
+    categories.flatMap((top) => {
+      const look = top.system ? uncategorizedLook : categoryLookOf(top.kind, top.name)
+      return [[top.id, look] as const, ...top.children.map((child) => [child.id, look] as const)]
+    }),
+  )
   return {
     account: (id) => accountNames.get(id),
     category: (id) => categoryNames.get(id),
     categoryWithParent: (id) => withParent.get(id),
+    look: (id) => looks.get(id) ?? uncategorizedLook,
   }
 }
 

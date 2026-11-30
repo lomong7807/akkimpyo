@@ -42,6 +42,26 @@ describe('카드 (plan-b 4절)', () => {
   it('카드 사이는 12px이다', () => {
     expect(readCssRule(CSS, '.card + .card')).toContain('margin-top: var(--space-12)')
   })
+
+  it('머리를 주지 않으면 머리와 구역 이름 없이 같은 카드 면에 내용만 둔다(내역의 합계·날짜 카드, plan-b 6.2)', () => {
+    const { container } = render(
+      <>
+        <Card>
+          <p>수입</p>
+        </Card>
+        <Card>
+          <p>11월 27일</p>
+        </Card>
+      </>,
+    )
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('region')).toBeNull()
+    const [first, second] = container.children
+    expect(first.textContent).toBe('수입')
+    expect(styleOf(first).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(first).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(second).marginTop).toBe('var(--space-12)')
+  })
 })
 
 describe('링크 카드', () => {

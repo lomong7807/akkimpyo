@@ -4,11 +4,12 @@ import { Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'r
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
+import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
-import { CalendarBlank } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
+import SegmentedLinks from '../../components/SegmentedLinks'
 import { SidePaneContext } from '../../components/sidePane'
 import { formatMonth, isMonth, monthOf, moveMonth, selectableMonths, today } from '../../lib/calendarDate'
 import { parseAccounts } from '../accounts/accounts'
@@ -151,14 +152,12 @@ export default function TransactionListPage() {
               onMove={move}
             />
           </div>
-          {/* 켠 필터는 넘기지 않는다(F-222) */}
-          <ButtonLink
-            kind="icon"
-            icon={CalendarBlank}
-            aria-label="달력"
-            to={calendarAddressOf(month)}
-            state={{ listKey }}
-          />
+          {/* 목록 | 달력 전환(plan-b 6.2, B-6). 켠 필터는 넘기지 않는다(F-222) */}
+          <div className={styles.viewSwitch}>
+            <SegmentedLinks
+              items={[{ label: '목록' }, { label: '달력', to: calendarAddressOf(month), state: { listKey } }]}
+            />
+          </div>
         </div>
         <MonthTransactions
           key={month}
@@ -364,7 +363,7 @@ function MonthContent(props: MonthContentProps) {
   return (
     <>
       <Totals totals={totals} basis={basis} />
-      <div ref={list}>
+      <div ref={list} className={styles.days}>
         {groups.map((group) => (
           <DayGroup
             key={group.date}
@@ -377,6 +376,7 @@ function MonthContent(props: MonthContentProps) {
             selected={selected}
             preventScrollReset={preventScrollReset}
             headingLevel={2}
+            card
           />
         ))}
       </div>
@@ -402,22 +402,27 @@ function Totals({ totals, basis }: { totals: IncomeAndExpense; basis: number | u
   )
 }
 
+/** 합계 카드(plan-b 6.2). 머리 없는 카드다 */
 function TotalFigures({ totals }: { totals: IncomeAndExpense }) {
   return (
-    <dl className={styles.totals}>
-      <div className={styles.total}>
-        <dt className={styles.totalName}>수입</dt>
-        <dd className={styles.totalAmount}>
-          <Amount kind={totalKind('income', totals.income)} value={totals.income} />
-        </dd>
-      </div>
-      <div className={styles.total}>
-        <dt className={styles.totalName}>지출</dt>
-        <dd className={styles.totalAmount}>
-          <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-        </dd>
-      </div>
-    </dl>
+    <div className={styles.totalsCard}>
+      <Card>
+        <dl className={styles.totals}>
+          <div className={styles.total}>
+            <dt className={styles.totalName}>수입</dt>
+            <dd className={styles.totalAmount}>
+              <Amount kind={totalKind('income', totals.income)} value={totals.income} />
+            </dd>
+          </div>
+          <div className={styles.total}>
+            <dt className={styles.totalName}>지출</dt>
+            <dd className={styles.totalAmount}>
+              <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
+            </dd>
+          </div>
+        </dl>
+      </Card>
+    </div>
   )
 }
 
