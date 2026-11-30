@@ -2,9 +2,10 @@
   margin-block: var(--space-24) var(--space-8);
 }
 
-/* 빈 상태의 글 위 40px에는 고르기 아래의 8px이 든다 */
+/* 빈 상태의 글 위 40px에는 고르기 아래의 8px이 든다. 아래 미분류 카드와는 24px 띄운다 */
 .empty {
   margin-top: calc(-1 * var(--space-8));
+  margin-bottom: var(--space-24);
 }
 
 .list {
@@ -17,9 +18,11 @@
   padding-inline-start: var(--space-16);
 }
 
+/* 줄은 [아이콘 40 · 이름]이고 간격은 카테고리 고르기 판의 줄과 같다(plan-b 6.4, 6.5). 줄 좌우 여백은 카드의 안쪽 여백이다 */
 .row {
   display: flex;
   align-items: center;
+  gap: var(--space-12);
   min-height: var(--size-row);
   padding-block: var(--space-8);
 }
@@ -29,21 +32,9 @@
   overflow-wrap: anywhere;
 }
 
-/* 휴대폰 배치에서는 내용의 좌우 여백만큼 넓혀 선이 화면 끝까지 닿게 한다 */
-.fixed {
+/* 미분류는 위 목록과 선 없이 여백으로 나눈다. 카드 안에는 구분선을 두지 않는다(plan-b 4절) */
+.fixed:not(:first-child) {
   margin-top: var(--space-24);
-  margin-inline: calc(-1 * var(--space-16));
-  padding-top: var(--space-24);
-  padding-inline: var(--space-16);
-  border-top: 1px solid var(--color-border);
-}
-
-/* 내용을 가운데로 모으는 폭에서는 선이 내용 폭에 맞는다 */
-@media (width >= 768px) {
-  .fixed {
-    margin-inline: 0;
-    padding-inline: 0;
-  }
 }
 
 /* 글자를 키워 한 줄에 들어가지 않으면 칩이 글 아래로 내려간다 */
@@ -60,4 +51,11 @@
 .helper {
   color: var(--color-text-secondary);
   font: var(--text-secondary);
+}
+
+/* 뼈대 줄의 아이콘 자리. 비워 두어 내용으로 바뀔 때 이름이 밀리지 않는다 */
+.iconSpace {
+  flex: none;
+  width: var(--size-category-icon);
+  height: var(--size-category-icon);
 }
