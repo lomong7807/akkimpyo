@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import type { SetupServer } from 'msw/node'
 import { expect } from 'vitest'
 import { setDeviceClock } from './clock'
@@ -98,6 +98,8 @@ export async function rowOf(item: Item): Promise<HTMLAnchorElement> {
 export async function untilEditForm() {
   await waitFor(() => expect(editHeading()).toBeTruthy())
   await waitFor(() => expect(amount().value).not.toBe(''))
+  // 조각이 와서 그린 것은 act 밖이라 연결 신호 구독(useConnection) effect가 아직일 수 있다. 마저 돌린다
+  await act(async () => {})
 }
 
 /** 상세가 그려질 때까지 기다린다. */
