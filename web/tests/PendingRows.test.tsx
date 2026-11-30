@@ -138,9 +138,9 @@ describe('내역(D-01)', () => {
     expect(titles()).toEqual(['서버의 점심', '시각 없는 대기', '아침의 대기', '서버의 급여'])
     expect(chipIn(rowOf('시각 없는 대기'))).not.toBeNull()
     expect(chipIn(rowOf('서버의 점심'))).toBeNull()
-    // 둘째 줄(카테고리 · 계좌)은 그대로이고, 칩은 그 아래 "취소" 칩과 같은 자리(셋째 줄)에 있다(0.4)
+    // 둘째 줄(카테고리 · 계좌 · 시각, plan-b 6.2)은 서버 거래와 같고, 칩은 그 아래 "취소" 칩과 같은 자리(셋째 줄)에 있다(0.4)
     const row = rowOf('아침의 대기')
-    expect(row.querySelector('[class*="_detail_"]')!.textContent).toBe('미분류 · 급여통장')
+    expect(row.querySelector('[class*="_detail_"]')!.textContent).toBe('미분류 · 급여통장 · 09:00')
     expect(chipIn(row)!.closest('[class*="_status_"]')!.textContent).toBe('보내지 않음')
   })
 

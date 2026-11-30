@@ -89,6 +89,17 @@ describe('두 칸 배치(L-10)', () => {
     expect(within(main().children[0] as HTMLElement).getByRole('heading', { level: 1, name: '11월' })).toBeTruthy()
   })
 
+  it('두 칸은 본문 폭(60rem) 안에 둔다(plan-b B-4). 계좌(G-01)의 두 칸은 지금처럼 내용 영역 전체 폭이다', async () => {
+    put('2026-11', expense('김밥천국'))
+    await openList()
+    setViewportWidth(1280)
+    expect(styleOf(main()).getPropertyValue('--content-width')).toBe('var(--width-content-wide)')
+    cleanup()
+    await openApp('/accounts')
+    await screen.findByText('계좌를 고르면 여기에 자세히 보여요')
+    expect(styleOf(main()).getPropertyValue('--content-width')).toBe('100%')
+  })
+
   it('오른쪽 칸은 처음에 "거래를 고르면 여기에 자세히 보여요"를 보조 글자색으로 가운데에 둔다', async () => {
     put('2026-11', expense('김밥천국'))
     await openList()
@@ -130,7 +141,8 @@ describe('줄을 누르면 오른쪽 칸에 상세(D-06)', () => {
     expect(rowOf('김밥천국').getAttribute('aria-current')).toBe('page')
     expect(rowOf('김밥천국').className).toMatch(/_highlighted_/)
     setViewportWidth(1280)
-    expect(styleOf(rowOf('김밥천국')).backgroundColor).toBe('var(--color-surface)')
+    // 날짜 카드(면 색) 위라 화면 바탕색으로 칠한다(plan-b 6.2)
+    expect(styleOf(rowOf('김밥천국')).backgroundColor).toBe('var(--color-bg)')
     await opened.user.click(rowOf('올래국수'))
     await waitFor(() => expect(rowOf('올래국수').getAttribute('aria-current')).toBe('page'))
     expect(rowOf('김밥천국').getAttribute('aria-current')).toBeNull()

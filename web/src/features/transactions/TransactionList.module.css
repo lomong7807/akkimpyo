@@ -1,29 +1,13 @@
-/*
- * 휴대폰 배치에서는 내용의 좌우 여백만큼 넓혀, 합계 아래 선과 강조한 줄의 바탕이 화면 끝까지 닿게 한다.
- * 글은 안쪽 여백 16px로 내용의 선에 맞춘다.
- */
-.history {
-  --bleed: var(--space-16);
-
-  margin-inline: calc(-1 * var(--bleed));
-}
-
-/* 내용을 가운데로 모으는 폭에서는 선과 줄의 바탕이 내용 폭에 맞는다(계좌 목록과 같다) */
-@media (width >= 768px) {
-  .history {
-    --bleed: 0px;
-  }
-}
-
 /* 상단 바 아래 8px. 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다 */
 .monthNavigation {
   margin: var(--space-8) var(--space-4) 0;
 }
 
-/* 월 이동과 그 오른쪽의 달력 버튼(D-01 (1)(2)). 달 이름은 월 이동의 남은 폭 가운데다 */
+/* 월 이동과 그 오른쪽의 목록 | 달력 전환(D-01 (1)(2), plan-b 6.2). 달 이름은 월 이동의 남은 폭 가운데다 */
 .monthBar {
   display: flex;
   align-items: center;
+  min-height: var(--size-field);
 }
 
 .monthMove {
@@ -31,14 +15,22 @@
   min-width: 0;
 }
 
-/* 휴대폰 배치는 두 줄이다 */
+/* 전환은 버튼처럼 바깥 여백이 없으므로 아래 카드의 오른쪽 끝에 맞춘다 */
+.viewSwitch {
+  margin-inline-end: calc(-1 * var(--space-4));
+}
+
+/* 합계 카드(plan-b 6.2). 상단 바 아래 월 이동과 8px */
+.totalsCard {
+  margin-top: var(--space-8);
+}
+
+/* 휴대폰 배치는 두 줄이다. 여백은 카드가 준다 */
 .totals {
   display: flex;
   flex-direction: column;
   row-gap: var(--space-8);
-  margin: var(--space-8) 0 0;
-  padding: 0 var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--color-border);
+  margin: 0;
 }
 
 /* 이름이 왼쪽, 금액이 오른쪽 끝이다. 금액이 줄에 안 들어가면 다음 줄 오른쪽으로 내린다 */
@@ -57,7 +49,7 @@
 .totalAmount {
   margin: 0;
   margin-inline-start: auto;
-  font: var(--text-body-strong);
+  font: var(--text-title);
   text-align: end;
 }
 
@@ -144,15 +136,20 @@
   list-style: none;
 }
 
+/* 날짜별 카드의 묶음(plan-b 6.2). 첫 카드는 합계 카드와 12px, 카드 사이도 12px(Card)이다 */
+.days {
+  margin-top: var(--space-12);
+}
+
 /*
- * 거래 줄(0.4): 시각 칸 40px, 시각과 제목 사이 12px. 시각은 제목의 첫 줄과 글자 아래선을 맞춘다.
+ * 거래 줄(0.4, plan-b 6.2): 카테고리 아이콘 칸 40px, 아이콘과 제목 사이 12px. 아이콘은 줄 가운데에 놓는다.
  * 좌우 여백은 16px이고, 면으로 감싸지 않은 칸에 놓는 곳(넓은 화면 홈, designer 2026-11-24)은 --row-inset을 0으로 둔다.
  * 날짜 묶음 머리도 같은 값을 쓴다.
  */
 .row {
   display: grid;
-  grid-template-columns: var(--space-40) minmax(0, 1fr);
-  align-items: baseline;
+  grid-template-columns: var(--size-category-icon) minmax(0, 1fr);
+  align-items: center;
   column-gap: var(--space-12);
   min-height: var(--size-row);
   padding: var(--space-8) var(--row-inset, var(--space-16));
@@ -164,6 +161,38 @@
 /* 저장한 뒤 돌아온 줄. 움직임 없이 1초 동안 면 색이다 */
 .highlighted {
   background-color: var(--color-surface);
+}
+
+/*
+ * 내역의 날짜별 카드(plan-b 4절·6.2). 카드의 안쪽 여백을 되돌려 줄의 누름·강조 바탕이 카드 끝까지 닿게 하고,
+ * 글은 카드 안쪽 여백 20px에 맞춘다. 바탕은 카드 모서리를 따라 자른다. 스크롤 상자를 만들지 않아(clip) 머리는 위에 붙는다.
+ */
+.cardGroup {
+  --row-inset: var(--space-20);
+
+  margin: calc(-1 * var(--space-20));
+  padding-bottom: var(--space-8);
+  border-radius: var(--radius-16);
+  overflow: clip;
+}
+
+.cardGroup .dayHead {
+  padding-top: var(--space-20);
+  background-color: var(--color-surface);
+}
+
+.cardGroup .date {
+  color: var(--color-text-secondary);
+  font: var(--text-secondary);
+}
+
+.cardGroup .row {
+  padding-block: var(--space-12);
+}
+
+/* 카드 면 위라 강조는 화면 바탕색이다 */
+.cardGroup .highlighted {
+  background-color: var(--color-bg);
 }
 
 .row:active {
@@ -188,6 +217,12 @@
   }
 }
 
+/* 카드가 모서리를 따라 자르므로 넓은 화면에서도 안쪽에 그린다 */
+.cardGroup .row:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+/* 둘째 줄 끝의 시각 */
 .time {
   color: var(--color-text-secondary);
   font: var(--text-secondary);
@@ -230,10 +265,11 @@
   white-space: nowrap;
 }
 
+/* 굵기 토큰이 600뿐이라 굵은 본문이다(plan-b 5.1, B-1) */
 .amount {
   flex: 0 1 auto;
   margin-inline-start: auto;
-  font: var(--text-body);
+  font: var(--text-body-strong);
   text-align: end;
 }
 
@@ -286,13 +322,13 @@
 /* 연결이 없을 때 합계 머리 오른쪽의 "10:42 기준"(D-01 네트워크 오류, 보조 글자 13px). 바로 아래 합계와 4px */
 .basis {
   margin: var(--space-8) 0 0;
-  padding: 0 var(--space-16);
+  padding: 0 var(--space-20);
   color: var(--color-text-secondary);
   font: var(--text-caption);
   text-align: end;
 }
 
-.basis + .totals {
+.basis + .totalsCard {
   margin-top: var(--space-4);
 }
 

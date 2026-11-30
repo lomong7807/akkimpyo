@@ -43,19 +43,24 @@ describe('카드 (plan-b 4절)', () => {
     expect(readCssRule(CSS, '.card + .card')).toContain('margin-top: var(--space-12)')
   })
 
-  it('머리가 없으면 구역이 아닌 흰 카드 하나이고 머리 줄이 없다', () => {
+  it('머리를 주지 않으면 머리와 구역 이름 없이 같은 카드 면에 내용만 둔다(내역의 합계·날짜 카드, plan-b 6.2)', () => {
     const { container } = render(
-      <Card>
-        <p>한 줄 입력</p>
-      </Card>,
+      <>
+        <Card>
+          <p>수입</p>
+        </Card>
+        <Card>
+          <p>11월 27일</p>
+        </Card>
+      </>,
     )
-    const card = container.firstElementChild!
-    expect(card.tagName).toBe('DIV')
-    expect(card.className).toContain('card')
-    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
-    expect(card.textContent).toBe('한 줄 입력')
-    expect(screen.queryByRole('region')).toBeNull()
     expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('region')).toBeNull()
+    const [first, second] = container.children
+    expect(first.textContent).toBe('수입')
+    expect(styleOf(first).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(first).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(second).marginTop).toBe('var(--space-12)')
   })
 
   it('머리와 오른쪽 것이 한 줄에 안 들어가면(글자 200% 등) 오른쪽 것이 다음 줄로 간다', () => {
