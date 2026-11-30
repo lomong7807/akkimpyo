@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { readWebFile } from './support/webFile'
 
-// 값은 docs/design/tokens.md와 글자 그대로 같아야 한다.
+// 값은 docs/design/tokens.md와 글자 그대로 같아야 한다. B안이 더하거나 바꾼 값은 docs/design/plan-b.md 2절을 따른다.
 const colors = {
   '--color-bg': ['#F6F7F8', '#0F1214'],
   '--color-surface': ['#FFFFFF', '#181C1F'],
@@ -29,7 +29,9 @@ const shadows = {
 
 /** 글자 토큰: [굵기, 크기(px), 줄 높이(px)] */
 const texts = {
-  '--text-hero': [700, 32, 40],
+  '--text-hero': [700, 36, 44],
+  '--text-amount-input': [700, 32, 40],
+  '--text-card-title': [700, 17, 24],
   '--text-title': [700, 20, 28],
   '--text-body': [400, 16, 24],
   '--text-body-strong': [600, 16, 24],
@@ -43,6 +45,7 @@ const spaces = {
   '--space-8': 8,
   '--space-12': 12,
   '--space-16': 16,
+  '--space-20': 20,
   '--space-24': 24,
   '--space-32': 32,
   '--space-40': 40,
@@ -67,7 +70,7 @@ const sizes = {
 
 const widths = {
   '--width-content-narrow': 640,
-  '--width-content-wide': 720,
+  '--width-content-wide': 960,
   '--width-auth': 400,
   '--width-sidebar': 240,
   '--width-list-min': 360,
@@ -179,8 +182,14 @@ describe('글자', () => {
     expect(tokensIn()(name)).toBe(`${weight} ${rem(size)}/${rem(line)} var(--font-family)`)
   })
 
-  it('글자 단계는 7개뿐이다', () => {
+  it('글자 단계는 9개뿐이다', () => {
     expect(declaredNames('--text-')).toEqual(Object.keys(texts).sort())
+  })
+
+  it('금액 뒤 "원"은 0.8em이고 큰 숫자의 글자 사이는 -0.03em이다(plan-b 2절)', () => {
+    const token = tokensIn()
+    expect(token('--font-size-unit')).toBe('0.8em')
+    expect(token('--letter-spacing-amount')).toBe('-0.03em')
   })
 
   it('글꼴은 Pretendard Variable이고 대체 글꼴 순서는 설계서 2.3과 같다', () => {
@@ -199,16 +208,17 @@ describe('간격, 모서리, 크기, 선', () => {
     expect(declaredNames('--height-')).toEqual(Object.keys(heights).sort())
   })
 
-  it('간격은 척도의 일곱 값뿐이다', () => {
+  it('간격은 척도의 여덟 값뿐이다', () => {
     expect(declaredNames('--space-')).toEqual(Object.keys(spaces).sort())
   })
 
-  it('모서리는 10px, 12px, 완전히 둥글게 세 값뿐이다', () => {
+  it('모서리는 10px, 12px, 16px, 완전히 둥글게 네 값뿐이다', () => {
     const token = tokensIn()
     expect(token('--radius-10')).toBe(rem(10))
     expect(token('--radius-12')).toBe(rem(12))
+    expect(token('--radius-16')).toBe(rem(16))
     expect(token('--radius-full')).toBe('9999px')
-    expect(declaredNames('--radius-')).toHaveLength(3)
+    expect(declaredNames('--radius-')).toHaveLength(4)
   })
 
   it('초점 테두리와 강조 선의 2px는 변수로 있다 (T-1)', () => {
