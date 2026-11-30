@@ -81,5 +81,5 @@
 
 /* 견본 위 이름표의 컴포넌트 이름(#450). 상태 이름보다 진하게 둔다 */
 .component {
-  color: var(--color-accent);
+  color: var(--color-text);
 }
