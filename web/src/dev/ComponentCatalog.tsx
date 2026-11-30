@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import Amount from '../components/Amount'
 import AmountField from '../components/AmountField'
@@ -41,6 +41,7 @@ import styles from './ComponentCatalog.module.css'
  * 컴포넌트 카탈로그(#449). 개발 모드에서만 열리는 /dev/components에 web/src/components의 공통 컴포넌트를 상태별로 늘어놓는다.
  * 밝음과 어둠은 앱의 테마 방식(:root의 data-theme)으로 바꾸고 주소의 ?theme=dark가 어둠이다. 화면 사진(#450)이 같게 나오도록 시계와
  * 견본 데이터를 고정한다. 묶음은 id·data-testid가 catalog-{이름}, 견본은 data-testid가 sample-{이름}이다. 초점을 스스로 옮기는 것(달력, 고르기 목록, 창)은 칸이나 버튼으로 연다.
+ * 견본 위에는 "컴포넌트 이름 · 상태" 이름표를 단다(#450). 이름은 web/src/components의 export 이름이다.
  */
 
 /** 견본이 보는 지금: 2026-11-12 목요일 12:00(Asia/Seoul) */
@@ -118,8 +119,8 @@ function Section({ id, title, children }: { id: string; title: string; children:
   )
 }
 
-/** 견본 하나: [data-testid의 sample- 뒤 이름, 상태 이름, 견본]. 이름이 -pressed로 끝나면 눌린 모양으로 멈춰 그린다. */
-type Entry = readonly [id: string, state: string, sample: ReactNode]
+/** 견본 하나: [data-testid의 sample- 뒤 이름, 컴포넌트 이름, 상태 이름, 견본]. 이름이 -pressed로 끝나면 눌린 모양으로 멈춰 그린다. */
+type Entry = readonly [id: string, component: string, state: string, sample: ReactNode]
 
 /** 견본 묶음. plain이면 흰 면 없이 바탕 위에 그린다(스스로 흰 면을 가진 카드와 목록). */
 function Group({ title, plain = false, entries }: { title: string; plain?: boolean; entries: readonly Entry[] }) {
@@ -127,9 +128,9 @@ function Group({ title, plain = false, entries }: { title: string; plain?: boole
     <div className={styles.group}>
       <h3 className={styles.groupTitle}>{title}</h3>
       <div className={styles.samples}>
-        {entries.map(([id, state, sample]) => (
+        {entries.map(([id, component, state, sample]) => (
           <div key={id} className={styles.sample} data-testid={`sample-${id}`}>
-            <p className={styles.state}>{state}</p>
+            <p className={styles.state}><span className={styles.component}>{component}</span> · {state}</p>
             <div className={plain ? styles.stage : `${styles.stage} ${styles.surface}`} {...(id.endsWith('-pressed') ? { [PRESSED_ATTRIBUTE]: '' } : {})}>
               {sample}
             </div>
@@ -144,7 +145,7 @@ const buttonStates = { default: '기본', pressed: '눌림', disabled: '비활�
 
 /** 버튼 견본을 상태마다 만든다. 종류마다 해당하는 상태만 준다. */
 function buttonEntries(name: string, states: readonly (keyof typeof buttonStates)[], draw: (props: { disabled: boolean; busy: boolean }) => ReactNode): Entry[] {
-  return states.map((state) => [`button-${name}-${state}`, buttonStates[state], draw({ disabled: state === 'disabled', busy: state === 'busy' })])
+  return states.map((state) => [`button-${name}-${state}`, 'Button', buttonStates[state], draw({ disabled: state === 'disabled', busy: state === 'busy' })])
 }
 
 function ButtonsSection({ here }: { here: Here }) {
@@ -167,7 +168,7 @@ function ButtonsSection({ here }: { here: Here }) {
         ...buttonEntries('square', ['default', 'disabled'], (state) => (
           <Button kind="square" aria-label="1,000원 더하기" {...state} onClick={noop}>+1천</Button>
         )),
-        ['button-link-default', '기본', <ButtonLink kind="secondary" to={here('catalog-buttons')}>버튼 모양 링크</ButtonLink>],
+        ['button-link-default', 'ButtonLink', '기본', <ButtonLink kind="secondary" to={here('catalog-buttons')}>버튼 모양 링크</ButtonLink>],
       ]} />
     </Section>
   )
@@ -229,28 +230,28 @@ function FieldsSection() {
   return (
     <Section id="fields" title="입력칸">
       <Group title="TextField, PasswordField, TextAreaField" entries={[
-        ['text-field-empty', '빈 상태', <TextSample label="거래처" optional initial="" placeholder="어디에서 썼나요" />],
-        ['text-field-default', '기본', <TextSample label="거래처" optional help="20자까지 쓸 수 있어요." initial="동네 빵집" max={20} />],
-        ['text-field-error', '오류', <TextSample label="장부 이름" initial="" error="장부 이름을 입력해 주세요." />],
-        ['password-field-default', '기본', <PasswordSample />],
-        ['text-area-field-default', '기본', <TextAreaSample />],
-        ['text-area-field-error', '오류', <TextAreaSample error="메모를 저장하지 못했어요." />],
+        ['text-field-empty', 'TextField', '빈 상태', <TextSample label="거래처" optional initial="" placeholder="어디에서 썼나요" />],
+        ['text-field-default', 'TextField', '기본', <TextSample label="거래처" optional help="20자까지 쓸 수 있어요." initial="동네 빵집" max={20} />],
+        ['text-field-error', 'TextField', '오류', <TextSample label="장부 이름" initial="" error="장부 이름을 입력해 주세요." />],
+        ['password-field-default', 'PasswordField', '기본', <PasswordSample />],
+        ['text-area-field-default', 'TextAreaField', '기본', <TextAreaSample />],
+        ['text-area-field-error', 'TextAreaField', '오류', <TextAreaSample error="메모를 저장하지 못했어요." />],
       ]} />
       <Group title="AmountField" entries={[
-        ['amount-field-empty', '빈 상태', <AmountSample />],
-        ['amount-field-default', '기본', <AmountSample initial={12000} />],
-        ['amount-field-large', '기본 (큰 글자, 부호)', <AmountSample initial={12000} size="large" signed />],
-        ['amount-field-error', '오류', <AmountSample error="금액을 입력해 주세요." />],
-        ['amount-field-read-only', '읽기 전용', <AmountSample initial={12000} readOnly />],
+        ['amount-field-empty', 'AmountField', '빈 상태', <AmountSample />],
+        ['amount-field-default', 'AmountField', '기본', <AmountSample initial={12000} />],
+        ['amount-field-large', 'AmountField', '기본 (큰 글자, 부호)', <AmountSample initial={12000} size="large" signed />],
+        ['amount-field-error', 'AmountField', '오류', <AmountSample error="금액을 입력해 주세요." />],
+        ['amount-field-read-only', 'AmountField', '읽기 전용', <AmountSample initial={12000} readOnly />],
       ]} />
       <Group title="PickerField, DateField, TimeField" entries={[
-        ['picker-field-default', '기본', <PickerSample initial="식비" />],
-        ['picker-field-error', '오류', <PickerSample initial="" error="카테고리를 골라 주세요." />],
-        ['picker-field-read-only', '읽기 전용', <PickerSample initial="카페·간식" readOnly />],
-        ['date-field-default', '기본', <DateSample />],
-        ['date-field-read-only', '읽기 전용', <DateSample readOnly />],
-        ['time-field-default', '기본', <TimeSample initial="12:30" />],
-        ['time-field-empty', '빈 상태', <TimeSample initial="" />],
+        ['picker-field-default', 'PickerField', '기본', <PickerSample initial="식비" />],
+        ['picker-field-error', 'PickerField', '오류', <PickerSample initial="" error="카테고리를 골라 주세요." />],
+        ['picker-field-read-only', 'PickerField', '읽기 전용', <PickerSample initial="카페·간식" readOnly />],
+        ['date-field-default', 'DateField', '기본', <DateSample />],
+        ['date-field-read-only', 'DateField', '읽기 전용', <DateSample readOnly />],
+        ['time-field-default', 'TimeField', '기본', <TimeSample initial="12:30" />],
+        ['time-field-empty', 'TimeField', '빈 상태', <TimeSample initial="" />],
       ]} />
     </Section>
   )
@@ -263,6 +264,15 @@ function KindChoice({ readOnly }: { readOnly?: boolean }) {
   return <SegmentedChoice label="유형" options={kindOptions} value={value} onChange={setValue} readOnly={readOnly} />
 }
 
+/** 안에서 고르지 않은 첫 링크 칸만 눌린 모양으로 멈춘다. 칸마다 속성을 줄 수 없는 SwitchRow의 눌림 견본에 쓴다(#450). */
+function PressUnselectedLink({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    ref.current?.querySelector('a:not([aria-current])')?.setAttribute(PRESSED_ATTRIBUTE, '')
+  }, [])
+  return <div ref={ref}>{children}</div>
+}
+
 function ChoicesSection({ here }: { here: Here }) {
   const links = [{ label: '월별' }, { label: '카테고리별', to: here('catalog-choices') }]
   const views = [{ label: '목록', to: here('switch-list') }, { label: '달력', to: here('switch-calendar') }]
@@ -270,20 +280,20 @@ function ChoicesSection({ here }: { here: Here }) {
   return (
     <Section id="choices" title="고르기와 이동">
       <Group title="SegmentedChoice" entries={[
-        ['segmented-choice-default', '기본', <KindChoice />],
-        ['segmented-choice-pressed', '눌림 (고르지 않은 칸)', <KindChoice />],
-        ['segmented-choice-read-only', '읽기 전용', <KindChoice readOnly />],
+        ['segmented-choice-default', 'SegmentedChoice', '기본', <KindChoice />],
+        ['segmented-choice-pressed', 'SegmentedChoice', '눌림 (고르지 않은 칸)', <KindChoice />],
+        ['segmented-choice-read-only', 'SegmentedChoice', '읽기 전용', <KindChoice readOnly />],
       ]} />
       <Group title="SegmentedLinks, SwitchRow" entries={[
-        ['segmented-links-default', '기본', <SegmentedLinks items={links} />],
-        ['segmented-links-pressed', '눌림', <SegmentedLinks items={links} />],
-        ['switch-row-default', '기본', <SwitchRow label="보기" items={views} current={views[0].to} />],
-        ['switch-row-pressed', '눌림', <SwitchRow label="보기" items={views} current={views[0].to} />],
+        ['segmented-links-default', 'SegmentedLinks', '기본', <SegmentedLinks items={links} />],
+        ['segmented-links-pressed', 'SegmentedLinks', '눌림', <SegmentedLinks items={links} />],
+        ['switch-row-default', 'SwitchRow', '기본', <SwitchRow label="보기" items={views} current={views[0].label} />],
+        ['switch-row-pressed-cell', 'SwitchRow', '눌림 (고르지 않은 칸)', <PressUnselectedLink><SwitchRow label="보기" items={views} current={views[0].label} /></PressUnselectedLink>],
       ]} />
       <Group title="MonthNavigation" entries={[
-        ['month-navigation-default', '기본', month('2026-06', '6월')],
-        ['month-navigation-first', '처음 달', month('2025-01', '2025년 1월')],
-        ['month-navigation-last', '마지막 달', month('2026-11', '11월')],
+        ['month-navigation-default', 'MonthNavigation', '기본', month('2026-06', '6월')],
+        ['month-navigation-first', 'MonthNavigation', '처음 달', month('2025-01', '2025년 1월')],
+        ['month-navigation-last', 'MonthNavigation', '마지막 달', month('2026-11', '11월')],
       ]} />
     </Section>
   )
@@ -298,24 +308,24 @@ function ListsSection({ here }: { here: Here }) {
   return (
     <Section id="lists" title="목록과 카드">
       <Group title="ListGroup, ListLink, ListButton" plain entries={[
-        ['list-default', '기본', (
+        ['list-default', 'ListGroup, ListLink, ListButton', '기본', (
           <ListGroup>
             {accounts}
             <ListLink icon={icons.Tag} to={here('list-categories')}>카테고리</ListLink>
             <ListButton icon={icons.SignOut} onClick={noop}>로그아웃</ListButton>
           </ListGroup>
         )],
-        ['list-pressed', '눌림', <ListGroup>{accounts}</ListGroup>],
+        ['list-pressed', 'ListGroup, ListLink', '눌림', <ListGroup>{accounts}</ListGroup>],
       ]} />
       <Group title="Card" plain entries={[
-        ['card-default', '기본', <Card title="이번 달 지출"><Amount kind="expense" value={482000} /></Card>],
-        ['card-action', '기본 (머리 오른쪽 버튼)', <Card title="최근 거래" action={<Button kind="text" onClick={noop}>모두 보기</Button>}><p className={styles.text}>점심 식사 12,000원</p></Card>],
-        ['card-link', '기본 (링크 카드)', accountCard],
-        ['card-link-pressed', '눌림 (링크 카드)', accountCard],
+        ['card-default', 'Card', '기본', <Card title="이번 달 지출"><Amount kind="expense" value={482000} /></Card>],
+        ['card-action', 'Card', '기본 (머리 오른쪽 버튼)', <Card title="최근 거래" action={<Button kind="text" onClick={noop}>모두 보기</Button>}><p className={styles.text}>점심 식사 12,000원</p></Card>],
+        ['card-link', 'Card', '기본 (링크 카드)', accountCard],
+        ['card-link-pressed', 'Card', '눌림 (링크 카드)', accountCard],
       ]} />
       <Group title="CategoryIcon" entries={[
-        ['category-icon-large', 'large', categoryRow('large')],
-        ['category-icon-small', 'small', categoryRow('small')],
+        ['category-icon-large', 'CategoryIcon', 'large', categoryRow('large')],
+        ['category-icon-small', 'CategoryIcon', 'small', categoryRow('small')],
       ]} />
     </Section>
   )
@@ -328,20 +338,20 @@ function ValuesSection() {
   return (
     <Section id="values" title="금액과 표시">
       <Group title="Amount" entries={[
-        ['amount-expense', '지출', <Amount kind="expense" value={12000} />],
-        ['amount-income', '수입', <Amount kind="income" value={3200000} />],
-        ['amount-transfer', '이체', <Amount kind="transfer" value={500000} />],
-        ['amount-canceled', '취소한 지출', <Amount kind="expense" value={12000} canceled />],
-        ['amount-balance', '잔액', <Amount kind="balance" value={1234567} />],
-        ['amount-balance-negative', '잔액 (음수)', <Amount kind="balance" value={-50000} />],
-        ['amount-difference', '차액', <Amount kind="difference" value={30000} />],
+        ['amount-expense', 'Amount', '지출', <Amount kind="expense" value={12000} />],
+        ['amount-income', 'Amount', '수입', <Amount kind="income" value={3200000} />],
+        ['amount-transfer', 'Amount', '이체', <Amount kind="transfer" value={500000} />],
+        ['amount-canceled', 'Amount', '취소한 지출', <Amount kind="expense" value={12000} canceled />],
+        ['amount-balance', 'Amount', '잔액', <Amount kind="balance" value={1234567} />],
+        ['amount-balance-negative', 'Amount', '잔액 (음수)', <Amount kind="balance" value={-50000} />],
+        ['amount-difference', 'Amount', '차액', <Amount kind="difference" value={30000} />],
       ]} />
       <Group title="StatusChip, Icon" entries={[
-        ['status-chip-default', '기본', <StatusChip>반복</StatusChip>],
-        ['status-chip-danger', '오류', <StatusChip danger>저장 안 됨</StatusChip>],
-        ['status-chip-wrap', '줄바꿈', <StatusChip wrap>다른 기기에서 고친 거래와 겹쳐 확인이 필요해요</StatusChip>],
-        ['icon-24', '24px', iconRow(24)],
-        ['icon-20', '20px', iconRow(20)],
+        ['status-chip-default', 'StatusChip', '기본', <StatusChip>반복</StatusChip>],
+        ['status-chip-danger', 'StatusChip', '오류', <StatusChip danger>저장 안 됨</StatusChip>],
+        ['status-chip-wrap', 'StatusChip', '줄바꿈', <StatusChip wrap>다른 기기에서 고친 거래와 겹쳐 확인이 필요해요</StatusChip>],
+        ['icon-24', 'Icon', '24px', iconRow(24)],
+        ['icon-20', 'Icon', '20px', iconRow(20)],
       ]} />
     </Section>
   )
@@ -352,28 +362,28 @@ function MessagesSection({ here }: { here: Here }) {
   return (
     <Section id="messages" title="안내와 오류">
       <Group title="Notice, DisabledReason" entries={[
-        ['notice-default', '기본', <Notice>이 장부는 읽기만 할 수 있어요.</Notice>],
-        ['notice-detail', '기본 (자세히)', <Notice detail="장부 주인이 권한을 바꾸면 고칠 수 있어요.">이 장부는 읽기만 할 수 있어요.</Notice>],
-        ['disabled-reason-default', '비활성 이유', <DisabledReason>연결이 없어 지금은 저장할 수 없어요.</DisabledReason>],
+        ['notice-default', 'Notice', '기본', <Notice>이 장부는 읽기만 할 수 있어요.</Notice>],
+        ['notice-detail', 'Notice', '기본 (자세히)', <Notice detail="장부 주인이 권한을 바꾸면 고칠 수 있어요.">이 장부는 읽기만 할 수 있어요.</Notice>],
+        ['disabled-reason-default', 'DisabledReason', '비활성 이유', <DisabledReason>연결이 없어 지금은 저장할 수 없어요.</DisabledReason>],
       ]} />
       <Group title="EmptyState, ScreenMessage" entries={[
-        ['empty-state-default', '빈 상태', <EmptyState description="이번 달 거래가 없어요." />],
-        ['empty-state-action', '빈 상태 (버튼)', <EmptyState description="아직 자산이 없어요."><Button kind="secondary" onClick={noop}>자산 추가</Button></EmptyState>],
-        ['screen-message-default', '기본', (
+        ['empty-state-default', 'EmptyState', '빈 상태', <EmptyState description="이번 달 거래가 없어요." />],
+        ['empty-state-action', 'EmptyState', '빈 상태 (버튼)', <EmptyState description="아직 자산이 없어요."><Button kind="secondary" onClick={noop}>자산 추가</Button></EmptyState>],
+        ['screen-message-default', 'ScreenMessage', '기본', (
           <ScreenMessage title="찾는 화면이 없어요" description="주소가 바뀌었거나 지워진 화면이에요." headingLevel={2}>
             <ButtonLink kind="secondary" to={here('catalog-messages')}>홈으로</ButtonLink>
           </ScreenMessage>
         )],
       ]} />
       <Group title="ErrorMessage, RetryMessage, LoadFailure" entries={[
-        ['error-message-default', '오류', <ErrorMessage>금액을 입력해 주세요.</ErrorMessage>],
-        ['retry-message-default', '오류 (다시 시도)', <RetryMessage onRetry={noop}>{failed}</RetryMessage>],
-        ['retry-message-busy', '처리 중', <RetryMessage onRetry={noop} busy>{failed}</RetryMessage>],
-        ['retry-message-disabled', '비활성', <RetryMessage onRetry={noop} disabled>{failed}</RetryMessage>],
-        ['retry-message-link', '오류 (링크)', <RetryMessage to={here('catalog-messages')} actionLabel="다시 로그인">로그인이 끝났어요.</RetryMessage>],
-        ['load-failure-default', '오류', <LoadFailure onRetry={noop} headingLevel={2} />],
-        ['load-failure-busy', '처리 중', <LoadFailure onRetry={noop} busy headingLevel={2} />],
-        ['load-failure-offline', '오류 (연결 없음)', <LoadFailure onRetry={noop} offline headingLevel={2} />],
+        ['error-message-default', 'ErrorMessage', '오류', <ErrorMessage>금액을 입력해 주세요.</ErrorMessage>],
+        ['retry-message-default', 'RetryMessage', '오류 (다시 시도)', <RetryMessage onRetry={noop}>{failed}</RetryMessage>],
+        ['retry-message-busy', 'RetryMessage', '처리 중', <RetryMessage onRetry={noop} busy>{failed}</RetryMessage>],
+        ['retry-message-disabled', 'RetryMessage', '비활성', <RetryMessage onRetry={noop} disabled>{failed}</RetryMessage>],
+        ['retry-message-link', 'RetryMessage', '오류 (링크)', <RetryMessage to={here('catalog-messages')} actionLabel="다시 로그인">로그인이 끝났어요.</RetryMessage>],
+        ['load-failure-default', 'LoadFailure', '오류', <LoadFailure onRetry={noop} headingLevel={2} />],
+        ['load-failure-busy', 'LoadFailure', '처리 중', <LoadFailure onRetry={noop} busy headingLevel={2} />],
+        ['load-failure-offline', 'LoadFailure', '오류 (연결 없음)', <LoadFailure onRetry={noop} offline headingLevel={2} />],
       ]} />
     </Section>
   )
@@ -386,9 +396,9 @@ function LoadingSection() {
   return (
     <Section id="loading" title="불러오는 중">
       <Group title="SkeletonBar, Skeleton, FieldsSkeleton" entries={[
-        ['skeleton-bars', 'name, amount', <div className={styles.bars}>{(['hero', 'title', 'body', 'label'] as const).map(barRow)}</div>],
-        ['skeleton-default', '불러오는 중 (0.3초 뒤 보임)', <Skeleton>{barRow('body')}</Skeleton>],
-        ['fields-skeleton-default', '불러오는 중 (0.3초 뒤 보임)', <FieldsSkeleton><FieldSkeleton /><ValueSkeleton /></FieldsSkeleton>],
+        ['skeleton-bars', 'SkeletonBar', 'name, amount', <div className={styles.bars}>{(['hero', 'title', 'body', 'label'] as const).map(barRow)}</div>],
+        ['skeleton-default', 'Skeleton', '불러오는 중 (0.3초 뒤 보임)', <Skeleton>{barRow('body')}</Skeleton>],
+        ['fields-skeleton-default', 'FieldsSkeleton, FieldSkeleton, ValueSkeleton', '불러오는 중 (0.3초 뒤 보임)', <FieldsSkeleton><FieldSkeleton /><ValueSkeleton /></FieldsSkeleton>],
       ]} />
     </Section>
   )
@@ -400,13 +410,19 @@ const dialogButtons = [
   ['confirm-disabled', '비활성', '누를 수 없는 확인 창 열기'], ['bottom-sheet', '기본', '바닥 시트 열기'], ['center-dialog', '기본', '가운데 창 열기'],
 ] as const
 
+/** 여는 버튼 견본의 이름표: 그 버튼이 여는 창의 컴포넌트 */
+function dialogComponent(sample: (typeof dialogButtons)[number][0]) {
+  if (sample === 'bottom-sheet') return 'BottomSheet'
+  return sample === 'center-dialog' ? 'CenterDialog' : 'ConfirmDialog'
+}
+
 function DialogsSection() {
   const [open, setOpen] = useState<(typeof dialogButtons)[number][0]>()
   const close = () => setOpen(undefined)
   return (
     <Section id="dialogs" title="창">
       <Group title="ConfirmDialog, BottomSheet, CenterDialog" entries={dialogButtons.map(([sample, state, label]): Entry => (
-        [`dialog-${sample}`, state, <Button kind="secondary" data-testid={`open-${sample}`} onClick={() => setOpen(sample)}>{label}</Button>]
+        [`dialog-${sample}`, dialogComponent(sample), state, <Button kind="secondary" data-testid={`open-${sample}`} onClick={() => setOpen(sample)}>{label}</Button>]
       ))} />
       <ConfirmDialog
         open={open?.startsWith('confirm') ?? false} title="거래를 삭제할까요?" description="삭제한 거래는 되돌릴 수 없어요."

@@ -1,4 +1,4 @@
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../src/app/routes'
 import { renderRoutes } from './support/renderRoutes'
@@ -21,6 +21,39 @@ describe('컴포넌트 카탈로그 (#449)', () => {
       expect(screen.getByTestId(`catalog-${section}`)).toBeTruthy()
     }
     expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('견본마다 위에 "컴포넌트 이름 · 상태" 이름표를 단다 (#450)', async () => {
+    installMatchMedia(390)
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const samples = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="sample-"]'))
+    expect(samples.length).toBeGreaterThan(50)
+    for (const sample of samples) {
+      // 이름표는 견본의 첫 줄이다. 이름은 web/src/components의 export 이름이고 여럿이면 쉼표로 잇는다
+      expect(sample.firstElementChild?.textContent, sample.dataset.testid).toMatch(/^[A-Z]\w*(, [A-Z]\w*)* · \S/)
+    }
+    // 한 묶음에 컴포넌트가 여럿인 곳
+    expect(within(screen.getByTestId('sample-switch-row-default')).getByText('SwitchRow')).toBeTruthy()
+    expect(within(screen.getByTestId('sample-segmented-links-default')).getByText('SegmentedLinks')).toBeTruthy()
+    expect(within(screen.getByTestId('sample-password-field-default')).getByText('PasswordField')).toBeTruthy()
+    expect(within(screen.getByTestId('sample-dialog-bottom-sheet')).getByText('BottomSheet')).toBeTruthy()
+  })
+
+  it('SwitchRow 견본은 고른 칸(목록)을 보이고, 눌림 견본은 고르지 않은 칸(달력)만 누른다 (#450)', async () => {
+    installMatchMedia(390)
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const row = within(screen.getByTestId('sample-switch-row-default'))
+    expect(row.getByRole('link', { name: '목록' }).getAttribute('aria-current')).toBe('page')
+    expect(row.getByRole('link', { name: '달력' }).hasAttribute('aria-current')).toBe(false)
+
+    const pressed = within(screen.getByTestId('sample-switch-row-pressed-cell'))
+    expect(pressed.getByRole('link', { name: '목록' }).getAttribute('aria-current')).toBe('page')
+    expect(pressed.getByRole('link', { name: '목록' }).closest('[data-catalog-pressed]')).toBeNull()
+    expect(pressed.getByRole('link', { name: '달력' }).hasAttribute('data-catalog-pressed')).toBe(true)
   })
 
   it('운영 빌드에서는 카탈로그 주소가 라우트에 없다', async () => {

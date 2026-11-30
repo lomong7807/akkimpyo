@@ -71,6 +71,58 @@ Playwright로 web 화면을 실제 브라우저에서 돌린다. 무엇을 여�
 | `tests/login.spec.ts` | 비밀번호 보기 버튼이 칸을 보이게 했다가 다시 가린다 | A-02 요소 (3) |
 | `tests/signup.spec.ts` | 비밀번호 확인이 다르면 가입을 보내지 않고 그 칸에 "비밀번호가 서로 달라요"를 보이고 초점을 옮긴다 | A-03 예외 처리 "입력값 오류" |
 | `tests/signup.spec.ts` | 표시 이름이 20자를 넘으면 가입을 보내지 않고 그 칸에 "1자부터 20자까지 쓸 수 있어요"를 보이고 초점을 옮긴다 | A-03 예외 처리 "입력값 오류" |
+| `tests/component-catalog.spec.ts` | 컴포넌트 카탈로그(`/dev/components`)를 밝은·어두운 화면으로 열어 묶음 8개(버튼, 입력칸, 고르기와 이동, 목록과 카드, 금액과 표시, 안내와 오류, 불러오는 중, 창)를 기준 이미지와 견준다. 리눅스에서만 돈다(아래 "화면 사진 비교") | #450, 공통 컴포넌트 카탈로그 #449 |
+| `tests/component-catalog.spec.ts` | 달력, 고르기 목록, 확인 창 4가지(기본, 처리 중, 실패, 누를 수 없음), 바닥 시트, 가운데 창을 하나씩 열어 화면 전체를 기준 이미지와 견준다 | #450 |
+
+
+## 화면 사진 비교
+
+`tests/component-catalog.spec.ts`는 `toHaveScreenshot`으로 카탈로그를 기준 이미지와 견준다. 공통 컴포넌트의 모양이 바뀌면 실패한다.
+
+- 기준 이미지는 `tests/component-catalog.spec.ts-snapshots/`에 있고 이름은 `{사진}-{테마}-{프로젝트}-linux.png`이다.
+- 글자 그리기가 OS마다 달라 기준 이미지는 CI와 같은 리눅스(ubuntu-24.04)에서 만든 것만 쓴다.
+  다른 OS에서는 이 파일의 테스트를 건너뛴다. 맥에서 만든 이미지를 넣지 않는다.
+- 실패하면 `test-results/`의 그 테스트 폴더에 기준(`-expected.png`), 이번(`-actual.png`), 차이(`-diff.png`)가 남는다.
+  CI는 이것을 아티팩트 `e2e-traces`로 7일 동안 남긴다.
+
+### 기준 이미지를 만들고 바꾸는 법
+
+로컬에서 만들지 않고 CI가 찍은 것을 쓴다. 워크플로를 고치지 않고 기존 `e2e-traces` 아티팩트를 쓴다.
+
+1. 모양을 바꾼 커밋을 PR에 올린다. CI의 e2e가 실패한다(기준 이미지가 없을 때도 같다).
+2. 아티팩트의 차이 이미지(`-diff.png`)를 열어 바뀐 곳이 의도한 곳뿐인지 본다.
+3. 아래를 `e2e/`에서 실행해 그 실행의 `-actual.png`를 기준 이미지 자리로 옮긴다. `<run-id>`는 실패한 실행의 번호다.
+
+   ```sh
+   tmp=$(mktemp -d)
+   gh run download <run-id> -n e2e-traces -D "$tmp"
+   mkdir -p tests/component-catalog.spec.ts-snapshots
+   for f in "$tmp"/*/*-actual.png; do
+     case "$(basename "$(dirname "$f")")" in
+       *-webkit-iphone) project=webkit-iphone ;;
+       *-chromium) project=chromium ;;
+       *) continue ;;
+     esac
+     cp "$f" "tests/component-catalog.spec.ts-snapshots/$(basename "$f" -actual.png)-$project-linux.png"
+   done
+   rm -rf "$tmp"
+   ```
+
+4. 바뀐 기준 이미지를 커밋해 올리고, CI가 통과하는지 본다. 같은 커밋으로 한 번 더 돌려(`gh run rerun <run-id>`) 흔들리지 않는지 본다.
+
+### 흔들림을 막는 것
+
+| 할 것 | 어떻게 |
+|---|---|
+| 애니메이션·transition 끄기 | `toHaveScreenshot`의 `animations: 'disabled'`(기본값). 끝난 모양에서 찍는다. `prefers-reduced-motion`은 켜지 않는다. 앱이 줄인 움직임에서 눌림 크기를 1로 바꿔 눌림 견본이 기본과 같아진다 |
+| 캐럿 숨기기 | `caret: 'hide'`(기본값) |
+| 고정 화면 크기 | 프로젝트의 기기 값(chromium 1280×720, webkit-iphone 402×681). `scale: 'css'`(기본값)로 기기 화소 비율과 상관없이 찍는다 |
+| 글꼴 | `font-display: optional`이라 첫 그리기에 늦으면 그 문서는 끝까지 대체 글꼴이다. 같은 글을 Pretendard와 대체 글꼴로 그려 폭이 다르면 앱 글꼴로 그린 것이다. 같으면 받아 둔 글꼴로 한 번 다시 연다 |
+| Skeleton 0.3초 지연 | "불러오는 중" 묶음의 "불러오고 있어요." 두 개가 보인 뒤에 찍는다 |
+| 시계와 데이터 | 카탈로그가 스스로 고정한 날(2026-11-12 12:00, 서울)과 고정 데이터로 그린다. 서버 응답을 쓰지 않는다 |
+| 마우스 | 창을 연 뒤 마우스를 화면 왼쪽 위로 옮겨 마우스 아래 모양이 찍히지 않게 한다 |
+| 다시 찍기 | `toHaveScreenshot`이 연달아 찍은 두 장이 같아질 때까지 기다린 뒤 견준다(Playwright 기본 동작) |
+| 허용 오차 | Playwright 기본값 그대로다. 화소마다 색 차이 `threshold: 0.2`까지는 같은 화소로 보고, 다른 화소 수(`maxDiffPixels`)는 하나도 봐주지 않는다. 그래서 가림막 아래처럼 어두워진 곳의 작은 색 변화는 잡히지 않을 수 있다 |
 
 ## 더할 것
 
