@@ -1,6 +1,6 @@
 # 첫 배포용 서버 설치 절차
 
-- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 **머지되기 전**의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR이 바뀌면 이 문서를 맞춘다.
+- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 머지되기 전의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR은 그 뒤 머지됐고, 가입 허용 목록은 [PR #411](https://github.com/lomong7807/akkimpyo/pull/411)로 더해졌다(2026-11-30 확인, main `4ff4524`). 5.4를 그에 맞췄다. 나머지 절을 머지된 파일과 줄 단위로 다시 대조하지는 않았다(미확인).
 - 하는 사람: owner. 서버 접속, 설치, 첫 배포는 owner가 따로 OK한 뒤에 한다(#54 공통 규칙).
 - 다루는 것: owner가 첫 배포 전에 처음 한 번 하는 일, 첫 배포, 배포 뒤 확인. 평소의 배포 운영은 [`deploy/deploy.md`](../../deploy/deploy.md)(#311), 백업은 [`deploy/backup.md`](../../deploy/backup.md), 주소는 [`domain.md`](domain.md)다.
 - 표기
@@ -36,7 +36,7 @@
 - [ ] 머지돼 있다: #17, #18, #21(본문 상한), #51, #53, #52(#306과 #311). 배포 PR 양식의 '첫 배포일 때만' 목록과 같다.
 - [ ] owner의 age 공개키를 `deploy/backup-recipients.txt`에 넣는 PR이 머지돼 있다. 지금 main의 그 파일에는 자리만 있다(확인). 키 쌍은 `deploy/backup.md` '키 쌍 만들기'로 owner 맥에서 만든다. owner가 지문을 자기 키와 대조한 뒤 머지한다(#54 댓글).
 - [ ] Object Storage의 버킷과 정책이 있다(`deploy/backup.md` 'Object Storage 설정').
-- [ ] 가입 허용 목록 후속 PR(#52 범위 보강 23). 5.4를 본다. 없어도 배포는 되지만 owner도 가입할 수 없다.
+- [ ] app.env에 `SIGNUP_ALLOWLIST`를 넣었다(5.4). 비어 있어도 배포는 되지만 owner도 가입할 수 없다.
 - [ ] owner가 서버 설치를 OK했다.
 
 ### 1.2 같은 VM의 다른 서비스를 건드리지 않는다
@@ -400,7 +400,7 @@ sed -i 's|^WEB_ORIGIN=$|WEB_ORIGIN=https://<정한 이름>|' /etc/akkimpyo/app.e
 
 - 값은 화면에 나오지 않는다. 셸 기록에는 `$(openssl ...)`라는 글자만 남는다.
 - **첫 줄은 처음 한 번만 한다.** 다시 하면 채운 값이 모두 지워진다.
-- DB를 만든 뒤 `DB_PASSWORD`만 바꾸면 서버가 DB에 접속하지 못한다. DB의 역할도 `ALTER ROLE`로 바꿔야 한다(`deploy/env.example`). 서명 키를 바꾸면 발급된 access token이 모두 무효가 된다. 바꾸는 절차는 #54의 `docs/ops/secrets.md`가 다룬다(아직 없다).
+- DB를 만든 뒤 `DB_PASSWORD`만 바꾸면 서버가 DB에 접속하지 못한다. DB의 역할도 `ALTER ROLE`로 바꿔야 한다(`deploy/env.example`). 서명 키를 바꾸면 발급된 access token이 모두 무효가 된다. 바꾸는 절차는 [`secrets.md`](secrets.md)가 다룬다.
 - 두 값의 사본을 다른 곳에 두지 않는다.
 
 ### 5.3 값을 내지 않고 확인한다
@@ -411,13 +411,12 @@ grep '^WEB_ORIGIN=' /etc/akkimpyo/app.env      # 비밀값이 아니다. 주소�
 stat -c '%U %a' /etc/akkimpyo/app.env          # root 600
 ```
 
-필수 다섯 이름이 `(값 있음)`, 선택 세 이름이 `(비어 있음)`이어야 한다. compose로 하는 검사는 6.4에 있다.
+필수 다섯 이름과 `SIGNUP_ALLOWLIST`가 `(값 있음)`, 나머지 선택 세 이름이 `(비어 있음)`이어야 한다. compose로 하는 검사는 6.4에 있다.
 
-### 5.4 `SIGNUP_ALLOWLIST`(후속 PR)
+### 5.4 `SIGNUP_ALLOWLIST`
 
 - 서버는 `SIGNUP_ALLOWLIST`(쉼표로 나눈 이메일이나 `@도메인`)에 있는 이메일의 가입만 받는다. 없거나 비면 아무도 가입할 수 없다. 이메일도 `@도메인`도 아닌 항목이 있으면 서버가 뜨지 않는다(확인: main의 `server/src/main/java/app/accountbook/user/SignupAllowlist.java`).
-- #306에는 이 이름이 없다. `deploy/env.allowlist`, `deploy/env.example`, compose의 서버 환경 변수에 이 이름을 더하는 일은 **#52 범위 보강 23의 후속 PR로 더해진다.** 그 PR을 설치하기 전에 app.env에 넣으면 배포 스크립트가 "허용 목록에 없는 이름"으로 배포를 거부한다(#311의 env 검사).
-- 후속 PR이 머지되면, 그 PR이 바꾼 파일을 6.1처럼 다시 설치한 뒤 값을 넣는다.
+- 이 이름은 #411로 `deploy/env.allowlist`, `deploy/env.example`, `deploy/compose.yaml`의 서버 환경 변수에 들어갔다(확인, main `4ff4524`). 6.1의 파일을 설치한 뒤 값을 넣는다.
 
   ```
   sed -i '/^SIGNUP_ALLOWLIST=/d' /etc/akkimpyo/app.env
@@ -729,5 +728,4 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 - DuckDNS, GitHub(Deploy keys, 토큰, 패키지 설정), 텔레그램(BotFather) 화면
 - 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅 뒤 규칙을 남기는 단위(3.4), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지
 - 아이폰 실기기에서 경고 없이 열리는지, 운영 VM의 로그인 해시 시간
-- `SIGNUP_ALLOWLIST` 후속 PR의 실제 파일과 명령(5.4)
 - `docker compose config --quiet`가 값을 전혀 내지 않는지(6.4), 텔레그램 `getUpdates` 응답의 모양(4.4)
