@@ -33,10 +33,26 @@ import SignedInArea from './SignedInArea'
 import SignedOutArea from './SignedOutArea'
 
 /**
+ * 개발 모드에서만 있는 주소(#449). 공통 컴포넌트를 상태별로 늘어놓은 카탈로그를 로그인과 공통 틀 없이 연다.
+ * 운영 빌드는 import.meta.env.DEV를 false로 바꾸므로 이 주소와 동적 import가 함께 빠져 카탈로그 코드가 dist에 들지 않는다.
+ */
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/dev/components',
+        // 첫 주소가 이 화면이면 조각을 받는 동안 그릴 것. 없으면 라우터가 경고한다
+        HydrateFallback: () => null,
+        lazy: async () => ({ Component: (await import('../dev/ComponentCatalog')).default }),
+      },
+    ]
+  : []
+
+/**
  * 주소는 화면설계서 00-common 12절을 따른다. 화면을 만드는 이슈가 자기 주소를 더한다.
  * 홈 말고는 화면 코드를 따로 싣는다(screens.tsx, #251, 로그인은 #355). 라우트와 handle은 묶음을 받기 전에도 공통 틀이 맞게 그려지도록 여기 둔다.
  */
 export const routes: RouteObject[] = [
+  ...devRoutes,
   {
     element: (
       <SessionProvider>

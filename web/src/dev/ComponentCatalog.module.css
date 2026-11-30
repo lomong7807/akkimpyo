@@ -1,0 +1,80 @@
+/* 컴포넌트 카탈로그(#449). 공통 토큰만 쓰고 꾸밈을 두지 않는다. 견본은 앱처럼 흰 면 위에, 스스로 흰 면을 가진 카드와 목록은 바탕 위에 둔다. */
+.page {
+  padding-block: var(--space-24) var(--space-40);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+}
+
+.header {
+  margin-bottom: var(--space-32);
+}
+
+.title {
+  margin: 0 0 var(--space-16);
+  font: var(--text-title);
+}
+
+.text {
+  margin: 0;
+  font: var(--text-body);
+}
+
+.section + .section {
+  margin-top: var(--space-40);
+}
+
+.group + .group {
+  margin-top: var(--space-24);
+}
+
+.groupTitle {
+  margin: 0 0 var(--space-8);
+  font: var(--text-label);
+  color: var(--color-text-secondary);
+}
+
+.samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--width-field-panel)), 1fr));
+  gap: var(--space-16);
+}
+
+.sample {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4);
+}
+
+.sample,
+.stage {
+  min-width: 0;
+}
+
+.state {
+  margin: 0;
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+
+.surface {
+  padding: var(--space-16);
+  border-radius: var(--radius-16);
+  background-color: var(--color-surface);
+}
+
+.bars {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.row,
+.barRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.barRow {
+  justify-content: space-between;
+}
