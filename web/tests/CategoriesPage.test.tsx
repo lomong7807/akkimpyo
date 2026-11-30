@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DotsThreeCircleFill, TagFill } from '../src/components/categoryIcons'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { goOnline } from './support/connection'
@@ -114,6 +115,29 @@ const tree = async () =>
 const rowOf = (name: string) => content().getByText(name).parentElement!
 const styleOf = (element: Element) => getComputedStyle(element)
 
+/** SVG 글의 path. 줄의 아이콘이 어느 아이콘인지 견준다. */
+const pathsOf = (svg: string) => Array.from(svg.matchAll(/ d="([^"]+)"/g), (match) => match[1])
+/**
+ * 이름이 든 줄의 카테고리 아이콘: "색 키 원 크기"와, 회색이면 태그(tag)인지 기타의 점 세 개(etc)인지.
+ * 아이콘은 줄 맨 앞(이름 앞)의 원 하나이고 장식이라 화면 낭독기가 읽지 않는다.
+ */
+function iconOf(name: string): string {
+  const row = lineOf(name)
+  expect(row.querySelectorAll('svg')).toHaveLength(1)
+  const circle = row.firstElementChild!
+  expect(circle.contains(row.querySelector('svg'))).toBe(true)
+  expect(circle.getAttribute('aria-hidden')).toBe('true')
+  const style = styleOf(circle)
+  const color = /^var\(--color-category-([\w-]+)\)$/.exec(style.getPropertyValue('--category-fg'))?.[1]
+  const paths = [...circle.querySelectorAll('path')].map((path) => path.getAttribute('d'))
+  const shape = { tag: pathsOf(TagFill), etc: pathsOf(DotsThreeCircleFill) }
+  const kind = Object.entries(shape).find(([, each]) => JSON.stringify(each) === JSON.stringify(paths))?.[0]
+  return [color, style.width, ...(kind ? [kind] : [])].join(' ')
+}
+const large = 'var(--size-category-icon)'
+/** 이름의 줄 전체(아이콘 + 글). 미분류 줄은 이름이 보조 글자와 묶여 있어 rowOf로는 줄에 닿지 않는다. */
+const lineOf = (name: string) => content().getByText(name).closest('li')!.firstElementChild as HTMLElement
+
 const uncategorizedRow = '미분류이름을 바꾸거나 지울 수 없어요기본'
 
 describe('카테고리(H-01)에 들어가는 길', () => {
@@ -198,14 +222,15 @@ describe('카테고리 목록', () => {
     expect(screen.getByRole('main').contains(document.activeElement)).toBe(false)
   })
 
-  it('줄은 높이 56px 이상의 본문 글자이고 아이콘, 화살표, 줄 사이 선, 누름 바탕이 없다', async () => {
+  it('줄은 높이 56px 이상의 본문 글자이고 이름 앞의 카테고리 아이콘 하나 말고는 화살표, 줄 사이 선, 누름 바탕이 없다', async () => {
     await openList()
     for (const name of ['식비', '외식', '카페·간식']) {
       const row = styleOf(rowOf(name))
       expect(row.minHeight).toBe('var(--size-row)')
       expect(row.getPropertyValue('padding-block')).toBe('var(--space-8)')
+      expect(rowOf(name).querySelectorAll('svg')).toHaveLength(1)
     }
-    expect((await list()).querySelector('svg')).toBeNull()
+    expect((await list()).querySelectorAll('svg')).toHaveLength(8)
     expect(readCssRule(CSS, '.row')).not.toMatch(/border|background|cursor|font/)
     expect(readCssRule(CSS, '.name')).not.toContain('font')
     expect(readWebFile(CSS)).not.toMatch(/:(hover|active)/)
@@ -257,21 +282,14 @@ describe('미분류', () => {
     expect(await tree()).toEqual(['급여', uncategorizedRow])
   })
 
-  it('위 목록과 1px 선과 위아래 24px로 나뉘고, 선은 휴대폰 배치에서 화면 끝까지 닿는다', async () => {
-    await openList()
+  it.each([390, 768, 1280])('폭 %dpx: 위 목록과 선 없이 24px 여백으로 나뉘고, 카드 밖으로 넓히지 않는다(plan-b 4절)', async (width) => {
+    await openList(width)
     const last = itemsIn(await list()).at(-1)!
     expect(styleOf(last).marginTop).toBe('var(--space-24)')
-    expect(styleOf(last).paddingTop).toBe('var(--space-24)')
-    expect(styleOf(last).getPropertyValue('margin-inline')).toBe('calc(-1 * var(--space-16))')
-    expect(styleOf(last).getPropertyValue('padding-inline')).toBe('var(--space-16)')
-    expect(readCssRule(CSS, '.fixed')).toContain('border-top: 1px solid var(--color-border)')
-  })
-
-  it.each([768, 1280])('폭 %dpx에서는 선이 내용 폭이다', async (width) => {
-    await openList(width)
-    const last = styleOf(itemsIn(await list()).at(-1)!)
-    expect(last.getPropertyValue('margin-inline')).toMatch(/^0(px)?$/)
-    expect(last.getPropertyValue('padding-inline')).toMatch(/^0(px)?$/)
+    expect(styleOf(last).paddingTop).toBe('0')
+    expect(styleOf(last).getPropertyValue('margin-inline')).toBe('')
+    expect(styleOf(last).getPropertyValue('padding-inline')).toBe('')
+    expect(readWebFile(CSS)).not.toMatch(/border/)
   })
 
   it('높이 72px 이상이고 이름 아래에 보조 글자가 있다', async () => {
@@ -322,14 +340,16 @@ describe('고른 구분에 미분류만 있으면', () => {
     expect(content().getByText(empty)).toBeTruthy()
   })
 
-  it('안내는 고르기 상자에서 40px 아래에 있다(상자 아래 8px을 넣은 값). 아래는 24px과 선이다', async () => {
+  it('안내는 고르기 상자에서 40px 아래에 있다(상자 아래 8px을 넣은 값). 아래 24px에 미분류 카드가 있고 카드 안 줄 위에는 여백을 더하지 않는다', async () => {
     respondWith(onlyUncategorized)
     await openList()
     const state = content().getByText(empty).parentElement!
     expect(styleOf(state).paddingTop).toBe('var(--space-40)')
     expect(styleOf(state.parentElement!).marginTop).toBe('calc(-1 * var(--space-8))')
-    expect(styleOf(itemsIn(await list())[0]).marginTop).toBe('var(--space-24)')
-    expect(styleOf(itemsIn(await list())[0]).paddingTop).toBe('var(--space-24)')
+    expect(styleOf(state.parentElement!).marginBottom).toBe('var(--space-24)')
+    expect(state.parentElement!.nextElementSibling).toBe((await list()).parentElement)
+    expect(styleOf(itemsIn(await list())[0]).marginTop).toBe('0')
+    expect(styleOf(itemsIn(await list())[0]).paddingTop).toBe('0')
   })
 })
 
@@ -338,6 +358,70 @@ it('만든 카테고리가 있는 구분에는 "아직 만든 카테고리가 �
   expect(content().queryByText(empty)).toBeNull()
   await user.click(option('수입'))
   expect(content().queryByText(empty)).toBeNull()
+})
+
+describe('흰 카드와 카테고리 아이콘(plan-b 6.4, #426)', () => {
+  it('지출·수입 고르기 아래 목록 전체가 흰 카드 하나다. 미분류 줄도 같은 카드 안이다', async () => {
+    await openList()
+    const card = (await list()).parentElement!
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    expect(card.parentElement).toBe(screen.getByRole('main'))
+    expect(card.previousElementSibling).toBe(screen.getByRole('radiogroup', { name: '구분' }).parentElement)
+    expect(card.contains(content().getByText('미분류'))).toBe(true)
+  })
+
+  it('줄마다 이름 앞에 40px 아이콘이 하나 있고, 하위 줄은 상위의 색과 아이콘을 따른다. 미분류는 회색 태그다', async () => {
+    await openList()
+    expect(['식비', '외식', '장보기', '카페·간식', '교통', '택시', '기타', '미분류'].map(iconOf)).toEqual([
+      `food ${large}`,
+      `food ${large}`,
+      `food ${large}`,
+      `cafe ${large}`,
+      `transport ${large}`,
+      `transport ${large}`,
+      `neutral ${large} etc`,
+      `neutral ${large} tag`,
+    ])
+  })
+
+  it('기본 이름 표에 없는 카테고리와 그 하위, 이름이 다른 미분류는 회색 태그다(B-5)', async () => {
+    respondWith([category('EXPENSE', '여행', ['항공']), uncategorized('EXPENSE', '나머지'), category('INCOME', '식비')])
+    const { user } = await openList()
+    expect(['여행', '항공', '나머지'].map(iconOf)).toEqual(Array(3).fill(`neutral ${large} tag`))
+    await user.click(option('수입'))
+    expect(iconOf('식비')).toBe(`neutral ${large} tag`)
+  })
+
+  it('지출과 수입을 바꿔 가며 보아도 줄마다 아이콘은 하나다', async () => {
+    const { user } = await openList()
+    await user.click(option('수입'))
+    expect(['급여', '부수입', '중고 판매', '미분류'].map(iconOf)).toEqual([
+      `salary ${large}`,
+      `side-income ${large}`,
+      `side-income ${large}`,
+      `neutral ${large} tag`,
+    ])
+    await user.click(option('지출'))
+    expect(['식비', '외식', '미분류'].map(iconOf)).toEqual([`food ${large}`, `food ${large}`, `neutral ${large} tag`])
+    expect((await list()).querySelectorAll('svg')).toHaveLength(8)
+  })
+
+  it('아이콘 크기와 이름과의 간격은 카테고리 고르기 판의 줄과 같다(40px, --space-12, plan-b 6.5)', async () => {
+    await openList()
+    for (const name of ['식비', '외식', '미분류']) {
+      expect(styleOf(lineOf(name).firstElementChild!).height).toBe(large)
+    }
+    expect(styleOf(rowOf('식비')).gap).toBe('var(--space-12)')
+    expect(styleOf(rowOf('외식')).gap).toBe('var(--space-12)')
+    expect(styleOf(lineOf('미분류')).gap).toBe('var(--space-8) var(--space-12)')
+    expect(readCssRule('src/components/OptionList.module.css', '.option')).toContain('gap: var(--space-12)')
+  })
+
+  it('넓은 화면의 본문 폭은 --width-content-wide(60rem)이다(B-3)', async () => {
+    await openList(1280)
+    expect(styleOf(screen.getByRole('main')).getPropertyValue('--content-width')).toBe('var(--width-content-wide)')
+  })
 })
 
 describe('지출과 수입', () => {
@@ -392,7 +476,10 @@ describe('지출과 수입', () => {
 
 describe('불러오는 중', () => {
   const pass = passTime
-  const skeleton = () => screen.getByRole('main').querySelector('[aria-hidden="true"]')
+  // 줄의 카테고리 아이콘(span, svg)도 aria-hidden이라 뼈대의 div만 찾는다
+  const skeleton = () => screen.getByRole('main').querySelector('div[aria-hidden="true"]')
+  /** 뼈대도 실제 목록처럼 카드 하나 안에 줄을 둔다 */
+  const skeletonRows = () => [...skeleton()!.firstElementChild!.children]
 
   /** 다른 화면에서 시계를 멈추고 카테고리로 간다. 요청은 답을 기다린다. */
   async function openLoading() {
@@ -430,14 +517,21 @@ describe('불러오는 중', () => {
     expect(screen.getByRole('heading', { level: 1, name: '카테고리' })).toBeTruthy()
   })
 
-  it('뼈대는 이름 막대만 있는 카테고리 줄 8개이고 화면 읽기에는 없다', async () => {
+  it('뼈대는 흰 카드 안에 아이콘 자리를 비우고 이름 막대만 있는 카테고리 줄 8개이고 화면 읽기에는 없다', async () => {
     await openLoading()
     await pass(300)
-    const rows = [...skeleton()!.children]
-    expect(rows.map((row) => row.children.length)).toEqual(Array(8).fill(1))
+    const card = skeleton()!.firstElementChild!
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    const rows = skeletonRows()
+    expect(rows.map((row) => row.children.length)).toEqual(Array(8).fill(2))
     for (const row of rows) {
-      expect(styleOf(row.firstElementChild!).width).toBe('40%')
-      expect(styleOf(row.firstElementChild!).font).toBe('var(--text-body)')
+      const [space, bar] = row.children
+      expect(space.children).toHaveLength(0)
+      expect(styleOf(space).width).toBe(large)
+      expect(styleOf(space).height).toBe(large)
+      expect(styleOf(bar).width).toBe('40%')
+      expect(styleOf(bar).font).toBe('var(--text-body)')
     }
     expect(content().queryAllByRole('listitem')).toEqual([])
   })
@@ -445,7 +539,7 @@ describe('불러오는 중', () => {
   it('뼈대 줄은 실제 줄과 같은 CSS를 쓴다', async () => {
     const answer = await openLoading()
     await pass(300)
-    const classes = [...skeleton()!.children].map((row) => row.className)
+    const classes = skeletonRows().map((row) => row.className)
     answer.answer(HttpResponse.json({ items }))
     releaseClock()
     await list()
@@ -469,7 +563,7 @@ describe('불러오는 중', () => {
     releaseClock()
     await list()
     expect(dom.sawText(loading)).toBe(false)
-    expect(dom.sawElement('main [aria-hidden="true"]')).toBe(false)
+    expect(dom.sawElement('main div[aria-hidden="true"]')).toBe(false)
   })
 })
 
