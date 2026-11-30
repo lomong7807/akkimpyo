@@ -125,7 +125,10 @@
   - service worker는 새 배포를 "다음에 열 때"(이 앱의 창이 모두 닫힌 뒤) 적용한다. 앱을 맡는 판은 `skipWaiting`과 `clients.claim`을 쓰지 않는다(확인, main `f89341a`).
   - 예외는 긴급히 끄는 판(`sw-off.js`)이다. 기다리지 않고 활성화해 이 출처의 캐시를 지우고 등록을 푼 뒤 맡던 창을 새로 고친다. 받기(fetch)를 다루지 않고 IndexedDB는 지우지 않는다(#52, #54, PR #259. 확인, main `f89341a`).
   - service worker는 `/api/`와 `/actuator/`를 가로채지 않고 API 응답을 캐시에 넣지 않는다. 그래서 서버의 API 변경은 바로 앞 판의 웹과 맞아야 한다(ADR 002 8절, ADR 005 결정 4. 확인, main `f89341a`).
-  - '연결 있음'으로 바꾸는 것은 응답에 `X-Request-Id` 헤더가 있을 때뿐이다. 돌아왔는지 알아보는 확인 요청은 `HEAD /api/v1/`다(확인, main `f89341a`).
+  - 연결 상태는 요청의 응답과 브라우저의 신호로 정한다(#102. 확인, main `f89341a`).
+    - 요청의 응답으로 '연결 있음'이 되는 것은 응답에 `X-Request-Id` 헤더가 있을 때뿐이다. 이 헤더는 우리 프록시와 서버를 거친 응답에만 있다(ADR 005 결정 7).
+    - 브라우저의 online·offline 신호와 앱을 열 때의 `navigator.onLine`도 상태를 바꾼다.
+    - 요청 실패로 '연결 없음'이 된 뒤 돌아왔는지 알아보는 확인 요청은 `HEAD /api/v1/`다.
   - 테스트용 IndexedDB(`fake-indexeddb`)는 devDependency라 배포 묶음에 들지 않는다(확인, main `f89341a`).
 
 ### 8. 시각과 id
