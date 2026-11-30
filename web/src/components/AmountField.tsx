@@ -25,8 +25,11 @@ interface AmountFieldProps extends FieldLabels {
   sign?: { negative: boolean; onChange: (negative: boolean) => void }
   /** 값과 부호를 바꿀 수 없다. 모양은 그대로다. */
   readOnly?: boolean
-  /** 금액이 화면의 중심인 곳(D-04)은 값의 글자를 text-title로 키운다. "원"은 그대로다. */
-  size?: 'body' | 'title'
+  /**
+   * 금액이 화면의 중심인 곳은 값의 글자를 키운다. "원"은 그대로다.
+   * title은 text-title(한 줄 입력 결과 D-05), large는 text-amount-input과 letter-spacing-amount(거래 입력 D-04, plan-b 5.1)다.
+   */
+  size?: 'body' | 'title' | 'large'
   onBlur?: () => void
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   ref?: Ref<HTMLInputElement>
@@ -138,7 +141,7 @@ export default function AmountField({
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              className={`${control.className} ${styles.input} ${size === 'title' ? styles.title : ''} tabular-nums`}
+              className={`${control.className} ${styles.input} ${size === 'body' ? '' : styles[size]} tabular-nums`}
               aria-labelledby={`${labelId} ${unitId}`}
               aria-invalid={shownError ? true : undefined}
               value={composed ?? text}

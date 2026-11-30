@@ -27,6 +27,7 @@ import {
 import {
   accountField,
   amount,
+  cardOf,
   categoryField,
   closeButton,
   dateField,
@@ -151,6 +152,23 @@ describe('여는 길', () => {
     answer.answer(HttpResponse.json({ ...item }))
     await untilEditForm()
     expect(saveButton()).toBeTruthy()
+  })
+
+  it('거래를 받는 동안의 뼈대도 칸과 같은 흰 카드 한 장 안이다(plan-b 6.3)', async () => {
+    const item = lunch()
+    put(item)
+    const answer = delayed()
+    detail.getResponse = answer.respond
+    await openApp(editPath(item))
+    await answer.arrived
+    await screen.findByText('불러오고 있어요.')
+    const boxes = [...document.querySelectorAll('[aria-hidden="true"] [class*="fieldBox"]')]
+    const skeletonCard = cardOf(boxes[0])!
+    expect(getComputedStyle(skeletonCard).backgroundColor).toBe('var(--color-surface)')
+    expect(boxes.every((box) => skeletonCard.contains(box))).toBe(true)
+    answer.answer(HttpResponse.json({ ...item }))
+    await untilEditForm()
+    expect(getComputedStyle(cardOf(amount())!).backgroundColor).toBe('var(--color-surface)')
   })
 
   it('불러오지 못하면 "불러오지 못했어요."와 "다시 시도"이고, 다시 받으면 채운다', async () => {

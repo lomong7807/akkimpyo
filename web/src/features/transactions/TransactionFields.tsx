@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
 import AmountField from '../../components/AmountField'
 import { Button } from '../../components/Button'
+import Card from '../../components/Card'
 import DateField from '../../components/DateField'
 import Field from '../../components/Field'
 import Icon from '../../components/Icon'
@@ -92,130 +93,133 @@ export default function TransactionFields({
   const { error: toAccountError, ref: toAccountRef } = control('toAccountId')
   const { error: categoryError, ref: categoryRef } = control('categoryId')
 
+  // 칸 묶음은 흰 카드 한 장이다(plan-b 4절, 6.3). 저장 자리는 카드 밖 맨 아래 그대로다
   return (
-    <>
-      {editing ? (
-        // 다른 칸과 같은 틀에서 상자만 뺀 모양이다. 이름 아래 8px에 값 글자, 그 아래 4px에 도움말(designer 결정 #89)
-        <Field label="유형" help={TYPE_FIXED} group>
-          {() => <p className={styles.typeValue}>{typeOptions.find(({ value }) => value === values.type)?.label}</p>}
-        </Field>
-      ) : (
-        <SegmentedChoice label="유형" options={typeOptions} value={values.type} onChange={changeType} readOnly={readOnly} />
-      )}
-      <AmountField
-        {...control('amount')}
-        ref={(element) => {
-          control('amount').ref(element)
-          amount.current = element
-        }}
-        label="금액"
-        size="title"
-        readOnly={readOnly}
-        onChange={(amount) => {
-          amountTouched.current = true
-          change({ amount })
-        }}
-        onBlur={() => {
-          if (amountTouched.current) check('amount')
-        }}
-        onKeyDown={handleAmountKeyDown}
-      />
-      {!transfer && (
-        <>
-          <TextField
-            {...control('payee')}
-            data-field="payee"
-            label="가맹점/내용"
-            optional
-            placeholder="예: 올래국수"
-            enterKeyHint="done"
-            autoComplete="off"
-            readOnly={readOnly}
-            count={{ current: payeeLength(values.payee), max: PAYEE_MAX }}
-            onChange={(event) => change({ payee: event.target.value })}
-            onBlur={() => {
-              check('payee')
-              suggestion?.suggest(values.payee)
-            }}
-            onKeyDown={keepComposingEnter}
-          />
-          <CategoryField
-            ref={categoryRef}
-            kind={values.type === 'INCOME' ? 'INCOME' : 'EXPENSE'}
-            value={values.categoryId}
-            error={categoryError}
-            help={suggestion?.help}
-            readOnly={readOnly}
-            onChange={(categoryId) => {
-              suggestion?.pick()
-              picked('categoryId', categoryId)
-            }}
-          />
-        </>
-      )}
-      <AccountField
-        ref={(element) => {
-          accountRef(element)
-          element?.setAttribute('data-field', 'accountId')
-        }}
-        label={accountLabels[values.type]}
-        value={effective.accountId}
-        error={accountError}
-        readOnly={readOnly}
-        onChange={(accountId) => {
-          if (accountId !== effective.accountId) picked('accountId', accountId)
-        }}
-      />
-      {transfer && (
+    <Card>
+      <div className={styles.cardFields}>
+        {editing ? (
+          // 다른 칸과 같은 틀에서 상자만 뺀 모양이다. 이름 아래 8px에 값 글자, 그 아래 4px에 도움말(designer 결정 #89)
+          <Field label="유형" help={TYPE_FIXED} group>
+            {() => <p className={styles.typeValue}>{typeOptions.find(({ value }) => value === values.type)?.label}</p>}
+          </Field>
+        ) : (
+          <SegmentedChoice label="유형" options={typeOptions} value={values.type} onChange={changeType} readOnly={readOnly} />
+        )}
+        <AmountField
+          {...control('amount')}
+          ref={(element) => {
+            control('amount').ref(element)
+            amount.current = element
+          }}
+          label="금액"
+          size="large"
+          readOnly={readOnly}
+          onChange={(amount) => {
+            amountTouched.current = true
+            change({ amount })
+          }}
+          onBlur={() => {
+            if (amountTouched.current) check('amount')
+          }}
+          onKeyDown={handleAmountKeyDown}
+        />
+        {!transfer && (
+          <>
+            <TextField
+              {...control('payee')}
+              data-field="payee"
+              label="가맹점/내용"
+              optional
+              placeholder="예: 올래국수"
+              enterKeyHint="done"
+              autoComplete="off"
+              readOnly={readOnly}
+              count={{ current: payeeLength(values.payee), max: PAYEE_MAX }}
+              onChange={(event) => change({ payee: event.target.value })}
+              onBlur={() => {
+                check('payee')
+                suggestion?.suggest(values.payee)
+              }}
+              onKeyDown={keepComposingEnter}
+            />
+            <CategoryField
+              ref={categoryRef}
+              kind={values.type === 'INCOME' ? 'INCOME' : 'EXPENSE'}
+              value={values.categoryId}
+              error={categoryError}
+              help={suggestion?.help}
+              readOnly={readOnly}
+              onChange={(categoryId) => {
+                suggestion?.pick()
+                picked('categoryId', categoryId)
+              }}
+            />
+          </>
+        )}
         <AccountField
-          ref={toAccountRef}
-          label="받는 계좌"
-          help="카드대금 납부는 은행 계좌에서 카드 계좌로 이체해 입력해요. 지출로 넣으면 두 번 계산돼요."
-          value={values.toAccountId}
-          error={toAccountError}
+          ref={(element) => {
+            accountRef(element)
+            element?.setAttribute('data-field', 'accountId')
+          }}
+          label={accountLabels[values.type]}
+          value={effective.accountId}
+          error={accountError}
           readOnly={readOnly}
-          onChange={(toAccountId) => picked('toAccountId', toAccountId)}
+          onChange={(accountId) => {
+            if (accountId !== effective.accountId) picked('accountId', accountId)
+          }}
         />
-      )}
-      <DateField
-        {...control('occurredOn')}
-        label="날짜"
-        readOnly={readOnly}
-        onChange={(occurredOn) => change({ occurredOn })}
-      />
-      <div className={styles.more}>
-        <Button
-          kind="text"
-          aria-expanded={moreOpen}
-          aria-controls={foldedId}
-          onClick={() => onMoreOpenChange(!moreOpen)}
-        >
-          <span className={styles.moreLabel}>
-            더 보기
-            <Icon icon={moreOpen ? CaretUp : CaretDown} size={20} />
-          </span>
-        </Button>
+        {transfer && (
+          <AccountField
+            ref={toAccountRef}
+            label="받는 계좌"
+            help="카드대금 납부는 은행 계좌에서 카드 계좌로 이체해 입력해요. 지출로 넣으면 두 번 계산돼요."
+            value={values.toAccountId}
+            error={toAccountError}
+            readOnly={readOnly}
+            onChange={(toAccountId) => picked('toAccountId', toAccountId)}
+          />
+        )}
+        <DateField
+          {...control('occurredOn')}
+          label="날짜"
+          readOnly={readOnly}
+          onChange={(occurredOn) => change({ occurredOn })}
+        />
+        <div className={styles.more}>
+          <Button
+            kind="text"
+            aria-expanded={moreOpen}
+            aria-controls={foldedId}
+            onClick={() => onMoreOpenChange(!moreOpen)}
+          >
+            <span className={styles.moreLabel}>
+              더 보기
+              <Icon icon={moreOpen ? CaretUp : CaretDown} size={20} />
+            </span>
+          </Button>
+        </div>
+        {/* 접혀 있어도 값은 남고 저장된다 */}
+        <div id={foldedId} hidden={!moreOpen} className={styles.folded}>
+          <TimeField
+            {...control('occurredTime')}
+            label="시각"
+            optional
+            readOnly={readOnly}
+            onChange={(occurredTime) => change({ occurredTime })}
+            onBlur={() => check('occurredTime')}
+          />
+          <TextAreaField
+            {...control('memo')}
+            label="메모"
+            optional
+            readOnly={readOnly}
+            count={{ current: memoLength(values.memo), max: MEMO_MAX }}
+            onChange={(event) => change({ memo: event.target.value })}
+            onBlur={() => check('memo')}
+          />
+        </div>
       </div>
-      {/* 접혀 있어도 값은 남고 저장된다 */}
-      <div id={foldedId} hidden={!moreOpen} className={styles.folded}>
-        <TimeField
-          {...control('occurredTime')}
-          label="시각"
-          optional
-          readOnly={readOnly}
-          onChange={(occurredTime) => change({ occurredTime })}
-          onBlur={() => check('occurredTime')}
-        />
-        <TextAreaField
-          {...control('memo')}
-          label="메모"
-          optional
-          readOnly={readOnly}
-          count={{ current: memoLength(values.memo), max: MEMO_MAX }}
-          onChange={(event) => change({ memo: event.target.value })}
-          onBlur={() => check('memo')}
-        />
-      </div>
-    </>
+    </Card>
   )
 }
