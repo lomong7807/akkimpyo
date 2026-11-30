@@ -20,3 +20,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* 값 앞에 장식(카테고리 아이콘)이 있으면 값이 남은 폭을 채워 CaretDown이 오른쪽 끝에 남는다 */
+.afterLeading {
+  flex: 1;
+}

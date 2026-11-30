@@ -63,7 +63,7 @@
 - `web/src/styles/tokens.css` 하나에 CSS 변수로 토큰을 두고, 컴포넌트마다 CSS Modules를 쓴다. CSS 프레임워크와 UI 라이브러리는 쓰지 않는다.
 - 변수 이름은 설계서 토큰 이름 앞에 `--`를 붙인다(`--color-bg`, `--text-body`). 크기는 rem으로 쓴다(16px = 1rem).
 - 색, 글자 크기, 간격, 모서리, 그림자 값은 `tokens.css` 밖에서 직접 쓰지 않는다. 인라인 `style`도 쓰지 않는다. 예외는 막대 폭처럼 계산한 값을 CSS 변수로 넘기는 것 하나다.
-- 아이콘은 Phosphor Regular의 SVG를 레포에 넣고 `Icon` 컴포넌트 하나로 쓴다. 크기는 20px과 24px만, 색은 `currentColor`다.
+- 아이콘은 Phosphor Regular의 SVG를 레포에 넣고 `Icon` 컴포넌트 하나로 쓴다. 크기는 20px과 24px만, 색은 `currentColor`다. 예외로 카테고리 아이콘만 Phosphor Fill이고 `CategoryIcon`이 색 원에 얹는다(결정 18).
 - 글꼴은 Pretendard Variable woff2를 직접 호스팅한다.
 - 컴포넌트를 만들 때 상태(기본, 눌림, 키보드 초점, 비활성, 처리 중)를 같이 만든다. 화면에서 컴포넌트 모양을 덮어쓰지 않는다.
 - 화면 PR은 올리기 전에 designer 검토를 받는다. frontend가 보낼 것은 다음과 같다.

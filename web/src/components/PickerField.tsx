@@ -9,6 +9,8 @@ import styles from './FieldButton.module.css'
 interface PickerFieldProps extends FieldLabels {
   /** 칸에 보이는 지금 값. 고르지 않았으면 빈 글자 */
   valueText: string
+  /** 값 앞에 두는 장식(카테고리 아이콘). 화면 낭독기가 읽지 않게 aria-hidden이어야 한다. */
+  leading?: ReactNode
   /** 눌러도 열리지 않는다. */
   readOnly?: boolean
   ref?: Ref<HTMLButtonElement>
@@ -20,7 +22,7 @@ interface PickerFieldProps extends FieldLabels {
  * 고르는 칸(화면설계서 00-common 5.2): 입력칸 모양에 오른쪽 CaretDown. 누르면 휴대폰 배치는 고르기 시트,
  * 넓은 화면은 칸 아래 펼친 판을 연다(5.4). 스페이스와 엔터로도 연다.
  */
-export default function PickerField({ valueText, readOnly = false, ref, children, ...labels }: PickerFieldProps) {
+export default function PickerField({ valueText, leading, readOnly = false, ref, children, ...labels }: PickerFieldProps) {
   const valueId = useId()
   const popup = useFieldPopup()
   return (
@@ -39,7 +41,8 @@ export default function PickerField({ valueText, readOnly = false, ref, children
             onClick={readOnly ? undefined : (event) => popup.openFrom(event.currentTarget)}
             onKeyDown={popup.ignoreHeldKey}
           >
-            <span id={valueId} className={styles.value}>
+            {leading}
+            <span id={valueId} className={leading ? `${styles.value} ${styles.afterLeading}` : styles.value}>
               {valueText}
             </span>
             <Icon icon={CaretDown} size={20} />

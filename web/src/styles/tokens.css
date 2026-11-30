@@ -31,6 +31,40 @@
   --color-accent-weak: #E7F3EE;
   --color-press: #EFF1F3;
 
+  /*
+   * 카테고리 아이콘(docs/design/plan-b.md 3절). --color-category-{키}는 아이콘 색, -weak는 원 바탕이다.
+   * 아이콘과 원에만 쓴다(7절). OKLCH가 기준이고 hex는 그 값을 sRGB로 바꾼 것이다.
+   * 기타, 미분류, 이체, 사용자가 만든 카테고리는 neutral이다. 계좌 종류(bank, card, cash)는 쓰는 화면이 없어 아직 두지 않는다.
+   */
+  --color-category-food: #c06325; /* oklch(0.60 0.14 50) */
+  --color-category-food-weak: #ffe8da; /* oklch(0.95 0.035 50) */
+  --color-category-cafe: #b07100; /* oklch(0.60 0.14 75) */
+  --color-category-cafe-weak: #fdecd5; /* oklch(0.95 0.035 75) */
+  --color-category-transport: #3284d0; /* oklch(0.60 0.14 250) */
+  --color-category-transport-weak: #ddf1ff; /* oklch(0.95 0.035 250) */
+  --color-category-housing: #7971d0; /* oklch(0.60 0.14 285) */
+  --color-category-housing-weak: #ebecff; /* oklch(0.95 0.035 285) */
+  --color-category-household: #00989a; /* oklch(0.60 0.14 195) */
+  --color-category-household-weak: #d5f6f6; /* oklch(0.95 0.035 195) */
+  --color-category-health: #c6585d; /* oklch(0.60 0.14 20) */
+  --color-category-health-weak: #ffe6e5; /* oklch(0.95 0.035 20) */
+  --color-category-culture: #a462b4; /* oklch(0.60 0.14 320) */
+  --color-category-culture-weak: #f9e7fe; /* oklch(0.95 0.035 320) */
+  --color-category-shopping: #bc598c; /* oklch(0.60 0.14 350) */
+  --color-category-shopping-weak: #ffe5f2; /* oklch(0.95 0.035 350) */
+  --color-category-gift: #c35775; /* oklch(0.60 0.14 5) */
+  --color-category-gift-weak: #ffe5eb; /* oklch(0.95 0.035 5) */
+  --color-category-education: #008fbe; /* oklch(0.60 0.14 225) */
+  --color-category-education-weak: #d7f4ff; /* oklch(0.95 0.035 225) */
+  --color-category-salary: #1c985a; /* oklch(0.60 0.14 155) */
+  --color-category-salary-weak: #ddf6e4; /* oklch(0.95 0.035 155) */
+  --color-category-side-income: #599234; /* oklch(0.60 0.14 135) */
+  --color-category-side-income-weak: #e5f4dd; /* oklch(0.95 0.035 135) */
+  --color-category-allowance: #009a7b; /* oklch(0.60 0.14 175) */
+  --color-category-allowance-weak: #d7f7ed; /* oklch(0.95 0.035 175) */
+  --color-category-neutral: #808080; /* oklch(0.60 0 0) */
+  --color-category-neutral-weak: #eeeeee; /* oklch(0.95 0 0) */
+
   /* 그림자 */
   --shadow-quick-entry: 0 4px 12px rgba(15, 18, 20, 0.16); /* 빠른 입력 버튼. 휴대폰 배치에서는 쓰지 않는다(owner 결정 11) */
   --shadow-sheet: 0 -2px 16px rgba(15, 18, 20, 0.12); /* 바닥 시트 */
@@ -86,6 +120,8 @@
   --size-row: 3.5rem; /* 56 목록 한 줄의 최솟값 */
   --size-toast: 3.5rem; /* 56 토스트의 최솟값 */
   --size-sheet-handle: 2.25rem; /* 36 바닥 시트 손잡이의 폭 */
+  --size-category-icon: 2.5rem; /* 40 카테고리 아이콘 원(카테고리 고르기, 목록, 거래 줄) */
+  --size-category-icon-small: 1.75rem; /* 28 거래 입력의 카테고리 칸의 아이콘 원 */
 
   /* 화면 폭. 배치를 나누는 768px와 1024px는 변수를 쓸 수 없는 미디어 조건에 직접 쓴다 */
   --width-content-narrow: 40rem; /* 640 휴대폰 배치 내용 폭 */
@@ -143,6 +179,35 @@
     --color-accent-weak: #16322A;
     --color-press: #21262A;
 
+    --color-category-food: #f5a06f; /* oklch(0.78 0.12 50) */
+    --color-category-food-weak: #422616; /* oklch(0.30 0.05 50) */
+    --color-category-cafe: #e4ac59; /* oklch(0.78 0.12 75) */
+    --color-category-cafe-weak: #3c2a0e; /* oklch(0.30 0.05 75) */
+    --color-category-transport: #7abdff; /* oklch(0.78 0.12 250) */
+    --color-category-transport-weak: #192f46; /* oklch(0.30 0.05 250) */
+    --color-category-housing: #afacff; /* oklch(0.78 0.12 285) */
+    --color-category-housing-weak: #2b2a46; /* oklch(0.30 0.05 285) */
+    --color-category-household: #3bcfcf; /* oklch(0.78 0.12 195) */
+    --color-category-household-weak: #023536; /* oklch(0.30 0.05 195) */
+    --color-category-health: #fb9797; /* oklch(0.78 0.12 20) */
+    --color-category-health-weak: #442323; /* oklch(0.30 0.05 20) */
+    --color-category-culture: #d99ee7; /* oklch(0.78 0.12 320) */
+    --color-category-culture-weak: #39253d; /* oklch(0.30 0.05 320) */
+    --color-category-shopping: #f197c2; /* oklch(0.78 0.12 350) */
+    --color-category-shopping-weak: #412331; /* oklch(0.30 0.05 350) */
+    --color-category-gift: #f896ad; /* oklch(0.78 0.12 5) */
+    --color-category-gift-weak: #43232a; /* oklch(0.30 0.05 5) */
+    --color-category-education: #51c7f1; /* oklch(0.78 0.12 225) */
+    --color-category-education-weak: #0a3341; /* oklch(0.30 0.05 225) */
+    --color-category-salary: #73ce95; /* oklch(0.78 0.12 155) */
+    --color-category-salary-weak: #173523; /* oklch(0.30 0.05 155) */
+    --color-category-side-income: #96c979; /* oklch(0.78 0.12 135) */
+    --color-category-side-income-weak: #233319; /* oklch(0.30 0.05 135) */
+    --color-category-allowance: #52d0b3; /* oklch(0.78 0.12 175) */
+    --color-category-allowance-weak: #0a362c; /* oklch(0.30 0.05 175) */
+    --color-category-neutral: #b7b7b7; /* oklch(0.78 0 0) */
+    --color-category-neutral-weak: #2e2e2e; /* oklch(0.30 0 0) */
+
     --shadow-quick-entry: 0 4px 12px rgba(0, 0, 0, 0.48);
     --shadow-sheet: 0 -2px 16px rgba(0, 0, 0, 0.48);
     --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.48);
@@ -172,6 +237,35 @@
   --color-danger: #F0796E;
   --color-accent-weak: #16322A;
   --color-press: #21262A;
+
+  --color-category-food: #f5a06f; /* oklch(0.78 0.12 50) */
+  --color-category-food-weak: #422616; /* oklch(0.30 0.05 50) */
+  --color-category-cafe: #e4ac59; /* oklch(0.78 0.12 75) */
+  --color-category-cafe-weak: #3c2a0e; /* oklch(0.30 0.05 75) */
+  --color-category-transport: #7abdff; /* oklch(0.78 0.12 250) */
+  --color-category-transport-weak: #192f46; /* oklch(0.30 0.05 250) */
+  --color-category-housing: #afacff; /* oklch(0.78 0.12 285) */
+  --color-category-housing-weak: #2b2a46; /* oklch(0.30 0.05 285) */
+  --color-category-household: #3bcfcf; /* oklch(0.78 0.12 195) */
+  --color-category-household-weak: #023536; /* oklch(0.30 0.05 195) */
+  --color-category-health: #fb9797; /* oklch(0.78 0.12 20) */
+  --color-category-health-weak: #442323; /* oklch(0.30 0.05 20) */
+  --color-category-culture: #d99ee7; /* oklch(0.78 0.12 320) */
+  --color-category-culture-weak: #39253d; /* oklch(0.30 0.05 320) */
+  --color-category-shopping: #f197c2; /* oklch(0.78 0.12 350) */
+  --color-category-shopping-weak: #412331; /* oklch(0.30 0.05 350) */
+  --color-category-gift: #f896ad; /* oklch(0.78 0.12 5) */
+  --color-category-gift-weak: #43232a; /* oklch(0.30 0.05 5) */
+  --color-category-education: #51c7f1; /* oklch(0.78 0.12 225) */
+  --color-category-education-weak: #0a3341; /* oklch(0.30 0.05 225) */
+  --color-category-salary: #73ce95; /* oklch(0.78 0.12 155) */
+  --color-category-salary-weak: #173523; /* oklch(0.30 0.05 155) */
+  --color-category-side-income: #96c979; /* oklch(0.78 0.12 135) */
+  --color-category-side-income-weak: #233319; /* oklch(0.30 0.05 135) */
+  --color-category-allowance: #52d0b3; /* oklch(0.78 0.12 175) */
+  --color-category-allowance-weak: #0a362c; /* oklch(0.30 0.05 175) */
+  --color-category-neutral: #b7b7b7; /* oklch(0.78 0 0) */
+  --color-category-neutral-weak: #2e2e2e; /* oklch(0.30 0 0) */
 
   --shadow-quick-entry: 0 4px 12px rgba(0, 0, 0, 0.48);
   --shadow-sheet: 0 -2px 16px rgba(0, 0, 0, 0.48);

@@ -1,15 +1,21 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { matchesName } from '../lib/nameSearch'
 import Icon from './Icon'
 import { Check, MagnifyingGlass } from './icons'
 import fieldStyles from './Field.module.css'
 import styles from './OptionList.module.css'
 
-/** 고를 수 있는 줄. 하위 줄은 상위 줄 아래에 들여 쓴다. */
-export interface PickerOption {
+/** 고를 수 있는 줄 하나 */
+interface PickerRow {
   value: string
   label: string
-  children?: readonly { value: string; label: string }[]
+  /** 이름 앞에 두는 장식(카테고리 아이콘). 화면 낭독기가 읽지 않게 aria-hidden이어야 한다. */
+  icon?: ReactNode
+}
+
+/** 고를 수 있는 줄. 하위 줄은 상위 줄 아래에 들여 쓴다. */
+export interface PickerOption extends PickerRow {
+  children?: readonly PickerRow[]
 }
 
 /** 머리가 있는 묶음. 머리는 고를 수 없다. */
@@ -113,7 +119,7 @@ export default function OptionList({
     focusOption(options()[0])
   }
 
-  function optionRow(option: { value: string; label: string }, depth: 0 | 1, optionId?: string) {
+  function optionRow(option: PickerRow, depth: 0 | 1, optionId?: string) {
     const selected = option.value === value
     return (
       <div
@@ -127,6 +133,7 @@ export default function OptionList({
         onClick={() => onSelect(option.value)}
         onFocus={() => setActive(option.value)}
       >
+        {option.icon}
         <span className={styles.label}>{option.label}</span>
         {selected && (
           <span className={styles.check}>
