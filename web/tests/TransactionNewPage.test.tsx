@@ -11,6 +11,7 @@ import { problem } from './support/problem'
 import {
   accountField,
   amount,
+  cardOf,
   categoryField,
   closeButton,
   dateField,
@@ -18,6 +19,7 @@ import {
   errorOf,
   heading,
   id,
+  labelColorOf,
   LAST_ACCOUNT_KEY,
   LEDGER,
   memo,
@@ -114,10 +116,36 @@ describe('요소와 처음 값', () => {
     expect(document.activeElement).toBe(amount())
   })
 
-  it('금액의 값은 text-title, "원"은 그대로다', async () => {
+  it('금액의 값은 text-amount-input에 글자 사이 letter-spacing-amount, "원"은 그대로다', async () => {
     await openForm()
-    expect(getComputedStyle(amount()).font).toBe('var(--text-title)')
-    expect(amount().className).toContain('title')
+    expect(getComputedStyle(amount()).font).toBe('var(--text-amount-input)')
+    expect(getComputedStyle(amount()).letterSpacing).toBe('var(--letter-spacing-amount)')
+    expect(amount().className).toContain('large')
+    expect(getComputedStyle(within(amount().parentElement!).getByText('원')).font).toBe('var(--text-body)')
+  })
+
+  it('유형부터 "더 보기"까지 흰 카드 한 장에 담기고 저장 자리는 카드 밖 맨 아래 그대로다', async () => {
+    await openForm()
+    const card = cardOf(amount())!
+    expect(getComputedStyle(card).backgroundColor).toBe('var(--color-surface)')
+    const inside = [screen.getByRole('radiogroup', { name: '유형' }), payee(), categoryField(), accountField(), dateField(), moreButton()]
+    expect(inside.map((element) => card.contains(element))).toEqual(inside.map(() => true))
+    // 시각과 메모는 접혀 있어도 같은 카드 안이다
+    expect(card.contains(time())).toBe(true)
+    expect(card.contains(saveButton())).toBe(false)
+    expect(cardOf(saveButton())).toBeNull()
+    // 카드 안의 칸 사이는 지금처럼 16px이다
+    expect(getComputedStyle(amount().closest('[class*="cardFields"]')!).gap).toBe('var(--space-16)')
+  })
+
+  it('칸 이름은 보조 글자색이고 값은 본문 글자색 그대로다', async () => {
+    await openForm()
+    const label = (name: string) => screen.getByText(name, { selector: 'label' })
+    for (const name of ['금액', '가맹점/내용 (선택)', '날짜']) {
+      expect(labelColorOf(label(name))).toBe('var(--color-text-secondary)')
+    }
+    expect(getComputedStyle(amount()).color).toBe('var(--color-text)')
+    expect(getComputedStyle(payee()).color).toBe('var(--color-text)')
   })
 
   it('가맹점/내용은 선택 칸이고 비어 있으며 흐린 예시가 있다', async () => {

@@ -633,6 +633,17 @@ describe('모양', () => {
     expect(getComputedStyle(input().parentElement!).minWidth).toBe('0px')
   })
 
+  it('large는 값만 text-amount-input과 letter-spacing-amount로 키우고 "원"은 text-body 그대로다(plan-b 5.1)', () => {
+    render(<AmountField label="시작 잔액" size="large" value={12000} onChange={() => {}} />)
+    expect(getComputedStyle(input()).font).toBe('var(--text-amount-input)')
+    expect(getComputedStyle(input()).letterSpacing).toBe('var(--letter-spacing-amount)')
+    expect(getComputedStyle(screen.getByText('원')).font).toBe('var(--text-body)')
+    // "원"의 자리는 값의 글자 크기가 아니라 "원"의 16px로 센다(title과 같다)
+    expect(readCssRule(CSS, '.large')).toContain(
+      'padding-inline-end: calc(var(--space-12) + 0.875 * var(--space-16) + var(--space-8))',
+    )
+  })
+
   it('오른쪽 끝의 "원" 자리를 비우고 글자를 오른쪽에 맞춘다', () => {
     expect(readCssRule(CSS, '.input')).toContain('padding-inline-end: calc(var(--space-12) + 0.875em + var(--space-8))')
     expect(readCssRule(CSS, '.unit')).toContain('inset-inline-end: calc(var(--space-12) + 1px)')
