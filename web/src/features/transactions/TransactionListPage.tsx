@@ -152,7 +152,7 @@ export default function TransactionListPage() {
               onMove={move}
             />
           </div>
-          {/* 목록 | 달력 전환(plan-b 6.2, B-6). 켠 필터는 넘기지 않는다(F-222) */}
+          {/* 목록 | 달력 전환(guide 9.3, B-6). 켠 필터는 넘기지 않는다(F-222) */}
           <div className={styles.viewSwitch}>
             <SegmentedLinks
               items={[{ label: '목록' }, { label: '달력', to: calendarAddressOf(month), state: { listKey } }]}
@@ -402,7 +402,7 @@ function Totals({ totals, basis }: { totals: IncomeAndExpense; basis: number | u
   )
 }
 
-/** 합계 카드(plan-b 6.2). 머리 없는 카드다 */
+/** 합계 카드(guide 9.3). 머리 없는 카드다 */
 function TotalFigures({ totals }: { totals: IncomeAndExpense }) {
   return (
     <div className={styles.totalsCard}>

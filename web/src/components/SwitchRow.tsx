@@ -18,7 +18,7 @@ interface SwitchRowProps {
 }
 
 /**
- * 전환 줄(00-common 5.11, docs/design/components.md 4절). 같은 묶음의 화면 사이를 옮기는 줄에만 쓴다(designer 결정 2026-11-26).
+ * 전환 줄(00-common 5.11, docs/design/guide.md 10.4). 같은 묶음의 화면 사이를 옮기는 줄에만 쓴다(designer 결정 2026-11-26).
  * 지출·수입처럼 화면을 옮기지 않는 고르기는 두 칸 고르기(SegmentedChoice)다. 칸이 하나뿐이면 옮겨 갈 곳이 없어 그리지 않는다
  * (designer #242). 칸이 줄 폭을 넘으면 가로로 밀어 본다.
  */

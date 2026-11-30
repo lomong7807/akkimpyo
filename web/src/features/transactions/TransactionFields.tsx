@@ -93,7 +93,7 @@ export default function TransactionFields({
   const { error: toAccountError, ref: toAccountRef } = control('toAccountId')
   const { error: categoryError, ref: categoryRef } = control('categoryId')
 
-  // 칸 묶음은 흰 카드 한 장이다(plan-b 4절, 6.3). 저장 자리는 카드 밖 맨 아래 그대로다
+  // 칸 묶음은 흰 카드 한 장이다(guide 10.2, 9.3). 저장 자리는 카드 밖 맨 아래 그대로다
   return (
     <Card>
       <div className={styles.cardFields}>

@@ -1,5 +1,5 @@
 /*
- * 디자인 토큰. 값은 docs/design/tokens.md와 같다. B안이 더하거나 바꾼 값은 docs/design/plan-b.md 2절을 따른다.
+ * 디자인 토큰. 값과 쓰는 곳은 docs/design/guide.md에 있다.
  * 색, 글자, 간격, 모서리, 그림자 값은 이 파일에만 둔다.
  * 크기는 rem(16px = 1rem)이다. 선 굵기와 그림자는 글자 크기를 따라 커지지 않도록 px로 둔다.
  */
@@ -32,8 +32,8 @@
   --color-press: #EFF1F3;
 
   /*
-   * 카테고리 아이콘(docs/design/plan-b.md 3절). --color-category-{키}는 아이콘 색, -weak는 원 바탕이다.
-   * 아이콘과 원에만 쓴다(7절). OKLCH가 기준이고 hex는 그 값을 sRGB로 바꾼 것이다.
+   * 카테고리 아이콘(docs/design/guide.md 2.5). --color-category-{키}는 아이콘 색, -weak는 원 바탕이다.
+   * 아이콘과 원에만 쓴다(guide.md 1절). OKLCH가 기준이고 hex는 그 값을 sRGB로 바꾼 것이다.
    * 기타, 미분류, 이체, 사용자가 만든 카테고리는 neutral이다. 계좌 종류(bank, card, cash)는 쓰는 화면이 없어 아직 두지 않는다.
    */
   --color-category-food: #c06325; /* oklch(0.60 0.14 50) */
@@ -140,7 +140,7 @@
   /* 높이 */
   --height-field-panel: 22.5rem; /* 360 칸 아래 펼친 판(고르기 목록)의 최대 높이 */
 
-  /* 2px 선 (tokens.md 확인 필요 T-1) */
+  /* 2px 선 (guide.md 10.10 확인 필요 T-1) */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --border-width-strong: 2px; /* 초점 칸과 오류 칸의 테두리, 전환 줄의 아래 선 */

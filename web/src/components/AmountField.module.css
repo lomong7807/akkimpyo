@@ -40,7 +40,7 @@
   font: var(--text-title);
 }
 
-/* 거래 입력의 큰 금액(plan-b 5.1). 큰 숫자의 자릿수가 벌어져 보이지 않게 글자 사이를 좁힌다 */
+/* 거래 입력의 큰 금액(guide 3.2). 큰 숫자의 자릿수가 벌어져 보이지 않게 글자 사이를 좁힌다 */
 .large {
   font: var(--text-amount-input);
   letter-spacing: var(--letter-spacing-amount);

@@ -1,7 +1,7 @@
 import Icon, { type IconSvg } from './Icon'
 import styles from './CategoryIcon.module.css'
 
-/** 카테고리 색 키(docs/design/plan-b.md 3절). 키마다 `--color-category-{키}`(아이콘)와 `-weak`(원 바탕) 토큰이 있다. */
+/** 카테고리 색 키(docs/design/guide.md 2.5). 키마다 `--color-category-{키}`(아이콘)와 `-weak`(원 바탕) 토큰이 있다. */
 export type CategoryColor =
   | 'food'
   | 'cafe'
@@ -26,7 +26,7 @@ interface CategoryIconProps {
   size: 'large' | 'small'
 }
 
-// 원 안 아이콘의 크기(plan-b 5.2). small은 B-2(owner 답 대기)가 정해질 때까지 20이다. 답이 오면 이 값을 바꾼다.
+// 원 안 아이콘의 크기(guide 10.5). small은 B-2(owner 답 대기)가 정해질 때까지 20이다. 답이 오면 이 값을 바꾼다.
 const iconSizes = { large: 24, small: 20 } as const
 
 /** 옅은 색 원 위의 카테고리 아이콘. 장식이라 화면 낭독기가 읽지 않는다. 카테고리 이름 글자를 늘 옆에 둔다. */

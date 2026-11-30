@@ -25,7 +25,7 @@ const steps = new Map([
   ['ArrowUp', -1],
 ])
 
-/** 유형 고르기(components.md 4절). 두세 칸 가운데 하나를 고르는 상자 */
+/** 유형 고르기(guide.md 10.4). 두세 칸 가운데 하나를 고르는 상자 */
 export default function SegmentedChoice<T extends string>({
   label,
   options,

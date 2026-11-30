@@ -1,6 +1,6 @@
 /*
  * 카테고리 아이콘. Phosphor Icons Fill(@phosphor-icons/core 2.1.1, MIT, https://github.com/phosphor-icons/core).
- * 라이선스: ../assets/icons/phosphor/LICENSE. 카테고리 아이콘만 fill이고 다른 아이콘은 icons.ts의 Regular다(docs/design/plan-b.md 5.2).
+ * 라이선스: ../assets/icons/phosphor/LICENSE. 카테고리 아이콘만 fill이고 다른 아이콘은 icons.ts의 Regular다(docs/design/guide.md 10.5).
  * icons.ts처럼 SVG 파일을 다시 내보내기만 한다. 여기에 값을 만드는 코드(상수, 객체)를 두지 않는다.
  */
 

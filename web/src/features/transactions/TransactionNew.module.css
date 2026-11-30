@@ -1,4 +1,4 @@
-/* 카드 안의 칸 묶음(plan-b 6.3). 칸 사이는 카드가 없던 때와 같은 16px이고, 칸 이름은 보조 글자색이다 */
+/* 카드 안의 칸 묶음(guide 9.3). 칸 사이는 카드가 없던 때와 같은 16px이고, 칸 이름은 보조 글자색이다 */
 .cardFields {
   --field-label-color: var(--color-text-secondary);
 

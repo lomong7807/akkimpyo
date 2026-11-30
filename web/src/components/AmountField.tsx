@@ -27,7 +27,7 @@ interface AmountFieldProps extends FieldLabels {
   readOnly?: boolean
   /**
    * 금액이 화면의 중심인 곳은 값의 글자를 키운다. "원"은 그대로다.
-   * title은 text-title(한 줄 입력 결과 D-05), large는 text-amount-input과 letter-spacing-amount(거래 입력 D-04, plan-b 5.1)다.
+   * title은 text-title(한 줄 입력 결과 D-05), large는 text-amount-input과 letter-spacing-amount(거래 입력 D-04, guide 3.2)다.
    */
   size?: 'body' | 'title' | 'large'
   onBlur?: () => void
