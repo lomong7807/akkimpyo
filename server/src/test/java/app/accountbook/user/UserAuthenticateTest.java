@@ -25,6 +25,7 @@ import java.text.Normalizer.Form;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +79,7 @@ class UserAuthenticateTest {
     void 이메일과_비밀번호가_맞으면_사용자_id를_주고_한_번_비교한다() {
         User user = signedUp(hasher.hash(PASSWORD));
 
-        assertThat(service.authenticate(EMAIL, PASSWORD)).contains(user.getId());
+        assertThat(checkedUserId(service, EMAIL, PASSWORD)).contains(user.getId());
 
         verify(encoder, times(1)).matches(any(), any());
         assertThat(requestLogs()).isEmpty();
@@ -89,7 +90,7 @@ class UserAuthenticateTest {
     void 이메일은_가입과_같은_방식으로_맞춘다(String email) {
         User user = signedUp(hasher.hash(PASSWORD));
 
-        assertThat(service.authenticate(email, PASSWORD)).contains(user.getId());
+        assertThat(checkedUserId(service, email, PASSWORD)).contains(user.getId());
     }
 
     static Stream<Arguments> samePasswords() {
@@ -103,21 +104,21 @@ class UserAuthenticateTest {
     @MethodSource("samePasswords")
     void 비밀번호는_NFKC로_맞춰_비교한다(String one, String other) {
         User user = signedUp(hasher.hash(one));
-        assertThat(service.authenticate(EMAIL, other)).contains(user.getId());
+        assertThat(checkedUserId(service, EMAIL, other)).contains(user.getId());
 
         user = signedUp(hasher.hash(other));
-        assertThat(service.authenticate(EMAIL, one)).contains(user.getId());
+        assertThat(checkedUserId(service, EMAIL, one)).contains(user.getId());
     }
 
     @Test
     void 맞춘_비밀번호가_72자이고_맞추기_전이_512자인_것까지_비교한다() {
         User user = signedUp(hasher.hash("a1" + "가".repeat(70)));
 
-        assertThat(service.authenticate(EMAIL, Normalizer.normalize("a1" + "가".repeat(70), Form.NFD)))
+        assertThat(checkedUserId(service, EMAIL, Normalizer.normalize("a1" + "가".repeat(70), Form.NFD)))
                 .contains(user.getId());
-        assertThat(service.authenticate(EMAIL, "x".repeat(72))).isEmpty();
+        assertThat(checkedUserId(service, EMAIL, "x".repeat(72))).isEmpty();
         // NFKC로 줄어드는 입력: 결합 문자 둘이 한 글자로 합쳐진다.
-        assertThat(service.authenticate(EMAIL, "a1" + "각".repeat(70))).isEmpty();
+        assertThat(checkedUserId(service, EMAIL, "a1" + "각".repeat(70))).isEmpty();
         verify(encoder, times(3)).matches(any(), any());
     }
 
@@ -127,8 +128,8 @@ class UserAuthenticateTest {
         String password = "a1" + "\uD83D\uDE00".repeat(70);
         User user = signedUp(hasher.hash(password));
 
-        assertThat(service.authenticate(EMAIL, password)).contains(user.getId());
-        assertThat(service.authenticate(EMAIL, password + "\uD83D\uDE00")).isEmpty();
+        assertThat(checkedUserId(service, EMAIL, password)).contains(user.getId());
+        assertThat(checkedUserId(service, EMAIL, password + "\uD83D\uDE00")).isEmpty();
         verify(encoder, times(1)).matches(any(), any());
     }
 
@@ -136,7 +137,7 @@ class UserAuthenticateTest {
     void 지금_규칙에_맞지_않아도_저장된_비밀번호와_비교한다() {
         User user = signedUp(encoder.encode("old"));
 
-        assertThat(service.authenticate(EMAIL, "old")).contains(user.getId());
+        assertThat(checkedUserId(service, EMAIL, "old")).contains(user.getId());
     }
 
     // --- 실패: 모두 빈 값이고 해시 비교를 한 번 한다 ---
@@ -171,7 +172,7 @@ class UserAuthenticateTest {
     void 실패는_모두_빈_값이고_비교를_한_번_한다(String stored, String email) {
         signedUp(stored);
 
-        assertThat(service.authenticate(email, PASSWORD)).isEmpty();
+        assertThat(checkedUserId(service, email, PASSWORD)).isEmpty();
 
         ArgumentCaptor<String> compared = ArgumentCaptor.forClass(String.class);
         verify(encoder, times(1)).matches(eq(PASSWORD), compared.capture());
@@ -188,14 +189,14 @@ class UserAuthenticateTest {
         signedUp(stored);
         doReturn(true).when(encoder).matches(any(), any());
 
-        assertThat(service.authenticate(email, PASSWORD)).isEmpty();
+        assertThat(checkedUserId(service, email, PASSWORD)).isEmpty();
 
         verify(encoder, times(1)).matches(any(), any());
     }
 
     @Test
     void 형식이_틀린_이메일은_조회하지_않는다() {
-        service.authenticate("marker-nobody", PASSWORD);
+        checkedUserId(service, "marker-nobody", PASSWORD);
 
         verifyNoInteractions(users);
     }
@@ -218,9 +219,9 @@ class UserAuthenticateTest {
     void 비교할_수_없는_비밀번호는_가입_여부와_무관하게_조회도_비교도_하지_않는다(String password) {
         signedUp(hasher.hash(PASSWORD));
 
-        assertThat(service.authenticate(EMAIL, password)).isEmpty();
-        assertThat(service.authenticate("marker-nobody@example.com", password)).isEmpty();
-        assertThat(service.authenticate("marker-nobody", password)).isEmpty();
+        assertThat(checkedUserId(service, EMAIL, password)).isEmpty();
+        assertThat(checkedUserId(service, "marker-nobody@example.com", password)).isEmpty();
+        assertThat(checkedUserId(service, "marker-nobody", password)).isEmpty();
 
         verify(encoder, never()).matches(any(), any());
         verifyNoInteractions(users);
@@ -235,7 +236,7 @@ class UserAuthenticateTest {
         PasswordEncoder production = spy(PasswordEncoderConfig.argon2id());
         UserService productionService = service(new PasswordHasher(production, PROPERTIES));
 
-        assertThat(productionService.authenticate("marker-nobody@example.com", PASSWORD)).isEmpty();
+        assertThat(checkedUserId(productionService, "marker-nobody@example.com", PASSWORD)).isEmpty();
 
         ArgumentCaptor<String> compared = ArgumentCaptor.forClass(String.class);
         verify(production, times(1)).matches(eq(PASSWORD), compared.capture());
@@ -247,9 +248,9 @@ class UserAuthenticateTest {
     void 가짜_저장값은_기동할_때_한_번_만들고_기동마다_다르다() {
         clearInvocations(encoder);
 
-        service.authenticate("marker-nobody@example.com", PASSWORD);
-        service.authenticate("marker-nobody", PASSWORD);
-        service(hasher).authenticate("marker-nobody", PASSWORD);
+        checkedUserId(service, "marker-nobody@example.com", PASSWORD);
+        checkedUserId(service, "marker-nobody", PASSWORD);
+        checkedUserId(service(hasher), "marker-nobody", PASSWORD);
 
         ArgumentCaptor<String> compared = ArgumentCaptor.forClass(String.class);
         verify(encoder, times(3)).matches(any(), compared.capture());
@@ -275,7 +276,7 @@ class UserAuthenticateTest {
         signedUp(hasher.hash(PASSWORD));
         doThrow(new PasswordHashBusyException()).when(encoder).matches(any(), any());
 
-        assertThatThrownBy(() -> service.authenticate(email, PASSWORD)).isInstanceOf(PasswordHashBusyException.class);
+        assertThatThrownBy(() -> checkedUserId(service, email, PASSWORD)).isInstanceOf(PasswordHashBusyException.class);
 
         assertThat(requestLogs()).isEmpty();
     }
@@ -284,7 +285,7 @@ class UserAuthenticateTest {
     void 사용자를_조회하지_못하면_로그인_실패가_아니라_예외다() {
         when(users.findByEmail(any())).thenThrow(new DataAccessResourceFailureException("DB에 닿지 못함"));
 
-        assertThatThrownBy(() -> service.authenticate(EMAIL, PASSWORD))
+        assertThatThrownBy(() -> checkedUserId(service, EMAIL, PASSWORD))
                 .isInstanceOf(DataAccessResourceFailureException.class);
     }
 
@@ -294,7 +295,7 @@ class UserAuthenticateTest {
     void 가입한_사용자의_실패는_사용자_id로_한_줄_남는다() {
         User user = signedUp(hasher.hash("other-Password1"));
 
-        service.authenticate(EMAIL, PASSWORD);
+        checkedUserId(service, EMAIL, PASSWORD);
 
         assertThat(requestLogs()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -307,7 +308,7 @@ class UserAuthenticateTest {
     void 저장값이_비교할_수_없는_사용자의_실패도_사용자_id로_남는다() {
         User user = signedUp("{noop}" + PASSWORD);
 
-        service.authenticate(EMAIL, PASSWORD);
+        checkedUserId(service, EMAIL, PASSWORD);
 
         assertThat(requestLogs()).extracting(ILoggingEvent::getFormattedMessage)
                 .containsExactly("로그인 실패: 사용자 " + user.getId());
@@ -319,7 +320,7 @@ class UserAuthenticateTest {
     void 없는_사용자의_실패는_알_수_없는_계정으로_한_줄_남는다(String email) {
         signedUp(hasher.hash(PASSWORD));
 
-        service.authenticate(email, PASSWORD);
+        checkedUserId(service, email, PASSWORD);
 
         assertThat(requestLogs()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.INFO);
@@ -333,9 +334,9 @@ class UserAuthenticateTest {
     void 이메일과_비밀번호와_저장값은_로그에_없다(String stored, String email) {
         signedUp(stored);
 
-        service.authenticate(email, PASSWORD);
-        service.authenticate(email, PASSWORD + "\uD800");
-        service.authenticate(email, PASSWORD.repeat(40));
+        checkedUserId(service, email, PASSWORD);
+        checkedUserId(service, email, PASSWORD + "\uD800");
+        checkedUserId(service, email, PASSWORD.repeat(40));
 
         assertThat(logs.text()).contains("로그 수집 확인")
                 .doesNotContainIgnoringCase("marker").doesNotContain("argon2id", "noop", "bcrypt", "example.com");
@@ -359,5 +360,10 @@ class UserAuthenticateTest {
                 .filter(event -> event.getThreadName().equals(Thread.currentThread().getName()))
                 .filter(event -> !event.getFormattedMessage().equals("로그 수집 확인"))
                 .toList();
+    }
+
+    /** 로그인의 확인이 맞다고 한 사용자의 id. 확인 자체는 {@link UserService#checkPassword}다. */
+    private static Optional<UUID> checkedUserId(UserService service, String rawEmail, String rawPassword) {
+        return service.checkPassword(rawEmail, rawPassword).map(PasswordCheck::userId);
     }
 }
