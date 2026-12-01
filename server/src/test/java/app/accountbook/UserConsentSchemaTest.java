@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.user.ConsentProperties;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -52,15 +54,24 @@ class UserConsentSchemaTest {
     }
 
     @Test
-    void versionOutsideOneToMaxCharactersIsRejected() {
+    void versionOfMaxCharactersIsAccepted() {
         insert(userId, "TERMS", "가".repeat(ConsentProperties.VERSION_MAX_LENGTH));
 
-        assertThatThrownBy(() -> insert(userId, "PRIVACY", "가".repeat(ConsentProperties.VERSION_MAX_LENGTH + 1)))
+        assertThat(jdbc.queryForObject("select count(*) from user_consent where user_id = ?", Long.class, userId))
+                .isOne();
+    }
+
+    /** 테스트 트랜잭션 안에서는 실패한 문장 뒤의 문장이 모두 거절되므로 값마다 따로 돈다. */
+    @ParameterizedTest
+    @MethodSource("versionsOutsideOneToMaxCharacters")
+    void versionOutsideOneToMaxCharactersIsRejected(String version) {
+        assertThatThrownBy(() -> insert(userId, "PRIVACY", version))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_user_consent_version_length");
-        assertThatThrownBy(() -> insert(userId, "PRIVACY", ""))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_user_consent_version_length");
+    }
+
+    static Stream<String> versionsOutsideOneToMaxCharacters() {
+        return Stream.of("", "가".repeat(ConsentProperties.VERSION_MAX_LENGTH + 1));
     }
 
     /** 다른 버전에 다시 동의한 기록은 쌓인다. 같은 버전은 한 번만이다. */
@@ -83,14 +94,21 @@ class UserConsentSchemaTest {
 
     /** FK는 기본 동작(거절)이다. 사용자를 지우는 쪽이 동의 기록을 먼저 지운다. */
     @Test
-    void userWithConsentCannotBeDeletedUntilConsentIsDeleted() {
+    void userWithConsentCannotBeDeleted() {
         insert(userId, "TERMS", "2026-12-01");
 
         assertThatThrownBy(() -> jdbc.update("delete from users where id = ?", userId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_user_consent_user");
+    }
+
+    @Test
+    void userCanBeDeletedAfterConsentIsDeleted() {
+        insert(userId, "TERMS", "2026-12-01");
+        insert(userId, "PRIVACY", "2026-12-02");
 
         jdbc.update("delete from user_consent where user_id = ?", userId);
+
         assertThat(jdbc.update("delete from users where id = ?", userId)).isOne();
     }
 

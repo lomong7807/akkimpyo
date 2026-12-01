@@ -104,7 +104,7 @@ class SignupHashOutsideTransactionTest {
         assertThat(jdbc.queryForList("select display_name from users where email = ?", String.class, email))
                 .containsExactly("먼저 저장");
         assertThat(SignupRows.counts(jdbc)).containsExactly(
-                before.get(0) + 1, before.get(1) + 1, before.get(2) + 1, before.get(3) + 17);
+                before.get(0) + 1, before.get(1) + 2, before.get(2) + 1, before.get(3) + 1, before.get(4) + 17);
     }
 
     @Test

@@ -76,6 +76,9 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN이 없다}
       # 가입 허용 목록(P-102). 쉼표로 나눈 이메일이나 @도메인. 비어 있으면 서버는 뜨지만 아무도 가입할 수 없다.
       SIGNUP_ALLOWLIST: ${SIGNUP_ALLOWLIST:-}
+      # 지금 이용약관과 개인정보 처리방침의 버전(#504). 서버에 기본값이 없어 없으면 서버가 뜨지 않는다.
+      ACCOUNTBOOK_CONSENT_TERMS_VERSION: ${ACCOUNTBOOK_CONSENT_TERMS_VERSION:?ACCOUNTBOOK_CONSENT_TERMS_VERSION이 없다}
+      ACCOUNTBOOK_CONSENT_PRIVACY_VERSION: ${ACCOUNTBOOK_CONSENT_PRIVACY_VERSION:?ACCOUNTBOOK_CONSENT_PRIVACY_VERSION이 없다}
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

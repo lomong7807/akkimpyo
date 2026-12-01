@@ -136,6 +136,8 @@ printf '%s\n' WEB_ORIGIN=https://localhost DB_URL=jdbc:postgresql://db:5432/acco
   PROXY_HTTP_PORT=127.0.0.1: PROXY_HTTPS_PORT=127.0.0.1: ACCESS_LOG_KEEP_DAYS= SIGNUP_ALLOWLIST= >"$ENV_FILE"
 # 시험에서만: 요청 id가 든 서버 로그를 보려고 오류 응답의 DEBUG 로그를 켠다. 운영 compose에는 없다.
 printf '%s\n' 'services:' '  server:' '    environment:' '      LOGGING_LEVEL_APP_ACCOUNTBOOK_API: DEBUG' >"$WORK/override.yaml"
+# 시험용 약관 버전(#504). 서버는 이 둘이 없으면 뜨지 않는다.
+printf '%s\n' ACCOUNTBOOK_CONSENT_TERMS_VERSION=test ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=test >>"$ENV_FILE"
 
 # ---------------------------------------------------------------------------
 section '변수 이름: compose, 허용 목록, env.example, 배포 스크립트(B)'
@@ -176,7 +178,8 @@ assert 'proxy의 사이트 주소와 서버의 WEB_ORIGIN이 같은 값이다' e
   "$(cfg 'if .services.proxy.environment.SITE_ADDRESS == .services.server.environment.WEB_ORIGIN then .services.proxy.environment.SITE_ADDRESS else "다름" end')"
 config_ok() { (ENV_OVERRIDE=${1:-$ENV_FILE} TEST_SERVER_IMAGE=${2-$TEST_SERVER_IMAGE} && dc_prod config --quiet) >/dev/null 2>&1; }
 assert '시험 값으로 compose 구성이 만들어진다' config_ok
-for name in WEB_ORIGIN DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY; do
+for name in WEB_ORIGIN DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY \
+  ACCOUNTBOOK_CONSENT_TERMS_VERSION ACCOUNTBOOK_CONSENT_PRIVACY_VERSION; do
   sed "s/^$name=.*/$name=/" "$ENV_FILE" >"$WORK/missing.env"
   assert "$name 이 비어 있으면 compose가 멈춘다" not config_ok "$WORK/missing.env"
 done

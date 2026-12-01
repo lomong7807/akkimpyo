@@ -68,9 +68,9 @@ class SignupEmailRaceTest {
 
         assertThat(jdbc.queryForList("select display_name from users where email = ?", String.class, EMAIL))
                 .containsExactly("먼저");
-        // 먼저 온 가입의 사용자, 장부, 구성원, 카테고리 17개만 늘었다. 나중 가입은 아무것도 남기지 않는다.
+        // 먼저 온 가입의 사용자, 약관 동의 2개, 장부, 구성원, 카테고리 17개만 늘었다. 나중 가입은 아무것도 남기지 않는다.
         assertThat(SignupRows.counts(jdbc)).containsExactly(
-                before.get(0) + 1, before.get(1) + 1, before.get(2) + 1, before.get(3) + 17);
+                before.get(0) + 1, before.get(1) + 2, before.get(2) + 1, before.get(3) + 1, before.get(4) + 17);
     }
 
     /**
