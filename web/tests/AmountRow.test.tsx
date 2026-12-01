@@ -94,6 +94,39 @@ describe('이름·금액 줄 AmountRow (C-1, #496)', () => {
     expect(styleOf(amount).getPropertyValue('margin-inline-start')).toBe('auto')
   })
 
+  it('wrap="none"이면 금액을 내리지 않는다: 이름이 남은 폭을 다 쓰고 금액은 줄의 절반까지만 차지한다(충돌 판 최신 거래 줄, #514)', () => {
+    const { row, name, amount } = renderRow({ wrap: 'none' })
+    expect(styleOf(row).flexWrap).toBe('nowrap')
+    expect(styleOf(name).flex).toBe('1 1 0%')
+    expect(styleOf(name).minWidth).toBe('0px')
+    expect(styleOf(amount).flex).toBe('0 0 auto')
+    expect(styleOf(amount).maxWidth).toBe('50%')
+  })
+
+  it('목록 안의 한 줄(li)로 두고, 이름 자리에 여러 줄 묶음(div)을 넣으면 금액도 문단(p)이다(#514)', () => {
+    const { container } = render(
+      <ul>
+        <AmountRow
+          as="li"
+          nameAs="div"
+          name={
+            <>
+              <p>오늘 점심</p>
+              <p>입력한 사람: 나</p>
+            </>
+          }
+          amount={<Amount kind="expense" value={12000} />}
+        />
+      </ul>,
+    )
+    const row = container.querySelector('ul > li')!
+    const [name, amount] = row.children
+    expect([name.tagName, amount.tagName]).toEqual(['DIV', 'P'])
+    expect(styleOf(amount).margin).toBe('0px')
+    expect(name.querySelectorAll('p')).toHaveLength(2)
+    expect(amount.textContent).toBe('12,000원')
+  })
+
   it('className은 뿌리 요소에 더해진다(줄의 바깥 여백·높이는 화면이 정한다)', () => {
     const { row } = renderRow({ className: 'screen-row' })
     expect(row.classList.contains('screen-row')).toBe(true)

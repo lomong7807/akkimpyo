@@ -1,3 +1,4 @@
+import { AmountRowSkeleton } from '../../components/AmountRow'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import styles from './TransactionDetail.module.css'
 
@@ -7,10 +8,7 @@ export function DetailSkeleton() {
     <Skeleton>
       <div className={styles.detail}>
         <div className={styles.summary}>
-          <div className={styles.head}>
-            <SkeletonBar kind="name" text="body" />
-            <SkeletonBar kind="amount" text="title" />
-          </div>
+          <AmountRowSkeleton weight="total" wrap="fit" nameTone="secondary" />
           <div className={`${styles.payee} ${styles.lineSkeleton}`}>
             <SkeletonBar kind="name" text="body" />
           </div>
