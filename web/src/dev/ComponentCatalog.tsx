@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode 
 import { useSearchParams } from 'react-router'
 import Amount from '../components/Amount'
 import AmountField from '../components/AmountField'
+import AmountRow from '../components/AmountRow'
 import BottomSheet from '../components/BottomSheet'
 import { Button, ButtonLink } from '../components/Button'
 import Card from '../components/Card'
@@ -354,6 +355,13 @@ function ValuesSection() {
       <Group title="HeroAmount" entries={[
         ['hero-amount-default', 'HeroAmount', '기본', <HeroAmount kind="expense" value={1245300} />],
         ['hero-amount-negative', 'HeroAmount', '음수 (잔액 모양)', <HeroAmount kind="balance" value={-3000} />],
+      ]} />
+      <Group title="AmountRow" entries={[
+        ['amount-row-item', 'AmountRow', '기본 (계좌 줄)', <AmountRow name="급여통장" amount={<Amount kind="balance" value={3210000} />} />],
+        ['amount-row-group', 'AmountRow', '묶음 머리', <AmountRow weight="group" name="카드" amount={<Amount kind="balance" value={-612400} />} />],
+        ['amount-row-total', 'AmountRow', '합계 굵기', <AmountRow weight="total" name="자산 합계" amount={<Amount kind="balance" value={3682600} />} />],
+        ['amount-row-secondary', 'AmountRow', '합계 (이름 보조색)', <AmountRow weight="total" nameTone="secondary" name="수입" amount={<Amount kind="income" value={3200000} />} />],
+        ['amount-row-wrap', 'AmountRow', '좁을 때 금액 줄바꿈', <AmountRow name="생활비 모으는 공동 통장 (자동이체)" amount={<Amount kind="balance" value={9999999999} />} />],
       ]} />
       <Group title="StatusChip, Icon" entries={[
         ['status-chip-default', 'StatusChip', '기본', <StatusChip>반복</StatusChip>],

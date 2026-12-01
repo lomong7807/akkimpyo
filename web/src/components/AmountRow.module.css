@@ -1,0 +1,45 @@
+/*
+ * 이름·금액 줄(C-1). 금액은 이름의 첫 줄에 맞추고 오른쪽 끝에 붙는다. 금액이 내려가면 다음 줄 오른쪽이다.
+ * 내려간 뒤에도 줄 폭보다 길 때만 금액 안에서 줄이 바뀐다.
+ */
+.amountRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: var(--space-12);
+  margin: 0;
+}
+
+.rowName {
+  min-width: 0;
+  margin: 0;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+/* 이름 자리가 줄의 절반보다 좁아지면 금액을 다음 줄로 내린다 */
+.wrapHalf .rowName {
+  flex: 1 1 50%;
+}
+
+.toneSecondary .rowName {
+  color: var(--color-text-secondary);
+}
+
+.weightGroup .rowName {
+  font: var(--text-label);
+}
+
+.rowAmount {
+  flex: 0 1 auto;
+  margin: 0;
+  margin-inline-start: auto;
+  font: var(--text-body-strong);
+  text-align: end;
+}
+
+/* 합계 굵기 */
+.weightTotal .rowAmount {
+  font: var(--text-title);
+}
