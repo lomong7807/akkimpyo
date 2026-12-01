@@ -1,6 +1,12 @@
+.size16,
 .size20,
 .size24 {
   flex: none;
+}
+
+.size16 {
+  width: var(--size-icon-16);
+  height: var(--size-icon-16);
 }
 
 .size20 {

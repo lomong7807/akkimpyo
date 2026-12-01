@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { untilOpened } from './support/dialog'
@@ -206,7 +207,7 @@ describe('항목(F-224)', () => {
     const item = incomeOf({ occurredOn: '2026-11-25', occurredTime: '18:00', accountId: id.salary, categoryId: id.pay, amount: 3200000 })
     put(item)
     await openDetail(item)
-    const amount = within(main()).getByText('+3,200,000원')
+    const amount = within(main()).getByText(byAmount('+3,200,000원'))
     expect(styleOf(amount).color).toBe('var(--color-accent)')
     expect(items()[2]).toEqual(['들어온 계좌', '급여통장'])
   })
@@ -217,7 +218,7 @@ describe('항목(F-224)', () => {
     await openDetail(item)
     const summary = main().querySelector('[class*="summary"]')!
     expect(summary.textContent).toBe('이체450,000원')
-    expect(styleOf(within(main()).getByText('450,000원')).color).toBe('var(--color-text-secondary)')
+    expect(styleOf(within(main()).getByText(byAmount('450,000원'))).color).toBe('var(--color-text-secondary)')
     expect(items()).toEqual([
       ['날짜·시각', '11월 25일 (수) · 시각 없음'],
       ['보내는 계좌', '급여통장'],
@@ -232,7 +233,7 @@ describe('항목(F-224)', () => {
     const item = lunch({ status: 'CANCELED' })
     put(item)
     await openDetail(item)
-    const amount = within(main()).getByText('25,000원')
+    const amount = within(main()).getByText(byAmount('25,000원'))
     expect(styleOf(amount).textDecoration).toBe('line-through')
     expect(styleOf(amount).color).toBe('var(--color-text-secondary)')
     expect(itemNamed('상태').querySelector('dd')!.textContent).toBe('취소')
@@ -295,7 +296,7 @@ describe('배치와 모양', () => {
     const head = type.parentElement!
     expect(styleOf(type).font).toBe('var(--text-body)')
     expect(styleOf(type).color).toBe('var(--color-text-secondary)')
-    expect(styleOf(within(main()).getByText('25,000원').parentElement!).font).toBe('var(--text-title)')
+    expect(styleOf(within(main()).getByText(byAmount('25,000원')).parentElement!).font).toBe('var(--text-title)')
     expect(styleOf(head).display).toBe('flex')
     expect(styleOf(head).alignItems).toBe('baseline')
     expect(styleOf(head).flexWrap).toBe('wrap')
@@ -858,7 +859,7 @@ describe('불러오는 중', () => {
     put(canceled, transfer)
     detail.getResponse = delayed().respond
     const opened = await openFromList(canceled, { wait: false })
-    expect(styleOf(within(main()).getByText('25,000원')).textDecoration).toBe('line-through')
+    expect(styleOf(within(main()).getByText(byAmount('25,000원'))).textDecoration).toBe('line-through')
     await act(() => opened.router.navigate(`/transactions/${transfer.id}`))
     await waitFor(() => expect(main().querySelector('[class*="summary"]')!.textContent).toBe('이체450,000원'))
   })

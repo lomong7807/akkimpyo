@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
@@ -495,8 +496,8 @@ describe('고른 날의 머리와 거래 목록', () => {
       '올래국수식비 · 신한카드 · 15:40+12,000원환불',
       '모임 회비식비 · 신한카드 · 09:00+3,000원돌려받음',
     ])
-    expect(getComputedStyle(within(rows()[0]).getByText('+12,000원')).color).toBe('var(--color-accent)')
-    expect(getComputedStyle(within(rows()[1]).getByText('+3,000원')).color).toBe('var(--color-accent)')
+    expect(getComputedStyle(within(rows()[0]).getByText(byAmount('+12,000원'))).color).toBe('var(--color-accent)')
+    expect(getComputedStyle(within(rows()[1]).getByText(byAmount('+3,000원'))).color).toBe('var(--color-accent)')
   })
 
   it('머리의 합계는 그날 목록 응답의 합계다', async () => {

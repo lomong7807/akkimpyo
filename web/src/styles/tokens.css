@@ -115,6 +115,7 @@
   --size-touch: 2.75rem; /* 44 누르는 영역의 최솟값 */
   --size-chip: 1.5rem; /* 24 표시 칩 */
   --size-chip-choice: 2rem; /* 32 고르는 칩 */
+  --size-icon-16: 1rem; /* 16 거래 입력의 카테고리 칸의 28px 아이콘 원 안 */
   --size-icon-20: 1.25rem; /* 20 줄 안, 버튼 안 */
   --size-icon-24: 1.5rem; /* 24 하단 탭, 상단 바 */
   --size-row: 3.5rem; /* 56 목록 한 줄의 최솟값 */

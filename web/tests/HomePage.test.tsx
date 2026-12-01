@@ -2,6 +2,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountOf, type Accounts } from './support/accounts'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { readCssRule } from './support/cssRule'
@@ -618,7 +619,7 @@ describe('계좌 잔액(F-112, P-220)', () => {
     await opened.user.click(within(accountsRegion()).getByRole('link'))
     await screen.findByRole('heading', { level: 1, name: '계좌' })
     // 계좌 화면의 코드가 오면(#251) 다시 받지 않고 바뀐 잔액을 그린다
-    expect(await waitFor(() => within(main()).getByText('1,488,000원'))).toBeTruthy()
+    expect(await waitFor(() => within(main()).getByText(byAmount('1,488,000원')))).toBeTruthy()
     expect(accounts.requests).toEqual([LEDGER, LEDGER])
   })
 
@@ -699,15 +700,15 @@ describe('최근 거래(F-113)', () => {
       '올래국수식비 · 신한카드 · 15:40+12,000원환불',
       '모임 회비식비 · 신한카드 · 09:00+3,000원돌려받음',
     ])
-    expect(styleOf(within(links[0]).getByText('+12,000원')).color).toBe('var(--color-accent)')
-    expect(styleOf(within(links[1]).getByText('+3,000원')).color).toBe('var(--color-accent)')
+    expect(styleOf(within(links[0]).getByText(byAmount('+12,000원'))).color).toBe('var(--color-accent)')
+    expect(styleOf(within(links[1]).getByText(byAmount('+3,000원'))).color).toBe('var(--color-accent)')
   })
 
   it('줄의 금액은 text-body-strong이고 내역의 줄과 같은 CSS를 쓴다(plan-b 5.1)', async () => {
     putTransactions()
     await openHome()
     const row = within(recentRegion()).getByRole('link', { name: /^올래국수/ })
-    const amount = within(row).getByText('9,000원').parentElement!
+    const amount = within(row).getByText(byAmount('9,000원')).parentElement!
     expect(styleOf(amount).font).toBe('var(--text-body-strong)')
     expect(row.className).toMatch(/row/)
   })

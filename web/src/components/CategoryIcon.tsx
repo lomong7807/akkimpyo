@@ -26,8 +26,8 @@ interface CategoryIconProps {
   size: 'large' | 'small'
 }
 
-// 원 안 아이콘의 크기(guide 10.5). small은 B-2(owner 답 대기)가 정해질 때까지 20이다. 답이 오면 이 값을 바꾼다.
-const iconSizes = { large: 24, small: 20 } as const
+// 원 안 아이콘의 크기(guide 10.5). 28px 원(small) 안은 16px이다(owner 결정 2026-12-01, B-2).
+const iconSizes = { large: 24, small: 16 } as const
 
 /** 옅은 색 원 위의 카테고리 아이콘. 장식이라 화면 낭독기가 읽지 않는다. 카테고리 이름 글자를 늘 옆에 둔다. */
 export default function CategoryIcon({ color, icon, size }: CategoryIconProps) {
