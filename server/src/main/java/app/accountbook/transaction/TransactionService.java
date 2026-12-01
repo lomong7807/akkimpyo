@@ -347,8 +347,7 @@ public class TransactionService {
      */
     private Instant nextLogTime(UUID txId) {
         Instant now = Times.now();
-        return changeLogRepository.findFirstByTransactionIdOrderByVersionDesc(txId)
-                .map(ChangeLog::getCreatedAt)
+        return changeLogRepository.findLastCreatedAt(txId)
                 .filter(last -> !now.isAfter(last))
                 .map(last -> last.plus(1, ChronoUnit.MICROS))
                 .orElse(now);

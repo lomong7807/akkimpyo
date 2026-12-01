@@ -326,6 +326,7 @@ function ListsSection({ here }: { here: Here }) {
         ['card-action', 'Card', '기본 (머리 오른쪽 버튼)', <Card title="최근 거래" action={<Button kind="text" onClick={noop}>모두 보기</Button>}><p className={styles.text}>점심 식사 12,000원</p></Card>],
         ['card-link', 'Card', '기본 (링크 카드)', accountCard],
         ['card-link-pressed', 'Card', '눌림 (링크 카드)', accountCard],
+        ['card-accent', 'Card', '강조 바탕 tone="accent" (링크 카드)', <Card title="11월 지출" tone="accent" to={here('card-accent')} label="11월 지출 보기"><Amount kind="expense" value={482000} /></Card>],
       ]} />
       <Group title="CategoryIcon" entries={[
         ['category-icon-large', 'CategoryIcon', 'large', categoryRow('large')],

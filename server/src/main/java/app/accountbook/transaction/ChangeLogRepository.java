@@ -18,7 +18,17 @@ public interface ChangeLogRepository extends Repository<ChangeLog, UUID> {
     /** 이력의 순서는 시각이 아니라 거래 version이다(ADR 007 결정 7). */
     List<ChangeLog> findByTransactionIdOrderByVersionAsc(UUID transactionId);
 
-    Optional<ChangeLog> findFirstByTransactionIdOrderByVersionDesc(UUID transactionId);
+    /**
+     * 그 거래의 마지막 이력의 시각. 시각만 꺼내고 action은 읽지 않는다: 뒤 판의 앱이 남긴 모르는 action 값이 있어도 그 거래를
+     * 고치고 지울 수 있다(#474, {@link #findLastActorIdUpToVersion}과 같은 까닭). 이력이 없으면 비어 있다.
+     */
+    @Query("""
+            select c.createdAt from ChangeLog c
+             where c.transactionId = :transactionId
+             order by c.version desc
+             limit 1
+            """)
+    Optional<Instant> findLastCreatedAt(UUID transactionId);
 
     /** 그 장부의 그 거래 이력, 오래된 것부터. 장부 조건은 거래 id와 함께 건다(이력 조회 API, #47). */
     List<ChangeLog> findByTransactionIdAndLedgerIdOrderByVersionAsc(UUID transactionId, UUID ledgerId);
