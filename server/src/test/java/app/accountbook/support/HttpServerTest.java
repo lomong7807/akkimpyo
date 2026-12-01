@@ -22,7 +22,8 @@ import org.springframework.context.annotation.Import;
         properties = {"spring.datasource.hikari.maximum-pool-size=2", "WEB_ORIGIN=" + HttpServerTest.ORIGIN,
                 HttpServerTest.SIGNUP_ALLOWLIST, HttpServerTest.NO_SCHEDULED_JOBS,
                 HttpServerTest.NO_REFRESH_TOKEN_CLEANUP, HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP,
-                HttpServerTest.NO_WITHDRAWAL_PURGE})
+                HttpServerTest.NO_WITHDRAWAL_PURGE, HttpServerTest.CONSENT_TERMS_VERSION,
+                HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         SignedInUser.class})
 public @interface HttpServerTest {
@@ -44,4 +45,14 @@ public @interface HttpServerTest {
 
     /** 매일 도는 탈퇴 영구 삭제를 끈다. 테스트는 고정 시계로 작업을 만들어 직접 부른다(WithdrawalPurgeTest). */
     String NO_WITHDRAWAL_PURGE = "accountbook.withdrawal-purge.cron=-";
+
+    /** 테스트의 지금 이용약관 버전(#504). 운영에서는 환경 변수로 받고 기본값이 없다(ConsentPropertiesTest). */
+    String TERMS_VERSION = "2026-12-01";
+
+    /** 테스트의 지금 개인정보 처리방침 버전. 두 버전을 바꿔 보낸 요청을 가려내도록 이용약관과 다른 값을 둔다. */
+    String PRIVACY_VERSION = "2026-12-02";
+
+    String CONSENT_TERMS_VERSION = "accountbook.consent.terms-version=" + TERMS_VERSION;
+
+    String CONSENT_PRIVACY_VERSION = "accountbook.consent.privacy-version=" + PRIVACY_VERSION;
 }

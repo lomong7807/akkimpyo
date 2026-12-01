@@ -1,3 +1,4 @@
+import { AmountRowSkeleton } from '../../components/AmountRow'
 import Card from '../../components/Card'
 import { MonthNavigationSpace } from '../../components/MonthNavigationSpace'
 import Skeleton, { SkeletonBar, SkeletonShape } from '../../components/Skeleton'
@@ -31,10 +32,7 @@ export default function MonthlyStatsSkeleton() {
         <Card>
           <div className={styles.totals}>
             {[0, 1].map((index) => (
-              <div key={index} className={styles.total}>
-                <SkeletonBar kind="name" text="body" />
-                <SkeletonBar kind="amount" text="body" />
-              </div>
+              <AmountRowSkeleton key={index} wrap="fit" nameTone="secondary" className={styles.total} />
             ))}
           </div>
         </Card>

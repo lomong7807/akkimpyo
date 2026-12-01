@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import Amount from '../../components/Amount'
+import AmountRow from '../../components/AmountRow'
 import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
@@ -168,20 +169,15 @@ function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresPr
 function Totals({ stats }: { stats: MonthlyStats }) {
   return (
     <dl className={styles.totals}>
-      <div className={styles.total}>
-        <dt className={styles.totalName}>수입</dt>
-        <dd className={styles.totalAmount}>
-          <Amount kind={totalKind('income', stats.income)} value={stats.income} />
-        </dd>
-      </div>
-      <div className={styles.total}>
-        <dt className={styles.totalName}>차액</dt>
-        <dd className={styles.totalAmount}>
-          <Amount kind="difference" value={stats.net} />
-        </dd>
-      </div>
+      <TotalRow name="수입" amount={<Amount kind={totalKind('income', stats.income)} value={stats.income} />} />
+      <TotalRow name="차액" amount={<Amount kind="difference" value={stats.net} />} />
     </dl>
   )
+}
+
+/** 수입·차액 카드의 [이름(보조색) … 금액(굵은 본문)] 한 쌍. 넓은 화면은 칸마다 이름 아래 금액이라 이름 자리를 넓히지 않는다 */
+function TotalRow({ name, amount }: { name: string; amount: ReactNode }) {
+  return <AmountRow as="div" nameAs="dt" wrap="fit" nameTone="secondary" className={styles.total} name={name} amount={amount} />
 }
 
 /** 거래가 없는 달. "거래 입력"은 거래 입력(D-04)을 지출로 연다. 보기 전용은 문장만이다. */

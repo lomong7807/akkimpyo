@@ -21,6 +21,8 @@ import app.accountbook.transaction.ChangeAction;
 import app.accountbook.transaction.RefundKind;
 import app.accountbook.transaction.TransactionStatus;
 import app.accountbook.transaction.TransactionType;
+import app.accountbook.user.ConsentKind;
+import app.accountbook.user.ConsentProperties;
 import app.accountbook.user.User;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,7 +59,8 @@ class SchemaValueMatchTest {
                 arguments(TransactionType.class, "transaction", "type", "ck_transaction_type_values"),
                 arguments(TransactionStatus.class, "transaction", "status", "ck_transaction_status_values"),
                 arguments(RefundKind.class, "transaction", "refund_kind", "ck_transaction_refund_kind_values"),
-                arguments(ChangeAction.class, "change_log", "action", "ck_change_log_action_values"));
+                arguments(ChangeAction.class, "change_log", "action", "ck_change_log_action_values"),
+                arguments(ConsentKind.class, "user_consent", "kind", "ck_user_consent_kind_values"));
     }
 
     @ParameterizedTest(name = "{1}.{2}")
@@ -88,7 +91,9 @@ class SchemaValueMatchTest {
                 arguments("User.DISPLAY_NAME_MAX_LENGTH", User.DISPLAY_NAME_MAX_LENGTH,
                         "users", "ck_users_display_name_length", "char_length(display_name)"),
                 arguments("User.EMAIL_MAX_LENGTH", User.EMAIL_MAX_LENGTH,
-                        "users", "ck_users_email_length", "char_length(email)"));
+                        "users", "ck_users_email_length", "char_length(email)"),
+                arguments("ConsentProperties.VERSION_MAX_LENGTH", ConsentProperties.VERSION_MAX_LENGTH,
+                        "user_consent", "ck_user_consent_version_length", "char_length(version)"));
     }
 
     @ParameterizedTest(name = "{0} = {3}")

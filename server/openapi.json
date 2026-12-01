@@ -2793,9 +2793,21 @@
             "type" : "string",
             "format" : "password",
             "writeOnly" : true
+          },
+          "privacyAgreed" : {
+            "type" : "boolean"
+          },
+          "privacyVersion" : {
+            "type" : "string"
+          },
+          "termsAgreed" : {
+            "type" : "boolean"
+          },
+          "termsVersion" : {
+            "type" : "string"
           }
         },
-        "required" : [ "displayName", "email", "password" ]
+        "required" : [ "displayName", "email", "password", "privacyAgreed", "privacyVersion", "termsAgreed", "termsVersion" ]
       },
       "StatsCategory" : {
         "type" : "object",

@@ -193,7 +193,7 @@ class WithdrawalPurgeTest {
         withdraw(user, LAST_DAY);
         purgeAt(NEXT_DAY).purgeDue();
 
-        User again = userService.createUser(user.getEmail(), PASSWORD, NAME);
+        User again = userService.createUser(user.getEmail(), PASSWORD, NAME, Fixtures.AGREED);
         userIds.add(again.getId());
         ledgerIds.add(fixtures.personalLedgerId(again));
 
@@ -305,7 +305,7 @@ class WithdrawalPurgeTest {
     /** 가입한 사용자: 사용자, 개인 장부, OWNER 구성원, 기본 카테고리가 커밋된다. */
     private User signUp(String label) {
         User user = userService.createUser("marker-purge-" + label + "-" + UUID.randomUUID() + "@example.com",
-                PASSWORD, NAME);
+                PASSWORD, NAME, Fixtures.AGREED);
         userIds.add(user.getId());
         ledgerIds.add(fixtures.personalLedgerId(user));
         return user;
