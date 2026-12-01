@@ -5,6 +5,9 @@ const originals = new Map<HTMLStyleElement, string>()
 function matchesWidth(media: string, width: number): boolean {
   const minimum = /^\(width >= (\d+)px\)$/.exec(media)
   if (minimum) return width >= Number(minimum[1])
+  // 휴대폰 배치에서만 거는 규칙(CategoryGaugeList의 큰 글자 배치, #465)
+  const below = /^\(width < (\d+)px\)$/.exec(media)
+  if (below) return width < Number(below[1])
   if (media.startsWith('(prefers-') || media === '(hover: hover)') return false
   throw new Error(`테스트가 모르는 미디어 조건: ${media}`)
 }

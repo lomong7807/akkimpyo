@@ -27,7 +27,7 @@ export default function StackedBar({ segments, rest = 0 }: StackedBarProps) {
   const look = shown.length > 0 ? fill.barFill : styles.empty
 
   return (
-    <div>
+    <div className={styles.root}>
       <div aria-hidden="true" className={`${styles.bar} ${look}`}>
         {shown.map((part, index) => (
           <span

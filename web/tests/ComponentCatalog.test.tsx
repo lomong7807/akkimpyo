@@ -70,6 +70,17 @@ describe('컴포넌트 카탈로그 (#449)', () => {
     expect(getComputedStyle(icon16).width).toBe('var(--size-icon-16)')
   })
 
+  it('시안 C 견본: 큰 금액(HeroAmount)의 기본과 음수 (#465)', async () => {
+    installMatchMedia(390)
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const negative = screen.getByTestId('sample-hero-amount-negative').querySelectorAll('.tabular-nums')
+    expect([...negative].map((copy) => copy.textContent)).toEqual(['-3,000원', '-3,000원'])
+    const hero = within(screen.getByTestId('catalog-values')).getByTestId('sample-hero-amount-default')
+    expect(getComputedStyle(hero.querySelector('p[class*="hero"]')!).font).toBe('var(--text-hero)')
+  })
+
   it('운영 빌드에서는 카탈로그 주소가 라우트에 없다', async () => {
     vi.stubEnv('DEV', false)
     vi.resetModules()

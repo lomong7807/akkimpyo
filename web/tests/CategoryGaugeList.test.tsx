@@ -3,12 +3,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 import CategoryGaugeList from '../src/components/CategoryGaugeList'
 import { categoryLookOf } from '../src/features/categories/categoryLook'
 import { readCssRule } from './support/cssRule'
+import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
 const CSS = 'src/components/CategoryGaugeList.module.css'
 const styleOf = (element: Element) => getComputedStyle(element)
 
-afterEach(cleanup)
+afterEach(() => {
+  resetViewport()
+  cleanup()
+})
 
 const item = (name: string, amount: number) => ({ name, amount, ...categoryLookOf('EXPENSE', name) })
 // 시안 C의 "지출이 큰 카테고리". 지출 합계 269,000원
@@ -80,6 +84,31 @@ describe('카테고리 게이지 줄(guide 8.1, #464)', () => {
     const css = readWebFile(CSS)
     expect(readCssRule(CSS, '.row')).toContain(`grid-template-areas: "icon name share amount" ". gauge gauge gauge"`)
     expect(css).toMatch(/@media \(width >= 1024px\) \{[^@]*\.row \{\s*grid-template-areas: "icon name gauge share amount";/)
+  })
+
+  it('휴대폰 배치에서 목록 폭이 글자 18자보다 좁으면(글자 125% 이상) [아이콘 | 이름] 아래 [% … 금액], 그 아래 게이지로 내린다(designer 2026-12-01, #465)', () => {
+    expect(readCssRule(CSS, '.list')).toContain('container-type: inline-size')
+    const narrow = readWebFile(CSS).match(/@media \(width < 1024px\) \{\s*@container \(width < 18em\) \{([\s\S]*?)\n {2}\}\n\}/)
+    expect(narrow).not.toBeNull()
+    const rules = narrow![1].replace(/\s+/g, ' ')
+    expect(rules).toContain('.row { display: flex; flex-wrap: wrap;')
+    // 이름과 게이지는 아이콘 옆 나머지 폭을 다 써서 줄을 나누고, %·게이지는 이름 시작선에, 금액은 오른쪽 끝에 둔다
+    const besideIcon = 'calc(100% - var(--size-category-icon-small) - var(--space-12))'
+    const nameStart = 'margin-inline-start: calc(var(--size-category-icon-small) + var(--space-12))'
+    expect(rules).toContain(`.name { flex: 1 0 ${besideIcon}; }`)
+    expect(rules).toContain(`.share { ${nameStart}; }`)
+    expect(rules).toContain('.amount { margin-inline-start: auto; }')
+    expect(rules).toContain(`.gauge { flex: 1 0 ${besideIcon}; ${nameStart}; }`)
+  })
+
+  it('화면 폭을 흉내 낸 테스트에서도 좁은 배치 규칙은 1024px 미만에만 남는다(통계·홈 화면 테스트가 쓴다, #465)', () => {
+    render(<CategoryGaugeList items={top5} total={269_000} />)
+    const narrowLayout = () =>
+      [...document.querySelectorAll('style')].some((style) => /@container \(width < 18em\) \{[^}]*_row_/.test(style.textContent))
+    setViewportWidth(390)
+    expect(narrowLayout()).toBe(true)
+    setViewportWidth(1280)
+    expect(narrowLayout()).toBe(false)
   })
 
   it('하나뿐이면 게이지가 다 차고 몫은 합계에 대한 것이다', () => {
