@@ -1030,6 +1030,15 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect([styleOf(heading).color, styleOf(heading).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
   })
 
+  it('최근 거래 줄의 이름은 굵은 본문, 둘째 줄은 보조 글자색 캡션(13/18)이다(시안 D D-4, guide 10.5)', async () => {
+    putTransactions()
+    await openHome()
+    const [row] = recentRows()
+    expect(styleOf(row.querySelector('[class*="title"]')!).font).toBe('var(--text-body-strong)')
+    const detail = row.querySelector('[class*="detail"]')!
+    expect([styleOf(detail).color, styleOf(detail).font]).toEqual(['var(--color-text-secondary)', 'var(--text-caption)'])
+  })
+
   it('넓은 화면의 본문 폭은 --width-content-wide(60rem)이다(plan-b 6.1)', async () => {
     putTransactions()
     await openHome()

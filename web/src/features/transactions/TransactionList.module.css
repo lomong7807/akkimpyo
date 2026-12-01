@@ -209,10 +209,10 @@
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
-/* 둘째 줄 끝의 시각 */
+/* 둘째 줄 끝의 시각. 둘째 줄과 같은 캡션이다(guide 10.5, 시안 D D-4) */
 .time {
   color: var(--color-text-secondary);
-  font: var(--text-secondary);
+  font: var(--text-caption);
 }
 
 .body {
@@ -243,11 +243,12 @@
   min-width: 0;
 }
 
+/* 이름은 굵은 본문(16/24 600, guide 3.1·10.5, 시안 D D-4) */
 .title {
   flex: 1 1 50%;
   min-width: 0;
   overflow: hidden;
-  font: var(--text-body);
+  font: var(--text-body-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -260,10 +261,11 @@
   text-align: end;
 }
 
+/* 둘째 줄(카테고리 · 계좌 · 시각, 이체 문구)은 보조 글자색 캡션 13/18이다(guide 10.5, 시안 D D-4) */
 .detail {
   overflow: hidden;
   color: var(--color-text-secondary);
-  font: var(--text-secondary);
+  font: var(--text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
