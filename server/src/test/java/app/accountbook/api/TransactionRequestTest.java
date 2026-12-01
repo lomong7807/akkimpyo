@@ -81,6 +81,43 @@ class TransactionRequestTest {
                 LocalDate.of(2026, 11, 18), null, ACCOUNT, null, 12_000, null, null, null, null));
     }
 
+    /** 선택 칸은 null을 보내면 빠진 것과 같게 받는다. openapi.json에 null 허용으로 적는 근거다(#537). */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"occurredTime", "categoryId", "payee", "memo"})
+    void 지출의_선택_칸은_null이면_빠진_것과_같다(String field) {
+        Map<String, String> nulled = expense();
+        nulled.put(field, "null");
+        Map<String, String> omitted = expense();
+        omitted.put(field, OMIT);
+
+        assertThat(read(nulled).command()).isEqualTo(read(omitted).command());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"occurredTime", "memo"})
+    void 이체의_선택_칸은_null이면_빠진_것과_같다(String field) {
+        Map<String, String> nulled = transfer();
+        nulled.put(field, "null");
+        Map<String, String> omitted = transfer();
+        omitted.put(field, OMIT);
+
+        assertThat(read(nulled).command()).isEqualTo(read(omitted).command());
+    }
+
+    /** 고치기도 refundKind 밖의 선택 칸은 null과 빠진 것이 같다(#537). */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"occurredTime", "categoryId", "payee", "memo"})
+    void 고치기의_선택_칸은_null이면_빠진_것과_같다(String field) {
+        Map<String, String> nulled = expense();
+        nulled.remove("id");
+        nulled.put("version", "3");
+        nulled.put(field, "null");
+        Map<String, String> omitted = new LinkedHashMap<>(nulled);
+        omitted.put(field, OMIT);
+
+        assertThat(change(json(nulled))).isEqualTo(change(json(omitted)));
+    }
+
     @ParameterizedTest(name = "{0} = {1} → {2}")
     @CsvSource(delimiterString = "|", quoteCharacter = '\'', textBlock = """
             id            | ""                               | INVALID_FORMAT

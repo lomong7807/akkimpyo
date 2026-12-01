@@ -118,7 +118,7 @@ const splits: Split[] = [
     name: '계좌',
     module: '../src/features/accounts/AccountsPage',
     path: '/accounts',
-    drawn: () => screen.findByText('자산 합계'),
+    drawn: () => screen.findByText('모든 계좌 합계'),
   },
   {
     name: '계좌 추가',
@@ -288,7 +288,7 @@ describe('화면 코드를 받지 못하면', () => {
     expect(tabBar()).not.toBeNull()
     vi.doUnmock('../src/features/accounts/AccountsPage')
     await user.click(screen.getByRole('button', { name: '다시 시도' }))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
   })
 })
 

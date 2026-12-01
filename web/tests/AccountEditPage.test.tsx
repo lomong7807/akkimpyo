@@ -152,9 +152,9 @@ const refuse =
     })
 
 describe('여는 길(1B: 계좌 목록의 줄, planner #102)', () => {
-  it('계좌 줄 전체가 수정으로 가는 링크이고 이름은 "{이름} {잔액}, 수정"이다. 묶음 머리와 자산 합계는 누르지 않는다', async () => {
+  it('계좌 줄 전체가 수정으로 가는 링크이고 이름은 "{이름} {잔액}, 수정"이다. 묶음 머리와 모든 계좌 합계는 누르지 않는다', async () => {
     await openApp('/accounts')
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     const links = within(screen.getByRole('main')).getAllByRole('link')
     expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
       '급여통장 1,250,000원, 수정',
@@ -175,7 +175,7 @@ describe('여는 길(1B: 계좌 목록의 줄, planner #102)', () => {
       '신한카드-482,300원',
       '지갑30,000원',
     ])
-    expect(screen.getByText('자산 합계').closest('a')).toBeNull()
+    expect(screen.getByText('모든 계좌 합계').closest('a')).toBeNull()
     expect(screen.getByRole('heading', { level: 2, name: '은행' }).closest('a')).toBeNull()
   })
 
@@ -448,7 +448,7 @@ describe('저장', () => {
         body: { name: '급여통장', type: 'BANK', openingBalance: 1100000, openingDate: '2026-11-03' },
       },
     ])
-    expect(screen.getByText('자산 합계').parentElement!.textContent).toBe('자산 합계817,700원')
+    expect(screen.getByText('모든 계좌 합계').parentElement!.textContent).toBe('모든 계좌 합계817,700원')
   })
 
   it('저장하면 계좌 목록을 다시 받아 서버의 것으로 바꾸고, 홈의 계좌 잔액도 바뀐 값이다', async () => {
@@ -514,7 +514,7 @@ describe('바뀐 값이 없으면 요청 없이 닫는다', () => {
   it('저장을 누르면 보내지 않고 목록으로 돌아가며 토스트가 없다', async () => {
     const opened = await openFromList()
     await opened.user.click(saveButton())
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(accounts.updated).toEqual([])
     expect(toastRegion().textContent).toBe('')
     expect(opened.router.state.historyAction).toBe('POP')
@@ -529,7 +529,7 @@ describe('바뀐 값이 없으면 요청 없이 닫는다', () => {
     await user.click(sign())
     await user.type(name(), ' ')
     await user.click(saveButton())
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(accounts.updated).toEqual([])
     expect(toastRegion().textContent).toBe('')
   })
@@ -537,7 +537,7 @@ describe('바뀐 값이 없으면 요청 없이 닫는다', () => {
   it('주소를 바로 열었으면 목록으로 replace로 간다', async () => {
     const opened = await open()
     await opened.user.click(saveButton())
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(opened.router.state.historyAction).toBe('REPLACE')
   })
 })
@@ -546,7 +546,7 @@ describe('닫기(R3)', () => {
   it('바꾼 값이 없으면 닫기(X)로 묻지 않고 목록으로 간다', async () => {
     const opened = await openFromList()
     await opened.user.click(closeButton())
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(dialog()).toBeNull()
   })
 
@@ -568,7 +568,7 @@ describe('닫기(R3)', () => {
     await user.click(closeButton())
     await untilOpened()
     await user.click(screen.getByRole('button', { name: '버리기' }))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(accounts.updated).toEqual([])
     expect(screen.getByRole('link', { name: '급여통장 1,250,000원, 수정' })).toBeTruthy()
   })
@@ -869,7 +869,7 @@ describe('연결 없이 열기(기기 사본, P-902)', () => {
       expect(accounts.requests).toHaveLength(1)
       expect(sentBodies()).toEqual([{ name: '월급통장', type: 'BANK', openingBalance: 1000000, openingDate: '2026-11-01' }])
       answer.answer(HttpResponse.json({ ...salary, name: '월급통장' }))
-      expect(await screen.findByText('자산 합계')).toBeTruthy()
+      expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     })
   })
 })

@@ -153,21 +153,21 @@ async function pickAccount(page: Page, label: string, account: string) {
   await expect(page.getByRole('button', { name: `${label} ${account}`, exact: true })).toBeVisible()
 }
 
-/** 홈의 계좌 잔액 요약(C-01 (5)). 구역 전체가 계좌 목록으로 가는 링크 하나이고 이름에 자산 합계가 든다 */
+/** 홈의 계좌 잔액 요약(C-01 (5)). 구역 전체가 계좌 목록으로 가는 링크 하나이고 이름에 모든 계좌 합계가 든다 */
 function homeBalances(page: Page): Locator {
-  return page.getByRole('link', { name: /^계좌 잔액, 자산 합계 / })
+  return page.getByRole('link', { name: /^계좌 잔액, 모든 계좌 합계 / })
 }
 
 /**
- * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 종류별 합계 줄(은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김)과
- * 구분선 아래 자산 합계(카드의 음수 포함). 금액은 "987,700원", 음수는 "-5,000원"이다.
+ * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 맨 위 모든 계좌 합계(카드의 음수 포함)와 그 아래 종류별 합계 줄
+ * (은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김, 시안 D D-3). 금액은 "987,700원", 음수는 "-5,000원"이다.
  */
 export async function expectHomeBalances(page: Page, byType: [string, string][], total: string) {
   await expect(page).toHaveURL('/home')
   const summary = homeBalances(page)
-  await expect(summary).toHaveAccessibleName(`계좌 잔액, 자산 합계 ${total}`)
-  await expect(summary.getByRole('term')).toHaveText([...byType.map(([type]) => type), '자산 합계'])
-  await expect(summary.getByRole('definition')).toHaveText([...byType.map(([, amount]) => amount), total])
+  await expect(summary).toHaveAccessibleName(`계좌 잔액, 모든 계좌 합계 ${total}`)
+  await expect(summary.getByRole('term')).toHaveText(['모든 계좌 합계', ...byType.map(([type]) => type)])
+  await expect(summary.getByRole('definition')).toHaveText([total, ...byType.map(([, amount]) => amount)])
 }
 
 /** 홈의 이번 달 합계(C-01 (2))가 보이는 값. 화면에 보이는 글자 그대로("12,300원", "+50,000원", "-12,300원")다 */

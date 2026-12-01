@@ -359,7 +359,7 @@ function ValuesSection() {
       <Group title="AmountRow" entries={[
         ['amount-row-item', 'AmountRow', '기본 (계좌 줄)', <AmountRow name="급여통장" amount={<Amount kind="balance" value={3210000} />} />],
         ['amount-row-group', 'AmountRow', '묶음 머리', <AmountRow weight="group" name="카드" amount={<Amount kind="balance" value={-612400} />} />],
-        ['amount-row-total', 'AmountRow', '합계 굵기', <AmountRow weight="total" name="자산 합계" amount={<Amount kind="balance" value={3682600} />} />],
+        ['amount-row-total', 'AmountRow', '합계 굵기', <AmountRow weight="total" name="모든 계좌 합계" amount={<Amount kind="balance" value={3682600} />} />],
         ['amount-row-secondary', 'AmountRow', '합계 (이름 보조색)', <AmountRow weight="total" nameTone="secondary" name="수입" amount={<Amount kind="income" value={3200000} />} />],
         ['amount-row-wrap', 'AmountRow', '좁을 때 금액 줄바꿈', <AmountRow name="생활비 모으는 공동 통장 (자동이체)" amount={<Amount kind="balance" value={9999999999} />} />],
       ]} />
@@ -443,7 +443,7 @@ function LoadingSection() {
     <Section id="loading" title="불러오는 중">
       <Group title="SkeletonBar, SkeletonShape, Skeleton, FieldsSkeleton" entries={[
         ['skeleton-bars', 'SkeletonBar', 'name, amount', <div className={styles.bars}>{(['hero', 'title', 'body', 'label'] as const).map(barRow)}</div>],
-        ['skeleton-shapes', 'SkeletonShape', 'stacked-bar, gauge', <div className={styles.bars}><SkeletonShape shape="stacked-bar" /><SkeletonShape shape="gauge" /></div>],
+        ['skeleton-shapes', 'SkeletonShape', 'stacked-bar, gauge, chip', <div className={styles.bars}><SkeletonShape shape="stacked-bar" /><SkeletonShape shape="gauge" /><div className={styles.chipShapes}><SkeletonShape shape="chip" /><SkeletonShape shape="chip" /><SkeletonShape shape="chip" /></div></div>],
         ['skeleton-default', 'Skeleton', '불러오는 중 (0.3초 뒤 보임)', <Skeleton>{barRow('body')}</Skeleton>],
         ['fields-skeleton-default', 'FieldsSkeleton, FieldSkeleton, ValueSkeleton', '불러오는 중 (0.3초 뒤 보임)', <FieldsSkeleton><FieldSkeleton /><ValueSkeleton /></FieldsSkeleton>],
       ]} />

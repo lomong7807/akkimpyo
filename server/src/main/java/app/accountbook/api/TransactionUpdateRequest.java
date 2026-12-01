@@ -26,17 +26,17 @@ import tools.jackson.databind.JsonNode;
 record TransactionUpdateRequest(@Schema(requiredMode = REQUIRED, implementation = TransactionType.class) JsonNode type,
                                 @Schema(requiredMode = REQUIRED, implementation = LocalDate.class) JsonNode occurredOn,
                                 @Schema(implementation = String.class, pattern = TransactionRequest.TIME_PATTERN,
-                                        description = "없거나 null이면 시각 없음") JsonNode occurredTime,
+                                        description = "없거나 null이면 시각 없음") @Nullable JsonNode occurredTime,
                                 @Schema(implementation = UUID.class, description = TransactionRequest.ENTRY_ONLY + " 필수")
                                 JsonNode accountId,
                                 @Schema(implementation = UUID.class,
                                         description = TransactionRequest.ENTRY_ONLY + " 없거나 null이면 미분류")
-                                JsonNode categoryId,
+                                @Nullable JsonNode categoryId,
                                 @Schema(requiredMode = REQUIRED, implementation = Long.class, minimum = "1",
                                         maximum = "9999999999", description = "원 단위 양수") JsonNode amount,
                                 @Schema(implementation = String.class, description = TransactionRequest.ENTRY_ONLY)
-                                JsonNode payee,
-                                @Schema(implementation = String.class) JsonNode memo,
+                                @Nullable JsonNode payee,
+                                @Schema(implementation = String.class) @Nullable JsonNode memo,
                                 @Schema(implementation = RefundKind.class,
                                         description = "지출에만. 없으면 저장된 값을 두고, null이면 일반 지출")
                                 @Nullable JsonNode refundKind,

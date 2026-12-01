@@ -159,7 +159,7 @@ describe('홈(C-01)', () => {
     expect(within(totalsRegion()).getByText(receivedBasis)).toBeTruthy()
     expect(shownText(totalsRegion())).toContain('+100,000원')
     const balances = within(accountsRegion()).getByRole('link')
-    expect(balances.getAttribute('aria-label')).toBe(`계좌 잔액, 자산 합계 5,000원, ${receivedBasis}`)
+    expect(balances.getAttribute('aria-label')).toBe(`계좌 잔액, 모든 계좌 합계 5,000원, ${receivedBasis}`)
     expect(within(accountsRegion()).getByText(receivedBasis)).toBeTruthy()
     // 최근 거래에는 기준 시각을 붙이지 않는다(잔액과 합계에만, N-03 (5))
     expect(await within(recentRegion()).findByText('사본의 국수')).toBeTruthy()
@@ -173,7 +173,7 @@ describe('홈(C-01)', () => {
     await within(recentRegion()).findByText('보낼 국수')
     expect(shownText(totalsRegion())).toContain('200,000원')
     expect(within(totalsRegion()).getByText('보내지 않은 입력 1건은 아직 합계에 없어요')).toBeTruthy()
-    expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toContain('자산 합계 5,000원')
+    expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toContain('모든 계좌 합계 5,000원')
     const titles = within(recentRegion())
       .getAllByRole('heading', { level: 3 })
       .map((heading) => heading.textContent)
@@ -310,14 +310,14 @@ describe('내역(D-01)', () => {
 })
 
 describe('계좌 목록(G-01)과 카테고리(H-01)', () => {
-  const totalRow = () => screen.getByText('자산 합계').parentElement!
+  const totalRow = () => screen.getByText('모든 계좌 합계').parentElement!
 
-  it('연결이 없으면 기기에 남긴 계좌 목록을 보이고 자산 합계 옆에 기준 시각을 붙인다', async () => {
+  it('연결이 없으면 기기에 남긴 계좌 목록을 보이고 모든 계좌 합계 옆에 기준 시각을 붙인다', async () => {
     await seedDevice()
     await openOffline('/accounts')
     expect(await screen.findByText('사본의 통장')).toBeTruthy()
-    // 기준 시각은 자산 합계 줄 바로 위 한 줄이고 합계 줄은 연결이 있을 때와 같다(designer #238)
-    expect(totalRow().textContent).toBe('자산 합계5,000원')
+    // 기준 시각은 모든 계좌 합계 줄 바로 위 한 줄이고 합계 줄은 연결이 있을 때와 같다(designer #238)
+    expect(totalRow().textContent).toBe('모든 계좌 합계5,000원')
     expect(totalRow().previousElementSibling!.textContent).toBe(receivedBasis)
   })
 
@@ -327,7 +327,7 @@ describe('계좌 목록(G-01)과 카테고리(H-01)', () => {
     accounts.response = answer.respond
     await openOnline('/accounts')
     expect(await screen.findByText('사본의 통장')).toBeTruthy()
-    expect(totalRow().textContent).toBe('자산 합계5,000원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계5,000원')
     accounts.response = undefined
     answer.answer(HttpResponse.json({ items: [{ id: id.salary, name: '서버의 통장', type: 'BANK', balance: 1000 }] }))
     expect(await screen.findByText('서버의 통장')).toBeTruthy()
