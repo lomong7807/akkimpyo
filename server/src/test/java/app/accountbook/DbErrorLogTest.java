@@ -130,7 +130,7 @@ class DbErrorLogTest {
 
     @Test
     void settingIsTheSameWithAndWithoutTestcontainers() {
-        // 테스트는 @ServiceConnection으로 접속 정보(주소, 계정)만 바꾼다. 운영처럼 환경 변수로 접속해도 같은 설정이 붙는다.
+        // 테스트도 운영처럼 환경 변수 자리(DB_URL 등)로 접속 정보만 넣는다(PostgresContainerConfig). 같은 설정이 붙는다.
         assertThat(dataSource.getDataSourceProperties().getProperty("logServerErrorDetail")).isEqualTo("false");
         new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
