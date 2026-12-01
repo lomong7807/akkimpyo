@@ -53,8 +53,8 @@ class ServiceMethodInventoryTest {
             "LoginService.refresh",
             "갱신. 아직 호출자가 없다. 사용자 id를 받지 않고, refresh 쿠키가 쓸 수 있는 값일 때만 그 계열의 사용자 토큰을 준다",
             "LoginService.logout",
-            "로그아웃(#28). 호출자가 없다(access token을 보지 않는다). 사용자 id를 받지 않고, refresh 쿠키 값이 가리키는 계열 "
-                    + "하나만 폐기하며 아무것도 돌려주지 않는다",
+            "로그아웃(#28). 호출자가 없다(access token을 보지 않는다). 사용자 id를 받지 않고, 받은 refresh 쿠키 값마다 그 값이 "
+                    + "가리키는 계열만 폐기하며(#320) 아무것도 돌려주지 않는다",
             "TransactionCategoryUsage.moveLines",
             "카테고리 삭제용 포트(CategoryUsage) 구현(#3). CategoryService가 구성원, 장부의 카테고리, 옮길 곳을 확인하고 잠근 "
                     + "뒤에 부른다",

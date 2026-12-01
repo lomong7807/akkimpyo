@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountOf, accountsBody, startAccounts, type Accounts } from './support/accounts'
+import { byAmount } from './support/amount'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { untilOpened, untilUnshielded } from './support/dialog'
 import { setDeviceClock } from './support/clock'
@@ -384,7 +385,7 @@ describe('저장', () => {
     expect(await screen.findByText('급여통장')).toBeTruthy()
     await answer.arrived
     answer.answer(accountsBody(accountOf('급여통장', 'BANK', 360000)))
-    expect((await screen.findAllByText('360,000원')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(byAmount('360,000원'))).length).toBeGreaterThan(0)
     expect(screen.queryByText('비상금')).toBeNull()
   })
 

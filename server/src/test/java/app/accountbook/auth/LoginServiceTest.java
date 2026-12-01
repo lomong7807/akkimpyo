@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import app.accountbook.support.CapturedLogs;
@@ -93,6 +95,39 @@ class LoginServiceTest {
         when(users.checkPassword(any(), any())).thenThrow(new IllegalStateException("DB에 닿지 못함"));
 
         assertThatThrownBy(() -> service.login(EMAIL, PASSWORD, null)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** 같은 이름의 refresh 쿠키가 여럿인 로그아웃(#320). 같은 값은 한 번만 폐기한다. */
+    @Test
+    void 로그아웃은_받은_값마다_그_계열을_폐기한다() {
+        service.logout(List.of("marker-a", "marker-b", "marker-a"));
+
+        verify(refreshTokens).revokeFamily("marker-a");
+        verify(refreshTokens).revokeFamily("marker-b");
+        verifyNoMoreInteractions(refreshTokens);
+    }
+
+    /** 실패를 삼키면 화면이 로그아웃됐다고 보고 계열이 남는다. 나머지를 폐기한 뒤 처음 실패를 던진다(#320). */
+    @Test
+    void 로그아웃은_한_값의_폐기가_실패해도_나머지를_폐기하고_그_실패를_던진다() {
+        IllegalStateException first = new IllegalStateException("DB에 닿지 못함 a");
+        IllegalStateException second = new IllegalStateException("DB에 닿지 못함 c");
+        doThrow(first).when(refreshTokens).revokeFamily("marker-a");
+        doThrow(second).when(refreshTokens).revokeFamily("marker-c");
+
+        Throwable thrown = catchThrowable(() -> service.logout(List.of("marker-a", "marker-b", "marker-c")));
+
+        assertThat(thrown).isSameAs(first);
+        assertThat(thrown.getSuppressed()).containsExactly(second);
+        verify(refreshTokens).revokeFamily("marker-b");
+        verify(refreshTokens).revokeFamily("marker-c");
+    }
+
+    @Test
+    void 쿠키가_없는_로그아웃은_아무것도_하지_않는다() {
+        service.logout(List.of());
+
+        verifyNoInteractions(refreshTokens);
     }
 
     private static List<ILoggingEvent> mine(CapturedLogs logs) {

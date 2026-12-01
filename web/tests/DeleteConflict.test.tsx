@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { Matcher } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
@@ -110,7 +112,7 @@ describe('판이 뜬다', () => {
     expect(inside.getByText('12:20에 고친 내용이 최신이에요')).toBeTruthy()
     expect(inside.getByText('11월 18일 (수) 12:10 고기국수집')).toBeTruthy()
     expect(inside.getByText('외식 · 신한카드')).toBeTruthy()
-    expect(inside.getByText('30,000원')).toBeTruthy()
+    expect(inside.getByText(byAmount('30,000원'))).toBeTruthy()
     expect(inside.getByText('그래도 삭제할까요?')).toBeTruthy()
     expect(retryButton().className).toMatch(/danger/)
     expect(inBoard('닫기').className).toMatch(/secondary/)
@@ -137,7 +139,7 @@ describe('판이 뜬다', () => {
 
   it('최신 거래 줄의 금액은 금액 색 규칙을 따른다', async () => {
     await conflictOnDelete()
-    expect(within(board()!).getByText('30,000원').className).toMatch(/expense/)
+    expect(within(board()!).getByText(byAmount('30,000원')).className).toMatch(/expense/)
   })
 
   it('넓은 화면은 가운데 창이다', async () => {
@@ -149,8 +151,8 @@ describe('판이 뜬다', () => {
 
   it('아래 화면은 최신 내용으로 다시 그린다', async () => {
     await conflictOnDelete()
-    const outside = (text: string) => within(main()).getAllByText(text).filter((element) => !element.closest('dialog'))
-    expect(outside('30,000원')).toHaveLength(1)
+    const outside = (text: Matcher) => within(main()).getAllByText(text).filter((element) => !element.closest('dialog'))
+    expect(outside(byAmount('30,000원'))).toHaveLength(1)
     expect(outside('고기국수집')).toHaveLength(1)
   })
 })
@@ -172,7 +174,7 @@ describe('다시 하기', () => {
     await opened.user.click(retryButton())
     await waitFor(() => expect(within(board()!).queryByText('11월 18일 (수) 12:10 올래국수')).toBeTruthy())
     expect(within(board()!).getByText('12:25에 고친 내용이 최신이에요')).toBeTruthy()
-    expect(within(board()!).getByText('35,000원')).toBeTruthy()
+    expect(within(board()!).getByText(byAmount('35,000원'))).toBeTruthy()
     expect(document.activeElement).toBe(heading())
     await opened.user.click(retryButton())
     await waitFor(() => expect(pathOf(opened)).toBe('/transactions'))
@@ -212,7 +214,7 @@ describe('닫기', () => {
     const opened = await conflictOnDelete()
     await opened.user.click(inBoard('닫기'))
     await waitFor(() => expect(board()).toBeNull())
-    expect(within(main()).getByText('30,000원')).toBeTruthy()
+    expect(within(main()).getByText(byAmount('30,000원'))).toBeTruthy()
     expect(sentVersions()).toEqual(['version=1'])
   })
 
@@ -221,7 +223,7 @@ describe('닫기', () => {
     fireEvent.pointerDown(board()!)
     fireEvent.click(board()!)
     await waitFor(() => expect(board()).toBeNull())
-    expect(within(main()).getByText('30,000원')).toBeTruthy()
+    expect(within(main()).getByText(byAmount('30,000원'))).toBeTruthy()
   })
 
   it('닫은 뒤 다시 삭제하면 처음 확인 창부터이고 최신 version으로 보낸다', async () => {

@@ -5,6 +5,7 @@ import { useState, type ReactElement } from 'react'
 import { Link, type RouteObject } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountOf, accountsBody, startAccounts, type Accounts } from './support/accounts'
+import { byAmount } from './support/amount'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { startMockServer } from './support/mockServer'
@@ -170,9 +171,9 @@ describe('계좌 목록(G-01)', () => {
     await open([wallet, blueCard])
     expect(totalRow().textContent).toBe('자산 합계-397,300원')
     for (const text of ['-397,300원', '85,000원']) {
-      expect(styleOf(content().getAllByText(text)[0]).color).toBe('var(--color-text)')
+      expect(styleOf(content().getAllByText(byAmount(text))[0]).color).toBe('var(--color-text)')
     }
-    for (const amount of content().getAllByText('-482,300원')) {
+    for (const amount of content().getAllByText(byAmount('-482,300원'))) {
       expect(styleOf(amount).color).toBe('var(--color-text)')
     }
     expect(readWebFile(CSS)).not.toContain('danger')
@@ -187,7 +188,7 @@ describe('계좌 목록(G-01)', () => {
     await open([accountOf('지갑', 'CASH', 9999999999), accountOf('카드', 'CARD', -9999999999)])
     expect(rowsOf('현금')).toEqual(['지갑9,999,999,999원'])
     expect(rowsOf('카드')).toEqual(['카드-9,999,999,999원'])
-    for (const amount of content().getAllByText(/원$/)) expect(amount.classList.contains('tabular-nums')).toBe(true)
+    for (const amount of content().getAllByText(byAmount(/원$/))) expect(amount.classList.contains('tabular-nums')).toBe(true)
   })
 
   it('긴 이름도 글자를 자르지 않고, 글자로만 그린다', async () => {

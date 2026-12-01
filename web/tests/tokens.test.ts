@@ -87,6 +87,7 @@ const sizes = {
   '--size-touch': 44,
   '--size-chip': 24,
   '--size-chip-choice': 32,
+  '--size-icon-16': 16,
   '--size-icon-20': 20,
   '--size-icon-24': 24,
   '--size-row': 56,

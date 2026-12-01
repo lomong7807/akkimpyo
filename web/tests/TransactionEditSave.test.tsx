@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
@@ -147,7 +148,7 @@ describe('저장에 성공', () => {
     await untilDetail()
     expect(pathOf(opened)).toBe(detailPath(item))
     await waitFor(() => expect(toastText()).toBe('저장했어요'))
-    expect(within(screen.getByRole('main')).getByText('30,000원')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText(byAmount('30,000원'))).toBeTruthy()
   })
 
   it('상세는 다시 받기를 기다리지 않고 받은 거래로 바로 그린다', async () => {
@@ -157,7 +158,7 @@ describe('저장에 성공', () => {
     detail.getResponse = delayed().respond
     await changeAndSave(opened.user)
     await untilDetail()
-    expect(within(screen.getByRole('main')).getByText('30,000원')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText(byAmount('30,000원'))).toBeTruthy()
   })
 
   it('방문 기록에 수정 화면이 남지 않아 상세에서 뒤로 가면 내역이다', async () => {
@@ -521,7 +522,7 @@ describe('다른 기기가 먼저 고침(409 STALE_VERSION), 최신 거래 없�
     changedElsewhere(item)
     await opened.user.click(latestLink()!)
     await untilDetail()
-    await waitFor(() => expect(within(screen.getByRole('main')).getByText('40,000원')).toBeTruthy())
+    await waitFor(() => expect(within(screen.getByRole('main')).getByText(byAmount('40,000원'))).toBeTruthy())
   })
 })
 

@@ -42,9 +42,16 @@ export default function AccountEditPage() {
   return <EditScreen key={lowered} id={lowered} />
 }
 
+/** 연 때의 계좌와 어디서 채웠는지 */
+interface Opened {
+  account: EditableAccount
+  /** 기기에 남긴 사본으로 채웠다. 저장 직전에 서버 값으로 맞춘다(#384) */
+  copied: boolean
+}
+
 /** 고칠 계좌를 찾은 결과 */
 type ToEdit =
-  | { state: 'ready'; account: EditableAccount }
+  | ({ state: 'ready' } & Opened)
   | { state: 'loading' }
   /** 받지 못했거나, 기기 사본에 없거나 사본이 시작 잔액·기준일을 담기 전의 것이다(planner #243 P3) */
   | { state: 'failed' }
@@ -66,17 +73,18 @@ function chooseAccount(
     const found = server.data.find((account) => account.id === id)
     if (!found) return { state: 'missing' }
     const account = editableAccountOf(found)
-    return account ? { state: 'ready', account } : { state: 'failed' }
+    return account ? { state: 'ready', account, copied: false } : { state: 'failed' }
   }
   // 다시 받는 동안에는 isError가 풀리므로 이 화면에서 받아 본 적이 있는지로 본다
   if ((online && !server.isFetchedAfterMount) || kept === undefined) return { state: 'loading' }
   const found = kept?.value.find((account) => account.id === id)
   const account = found && editableAccountOf(found)
-  return account ? { state: 'ready', account } : { state: 'failed' }
+  return account ? { state: 'ready', account, copied: true } : { state: 'failed' }
 }
 
 /**
  * 고칠 계좌를 기다린다. 한 번 채운 뒤에는 목록이 다시 와도(다른 기기의 수정, 그사이 지워짐) 칸과 비교의 바탕을 바꾸지 않는다.
+ * 기기 사본으로 채웠으면 저장할 때 고치지 않은 칸만 서버 값으로 맞춘다(#384, useUpdateAccount).
  * 저장하다 그사이 지워진 것(404)을 알면 찾을 수 없음이다(R6).
  */
 function EditScreen({ id }: { id: string }) {
@@ -84,11 +92,11 @@ function EditScreen({ id }: { id: string }) {
   const query = useAccounts()
   const kept = useKeptCopy(ledger.id, 'accounts', parseAccounts)
   const online = useConnection() === 'online'
-  const [opened, setOpened] = useState<EditableAccount>()
+  const [opened, setOpened] = useState<Opened>()
   const [gone, setGone] = useState(false)
   const toEdit = chooseAccount(id, query, kept, online)
 
-  if (!opened && toEdit.state === 'ready') setOpened(toEdit.account)
+  if (!opened && toEdit.state === 'ready') setOpened({ account: toEdit.account, copied: toEdit.copied })
   if (gone || (!opened && toEdit.state === 'missing')) return <NotFoundPage />
 
   const waiting =
@@ -103,7 +111,7 @@ function EditScreen({ id }: { id: string }) {
 interface EditFormProps {
   id: string
   /** 연 때의 계좌. 아직 받는 중이면 없다 */
-  opened: EditableAccount | undefined
+  opened: Opened | undefined
   /** 받는 동안 칸 자리에 보이는 것 */
   waiting: ReactNode
   /** 저장하다 그사이 지워진 것(404)을 알았다 */
@@ -124,7 +132,7 @@ function EditForm({ id, opened, waiting, onGone }: EditFormProps) {
   const [filled, setFilled] = useState(false)
   if (opened && !filled) {
     setFilled(true)
-    form.reset(savedAccountValues(opened))
+    form.reset(savedAccountValues(opened.account))
   }
   const online = useConnection() === 'online'
   // 저장 위의 실패 문구. 다시 보내는 동안에도 남기고, 실패마다 올려 새로 그려 다시 읽히게 한다. 없으면 없다
@@ -163,11 +171,16 @@ function EditForm({ id, opened, waiting, onGone }: EditFormProps) {
       setFailure(undefined)
       return
     }
-    const update = toAccountUpdate(form.values, opened)
+    const { account, copied } = opened
+    const update = toAccountUpdate(form.values, account)
     // 칸의 글자는 달라도 보낼 값이 저장된 계좌와 같으면(앞뒤 공백, 0원의 부호) 바꾼 것이 없다
-    if (isSameAccount(update, opened)) return guard.leave(backToList)
+    if (isSameAccount(update, account)) return guard.leave(backToList)
     setSender(from)
-    updating.mutate(update, { onSuccess: finish, onError: showFailure })
+    // 사본으로 채웠으면 고치지 않은 칸이 사본의 옛 값으로 서버를 되돌리지 않게 서버 값으로 맞춰 보낸다(#384)
+    updating.mutate(
+      { account: update, copy: copied ? account : undefined },
+      { onSuccess: finish, onError: showFailure },
+    )
   }
 
   // 화면을 떠난 뒤에 온 응답으로는 불리지 않는다
