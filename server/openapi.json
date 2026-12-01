@@ -2428,7 +2428,7 @@
             "type" : "string"
           },
           "parentId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid",
             "description" : "없거나 null이면 최상위"
           }
@@ -2935,7 +2935,7 @@
             "minimum" : 1
           },
           "categoryId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid",
             "description" : "지출·수입에만. 없거나 null이면 미분류"
           },
@@ -2949,19 +2949,19 @@
             "format" : "uuid"
           },
           "memo" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "occurredOn" : {
             "type" : "string",
             "format" : "date"
           },
           "occurredTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
           },
           "payee" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "지출·수입에만."
           },
           "refundKind" : {
@@ -3130,7 +3130,7 @@
             "minimum" : 1
           },
           "categoryId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid",
             "description" : "지출·수입에만. 없거나 null이면 미분류"
           },
@@ -3140,19 +3140,19 @@
             "description" : "이체에만 필수."
           },
           "memo" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "occurredOn" : {
             "type" : "string",
             "format" : "date"
           },
           "occurredTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
           },
           "payee" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "지출·수입에만."
           },
           "refundKind" : {

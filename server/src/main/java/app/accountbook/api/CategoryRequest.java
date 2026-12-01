@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -21,7 +22,8 @@ import tools.jackson.databind.JsonNode;
  */
 record CategoryRequest(@Schema(requiredMode = REQUIRED, implementation = CategoryKind.class) JsonNode kind,
                        @Schema(requiredMode = REQUIRED, implementation = String.class) JsonNode name,
-                       @Schema(implementation = UUID.class, description = "없거나 null이면 최상위") JsonNode parentId) {
+                       @Schema(implementation = UUID.class, description = "없거나 null이면 최상위")
+                       @Nullable JsonNode parentId) {
 
     /** 36자 표준 표기만 받고 대소문자는 가리지 않는다({@link TransactionRequest}와 같다). */
     private static final Pattern UUID_TEXT = Pattern.compile(
