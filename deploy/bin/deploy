@@ -902,7 +902,7 @@ main_run() {
   P_SERVER=$C_SERVER P_WEB=$C_WEB P_SW=$C_SW
 
   step='기다리기'
-  phase=wait
+  phase='wait'
   wait_until=$((noticed_at + WAIT_SECONDS))
   log "$(date -d "@$wait_until" +%H:%M:%S)까지 기다린 뒤 교체한다. 취소: sudo akkimpyo-deploy --cancel"
   while now=$(date +%s) && ((now < wait_until)); do
