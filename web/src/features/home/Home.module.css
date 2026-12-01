@@ -204,48 +204,18 @@
   display: flex;
 }
 
-/* 계좌 잔액 */
+/* 계좌 잔액: 맨 위 모든 계좌 합계, 24px 아래 종류별 줄이 8px 간격. 줄의 글자와 배치는 AmountRow가 정한다.
+   카드 안에 선을 두지 않고 여백으로 나눈다(guide 10.2, 10.13 D-3) */
 .sums {
   margin: 0;
 }
 
-.balance {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-12);
+.balanceTotal {
+  padding-bottom: var(--space-24);
 }
 
-.balance + .balance {
-  margin-top: var(--space-8);
-}
-
-.balanceName {
-  flex: 1 1 50%;
-  min-width: 0;
-  color: var(--color-text-secondary);
-  font: var(--text-body);
-  overflow-wrap: anywhere;
-}
-
-/* 금액은 홈의 수입·차액과 같은 text-body-strong이다(guide 3.2, B-1: 새 굵기를 만들지 않는다) */
-.balanceAmount {
-  flex: 0 1 auto;
-  margin: 0;
-  margin-inline-start: auto;
-  font: var(--text-body-strong);
-  text-align: end;
-}
-
-/* 종류별 합계 아래 24px 뒤의 자산 합계. 카드 안에 선을 두지 않는다(guide 10.2). 이름과 금액 모두 text-body-strong, 본문 글자색이다 */
-.balance.assets {
-  margin-top: var(--space-24);
-}
-
-.assets .balanceName,
-.assets .balanceAmount {
-  color: var(--color-text);
-  font: var(--text-body-strong);
+.balanceKind + .balanceKind {
+  padding-top: var(--space-8);
 }
 
 .none {

@@ -85,7 +85,7 @@ async function seedOtherLedger({ stillMember = true } = {}) {
  * 따로 싣는 화면(#251)의 코드가 와서 그 화면이 그려질 때까지 기다린다. 기기 저장소를 읽는 도구(support/device)는 모듈을 다시
  * 불러오므로, 화면의 코드가 오기 전에 읽으면 화면이 앱과 다른 모듈(로그인하지 않은 api)을 받는다.
  */
-const untilScreen = () => screen.findAllByText(/자산 합계|불러오지 못했어요|찾을 수 없어요|없는 거래/)
+const untilScreen = () => screen.findAllByText(/모든 계좌 합계|불러오지 못했어요|찾을 수 없어요|없는 거래/)
 
 /** 연결 없음과 같은 실패로 연다(확인하지 못한 로그인). */
 async function openOffline(path: string) {

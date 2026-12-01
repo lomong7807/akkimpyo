@@ -209,7 +209,7 @@ describe('거래 수정', () => {
 describe('계좌 추가', () => {
   async function openFromAccounts() {
     const opened = await openApp('/accounts')
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     window.scrollTo(0, READ_DOWN)
     await opened.user.click(screen.getByRole('link', { name: '추가' }))
     await screen.findByRole('heading', { level: 1, name: '계좌 추가' })
@@ -233,7 +233,7 @@ describe('계좌 추가', () => {
   it('닫고 돌아온 계좌 목록은 앞서 보던 위치를 지킨다', async () => {
     const opened = await openFromAccounts()
     await opened.user.click(closeButton())
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     expect(pathOf(opened)).toBe('/accounts')
     expect(scrolled).toBe(READ_DOWN)
   })

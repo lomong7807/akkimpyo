@@ -61,7 +61,7 @@ function rowClass({ weight = 'item', wrap = 'half', nameTone = 'default', classN
 /**
  * 이름·금액 줄(C-1, #496): [이름 … 금액(오른쪽 끝)]. 금액은 이름의 첫 줄에 맞추고, 좁으면 다음 줄 오른쪽으로 내린다.
  * 내려간 뒤에도 줄 폭보다 길 때만 금액 안에서 줄이 바뀐다. 이름은 줄임표 없이 줄을 바꾼다.
- * 계좌 목록의 자산 합계·묶음 머리, 내역·통계의 합계, 거래 상세의 유형·금액, 충돌 판의 거래 줄이 쓴다.
+ * 계좌 목록의 모든 계좌 합계·묶음 머리, 내역·통계의 합계, 거래 상세의 유형·금액, 충돌 판의 거래 줄이 쓴다.
  */
 export default function AmountRow({ as: Root = 'p', nameAs: Name = 'span', nameId, name, amount, ...look }: AmountRowProps) {
   const Value = Name === 'dt' ? 'dd' : Name === 'div' ? 'p' : 'span'

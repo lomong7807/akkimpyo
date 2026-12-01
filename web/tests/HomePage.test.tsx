@@ -522,13 +522,13 @@ describe('"이번 달"은 기기의 오늘이 속한 달이다(planner 결정 20
 })
 
 describe('계좌 잔액(F-112, P-220)', () => {
-  it('은행, 카드, 현금 종류별 합계와 구분선 아래 자산 합계(카드 음수 포함)를 보인다', async () => {
+  it('맨 위에 모든 계좌 합계(카드 음수 포함), 그 아래 은행, 카드, 현금 종류별 합계를 보인다(시안 D D-3)', async () => {
     await openHome()
     expect(balances()).toEqual([
+      ['모든 계좌 합계', '1,700,000원'],
       ['은행', '1,800,000원'],
       ['카드', '-120,000원'],
       ['현금', '20,000원'],
-      ['자산 합계', '1,700,000원'],
     ])
   })
 
@@ -536,26 +536,32 @@ describe('계좌 잔액(F-112, P-220)', () => {
     accounts.items = [accountOf('급여통장', 'BANK', 1500000), accountOf('지갑', 'CASH', 0)]
     await openHome()
     expect(balances()).toEqual([
+      ['모든 계좌 합계', '1,500,000원'],
       ['은행', '1,500,000원'],
       ['현금', '0원'],
-      ['자산 합계', '1,500,000원'],
     ])
   })
 
-  it('계좌가 하나면 그 종류 한 줄과 자산 합계다', async () => {
+  it('계좌가 하나면 모든 계좌 합계와 그 종류 한 줄이다. 음수는 "-612,400원"이다', async () => {
     accounts.items = [accountOf('신한카드', 'CARD', -612400)]
     await openHome()
     expect(balances()).toEqual([
+      ['모든 계좌 합계', '-612,400원'],
       ['카드', '-612,400원'],
-      ['자산 합계', '-612,400원'],
     ])
   })
 
-  it('구역 전체가 /accounts로 가는 링크 하나이고 이름은 "계좌 잔액, 자산 합계 {금액}"이다', async () => {
+  it('숨긴 계좌도 모든 계좌 합계에 든다(P-220)', async () => {
+    accounts.items = [accountOf('급여통장', 'BANK', 1500000), { ...accountOf('예전통장', 'BANK', 250000), hidden: true }]
+    await openHome()
+    expect(balances()[0]).toEqual(['모든 계좌 합계', '1,750,000원'])
+  })
+
+  it('구역 전체가 /accounts로 가는 링크 하나이고 이름은 "계좌 잔액, 모든 계좌 합계 {금액}"이다', async () => {
     const opened = await openHome()
     const link = within(accountsRegion()).getByRole('link')
     expect(within(accountsRegion()).getAllByRole('link')).toHaveLength(1)
-    expect(link.getAttribute('aria-label')).toBe('계좌 잔액, 자산 합계 1,700,000원')
+    expect(link.getAttribute('aria-label')).toBe('계좌 잔액, 모든 계좌 합계 1,700,000원')
     expect(link.getAttribute('href')).toBe('/accounts')
     expect(link.querySelector('h2')!.textContent).toBe('계좌 잔액')
     expect(link.querySelector('svg')).not.toBeNull()
@@ -564,28 +570,41 @@ describe('계좌 잔액(F-112, P-220)', () => {
     expect(addressOf(opened)).toBe('/accounts')
   })
 
-  it('음수 자산 합계도 링크 이름에 부호가 들어간다', async () => {
+  it('음수 모든 계좌 합계도 링크 이름에 부호가 들어간다', async () => {
     accounts.items = [accountOf('신한카드', 'CARD', -612400)]
     await openHome()
-    expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toBe('계좌 잔액, 자산 합계 -612,400원')
+    expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toBe('계좌 잔액, 모든 계좌 합계 -612,400원')
   })
 
-  it('종류 이름은 text-body 보조색, 금액은 text-body-strong이고 자산 합계는 둘 다 text-body-strong이다(plan-b 5.1)', async () => {
+  it('모든 계좌 합계는 이름 본문, 금액 text-title이고 종류 줄은 이름 text-body 보조색, 금액 text-body-strong이다(시안 D D-3, guide 3.1)', async () => {
     await openHome()
-    const bank = [...accountsRegion().querySelectorAll('dt')].find((each) => each.textContent === '은행')!
+    const [total, bank] = accountsRegion().querySelectorAll('dt')
+    expect(total.textContent).toBe('모든 계좌 합계')
+    expect(styleOf(total).font).toBe('var(--text-body)')
+    expect(styleOf(total).color).not.toBe('var(--color-text-secondary)')
+    expect(styleOf(total.nextElementSibling!).font).toBe('var(--text-title)')
+    expect(bank.textContent).toBe('은행')
     expect(styleOf(bank).font).toBe('var(--text-body)')
     expect(styleOf(bank).color).toBe('var(--color-text-secondary)')
     expect(styleOf(bank.nextElementSibling!).font).toBe('var(--text-body-strong)')
-    const total = [...accountsRegion().querySelectorAll('dt')].find((each) => each.textContent === '자산 합계')!
-    expect(styleOf(total).font).toBe('var(--text-body-strong)')
-    expect(styleOf(total).color).toBe('var(--color-text)')
-    expect(styleOf(total.nextElementSibling!).font).toBe('var(--text-body-strong)')
-    expect(total.parentElement!.className).toMatch(/assets/)
-    // 카드 안에는 선을 두지 않고 여백으로 나눈다(plan-b 4절)
-    const line = readCssRule(CSS, '.balance.assets')
-    expect(line).not.toMatch(/border|padding/)
-    expect(line).toContain('margin-top: var(--space-24);')
-    expect(readCssRule(CSS, '.balance + .balance')).toContain('margin-top: var(--space-8);')
+  })
+
+  it('줄은 공통 이름·금액 줄(AmountRow, wrap half)이라 큰 글자에서 금액이 다음 줄 오른쪽으로 내려간다. 홈 CSS에 줄 규칙이 없다(#514)', async () => {
+    await openHome()
+    const rows = [...accountsRegion().querySelectorAll('dt')].map((term) => term.parentElement!)
+    expect(rows).toHaveLength(4)
+    for (const row of rows) expect(row.className).toMatch(/amountRow.*wrapHalf/)
+    const css = readWebFile(CSS)
+    for (const gone of ['.balance ', '.balanceName', '.balanceAmount', '.assets']) expect(css).not.toContain(gone)
+  })
+
+  it('합계 아래 24px 뒤에 종류 줄이 8px 간격으로 온다. 카드 안에는 선을 두지 않고 여백으로 나눈다(plan-b 4절)', async () => {
+    await openHome()
+    const [total, bank, card] = [...accountsRegion().querySelectorAll('dt')].map((term) => term.parentElement!)
+    expect(styleOf(total).paddingBottom).toBe('var(--space-24)')
+    expect(styleOf(bank).paddingTop).not.toBe('var(--space-8)')
+    expect(styleOf(card).paddingTop).toBe('var(--space-8)')
+    expect(readWebFile(CSS)).not.toMatch(/\.balance[A-Za-z]*[^{]*\{[^}]*border/)
   })
 
   it('평소 바탕은 카드 바탕이고 누름·올림만 color-press 바탕이며 초점 테두리는 안쪽(-2px)에 그린다(plan-b 4절)', async () => {
@@ -654,13 +673,13 @@ describe('계좌 잔액(F-112, P-220)', () => {
 
   it('거래를 저장하면 30초 안이어도 계좌 목록을 다시 받아 홈과 계좌 목록 화면의 잔액이 바로 바뀐다', async () => {
     const opened = await openHome()
-    expect(balances()[0]).toEqual(['은행', '1,800,000원'])
+    expect(balances()[1]).toEqual(['은행', '1,800,000원'])
     await opened.user.click(within(tabBar()).getByRole('link', { name: '거래 입력' }))
     await untilDefaultAccount()
     accounts.items = accounts.items.map((each) => ((each as { id: string }).id === id.salary ? { ...each, balance: 1488000 } : each))
     await saveAmount(opened.user)
     await screen.findByRole('heading', { level: 1, name: '홈' })
-    await waitFor(() => expect(balances()[0]).toEqual(['은행', '1,788,000원']))
+    await waitFor(() => expect(balances()[1]).toEqual(['은행', '1,788,000원']))
     expect(accounts.requests).toEqual([LEDGER, LEDGER])
     await opened.user.click(within(accountsRegion()).getByRole('link'))
     await screen.findByRole('heading', { level: 1, name: '계좌' })
@@ -676,7 +695,7 @@ describe('계좌 잔액(F-112, P-220)', () => {
     await opened.user.click(within(accountsRegion()).getByRole('link'))
     await screen.findByRole('heading', { level: 1, name: '계좌' })
     // 계좌 화면의 코드가 오면(#251) 답을 기다리지 않고 받아 둔 목록을 그린다
-    expect(await waitFor(() => within(main()).getByText('자산 합계'))).toBeTruthy()
+    expect(await waitFor(() => within(main()).getByText('모든 계좌 합계'))).toBeTruthy()
     answer.answer(HttpResponse.json({ items: accounts.items }))
   })
 })
@@ -1074,7 +1093,11 @@ describe('불러오는 중', () => {
     const totalsBones = bones(totalsRegion())
     expect(totalsBones.querySelector('[class*="hero"]')).not.toBeNull()
     expect(totalsBones.querySelectorAll('[class*="figure"]')).toHaveLength(2)
-    expect(bones(accountsRegion()).querySelectorAll('[class*="balance"]')).toHaveLength(4)
+    // 계좌 잔액: 맨 위 모든 계좌 합계(금액은 제목 크기)와 종류 줄 셋. 실제 줄과 같은 AmountRow 클래스다
+    const balanceBones = [...bones(accountsRegion()).querySelectorAll('[class*="amountRow"]')].map((row) => row.className)
+    expect(balanceBones).toHaveLength(4)
+    expect(balanceBones[0]).toMatch(/weightTotal.*wrapHalf.*balanceTotal/)
+    for (const kind of balanceBones.slice(1)) expect(kind).toMatch(/^(?!.*weightTotal).*amountRow.*wrapHalf.*balanceKind/)
   })
 
   it('300ms 전에는 뼈대를 보이지 않지만 자리는 차지한다', async () => {
@@ -1192,7 +1215,7 @@ describe('거래를 저장하거나 지우고 돌아오면 바뀐 값으로 보�
     await screen.findByRole('heading', { level: 1, name: '홈' })
     expect(addressOf(opened)).toBe('/home')
     await waitFor(() => expect(totals()[0]).toEqual(['지출', '741,000원']))
-    await waitFor(() => expect(balances()[0]).toEqual(['은행', '1,788,000원']))
+    await waitFor(() => expect(balances()[1]).toEqual(['은행', '1,788,000원']))
     await waitFor(() => expect(within(recentRegion()).queryByRole('link', { name: /^새 점심/ })).not.toBeNull())
     expect(totalsRequests().length).toBeGreaterThan(totalsBefore)
     expect(recentRequests().length).toBeGreaterThan(recentBefore)

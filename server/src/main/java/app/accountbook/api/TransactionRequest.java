@@ -37,15 +37,15 @@ record TransactionRequest(@Schema(requiredMode = REQUIRED, implementation = UUID
                           @Schema(requiredMode = REQUIRED, implementation = TransactionType.class) JsonNode type,
                           @Schema(requiredMode = REQUIRED, implementation = LocalDate.class) JsonNode occurredOn,
                           @Schema(implementation = String.class, pattern = TIME_PATTERN, description = "없거나 null이면 시각 없음")
-                          JsonNode occurredTime,
+                          @Nullable JsonNode occurredTime,
                           @Schema(implementation = UUID.class, description = ENTRY_ONLY + " 필수") JsonNode accountId,
                           @Schema(implementation = UUID.class, description = ENTRY_ONLY + " 없거나 null이면 미분류")
-                          JsonNode categoryId,
+                          @Nullable JsonNode categoryId,
                           @Schema(requiredMode = REQUIRED, implementation = Long.class, minimum = "1",
                                   maximum = "9999999999", description = "원 단위 양수. 방향은 type과 refundKind가 정한다")
                           JsonNode amount,
-                          @Schema(implementation = String.class, description = ENTRY_ONLY) JsonNode payee,
-                          @Schema(implementation = String.class) JsonNode memo,
+                          @Schema(implementation = String.class, description = ENTRY_ONLY) @Nullable JsonNode payee,
+                          @Schema(implementation = String.class) @Nullable JsonNode memo,
                           @Schema(implementation = RefundKind.class, description = "지출에만. 없거나 null이면 일반 지출")
                           @Nullable JsonNode refundKind,
                           @Schema(implementation = UUID.class, description = TRANSFER_ONLY) JsonNode fromAccountId,
