@@ -2051,6 +2051,33 @@
         },
         "tags" : [ "me-controller" ]
       }
+    },
+    "/api/v1/me/withdrawal" : {
+      "get" : {
+        "operationId" : "getWithdrawalPreview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      }
     }
   },
   "components" : {
@@ -2232,6 +2259,23 @@
           }
         },
         "required" : [ "balance", "hidden", "id", "name", "openingBalance", "openingDate", "type" ]
+      },
+      "AffectedLedger" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "memberCount", "name" ]
       },
       "CategoryChild" : {
         "type" : "object",
@@ -3045,6 +3089,28 @@
           }
         },
         "required" : [ "hidden" ]
+      },
+      "WithdrawalPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "blockingLedgers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLedger"
+            }
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "soloLedgers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLedger"
+            }
+          }
+        },
+        "required" : [ "blockingLedgers", "lastDay", "soloLedgers" ]
       },
       "YearlyStatsResponse" : {
         "type" : "object",
