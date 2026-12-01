@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -31,7 +32,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,7 +58,7 @@ class OpenApiDocTest {
 
     @LocalServerPort int port;
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
-    @Autowired PostgreSQLContainer postgres;
+    @Value("${DB_PASSWORD}") String dbPassword;
 
     private static String document;
 
@@ -134,7 +134,7 @@ class OpenApiDocTest {
     @Test
     void 내부_정보와_비밀값이_없다() throws Exception {
         assertThat(document()).doesNotContain(FORBIDDEN.toArray(String[]::new))
-                .doesNotContain(TestAccessTokens.encodedKey(), postgres.getPassword());
+                .doesNotContain(TestAccessTokens.encodedKey(), dbPassword);
     }
 
     /** 예시는 0개다. 이름이 example인 속성은 세지 않는다. default는 쿼리 값에만 쓴다(ADR 003 결정 5). */
