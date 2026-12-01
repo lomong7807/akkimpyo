@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import Amount from '../../components/Amount'
+import AmountRow from '../../components/AmountRow'
 import { Button } from '../../components/Button'
 import ErrorMessage from '../../components/ErrorMessage'
 import StatusChip from '../../components/StatusChip'
@@ -186,16 +187,20 @@ export function LatestRow({ transaction, names, today }: LatestRowProps) {
   const when = occurredTime === null ? formatDate(occurredOn, today) : `${formatDate(occurredOn, today)} ${occurredTime}`
   const detail = detailOf(transaction, names)
   return (
-    <div className={styles.latest}>
-      <div className={styles.latestBody}>
-        <p className={styles.latestFirst}>{`${when} ${titleOf(transaction, names)}`}</p>
-        {detail && <p className={styles.latestDetail}>{detail}</p>}
-        <RowChips transaction={transaction} />
-      </div>
-      <p className={styles.latestAmount}>
-        <Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />
-      </p>
-    </div>
+    <AmountRow
+      as="div"
+      nameAs="div"
+      wrap="none"
+      className={styles.latest}
+      name={
+        <>
+          <p className={styles.latestFirst}>{`${when} ${titleOf(transaction, names)}`}</p>
+          {detail && <p className={styles.latestDetail}>{detail}</p>}
+          <RowChips transaction={transaction} />
+        </>
+      }
+      amount={<Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />}
+    />
   )
 }
 
@@ -238,16 +243,21 @@ export function DuplicateRows({ items, me, today }: DuplicateRowsProps) {
     <>
       <ul className={styles.duplicates}>
         {items.slice(0, SHOWN_DUPLICATES).map((item) => (
-          <li key={item.id} className={styles.latest}>
-            <div className={styles.latestBody}>
-              <p className={styles.latestFirst}>{`${formatDate(item.occurredOn, today)} ${titleOfDuplicate(item)}`}</p>
-              <p className={styles.latestDetail}>{`입력한 사람: ${createdByName(item, me)}`}</p>
-              <RowChips transaction={item} />
-            </div>
-            <p className={styles.latestAmount}>
-              <Amount kind={amountKindOf(item)} value={item.amount} canceled={item.status === 'CANCELED'} />
-            </p>
-          </li>
+          <AmountRow
+            key={item.id}
+            as="li"
+            nameAs="div"
+            wrap="none"
+            className={styles.latest}
+            name={
+              <>
+                <p className={styles.latestFirst}>{`${formatDate(item.occurredOn, today)} ${titleOfDuplicate(item)}`}</p>
+                <p className={styles.latestDetail}>{`입력한 사람: ${createdByName(item, me)}`}</p>
+                <RowChips transaction={item} />
+              </>
+            }
+            amount={<Amount kind={amountKindOf(item)} value={item.amount} canceled={item.status === 'CANCELED'} />}
+          />
         ))}
       </ul>
       {more > 0 && <p className={styles.more}>{`외 ${more}건`}</p>}
