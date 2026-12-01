@@ -16,11 +16,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
-    /** 사용자 행을 FOR SHARE로 잠그고 저장값을 읽는다. 엔터티가 아니라 값을 받아, 영속성 컨텍스트가 아닌 잠근 뒤의 값이다. */
-    @Query(value = "select password_hash from users where id = :id for share", nativeQuery = true)
-    Optional<String> lockPasswordHash(@Param("id") UUID id);
+    /** 그 이메일의 사용자가 탈퇴 유예 중인가(#505). 그 이메일의 사용자가 없으면 빈 값이다. 칸이 엔터티에 없어 값으로 본다. */
+    @Query(value = "select withdrawal_last_day is not null from users where email = :email", nativeQuery = true)
+    Optional<Boolean> findWithdrawalPendingByEmail(@Param("email") String email);
 
-    /** 비밀번호 바꾸기(#31): 사용자 행을 FOR NO KEY UPDATE로 잠그고 저장값을 읽는다. 로그인의 FOR SHARE와 서로 기다린다. */
+    /**
+     * 사용자 행을 FOR NO KEY UPDATE로 잠그고 저장값을 읽는다. 로그인(#505), 비밀번호 바꾸기(#31), 탈퇴 신청(#502)이 쓰며 서로
+     * 기다린다. 엔터티가 아니라 값을 받아, 영속성 컨텍스트가 아닌 잠근 뒤의 값이다.
+     */
     @Query(value = "select password_hash from users where id = :id for no key update", nativeQuery = true)
     Optional<String> lockPasswordHashForChange(@Param("id") UUID id);
 
@@ -53,6 +56,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """, nativeQuery = true)
     int requestWithdrawal(@Param("id") UUID id, @Param("requestedAt") Instant requestedAt,
                           @Param("lastDay") LocalDate lastDay);
+
+    /**
+     * 탈퇴를 취소한다(#505). 고친 행의 수다. 유예 중이 아니거나 없는 사용자면 0이고 아무것도 바꾸지 않는다. 사용자 행을 잠근
+     * 트랜잭션에서 불러, 잠근 뒤의 값으로 유예 여부를 본다.
+     */
+    @Modifying
+    @Query(value = """
+            update users set withdrawal_requested_at = null, withdrawal_last_day = null
+             where id = :id and withdrawal_last_day is not null
+            """, nativeQuery = true)
+    int cancelWithdrawal(@Param("id") UUID id);
 
     /** 사용자가 속한 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다). */
     @Query("""

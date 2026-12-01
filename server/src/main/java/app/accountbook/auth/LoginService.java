@@ -1,5 +1,6 @@
 package app.accountbook.auth;
 
+import app.accountbook.user.LoginLock;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
@@ -35,21 +36,25 @@ public class LoginService {
 
     /**
      * 이메일과 비밀번호가 맞으면 그 사용자의 토큰. 아니면 {@link InvalidCredentialsException}이고 이유를 나누지 않으며
-     * 아무것도 폐기하지 않는다(P-105). 계열은 사용자 행을 잠그고 확인한 저장값이 그대로일 때만 만든다. 확인한 뒤 비밀번호가
-     * 바뀌었으면 옛 비밀번호로 새 계열이 생기지 않게 실패한다(ADR 001 결정 7). 실패는 사용자를 아는 user가 로그로 남긴다.
+     * 아무것도 폐기하지 않는다(P-105). 틀린 비밀번호는 탈퇴 유예 여부를 보기 전에 떨어지므로 유예 중이어도 응답이 같다.
+     * 계열은 사용자 행을 잠그고 확인한 저장값이 그대로일 때만 만든다. 확인한 뒤 비밀번호가 바뀌었으면 옛 비밀번호로 새 계열이
+     * 생기지 않게 실패한다(ADR 001 결정 7). 탈퇴 유예 중이면 같은 트랜잭션에서 취소하고 결과에 알린다(F-019, #505).
+     * 실패와 취소는 사용자를 아는 user가 로그로 남긴다.
      *
      * @param refreshCookie 요청의 refresh 쿠키 값. 없으면 null
      */
-    public LoginTokens login(String email, String password, String refreshCookie) {
+    public LoginResult login(String email, String password, String refreshCookie) {
         PasswordCheck check = userService.checkPassword(email, password).orElseThrow(InvalidCredentialsException::new);
-        IssuedRefreshToken refreshToken = transactionTemplate.execute(status -> {
-            if (!userService.lockUnchanged(check)) {
+        LoginResult result = transactionTemplate.execute(status -> {
+            LoginLock lock = userService.lockForLogin(check);
+            if (lock == LoginLock.PASSWORD_CHANGED) {
                 throw new InvalidCredentialsException();
             }
-            return newFamily(check.userId(), refreshCookie);
+            return new LoginResult(tokens(newFamily(check.userId(), refreshCookie)),
+                    lock == LoginLock.WITHDRAWAL_CANCELLED);
         });
         log.info("로그인 성공: 사용자 {}", check.userId());
-        return tokens(refreshToken);
+        return result;
     }
 
     /**

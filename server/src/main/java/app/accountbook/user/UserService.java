@@ -88,6 +88,8 @@ public class UserService {
      * 표시 이름은 P-214의 글자 규칙({@link Names})으로 맞춘 1~{@value User#DISPLAY_NAME_MAX_LENGTH}자다(P-101).
      * 비밀번호는 NFKC로 맞춘 값으로 규칙({@link PasswordPolicy})을 보고 Argon2id 해시로만 저장한다.
      * 형식 오류는 모두 모아 알리고(#29), 형식이 모두 맞을 때만 허용 목록({@link SignupAllowlist}, P-102)과 중복을 차례로 본다.
+     * 중복인 이메일의 계정이 탈퇴 유예 중이면 {@code email} WITHDRAWAL_PENDING이고 아니면 {@link DuplicateEmailException}이다
+     * (P-110, #505).
      * 해시는 비싸므로 입력 검사와 중복 확인이 끝난 뒤에 한다(ADR 001 결정 7).
      * 해시와 그 자리를 기다리는 동안 DB 연결을 잡지 않도록 저장만 트랜잭션으로 한다. 이 메서드를 트랜잭션 안에서 부르지 않는다.
      */
@@ -103,7 +105,11 @@ public class UserService {
         if (!allowlist.allows(email)) {
             throw new InvalidRequestException("email", FieldErrorCode.NOT_ALLOWED, "가입이 허용된 이메일이 아닙니다.");
         }
-        if (userRepository.existsByEmail(email)) {
+        Optional<Boolean> withdrawalPending = userRepository.findWithdrawalPendingByEmail(email);
+        if (withdrawalPending.orElse(false)) {
+            throw new InvalidRequestException("email", FieldErrorCode.WITHDRAWAL_PENDING, "탈퇴 처리 중인 이메일입니다.");
+        }
+        if (withdrawalPending.isPresent()) {
             throw new DuplicateEmailException();
         }
         String passwordHash = passwordHasher.hash(rawPassword);
@@ -123,7 +129,7 @@ public class UserService {
      *
      * <p>실패는 사용자 id로 남긴다. 찾은 사용자가 없으면 알 수 없는 계정이고 입력한 값은 남기지 않는다(ADR 001 결정 10).
      *
-     * <p>로그인은 계열을 만드는 트랜잭션에서 받은 결과를 {@link #lockUnchanged}에 돌려준다(ADR 001 결정 7).
+     * <p>로그인은 계열을 만드는 트랜잭션에서 받은 결과를 {@link #lockForLogin}에 돌려준다(ADR 001 결정 7).
      */
     public Optional<PasswordCheck> checkPassword(String rawEmail, String rawPassword) {
         if (!PasswordPolicy.isComparable(rawPassword)) {
@@ -143,16 +149,24 @@ public class UserService {
     }
 
     /**
-     * 사용자 행을 {@code FOR SHARE}로 잠그고 확인할 때 본 저장값이 그대로인가(dba와 정함, #26). 로그인이 계열을 만드는
-     * 트랜잭션 안에서 부른다. 잠금은 그 트랜잭션이 끝날 때까지 남아, 비밀번호 바꾸기({@code FOR NO KEY UPDATE})와 서로
-     * 기다린다. 확인한 뒤 비밀번호가 바뀌었거나 사용자가 지워졌으면 거짓이다.
+     * 로그인이 계열을 만드는 트랜잭션 안에서 부른다. 사용자 행을 {@code FOR NO KEY UPDATE}로 잠그고 확인할 때 본 저장값이
+     * 그대로인지 본다(dba와 정함, #26, #505). 그대로이면 잠근 뒤의 값으로 탈퇴 유예를 보고, 유예 중이면 취소한다(F-009, F-019).
+     * 잠그기 전에 읽은 유예 여부로 판단하지 않으므로, 확인과 잠금 사이에 접수된 탈퇴도 취소하고 그사이 다른 쪽이 취소했으면
+     * 취소했다고 답하지 않는다. 유예는 날짜가 아니라 남아 있는 탈퇴 상태로 본다. 마지막 취소 가능일이 지났어도 영구 삭제가
+     * 아직 지우지 않았으면 취소한다. 잠금은 그 트랜잭션이 끝날 때까지 남아 비밀번호 바꾸기, 탈퇴 신청, 다른 로그인과 서로
+     * 기다린다. 확인한 뒤 비밀번호가 바뀌었거나 사용자가 지워졌으면 {@link LoginLock#PASSWORD_CHANGED}이고 아무것도 바꾸지 않는다.
      */
-    public boolean lockUnchanged(PasswordCheck check) {
-        boolean unchanged = userRepository.lockPasswordHash(check.userId()).filter(check.storedHash()::equals).isPresent();
-        if (!unchanged) {
-            log.info(LOGIN_FAILED, "사용자 " + check.userId() + ", 확인한 뒤 비밀번호가 바뀜");
+    public LoginLock lockForLogin(PasswordCheck check) {
+        UUID userId = check.userId();
+        if (userRepository.lockPasswordHashForChange(userId).filter(check.storedHash()::equals).isEmpty()) {
+            log.info(LOGIN_FAILED, "사용자 " + userId + ", 확인한 뒤 비밀번호가 바뀜");
+            return LoginLock.PASSWORD_CHANGED;
         }
-        return unchanged;
+        if (userRepository.cancelWithdrawal(userId) == 0) {
+            return LoginLock.ACTIVE;
+        }
+        log.info("탈퇴 취소: 사용자 {}", userId);
+        return LoginLock.WITHDRAWAL_CANCELLED;
     }
 
     /**
