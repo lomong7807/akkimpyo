@@ -116,3 +116,44 @@ describe('링크 카드', () => {
     expect(readCssRule(CSS, '.link:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
   })
 })
+
+describe('강조 바탕 카드 (tone="accent", guide 2.2)', () => {
+  it('바탕이 accent-weak이고 모서리·그림자·글자색은 기본 카드와 같다', () => {
+    render(
+      <Card title="11월 합계" tone="accent">
+        내용
+      </Card>,
+    )
+    const card = screen.getByRole('region', { name: '11월 합계' })
+    expect(styleOf(card).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
+    expect(styleOf(card).color).toBe('var(--color-text)')
+  })
+
+  it('머리가 없는 카드에도 줄 수 있다', () => {
+    const { container } = render(<Card tone="accent">내용</Card>)
+    expect(styleOf(container.firstElementChild as Element).backgroundColor).toBe('var(--color-accent-weak)')
+  })
+
+  it('링크 카드도 평소 바탕은 accent-weak이고, 누르는 동안과 마우스를 올린 동안은 링크가 덮는 color-press다', () => {
+    render(
+      <MemoryRouter>
+        <Card title="11월 합계" to="/stats" label="11월 합계, 월별 통계로" tone="accent">
+          지출 482,000원
+        </Card>
+      </MemoryRouter>,
+    )
+    const card = screen.getByRole('region', { name: '11월 합계' })
+    const link = screen.getByRole('link')
+    expect(styleOf(card).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(card.className).toContain('linkCard')
+    expect(styleOf(link).backgroundColor).not.toBe('var(--color-press)')
+    expect(readCssRule(CSS, '.link:active')).toContain('background-color: var(--color-press)')
+  })
+
+  it('tone을 주지 않으면 지금처럼 surface 바탕이다', () => {
+    render(<Card title="계좌 잔액">내용</Card>)
+    expect(styleOf(screen.getByRole('region', { name: '계좌 잔액' })).backgroundColor).toBe('var(--color-surface)')
+  })
+})
