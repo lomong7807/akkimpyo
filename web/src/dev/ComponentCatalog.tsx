@@ -443,7 +443,7 @@ function LoadingSection() {
     <Section id="loading" title="불러오는 중">
       <Group title="SkeletonBar, SkeletonShape, Skeleton, FieldsSkeleton" entries={[
         ['skeleton-bars', 'SkeletonBar', 'name, amount', <div className={styles.bars}>{(['hero', 'title', 'body', 'label'] as const).map(barRow)}</div>],
-        ['skeleton-shapes', 'SkeletonShape', 'stacked-bar, gauge', <div className={styles.bars}><SkeletonShape shape="stacked-bar" /><SkeletonShape shape="gauge" /></div>],
+        ['skeleton-shapes', 'SkeletonShape', 'stacked-bar, gauge, chip', <div className={styles.bars}><SkeletonShape shape="stacked-bar" /><SkeletonShape shape="gauge" /><div className={styles.chipShapes}><SkeletonShape shape="chip" /><SkeletonShape shape="chip" /><SkeletonShape shape="chip" /></div></div>],
         ['skeleton-default', 'Skeleton', '불러오는 중 (0.3초 뒤 보임)', <Skeleton>{barRow('body')}</Skeleton>],
         ['fields-skeleton-default', 'FieldsSkeleton, FieldSkeleton, ValueSkeleton', '불러오는 중 (0.3초 뒤 보임)', <FieldsSkeleton><FieldSkeleton /><ValueSkeleton /></FieldsSkeleton>],
       ]} />

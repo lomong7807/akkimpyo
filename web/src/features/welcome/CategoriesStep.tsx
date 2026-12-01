@@ -1,6 +1,6 @@
 import { useId, type ReactNode, type Ref } from 'react'
 import { Button } from '../../components/Button'
-import { LoadingStatus, SkeletonSpace } from '../../components/Skeleton'
+import { LoadingStatus, SkeletonShape, SkeletonSpace } from '../../components/Skeleton'
 import StatusChip from '../../components/StatusChip'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
 import type { Category, CategoryKind } from '../categories/categories'
@@ -61,7 +61,7 @@ function CategoryGroups() {
               <SkeletonSpace shown={message !== undefined}>
                 <div className={styles.chipBars}>
                   {bars.map((bar) => (
-                    <span key={bar} className={styles.chipBar} />
+                    <SkeletonShape key={bar} shape="chip" />
                   ))}
                 </div>
               </SkeletonSpace>

@@ -117,8 +117,8 @@ describe('뼈대 막대', () => {
   })
 })
 
-describe('뼈대 모양(막대·게이지, #497)', () => {
-  const shapeOf = (shape: 'stacked-bar' | 'gauge') =>
+describe('뼈대 모양(막대·게이지 #497, 칩 #517)', () => {
+  const shapeOf = (shape: 'stacked-bar' | 'gauge' | 'chip') =>
     getComputedStyle(render(<SkeletonShape shape={shape} />).container.firstElementChild!)
 
   it('누적 막대 자리는 StackedBar와 같은 높이 토큰이고 양 끝이 둥근 테두리 색 막대다', () => {
@@ -138,8 +138,17 @@ describe('뼈대 모양(막대·게이지, #497)', () => {
     expect(readWebFile('src/components/CategoryGaugeList.module.css')).toMatch(/height: var\(--size-gauge\);\s+overflow: hidden;\s+border-radius: var\(--radius-full\)/)
   })
 
+  it('칩 자리는 StatusChip과 같은 높이·모서리 토큰이고 테두리 색이며 놓인 칸의 폭을 다 쓴다', () => {
+    const chip = shapeOf('chip')
+    expect(chip.height).toBe('var(--size-chip)')
+    expect(chip.borderRadius).toBe('var(--radius-full)')
+    expect(chip.backgroundColor).toBe('var(--color-border)')
+    expect(chip.width).toBe('100%')
+    expect(readWebFile('src/components/StatusChip.module.css')).toMatch(/\.chip \{[^}]*height: var\(--size-chip\);[^}]*border-radius: var\(--radius-full\);/)
+  })
+
   it('블록으로 놓여 바깥 간격은 쓰는 화면이 정한다', () => {
-    for (const shape of ['stacked-bar', 'gauge'] as const) {
+    for (const shape of ['stacked-bar', 'gauge', 'chip'] as const) {
       expect(shapeOf(shape).display).toBe('block')
       cleanup()
     }

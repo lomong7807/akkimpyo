@@ -219,7 +219,8 @@ class OpenApiDocTest {
                 wrong.add(pointer);
             }
         });
-        assertThat(nullable).contains("/components/schemas/TransactionResponse/properties/refundKind",
+        assertThat(nullable).contains("/components/schemas/TransactionRequest/properties/refundKind",
+                "/components/schemas/TransactionResponse/properties/refundKind",
                 "/components/schemas/TransactionUpdateRequest/properties/refundKind");
         assertThat(wrong).isEmpty();
     }

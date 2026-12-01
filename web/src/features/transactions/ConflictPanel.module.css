@@ -55,10 +55,15 @@
   text-align: center;
 }
 
-/* 비교 자리와 문장은 설명 아래 24px이다 */
+/* 비교 자리와 문장, 최신 거래 줄은 설명 아래 24px이다 */
 .compare,
-.sentence,
-.latest {
+.sentence {
+  margin-top: var(--space-24);
+}
+
+/* 최신 거래 줄과 맞는 거래 목록의 첫 줄은 이름·금액 줄(AmountRow)이라 그 margin: 0보다 앞서게 앞뒤 요소와 함께 고른다 */
+.description ~ .latest,
+.duplicates > .latest {
   margin-top: var(--space-24);
 }
 
@@ -176,21 +181,12 @@
   font: var(--text-body);
 }
 
-/* N-04 (5) 최신 거래 줄. 거래 줄(0.4)의 글자와 같고, 누르는 줄이 아니라 모양(바탕, 선)이 없다 */
-.latest {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-12);
-}
-
-.latestBody {
-  flex: 1;
-  min-width: 0;
-}
-
+/*
+ * N-04 (5) 최신 거래 줄(.latest, AmountRow, 금액을 내리지 않는다). 거래 줄(0.4)의 글자와 같고, 누르는 줄이 아니라 모양(바탕, 선)이 없다.
+ * 이름 자리에 첫 줄, 둘째 줄, 칩을 둔다
+ */
 .latestFirst,
-.latestDetail,
-.latestAmount {
+.latestDetail {
   margin: 0;
 }
 
@@ -207,14 +203,7 @@
   overflow-wrap: anywhere;
 }
 
-.latestAmount {
-  flex: none;
-  max-width: 50%;
-  font: var(--text-body-strong);
-  text-align: end;
-}
-
-/* F-209 맞는 거래 목록(D-04 (30)). 줄은 최신 거래 줄(.latest)과 같고, 첫 줄만 설명 아래 24px이며 줄 사이는 16px이다 */
+/* F-209 맞는 거래 목록(D-04 (30)). 줄은 최신 거래 줄과 같고, 첫 줄만 설명 아래 24px이며 줄 사이는 16px이다 */
 .duplicates {
   margin: 0;
   padding: 0;

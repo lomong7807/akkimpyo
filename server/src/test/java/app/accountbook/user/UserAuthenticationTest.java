@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.accountbook.support.IntegrationTest;
@@ -25,7 +26,7 @@ class UserAuthenticationTest {
     @CsvSource({"User@Example.com, user@example.com", "user@example.com, USER@EXAMPLE.COM",
             "' user@example.com', 'user@example.com\t'"})
     void 가입한_이메일의_대소문자와_앞뒤_공백은_달라도_된다(String signup, String login) {
-        UUID userId = userService.createUser(signup, "password1", "주인").getId();
+        UUID userId = userService.createUser(signup, "password1", "주인", AGREED).getId();
 
         assertThat(checkedUserId(login, "password1")).contains(userId);
     }
@@ -34,8 +35,8 @@ class UserAuthenticationTest {
     void 분해형_한글과_전각으로_가입한_비밀번호는_조합형과_반각으로_로그인되고_반대도_된다() {
         String composed = "비밀번호abc1";
         String decomposed = Normalizer.normalize("비밀번호", Form.NFD) + "ａｂｃ１";
-        UUID first = userService.createUser("first@example.com", decomposed, "하나").getId();
-        UUID second = userService.createUser("second@example.com", composed, "둘").getId();
+        UUID first = userService.createUser("first@example.com", decomposed, "하나", AGREED).getId();
+        UUID second = userService.createUser("second@example.com", composed, "둘", AGREED).getId();
 
         assertThat(checkedUserId("first@example.com", composed)).contains(first);
         assertThat(checkedUserId("second@example.com", decomposed)).contains(second);
@@ -44,8 +45,8 @@ class UserAuthenticationTest {
 
     @Test
     void 다른_사람의_비밀번호로는_로그인되지_않는다() {
-        userService.createUser("first@example.com", "password1", "하나");
-        UUID second = userService.createUser("second@example.com", "password2", "둘").getId();
+        userService.createUser("first@example.com", "password1", "하나", AGREED);
+        UUID second = userService.createUser("second@example.com", "password2", "둘", AGREED).getId();
 
         assertThat(checkedUserId("first@example.com", "password2")).isEmpty();
         assertThat(checkedUserId("second@example.com", "password2")).contains(second);

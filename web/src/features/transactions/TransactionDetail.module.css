@@ -28,26 +28,6 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-/* 유형이 왼쪽, 금액이 오른쪽 끝이고 글자 아래선을 맞춘다. 금액이 줄에 안 들어가면 다음 줄 오른쪽으로 내린다 */
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-12);
-  margin: 0;
-}
-
-.type {
-  color: var(--color-text-secondary);
-  font: var(--text-body);
-}
-
-.amount {
-  margin-inline-start: auto;
-  font: var(--text-title);
-  text-align: end;
-}
-
 .payee {
   margin-top: var(--space-8);
   margin-bottom: 0;

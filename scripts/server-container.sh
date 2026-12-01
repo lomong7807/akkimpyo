@@ -9,5 +9,7 @@ create_server() (
   # 이번 한 번만 쓸 키를 만든다. 운영 키는 쓰지 않는다. 값이 명령줄에 보이지 않게 이름만 넘긴다.
   ACCESS_TOKEN_SIGNING_KEY=$(openssl rand -base64 32) || exit
   export ACCESS_TOKEN_SIGNING_KEY
-  docker create --env ACCESS_TOKEN_SIGNING_KEY --env WEB_ORIGIN=http://localhost "$@" >/dev/null
+  # 약관 버전(#504)은 시험용 값이다. 이 서버로는 가입하지 않는다.
+  docker create --env ACCESS_TOKEN_SIGNING_KEY --env WEB_ORIGIN=http://localhost \
+    --env ACCOUNTBOOK_CONSENT_TERMS_VERSION=test --env ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=test "$@" >/dev/null
 )

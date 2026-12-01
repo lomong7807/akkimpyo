@@ -158,6 +158,49 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/auth/password-reset" : {
+      "post" : {
+        "operationId" : "requestPasswordReset",
+        "parameters" : [ {
+          "description" : "화면이 보낸 요청이라는 표시. 값은 보지 않는다",
+          "in" : "header",
+          "name" : "X-Akkimpyo-Client",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/v1/auth/refresh" : {
       "post" : {
         "operationId" : "refresh",
@@ -2684,6 +2727,15 @@
         },
         "required" : [ "currentPassword", "newPassword" ]
       },
+      "PasswordResetRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "email" ]
+      },
       "Person" : {
         "type" : "object",
         "properties" : {
@@ -2753,9 +2805,21 @@
             "type" : "string",
             "format" : "password",
             "writeOnly" : true
+          },
+          "privacyAgreed" : {
+            "type" : "boolean"
+          },
+          "privacyVersion" : {
+            "type" : "string"
+          },
+          "termsAgreed" : {
+            "type" : "boolean"
+          },
+          "termsVersion" : {
+            "type" : "string"
           }
         },
-        "required" : [ "displayName", "email", "password" ]
+        "required" : [ "displayName", "email", "password", "privacyAgreed", "privacyVersion", "termsAgreed", "termsVersion" ]
       },
       "StatsCategory" : {
         "type" : "object",
@@ -2913,9 +2977,9 @@
             "description" : "지출·수입에만."
           },
           "refundKind" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "지출에만. 없거나 null이면 일반 지출",
-            "enum" : [ "REFUND", "REIMBURSEMENT" ]
+            "enum" : [ "REFUND", "REIMBURSEMENT", null ]
           },
           "toAccountId" : {
             "type" : "string",

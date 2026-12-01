@@ -2,6 +2,7 @@ package app.accountbook.auth;
 
 import app.accountbook.user.LoginLock;
 import app.accountbook.user.PasswordCheck;
+import app.accountbook.user.SignupConsent;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
 import java.util.List;
@@ -58,12 +59,13 @@ public class LoginService {
     }
 
     /**
-     * 가입(F-002, F-003)하고 그 사용자의 토큰을 준다. 가입과 그 규칙(입력, 허용 목록, 중복)은 user가 한다. 가입과 계열은
+     * 가입(F-002, F-003)하고 그 사용자의 토큰을 준다. 가입과 그 규칙(입력, 약관 동의, 허용 목록, 중복)은 user가 한다. 가입과 계열은
      * 한 트랜잭션이 아니다. 계열 쪽이 실패해도 가입은 남고 사용자는 로그인하면 된다(ADR 004). 응답 전에는 이 사용자의
      * 토큰이 밖에 없어 비밀번호 바꾸기와 겹치지 않으므로 사용자 행을 잠그지 않는다(dba).
      */
-    public LoginTokens signup(String email, String password, String displayName, String refreshCookie) {
-        User user = userService.createUser(email, password, displayName);
+    public LoginTokens signup(String email, String password, String displayName, SignupConsent consent,
+                              String refreshCookie) {
+        User user = userService.createUser(email, password, displayName, consent);
         return tokens(transactionTemplate.execute(status -> newFamily(user.getId(), refreshCookie)));
     }
 

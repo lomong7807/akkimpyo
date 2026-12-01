@@ -59,12 +59,13 @@ export function SkeletonBar({ kind, text }: SkeletonBarProps) {
   )
 }
 
-const shapeClasses = { 'stacked-bar': styles.stackedBar, gauge: styles.gauge }
+const shapeClasses = { 'stacked-bar': styles.stackedBar, gauge: styles.gauge, chip: styles.chip }
 
 /**
- * 글자가 아닌 막대 자리의 멈춘 모양. 높이와 모서리는 그 막대 컴포넌트와 같은 토큰이다.
- * stacked-bar는 StackedBar, gauge는 CategoryGaugeList의 게이지 자리다. 바깥 간격은 쓰는 화면이 정한다.
+ * 글자가 아닌 막대 자리의 멈춘 모양. 높이와 모서리는 그 컴포넌트와 같은 토큰이다.
+ * stacked-bar는 StackedBar, gauge는 CategoryGaugeList의 게이지, chip은 StatusChip 자리다.
+ * 폭은 놓인 칸을 다 쓰고, 바깥 간격과 칸의 폭은 쓰는 화면이 정한다.
  */
-export function SkeletonShape({ shape }: { shape: 'stacked-bar' | 'gauge' }) {
+export function SkeletonShape({ shape }: { shape: 'stacked-bar' | 'gauge' | 'chip' }) {
   return <span className={shapeClasses[shape]} />
 }

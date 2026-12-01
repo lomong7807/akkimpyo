@@ -5,7 +5,9 @@ import { newUser, signUp } from './support/ledger'
 /*
  * 유형 고르기(SegmentedChoice)의 칸 글자가 글자 200%에서도 칸 안에 든다(#387).
  * 칸 글자는 고른 알약 안쪽에서 좌우 --space-8(글자 100%에서 8px, 토큰이 rem이라 200%에서 16px)을 띄우고, 넘치면 두 줄로 내려가며 칸 높이가 는다(designer, PR #386 검토).
- * 글자 100%에서는 지금 모양(상자 높이 48px, 글자 한 줄) 그대로다.
+ * 줄은 낱말 사이에서만 바꾼다. "지출"이 "지/출"처럼 한 글자씩 끊기지 않는다(#500).
+ * 상자가 좁으면 칸을 세로로 쌓는다(한 줄에 한 칸, 폭 전체). 쌓여도 고른 칸은 알약이고 칸마다 44px 이상이다(#500).
+ * 글자 100%에서는 지금 모양(상자 높이 48px, 글자 한 줄, 칸이 가로 한 줄) 그대로다.
  * 쓰는 화면 K-01 기간·형식, D-04 유형, G-02 계좌 종류, H-01 구분을 실제 서버로 연다.
  */
 
@@ -25,6 +27,13 @@ interface OptionBox {
   top: number
   bottom: number
   lines: number
+  /** 칸(테두리 포함)의 좌우 */
+  left: number
+  right: number
+  /** 둘 이상의 줄에 걸친 낱말. 한 글자씩 끊긴 낱말이다 */
+  brokenWords: string[]
+  /** 고른 칸이면 알약의 모서리 둥글기, 아니면 null */
+  checkedRadius: string | null
 }
 
 interface GroupLayout {
@@ -41,10 +50,25 @@ interface GroupLayout {
   options: OptionBox[]
 }
 
+/** 칸이 놓인 모양. 가로 한 줄, 세로로 쌓임, 그 밖 */
+type Arrangement = 'row' | 'column' | 'mixed'
+
 /** 반올림으로 생기는 차이(px) */
 const ROUNDING = 1
 /** 글자 100%의 상자 높이(--size-field) */
 const FIELD_HEIGHT = 48
+/** 누르는 영역의 최솟값(px) */
+const TOUCH_MIN = 44
+
+function arrangement(layout: GroupLayout): Arrangement {
+  const [first, ...rest] = layout.options
+  if (rest.every((option) => Math.abs(option.top - first.top) <= ROUNDING)) return 'row'
+  const fullWidth = layout.options.every(
+    (option) => Math.abs(option.left - first.left) <= ROUNDING && Math.abs(option.right - first.right) <= ROUNDING,
+  )
+  const descending = layout.options.every((option, index) => index === 0 || option.top >= layout.options[index - 1].bottom - ROUNDING)
+  return fullWidth && descending ? 'column' : 'mixed'
+}
 
 async function measureGroup(group: Locator): Promise<GroupLayout> {
   return group.evaluate((box) => {
@@ -61,6 +85,25 @@ async function measureGroup(group: Locator): Promise<GroupLayout> {
         rects.push(...Array.from(range.getClientRects()).filter((rect) => rect.width > 0))
       }
       const tops = rects.map((rect) => rect.top).sort((a, b) => a - b)
+      // 낱말마다 글자 하나하나의 줄(위치)을 본다. 줄이 둘 이상이면 낱말 안에서 끊겼다
+      const brokenWords: string[] = []
+      const text = option.firstChild
+      if (text?.nodeType === Node.TEXT_NODE) {
+        const content = text.textContent ?? ''
+        let start = 0
+        for (const word of content.split(' ')) {
+          const lineTops = new Set<number>()
+          for (let index = start; index < start + word.length; index += 1) {
+            const range = document.createRange()
+            range.setStart(text, index)
+            range.setEnd(text, index + 1)
+            const charRect = Array.from(range.getClientRects()).find((r) => r.width > 0)
+            if (charRect) lineTops.add(Math.round(charRect.top / 4))
+          }
+          if (lineTops.size > 1) brokenWords.push(word)
+          start += word.length + 1
+        }
+      }
       const rect = option.getBoundingClientRect()
       const style = getComputedStyle(option)
       return {
@@ -76,6 +119,10 @@ async function measureGroup(group: Locator): Promise<GroupLayout> {
         top: rect.top,
         bottom: rect.bottom,
         lines: tops.filter((top, index) => index === 0 || top - tops[index - 1] > 2).length,
+        left: rect.left,
+        right: rect.right,
+        brokenWords,
+        checkedRadius: option.getAttribute('aria-checked') === 'true' ? style.borderTopLeftRadius : null,
       }
     })
     const probe = document.createElement('div')
@@ -106,12 +153,21 @@ function brokenRules(layout: GroupLayout, largeText: boolean): string[] {
     }
     if (option.top < layout.top - ROUNDING || option.bottom > layout.bottom + ROUNDING) broken.push(`${label}: 칸이 상자 밖`)
     if (!largeText && option.lines !== 1) broken.push(`${label}: 글자 100%에서 ${option.lines}줄`)
+    if (option.brokenWords.length > 0) broken.push(`${label}: 낱말이 끊겼다(${option.brokenWords.join(', ')})`)
+    if (option.bottom - option.top < TOUCH_MIN - ROUNDING) broken.push(`${label}: 칸 높이 ${option.bottom - option.top} < ${TOUCH_MIN}`)
+    if (option.checkedRadius !== null && option.checkedRadius !== '9999px') broken.push(`${label}: 고른 칸 둥글기 ${option.checkedRadius}`)
   }
+  const arranged = arrangement(layout)
+  if (arranged === 'mixed') broken.push('칸이 가로 한 줄도 세로 한 줄도 아니다')
+  if (!largeText && arranged !== 'row') broken.push(`글자 100%에서 칸이 ${arranged}`)
   return broken
 }
 
-/** 화면의 유형 고르기 모두가 글자 100%와 200%에서 규칙을 지키는지 본다. 끝나면 글자를 100%로 돌린다 */
-async function expectTidyAtBothTextSizes(page: Page, groups: string[]) {
+/**
+ * 화면의 유형 고르기 모두가 글자 100%와 200%에서 규칙을 지키는지 본다. 끝나면 글자를 100%로 돌린다.
+ * stackedAtLargeText에 적은 고르기는 글자 200%에서 세로로 쌓여야 한다
+ */
+async function expectTidyAtBothTextSizes(page: Page, groups: string[], stackedAtLargeText: string[] = []) {
   const locators = groups.map((name) => page.getByRole('radiogroup', { name, exact: true }))
   for (const group of locators) await expect(group).toBeVisible()
   for (const group of locators) await expect.poll(async () => brokenRules(await measureGroup(group), false)).toEqual([])
@@ -121,6 +177,10 @@ async function expectTidyAtBothTextSizes(page: Page, groups: string[]) {
     document.documentElement.style.fontSize = '200%'
   })
   for (const group of locators) await expect.poll(async () => brokenRules(await measureGroup(group), true)).toEqual([])
+  for (const name of stackedAtLargeText) {
+    const group = page.getByRole('radiogroup', { name, exact: true })
+    await expect.poll(async () => arrangement(await measureGroup(group)), { message: `${name}이 세로로 쌓인다` }).toBe('column')
+  }
   await page.evaluate(() => {
     document.documentElement.style.fontSize = ''
   })
@@ -157,7 +217,8 @@ for (const [width, height] of [
       // D-04 유형
       await page.goto('/transactions/new')
       await expect(page.getByRole('heading', { level: 1, name: '거래 입력' })).toBeVisible()
-      await expectTidyAtBothTextSizes(page, ['유형'])
+      // 390px·글자 200%에서 카드 안 유형은 좁아 "지/출"로 끊겼다(#500). 세로로 쌓인다
+      await expectTidyAtBothTextSizes(page, ['유형'], width < 1024 ? ['유형'] : [])
 
       // G-02 계좌 종류
       await page.goto('/accounts/new')
