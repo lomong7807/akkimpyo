@@ -99,6 +99,15 @@ export type NewTransaction =
  * 저장하면 토스트 "저장했어요"(F-201)이고 연 화면(홈)으로 돌아간다.
  */
 export async function enterTransaction(page: Page, isMobile: boolean, transaction: NewTransaction) {
+  await fillNewTransaction(page, isMobile, transaction)
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+
+  await expect(toast(page, '저장했어요')).toBeVisible()
+  await expect(page).toHaveURL('/home')
+}
+
+/** enterTransaction에서 저장을 누르기 전까지. 빠른 입력으로 D-04를 열어 칸을 채운다 */
+export async function fillNewTransaction(page: Page, isMobile: boolean, transaction: NewTransaction) {
   await quickEntry(page, isMobile).click()
   await expect(page.getByRole('heading', { level: 1, name: '거래 입력' })).toBeVisible()
 
@@ -116,10 +125,6 @@ export async function enterTransaction(page: Page, isMobile: boolean, transactio
     // 계좌 칸의 이름: 지출 "계좌", 수입 "들어온 계좌"(D-04 (6))
     await pickAccount(page, transaction.type === '지출' ? '계좌' : '들어온 계좌', transaction.account)
   }
-  await page.getByRole('button', { name: '저장', exact: true }).click()
-
-  await expect(toast(page, '저장했어요')).toBeVisible()
-  await expect(page).toHaveURL('/home')
 }
 
 /**
