@@ -223,6 +223,7 @@ interface MonthTotalsProps extends SectionProps {
  * 화면의 그날 합계(보이는 보내지 않음 줄을 더함)와 다른 까닭을 그 자리에서 알린다(designer #234 B). 그 알림만 누를 곳은 없다(#236).
  * 합계가 보이면 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(planner 2026-11-25, #242). 모양은 계좌 잔액과 같고
  * 링크 이름에 머리 줄, 세 값, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
+ * 바탕은 강조 바탕(tone="accent", 시안 C, guide 2.2)이다. 불러오는 중과 실패도 같은 바탕이라 다 받았을 때 바탕이 바뀌지 않는다(designer #466).
  */
 function MonthTotals({ month, label, totals, basis, state, queries, skeletonShown }: MonthTotalsProps) {
   const pending = usePendingTransactions()
@@ -242,6 +243,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     return (
       <Card
         title={label}
+        tone="accent"
         to={monthlyStatsAddressOf(month)}
         label={name}
         action={<HeadAction basis={basis} caret />}
@@ -252,7 +254,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     )
   }
   return (
-    <Card title={label} action={<HeadAction basis={basis} />}>
+    <Card title={label} tone="accent" action={<HeadAction basis={basis} />}>
       {state === 'failed' && <SectionFailure queries={queries} />}
       {state === 'loading' && (
         <SkeletonSpace shown={skeletonShown}>

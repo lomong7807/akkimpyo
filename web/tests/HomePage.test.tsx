@@ -798,19 +798,24 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     recentRegion(),
   ]
 
-  it('한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래가 각각 흰 카드이고 선이 없다', async () => {
+  it('한 줄 입력, 계좌 잔액, 최근 거래는 흰 카드, 이번 달 합계는 강조 바탕 카드(시안 C, guide 2.2, #466)이고 선이 없다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
     for (const card of cards()) {
       expect(card.className).toContain('card')
-      expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+      expect(styleOf(card).backgroundColor).toBe(
+        card === totalsRegion() ? 'var(--color-accent-weak)' : 'var(--color-surface)',
+      )
       expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+      expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
     }
     // 한 줄 입력 카드는 머리가 없다(입력칸 이름이 머리를 대신한다)
     expect(cards()[0].tagName).toBe('DIV')
     expect(cards()[0].querySelector('h2')).toBeNull()
     expect(readWebFile(CSS)).not.toMatch(/border(-top|-bottom)?:/)
+    // 강조 바탕 카드 안에는 --color-border-strong 선을 두지 않는다(대비 3.06 / 2.65, guide 2.2)
+    expect(readWebFile(CSS)).not.toContain('--color-border-strong')
   })
 
   it('휴대폰 배치는 네 카드가 한 줄로 이어지고 카드 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
@@ -936,6 +941,13 @@ describe('불러오는 중', () => {
     expect(bones(recentRegion()).querySelectorAll('[class*="row"]')).toHaveLength(3)
   })
 
+  it('불러오는 중에도 이번 달 합계는 강조 바탕 카드다(다 받았을 때 바탕이 바뀌지 않게, #466)', async () => {
+    await enterHomeWaiting()
+    await screen.findByText('불러오고 있어요.')
+    expect(styleOf(totalsRegion()).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(styleOf(accountsRegion()).backgroundColor).toBe('var(--color-surface)')
+  })
+
   it('최근 거래 뼈대의 날짜 머리도 카드 면 색이다(plan-b 4절)', async () => {
     await enterHomeWaiting()
     await screen.findByText('불러오고 있어요.')
@@ -967,6 +979,8 @@ describe('구역 하나가 실패해도 다른 구역은 보인다', () => {
     expect(within(totalsRegion()).getByText(failed)).toBeTruthy()
     expect(within(totalsRegion()).getByText(later)).toBeTruthy()
     expect(within(totalsRegion()).getByRole('heading', { level: 2 }).textContent).toBe('11월 합계')
+    // 실패해도 강조 바탕 카드는 그대로다(#466)
+    expect(styleOf(totalsRegion()).backgroundColor).toBe('var(--color-accent-weak)')
     expect(within(accountsRegion()).getByRole('link')).toBeTruthy()
     expect(recentRows()).toHaveLength(10)
     list.response = undefined
