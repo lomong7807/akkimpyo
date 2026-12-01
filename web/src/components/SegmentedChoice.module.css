@@ -16,9 +16,13 @@
   outline-offset: var(--focus-ring-offset);
 }
 
-/* 칸 사이 선은 없다. 바탕은 4px 투명 테두리 안쪽에만 칠해 알약을 상자 안쪽에 그리고, 누르는 영역은 칸 전체로 둔다 */
+/*
+ * 칸 사이 선은 없다. 바탕은 4px 투명 테두리 안쪽에만 칠해 알약을 상자 안쪽에 그리고, 누르는 영역은 칸 전체로 둔다.
+ * 글자는 알약 안쪽에서 좌우 8px을 띄우고, 칸 폭을 넘으면 두 줄로 내려 칸 높이가 는다(글자 200%, #387)
+ */
 .option {
-  padding: 0;
+  padding: 0 var(--space-8);
+  overflow-wrap: anywhere;
   border: var(--space-4) solid transparent;
   border-radius: var(--radius-full);
   background-clip: padding-box;
