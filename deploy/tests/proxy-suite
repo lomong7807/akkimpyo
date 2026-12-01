@@ -189,7 +189,7 @@ assert 'caddy fmt로 바뀌는 곳이 없다' equal "$(sha <"$DEPLOY/Caddyfile")
 caddy_run caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null >"$WORK/caddy.json"
 assert '모든 서버(80, 443)에 머리글 읽기 10초, 요청 읽기 10초, HTTP/1.1·HTTP/2만' equal '10000000000 10000000000 h1,h2' \
   "$(jq -r '[.apps.http.servers[] | "\(.read_header_timeout) \(.read_timeout) \(.protocols | join(","))"] | unique | join(";")' "$WORK/caddy.json")"
-assert '접근 로그는 매일 00:00에 나누고 12일 지난 파일을 지운다(줄은 최대 14일)' equal '12 00:00 0600 -' \
+assert '접근 로그는 매일 00:00에 나누고 11일 지난 파일을 지운다(줄은 최대 13일 남짓)' equal '11 00:00 0600 -' \
   "$(jq -r '.logging.logs[] | select(.writer.output == "file") | "\(.writer.roll_keep_days) \(.writer.roll_at | join(",")) \(.writer.mode) \(.writer.roll_interval // "-")"' "$WORK/caddy.json")"
 
 # ---------------------------------------------------------------------------

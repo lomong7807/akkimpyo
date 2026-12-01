@@ -134,7 +134,7 @@ grep -h -E '^(Storage|SystemMaxUse|MaxRetentionSec)=' /etc/systemd/journald.conf
 - 가장 오래된 기록이 35일보다 최근인데 서버가 그보다 오래 돌았으면 35일을 남기지 못한다. devops에게 알린다. 성공 기록을 파일로 남기는 것은 백업 스크립트의 후속이다(#54 댓글).
 - journald 설정은 바꾸지 않는다. 다른 서비스의 로그 보관도 같이 바뀐다. 바꿀지는 owner가 정한다.
 - **접근 로그 14일(owner 결정 2026-12-01)과 어긋나지 않는다.** journald를 35일 이상 남겨도 사용자 IP가 그만큼 남지 않는 근거는 이렇다.
-  - IP가 남는 프록시 접근 로그는 journald가 아니라 프록시 볼륨의 파일(`/data/access-log/access.log`)이다. `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 12d`로 줄은 최대 14일 남는다(확인: 설정과 `deploy/tests/proxy-suite`). 한계: 나누기와 지우기는 로그를 쓸 때 일어난다. 요청이 하나도 없으면 미뤄진다.
+  - IP가 남는 프록시 접근 로그는 journald가 아니라 프록시 볼륨의 파일(`/data/access-log/access.log`)이다. `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`로 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(확인: 설정과 `deploy/tests/proxy-suite`). 한계: 나누기와 지우기는 로그를 쓸 때 일어난다. 요청이 하나도 없으면 미뤄진다.
   - 아낌표의 세 컨테이너(프록시, 서버, DB) 로그는 Docker json-file로 간다(`deploy/compose.yaml`의 `x-logging`, 10MB × 5개, 확인). journald로 가지 않는다. 크기 기준이라 날짜로 지워지지 않지만, 배포 때 컨테이너를 다시 만들면 함께 지워진다(추정).
   - 프록시 자체 로그는 IP, 포트, 헤더, 쿼리를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인). Go 표준 라이브러리가 내는 TLS 오류 줄에는 IP가 들어갈 수 있다(추정). 이 줄도 위 json-file에만 남는다.
   - 서버 앱 코드는 요청 IP를 로그에 쓰지 않는다(확인: `server/` 코드 검색). 배포·백업 단위가 journald에 쓰는 것은 버전, digest, 백업 이름이다(확인: `deploy/bin/`).

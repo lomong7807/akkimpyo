@@ -70,7 +70,7 @@ flowchart LR
 
 | 무엇 | 어디 | 기간 | 근거 |
 |---|---|---|---|
-| 프록시 접근 로그(IP 포함) | 프록시 볼륨의 `/data/access-log/` | 최대 14일 | owner 결정 2026-12-01(ADR 005 결정 6). `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 12d`(확인) |
+| 프록시 접근 로그(IP 포함) | 프록시 볼륨의 `/data/access-log/` | 최대 14일 | owner 결정 2026-12-01(ADR 005 결정 6). `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`(확인. 줄은 최대 13일 남짓) |
 | 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 크기 기준(10MB × 5개) | `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
 | journald | 서버 | 35일 이상 | 백업 이름을 찾는 데 쓴다(`server-setup.md` 1.8). 아낌표 사용자의 IP는 journald로 가지 않는다(추정, `server-setup.md` 1.8) |
 | 백업 | Object Storage | 최대 35일 | ADR 008, P-229 |
