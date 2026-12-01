@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import Amount from '../../components/Amount'
+import AmountRow, { AmountRowSkeleton } from '../../components/AmountRow'
 import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
@@ -337,14 +338,15 @@ interface AccountBalancesProps extends SectionProps {
 }
 
 /**
- * (5) 계좌 잔액 요약(F-112, P-220). 종류별 합계(계좌가 없는 종류는 숨김)와 그 아래 24px 뒤의 자산 합계.
+ * (5) 계좌 잔액 요약(F-112, P-220). 맨 위에 모든 계좌 합계(금액 text-title), 그 아래 24px 뒤에 종류별 합계(계좌가 없는
+ * 종류는 숨김). 시안 D D-3.
  * 구역 전체가 계좌 목록(G-01)으로 가는 링크 하나다. 계좌 목록 화면과 같은 캐시를 쓴다.
  */
 function AccountBalances({ accounts, basis, state, queries, skeletonShown }: AccountBalancesProps) {
   if (state === 'ready' && accounts!.length > 0) {
     const total = sumOf(accounts!)
     // 링크의 이름이 안의 글을 대신하므로 기준 시각도 이름에 넣는다
-    const name = `계좌 잔액, 자산 합계 ${wonOf(total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
+    const name = `계좌 잔액, 모든 계좌 합계 ${wonOf(total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
     return (
       <Card title="계좌 잔액" to="/accounts" label={name} action={<HeadAction basis={basis} caret />}>
         <Balances accounts={accounts!} total={total} />
@@ -364,44 +366,44 @@ function AccountBalances({ accounts, basis, state, queries, skeletonShown }: Acc
   )
 }
 
+/** 이름·금액 줄(AmountRow)을 정의 목록의 한 쌍으로 놓는다. 큰 글자에서 금액이 다음 줄 오른쪽으로 내려간다(guide 10.5) */
 function Balances({ accounts, total }: { accounts: Account[]; total: number }) {
   const groups = accountTypes
     .map((type) => accounts.filter((account) => account.type === type))
     .filter((group) => group.length > 0)
   return (
     <dl className={styles.sums}>
+      <AmountRow
+        as="div"
+        nameAs="dt"
+        weight="total"
+        className={styles.balanceTotal}
+        name="모든 계좌 합계"
+        amount={<Amount kind="balance" value={total} />}
+      />
       {groups.map((group) => (
-        <div key={group[0].type} className={styles.balance}>
-          <dt className={styles.balanceName}>{accountTypeNames[group[0].type]}</dt>
-          <dd className={styles.balanceAmount}>
-            <Amount kind="balance" value={sumOf(group)} />
-          </dd>
-        </div>
+        <AmountRow
+          key={group[0].type}
+          as="div"
+          nameAs="dt"
+          nameTone="secondary"
+          className={styles.balanceKind}
+          name={accountTypeNames[group[0].type]}
+          amount={<Amount kind="balance" value={sumOf(group)} />}
+        />
       ))}
-      <div className={`${styles.balance} ${styles.assets}`}>
-        <dt className={styles.balanceName}>자산 합계</dt>
-        <dd className={styles.balanceAmount}>
-          <Amount kind="balance" value={total} />
-        </dd>
-      </div>
     </dl>
   )
 }
 
-/** 계좌 잔액의 뼈대: 세 줄과 자산 합계(계좌 목록 뼈대와 같은 막대) */
+/** 계좌 잔액의 뼈대: 모든 계좌 합계와 종류 줄 셋. 실제 줄과 같은 선택지라 내용으로 바뀔 때 밀리지 않는다 */
 function BalancesSkeleton() {
   return (
     <div className={styles.sums}>
+      <AmountRowSkeleton weight="total" className={styles.balanceTotal} />
       {[0, 1, 2].map((index) => (
-        <div key={index} className={styles.balance}>
-          <SkeletonBar kind="name" text="body" />
-          <SkeletonBar kind="amount" text="body" />
-        </div>
+        <AmountRowSkeleton key={index} className={styles.balanceKind} />
       ))}
-      <div className={`${styles.balance} ${styles.assets}`}>
-        <SkeletonBar kind="name" text="body" />
-        <SkeletonBar kind="amount" text="body" />
-      </div>
     </div>
   )
 }

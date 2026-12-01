@@ -60,7 +60,7 @@ const rowsOf = (name: string) => texts(within(group(name)).getAllByRole('listite
 const headOf = (name: string) => content().getByRole('heading', { level: 2, name }).parentElement!
 /** 묶음의 첫 계좌 줄. 줄 전체가 계좌 수정으로 가는 링크다(1B, #243) */
 const firstRowOf = (name: string) => within(group(name)).getAllByRole('link')[0]
-const totalRow = () => screen.getByText('자산 합계').parentElement!
+const totalRow = () => screen.getByText('모든 계좌 합계').parentElement!
 const styleOf = (element: Element) => getComputedStyle(element)
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
@@ -68,7 +68,7 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50))
 async function open(items: object[] = everyType) {
   accounts.items = items
   const opened = await openApp('/accounts')
-  await screen.findByText(items.length > 0 ? '자산 합계' : empty)
+  await screen.findByText(items.length > 0 ? '모든 계좌 합계' : empty)
   return opened
 }
 
@@ -100,7 +100,7 @@ describe('계좌 목록(G-01)', () => {
     expect(styleOf(link).color).toBe('var(--color-accent)')
   })
 
-  it('내용에서 누를 것은 계좌 줄(수정으로 가는 링크)뿐이다. 자산 합계와 묶음 머리는 누르지 않는다(#243)', async () => {
+  it('내용에서 누를 것은 계좌 줄(수정으로 가는 링크)뿐이다. 모든 계좌 합계와 묶음 머리는 누르지 않는다(#243)', async () => {
     await open()
     expect(content().queryAllByRole('button')).toEqual([])
     const links = content().queryAllByRole('link')
@@ -125,10 +125,10 @@ describe('계좌 목록(G-01)', () => {
     expect(accounts.requests).toEqual([ledgerIdOf('user-1')])
   })
 
-  it('맨 위에 자산 합계가 있고 값은 계좌별 잔액의 합이다', async () => {
+  it('맨 위에 모든 계좌 합계가 있고 값은 계좌별 잔액의 합이다', async () => {
     await open()
-    expect(totalRow().textContent).toBe('자산 합계3,682,600원')
-    expect(main().textContent!.startsWith('자산 합계')).toBe(true)
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,682,600원')
+    expect(main().textContent!.startsWith('모든 계좌 합계')).toBe(true)
   })
 
   it('은행, 카드, 현금 순서의 묶음이고 머리에 묶음 합계가 있다', async () => {
@@ -169,7 +169,7 @@ describe('계좌 목록(G-01)', () => {
 
   it('합계가 음수이면 "-"를 붙이고 본문 글자색이다. 빨강을 쓰지 않는다', async () => {
     await open([wallet, blueCard])
-    expect(totalRow().textContent).toBe('자산 합계-397,300원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계-397,300원')
     for (const text of ['-397,300원', '85,000원']) {
       expect(styleOf(content().getAllByText(byAmount(text))[0]).color).toBe('var(--color-text)')
     }
@@ -181,7 +181,12 @@ describe('계좌 목록(G-01)', () => {
 
   it('합계가 0이면 "0원"이다', async () => {
     await open([accountOf('지갑', 'CASH', 5000), accountOf('카드', 'CARD', -5000)])
-    expect(totalRow().textContent).toBe('자산 합계0원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계0원')
+  })
+
+  it('숨긴 계좌도 모든 계좌 합계에 든다(P-220)', async () => {
+    await open([accountOf('급여통장', 'BANK', 1500000), { ...accountOf('예전통장', 'BANK', 250000), hidden: true }])
+    expect(totalRow().textContent).toBe('모든 계좌 합계1,750,000원')
   })
 
   it('금액은 줄이지 않고 숫자 폭이 같다', async () => {
@@ -205,15 +210,18 @@ describe('계좌 목록(G-01)', () => {
     await user.type(await screen.findByLabelText('이메일'), 'name@example.com')
     await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
     await user.click(screen.getByRole('button', { name: '로그인' }))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/accounts')
   })
 })
 
 describe('계좌 목록의 모양', () => {
-  it('자산 합계 줄은 위아래 24px이고 이름은 본문, 금액은 제목 크기다', async () => {
+  it('모든 계좌 합계 줄은 위아래 24px이고 이름은 본문, 금액은 제목 크기다', async () => {
     await open()
     expect(styleOf(totalRow()).getPropertyValue('padding-block')).toBe('var(--space-24)')
+    // 큰 글자에서 금액이 다음 줄 오른쪽으로 내려간다(AmountRow wrap half, guide 10.5)
+    expect(totalRow().className).toMatch(/wrapHalf/)
+    expect(firstRowOf('은행').className).toMatch(/wrapHalf/)
     const [name, amount] = totalRow().children
     expect(styleOf(name).font).toBe('var(--text-body)')
     expect(styleOf(amount).font).toBe('var(--text-title)')
@@ -265,7 +273,7 @@ describe('계좌 목록의 모양', () => {
     const [bank, card] = ['은행', '카드'].map((name) => headOf(name).parentElement!)
     expect(readCssRule(CSS, '.group')).toContain('border-top: 1px solid var(--color-border)')
     expect(styleOf(bank).paddingTop).toBe('var(--space-24)')
-    // 첫 묶음 위는 자산 합계 줄의 아래 안쪽 24px이다
+    // 첫 묶음 위는 모든 계좌 합계 줄의 아래 안쪽 24px이다
     expect(styleOf(bank).marginTop).not.toBe('var(--space-24)')
     expect(styleOf(card).marginTop).toBe('var(--space-24)')
   })
@@ -327,7 +335,7 @@ describe('계좌 목록의 모양', () => {
 })
 
 describe('계좌가 없으면', () => {
-  it('설명과 주 버튼 "계좌 추가"만 보이고 자산 합계와 묶음이 없다', async () => {
+  it('설명과 주 버튼 "계좌 추가"만 보이고 모든 계좌 합계와 묶음이 없다', async () => {
     await open([])
     expect(main().textContent).toBe(`${empty}계좌 추가`)
     expect(content().queryAllByRole('list')).toEqual([])
@@ -372,7 +380,7 @@ describe('불러오는 중', () => {
     expect(screen.getByRole('heading', { level: 1, name: '계좌' })).toBeTruthy()
   })
 
-  it('뼈대는 자산 합계 한 줄, 묶음 머리 3개, 묶음마다 계좌 줄 2개이고 화면 읽기에는 없다', async () => {
+  it('뼈대는 모든 계좌 합계 한 줄, 묶음 머리 3개, 묶음마다 계좌 줄 2개이고 화면 읽기에는 없다', async () => {
     await openLoading()
     await pass(300)
     const [total, ...groups] = [...skeleton().firstElementChild!.children]
@@ -399,7 +407,7 @@ describe('불러오는 중', () => {
 
     answer.answer(accountsBody(...everyType))
     releaseClock()
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     const realRows = [totalRow(), headOf('은행'), firstRowOf('은행')]
     const realParts = [totalRow().parentElement!, realRows[0], headOf('은행').parentElement!, realRows[1], realRows[2]]
     // 계좌 줄의 링크 모양(눌림, 초점)은 뼈대에 없다
@@ -415,7 +423,7 @@ describe('불러오는 중', () => {
     await pass(300)
     answer.answer(accountsBody(...everyType))
     releaseClock()
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     expect(content().queryByRole('status')).toBeNull()
     expect(main().querySelector('[aria-hidden="true"]')).toBeNull()
   })
@@ -425,7 +433,7 @@ describe('불러오는 중', () => {
     const dom = recordDom()
     answer.answer(accountsBody(...everyType))
     releaseClock()
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     expect(dom.sawText(loading)).toBe(false)
     expect(dom.sawElement('[aria-hidden="true"]')).toBe(false)
   })
@@ -477,7 +485,7 @@ describe('불러오지 못하면', () => {
     expect(accounts.requests).toHaveLength(2)
 
     answer.answer(accountsBody(...everyType))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(screen.queryByText(failed)).toBeNull()
   })
 
@@ -510,7 +518,7 @@ describe('불러오지 못하면', () => {
     expect(screen.queryByText(failed)).toBeNull()
     expect(await screen.findByText(loading)).toBeTruthy()
     answer.answer(accountsBody(...everyType))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
   })
 })
 
@@ -526,12 +534,12 @@ describe('이미 불러온 뒤', () => {
       '/accounts',
       addScreens([{ path: '/other', element: <Link to="/accounts">계좌로</Link> }]),
     )
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     await refocus()
     await act(() => router.navigate('/other'))
     await act(() => router.navigate('/accounts'))
     await settle()
-    expect(totalRow().textContent).toBe('자산 합계3,682,600원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,682,600원')
     expect(accounts.requests).toHaveLength(1)
   })
 
@@ -556,7 +564,7 @@ describe('이미 불러온 뒤', () => {
     await waitFor(() => expect(accounts.requests).toHaveLength(2))
     await settle()
     // 새로 불러오지 못했으므로 그 값을 받은 시각을 붙인다(N-03 (5), #238)
-    expect(totalRow().textContent).toBe('자산 합계3,682,600원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,682,600원')
     expect(totalRow().previousElementSibling!.textContent).toBe('12:00 기준')
   })
 
@@ -568,10 +576,10 @@ describe('이미 불러온 뒤', () => {
     await refocus()
     await answer.arrived
     await passTime(350)
-    expect(totalRow().textContent).toBe('자산 합계3,682,600원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,682,600원')
     expect(content().queryByRole('status')).toBeNull()
     answer.answer(accountsBody(wallet))
-    await waitFor(() => expect(totalRow().textContent).toBe('자산 합계85,000원'))
+    await waitFor(() => expect(totalRow().textContent).toBe('모든 계좌 합계85,000원'))
     expect(groupNames()).toEqual(['현금'])
   })
 
@@ -581,13 +589,13 @@ describe('이미 불러온 뒤', () => {
       '/accounts',
       addScreens([{ path: '/other', element: <Link to="/accounts">계좌로</Link> }]),
     )
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     await act(() => router.navigate('/other'))
     await passStaleTime()
     const answer = delayed()
     accounts.response = answer.respond
     await act(() => router.navigate('/accounts'))
-    expect(totalRow().textContent).toBe('자산 합계3,682,600원')
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,682,600원')
     await answer.arrived
     expect(accounts.requests).toHaveLength(2)
   })
@@ -610,10 +618,10 @@ describe('이미 불러온 뒤', () => {
       }
       return <WithSave />
     })
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     accounts.items = [wallet]
     await user.click(screen.getByRole('button', { name: '저장' }))
-    await waitFor(() => expect(totalRow().textContent).toBe('자산 합계85,000원'))
+    await waitFor(() => expect(totalRow().textContent).toBe('모든 계좌 합계85,000원'))
     expect(accounts.requests).toHaveLength(2)
   })
 

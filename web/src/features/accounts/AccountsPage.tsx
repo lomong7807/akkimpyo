@@ -21,7 +21,7 @@ import styles from './Accounts.module.css'
  * G-01 계좌 목록. 1B 동안 계좌 줄을 누르면 계좌 수정(G-02 수정 모드)이 열린다(planner #102). 1C에 계좌 상세(G-03)가 들어오면
  * 같은 줄이 상세로 간다.
  * 기기에 남긴 계좌 목록이 있으면 받는 동안 먼저 보이고(00-common 4.5), 연결이 없거나 받지 못하면 그것을 읽기 전용으로 보이며
- * 자산 합계 위에 기준 시각을 붙인다(F-908).
+ * 모든 계좌 합계 위에 기준 시각을 붙인다(F-908).
  */
 export default function AccountsPage() {
   return (
@@ -42,7 +42,7 @@ function Accounts() {
   return <AccountsSkeleton />
 }
 
-/** 계좌 목록. `basis`가 있으면 (2) 자산 합계 줄 바로 위에 기준 시각을 붙인다(F-908). */
+/** 계좌 목록. `basis`가 있으면 (2) 모든 계좌 합계 줄 바로 위에 기준 시각을 붙인다(F-908). */
 function AccountList({ accounts, basis }: { accounts: Account[]; basis: number | undefined }) {
   if (accounts.length === 0) {
     return (
@@ -53,13 +53,13 @@ function AccountList({ accounts, basis }: { accounts: Account[]; basis: number |
   }
   return (
     <div className={styles.accounts}>
-      {/* 기준 시각은 자산 합계 줄 바로 위 오른쪽 한 줄이다(내역의 합계와 같다, designer #238) */}
+      {/* 기준 시각은 모든 계좌 합계 줄 바로 위 오른쪽 한 줄이다(내역의 합계와 같다, designer #238) */}
       {basis !== undefined && (
         <p className={styles.basis}>
           <BasisTime at={basis} />
         </p>
       )}
-      <AmountRow weight="total" className={`${styles.row} ${styles.total}`} name="자산 합계" amount={<Balance value={sumOf(accounts)} />} />
+      <AmountRow weight="total" className={`${styles.row} ${styles.total}`} name="모든 계좌 합계" amount={<Balance value={sumOf(accounts)} />} />
       {accountTypes.map((type) => (
         <AccountGroup key={type} name={accountTypeNames[type]} accounts={accounts.filter((each) => each.type === type)} />
       ))}

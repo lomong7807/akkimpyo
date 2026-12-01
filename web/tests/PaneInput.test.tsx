@@ -221,7 +221,7 @@ describe('계좌(G-01)의 "추가"(G-02 넓은 화면)', () => {
   async function openAddInPane() {
     started.accounts.items = [accountOf('비상금', 'BANK', 1000000)]
     const opened = await openApp('/accounts')
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     await opened.user.click(screen.getByRole('link', { name: '추가' }))
     await waitFor(() => expect(paneHeading('계좌 추가')).toBeTruthy())
     await screen.findByLabelText('이름')
@@ -240,7 +240,7 @@ describe('계좌(G-01)의 "추가"(G-02 넓은 화면)', () => {
   it('오른쪽 칸에 계좌 추가를 연다. 머리 왼쪽 "닫기"는 칸을 닫는다', async () => {
     const opened = await openAddInPane()
     expect(address(opened)).toBe('/accounts/new')
-    expect(within(main().children[0] as HTMLElement).getByText('자산 합계')).toBeTruthy()
+    expect(within(main().children[0] as HTMLElement).getByText('모든 계좌 합계')).toBeTruthy()
     await opened.user.click(within(pane()).getByRole('button', { name: '닫기' }))
     await waitFor(() => expect(address(opened)).toBe('/accounts'))
     await untilPaneClosed()

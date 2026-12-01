@@ -161,7 +161,7 @@ describe('저장에 성공', () => {
   it('장부의 데이터를 모두 다시 받는다(잔액이 바뀐 계좌 목록)', async () => {
     const opened = await openFromMore()
     await act(() => opened.router.navigate('/accounts'))
-    await screen.findByText('자산 합계')
+    await screen.findByText('모든 계좌 합계')
     await act(() => opened.router.navigate('/transactions/new'))
     await screen.findByRole('heading', { level: 1, name: '거래 입력' })
     const before = accounts.requests.length

@@ -100,7 +100,7 @@ async function untilForm() {
 /** 계좌 목록에서 "추가"를 눌러 연다. */
 async function openFromList() {
   const opened = await openApp('/accounts')
-  await screen.findByText('자산 합계')
+  await screen.findByText('모든 계좌 합계')
   await opened.user.click(screen.getByRole('link', { name: '추가' }))
   await untilForm()
   return opened
@@ -351,7 +351,7 @@ describe('저장', () => {
       '비상금1,000,000원',
       '급여통장350,000원',
     ])
-    expect(screen.getByText('자산 합계').parentElement!.textContent).toBe('자산 합계1,350,000원')
+    expect(screen.getByText('모든 계좌 합계').parentElement!.textContent).toBe('모든 계좌 합계1,350,000원')
     expect(toastRegion().textContent).toBe("'급여통장' 계좌를 추가했어요")
     expect(path(opened)).toBe('/accounts')
     expect(accounts.added).toEqual([
@@ -916,7 +916,7 @@ describe('닫기', () => {
   it.each(ways)('바꾼 값이 없으면 %s로 바로 목록으로 간다', async (_, close) => {
     const opened = await openFromList()
     await close(opened)
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(dialog()).toBeNull()
   })
 
@@ -939,7 +939,7 @@ describe('닫기', () => {
     await user.click(balance())
     await user.keyboard('5{Backspace}0')
     await user.click(closeButton())
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
   })
 
   it('"버리기"면 저장하지 않고 목록으로 가고 토스트가 없다', async () => {
@@ -948,7 +948,7 @@ describe('닫기', () => {
     await opened.user.click(closeButton())
     await untilOpened()
     await opened.user.click(screen.getByRole('button', { name: '버리기' }))
-    expect(await screen.findByText('자산 합계')).toBeTruthy()
+    expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(accounts.added).toEqual([])
     expect(toastRegion().textContent).toBe('')
   })

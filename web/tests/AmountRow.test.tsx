@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 function renderRow(props: Partial<Parameters<typeof AmountRow>[0]> = {}) {
   const { container } = render(
-    <AmountRow name="자산 합계" amount={<Amount kind="balance" value={3682600} />} {...props} />,
+    <AmountRow name="모든 계좌 합계" amount={<Amount kind="balance" value={3682600} />} {...props} />,
   )
   const row = container.firstElementChild!
   const [name, amount] = row.children
@@ -21,7 +21,7 @@ describe('이름·금액 줄 AmountRow (C-1, #496)', () => {
   it('기본은 문단(p) 하나에 [이름 … 금액]이고, 이름은 본문, 금액은 굵은 본문으로 오른쪽 끝에 붙는다', () => {
     const { row, name, amount } = renderRow()
     expect(row.tagName).toBe('P')
-    expect(row.textContent).toBe('자산 합계3,682,600원')
+    expect(row.textContent).toBe('모든 계좌 합계3,682,600원')
     expect(styleOf(row).margin).toBe('0px')
     expect(styleOf(name).font).toBe('var(--text-body)')
     expect(styleOf(amount).font).toBe('var(--text-body-strong)')
