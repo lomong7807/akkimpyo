@@ -52,14 +52,14 @@ public class AccountService {
 
     /**
      * 이름은 앞뒤 공백을 지운 1~50자이고 같은 장부 안에서 겹칠 수 없다(P-220).
-     * 시작 잔액은 음수도 되고 크기는 9,999,999,999원까지다(F-502).
+     * 시작 잔액은 음수도 되고 크기는 9,999,999,999원까지다(F-502). 카드는 0 이하다(F-502, P-207, #376).
      * 기준일은 거래 날짜와 같은 범위다(P-206).
      * 틀린 입력란은 모두 한 번에 알리고, 같은 이름은 나머지가 모두 맞을 때만 본다(#13).
      */
     @Transactional
     public Account create(UUID actorId, UUID ledgerId, AccountCommand cmd) {
         ledgerAccess.requireMember(actorId, ledgerId);
-        String name = validateAndNormalizeName(ledgerId, cmd);
+        String name = validateAndNormalizeName(ledgerId, cmd, null);
         Account account = Account.of(ledgerId, name, cmd.type(), cmd.openingBalance(), cmd.openingDate());
         requireUniqueName(account, name);
         return saveUnlessDuplicate(account);
@@ -69,12 +69,13 @@ public class AccountService {
      * 이름, 종류, 시작 잔액, 기준일을 바꾼다(F-503). 검증은 만들기와 같고, 이름은 자기 자신과는 겹치지 않는 것으로 본다.
      * version은 없고 나중 저장이 덮어쓴다(P-217). 그 장부의 계좌가 아니면(내가 구성원인 다른 장부의 계좌, 없는 계좌)
      * 구성원이 아닌 것과 같은 예외이고, 검증보다 먼저다. 계좌의 장부는 바뀌지 않는다({@code ledger_id}는 고칠 수 없다).
+     * 이 검증 전에 저장된 카드의 양수 시작 잔액은 그 값을 그대로 보내면 막지 않는다(#376).
      */
     @Transactional
     public Account update(UUID actorId, UUID ledgerId, UUID accountId, AccountCommand cmd) {
         ledgerAccess.requireMember(actorId, ledgerId);
         Account account = loadInLedger(ledgerId, accountId);
-        String name = validateAndNormalizeName(ledgerId, cmd);
+        String name = validateAndNormalizeName(ledgerId, cmd, account);
         requireUniqueName(account, name);
         account.update(name, cmd.type(), cmd.openingBalance(), cmd.openingDate());
         return saveUnlessDuplicate(account);
@@ -157,8 +158,12 @@ public class AccountService {
         }
     }
 
-    /** 요청을 검증하고 공백을 지운 이름을 돌려준다. 입력란마다 보고 틀린 것을 모두 모아 알린다. */
-    private String validateAndNormalizeName(UUID ledgerId, AccountCommand cmd) {
+    /**
+     * 요청을 검증하고 공백을 지운 이름을 돌려준다. 입력란마다 보고 틀린 것을 모두 모아 알린다.
+     *
+     * @param current 고치는 계좌. 만들 때는 null이다
+     */
+    private String validateAndNormalizeName(UUID ledgerId, AccountCommand cmd, Account current) {
         if (cmd == null) {
             throw new InvalidRequestException(InvalidRequestException.WHOLE_BODY, FieldErrorCode.REQUIRED,
                     "계좌 정보가 없습니다.");
@@ -175,6 +180,9 @@ public class AccountService {
             // Math.abs는 Long.MIN_VALUE에서 음수를 돌려주므로 양 끝과 직접 비교한다.
             errors.add(new InvalidRequestException("openingBalance", FieldErrorCode.OUT_OF_RANGE,
                     "시작 잔액은 -9,999,999,999원부터 9,999,999,999원까지 입력할 수 있습니다."));
+        } else if (cmd.type() == AccountType.CARD && openingBalance > 0 && !keepsStoredCardBalance(current, openingBalance)) {
+            errors.add(new InvalidRequestException("openingBalance", FieldErrorCode.OUT_OF_RANGE,
+                    "카드의 시작 잔액은 0원 이하여야 합니다."));
         }
         if (cmd.openingDate() == null) {
             errors.add(new InvalidRequestException("openingDate", FieldErrorCode.REQUIRED, "기준일이 없습니다."));
@@ -188,6 +196,12 @@ public class AccountService {
             throw InvalidRequestException.ofAll(errors);
         }
         return name;
+    }
+
+    /** 이미 카드였던 계좌의 저장된 시작 잔액을 그대로 보내는 경우. 이 검증 전에 저장된 양수 값은 바꾸지 않는다(#376). */
+    private static boolean keepsStoredCardBalance(Account current, long openingBalance) {
+        return current != null && current.getType() == AccountType.CARD
+                && current.getOpeningBalance() == openingBalance;
     }
 
     /** 규칙을 지나면 그 값을, 거부되면 오류를 모으고 null을 돌려준다. */
