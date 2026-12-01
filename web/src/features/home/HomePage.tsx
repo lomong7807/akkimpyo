@@ -4,6 +4,7 @@ import { totalKind } from '../../components/amountDisplay'
 import { Button, ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
+import HeroAmount from '../../components/HeroAmount'
 import Icon from '../../components/Icon'
 import { CaretRight } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
@@ -268,23 +269,15 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
 /**
  * 지출(큰 숫자), 수입, 차액. 수입이 0원이면 부호와 강조색 없이 "0원"이다(내역의 합계와 같다). 음수인 합계(환불이 더 큰 달)는
  * 본문 글자색과 "-"다(totalKind, #390). 차액은 부호를 늘 붙인다.
- * 큰 숫자는 칸 폭을 넘으면 text-title로 내린다(L-12). 재지 않고 CSS로 고르도록 두 벌을 두고, 작은 짝은 화면 읽기에 숨긴다.
+ * 큰 숫자는 공통 HeroAmount가 그린다. 칸 폭을 넘으면 text-title로 내리고(L-12), 작은 짝은 화면 읽기에 숨긴다.
  */
 function Figures({ totals }: { totals: IncomeAndExpense }) {
   return (
     <dl className={styles.summary}>
       <div className={styles.spending}>
         <dt className={styles.figureName}>지출</dt>
-        <dd className={styles.hero}>
-          <span className={styles.heroFallback} aria-hidden="true">
-            <span className={styles.heroStrut} />
-            <span className={styles.heroFallbackAmount}>
-              <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-            </span>
-          </span>
-          <span className={styles.heroAmount}>
-            <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-          </span>
+        <dd className={styles.heroLine}>
+          <HeroAmount kind={totalKind('expense', totals.expense)} value={totals.expense} />
         </dd>
       </div>
       <div className={styles.figure}>
@@ -311,7 +304,7 @@ function FiguresSkeleton() {
         <div className={styles.skeletonLine}>
           <SkeletonBar kind="name" text="label" />
         </div>
-        <div className={styles.hero}>
+        <div className={`${styles.skeletonLine} ${styles.heroLine}`}>
           <SkeletonBar kind="name" text="hero" />
         </div>
       </div>

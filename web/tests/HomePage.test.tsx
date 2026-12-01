@@ -33,6 +33,7 @@ import { readWebFile } from './support/webFile'
 
 const CSS = 'src/features/home/Home.module.css'
 const CARD_CSS = 'src/components/Card.module.css'
+const HERO_CSS = 'src/components/HeroAmount.module.css'
 const LIST_CSS = 'src/features/transactions/TransactionList.module.css'
 const failed = '불러오지 못했어요.'
 const later = '잠시 후 다시 시도해 주세요.'
@@ -416,18 +417,20 @@ describe('이번 달 합계(F-111, P-205)', () => {
   })
 
   it('큰 숫자를 재지 않고 CSS로 내린다: 한 줄에 들어가면 큰 숫자, 넘치면 작은 짝이 첫 줄을 차지한다', () => {
-    const box = readCssRule(CSS, '.hero')
+    // 규칙은 공통 HeroAmount로 옮겨졌다(#483). 홈 CSS에는 같은 규칙을 두지 않는다
+    expect(readWebFile(CSS)).not.toMatch(/\.hero(Fallback|Strut|Amount)?\b|@container/)
+    const box = readCssRule(HERO_CSS, '.hero')
     expect(box).toContain('display: flex;')
     expect(box).toContain('flex-wrap: wrap;')
     expect(box).toContain('overflow: hidden;')
-    expect(readCssRule(CSS, '.heroAmount')).toContain('height: 0;')
-    expect(readCssRule(CSS, '.heroAmount')).toContain('white-space: nowrap;')
-    expect(readCssRule(CSS, '.heroFallback')).toContain('flex: 1 0 0;')
-    expect(readCssRule(CSS, '.heroFallback')).toContain('container-type: inline-size;')
-    expect(readCssRule(CSS, '.heroFallbackAmount')).toContain('display: none;')
+    expect(readCssRule(HERO_CSS, '.heroAmount')).toContain('height: 0;')
+    expect(readCssRule(HERO_CSS, '.heroAmount')).toContain('white-space: nowrap;')
+    expect(readCssRule(HERO_CSS, '.heroFallback')).toContain('flex: 1 0 0;')
+    expect(readCssRule(HERO_CSS, '.heroFallback')).toContain('container-type: inline-size;')
+    expect(readCssRule(HERO_CSS, '.heroFallbackAmount')).toContain('display: none;')
     // 큰 숫자가 들어간 때의 높이는 받침이 만들고, 작은 숫자로 내리면 받침을 뺀다
-    expect(readCssRule(CSS, '.heroStrut')).toContain('height: 1lh;')
-    expect(readWebFile(CSS)).toMatch(
+    expect(readCssRule(HERO_CSS, '.heroStrut')).toContain('height: 1lh;')
+    expect(readWebFile(HERO_CSS)).toMatch(
       /@container \(width >= 1em\) \{\s*\.heroStrut \{\s*display: none;\s*\}\s*\.heroFallbackAmount \{\s*display: block;/,
     )
   })
