@@ -136,7 +136,7 @@ instance principal 자격은 VM에서 메타데이터 주소(`http://169.254.169
 iptables -I DOCKER-USER -d 169.254.169.254/32 -p tcp --dport 80 -j REJECT
 ```
 
-- **서버 방화벽을 바꾸는 일이라 owner가 한다.** 여기 있는 것은 예시다. 적용 시점과 재부팅 뒤에도 남게 하는 방법은 #52에서 정한다.
+- **서버 방화벽을 바꾸는 일이라 owner가 한다.** 여기 있는 것은 예시다. 넣는 방법과 재부팅 뒤에도 남게 하는 방법은 #52가 정했다: [`bin/block-metadata`](bin/block-metadata)와 [`systemd/akkimpyo-block-metadata.service`](systemd/akkimpyo-block-metadata.service)(IPv6 주소 포함). 설치와 확인은 `docs/ops/server-setup.md` 3절.
 - **TCP 80만 막는다.** OCI에서는 같은 주소가 [DNS 리졸버](https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/dns.htm)와 [NTP(UDP 123)](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/configuringntpservice.htm)로도 쓰인다. 주소 전체를 막으면 컨테이너의 DNS가 끊길 수 있다.
 - **owner의 다른 컨테이너가 메타데이터를 쓰는지 먼저 확인한다.** 쓰고 있으면 막는 순간 그 기능이 멈춘다. 동작이 없는 규칙을 먼저 넣어 며칠 세어 보면 된다. `pkts`가 늘면 쓰는 컨테이너가 있는 것이다.
 

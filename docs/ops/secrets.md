@@ -12,8 +12,8 @@
 | `DB_PASSWORD`(앱 역할) | `app.env`와 DB의 역할 | 둘을 함께 바꾸지 않으면 서버가 DB에 접속하지 못한다 |
 | DB 관리 역할(`postgres`) | DB 안 | `db-init.sh`가 정한다. `server-setup.md` 7.3의 확인을 본다 |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | 서버 `/etc/akkimpyo/telegram.env` | 바꾸는 동안 알림이 안 갈 수 있다 |
-| 레포 읽기 전용 배포 키 | 서버 `/etc/akkimpyo/deploy-key`, 공개키는 GitHub Deploy keys(쓰기 권한 끔) | 바꾸는 동안 배포 파일을 가져오지 못한다 |
-| 이미지 받기 토큰(패키지가 비공개일 때만) | 서버 `/etc/akkimpyo/docker/config.json` | 만료되면 배포가 "교체하지 않았다"로 멈춘다 |
+| 레포 읽기 전용 배포 키 | 서버 `/etc/akkimpyo/deploy-key`, 공개키는 GitHub Deploy keys(쓰기 권한 끔) | 바꾸는 동안 배포 명령이 main을 받아 오지 못해 배포하지 않는다 |
+| 이미지 받기 토큰(패키지가 비공개일 때만) | 서버 `/etc/akkimpyo/docker/config.json` | 만료되면 배포 명령이 이미지를 확인하지 못해 배포하지 않는다(교체 전에 멈춘다) |
 | 백업 age 개인키 | owner 기기에만, 오프라인. 서버에 두지 않는다 | 6절 |
 | 복원 훈련용 OCI API 키 | owner 맥 `~/.oci-akkimpyo-drill` | 버킷 읽기만 된다(`akkimpyo-drill` 그룹) |
 | `SIGNUP_ALLOWLIST` | 서버 `app.env`에만 | 비밀값은 아니지만 개인 이메일이다. 레포, PR, 이슈, 알림에 적지 않는다 |
@@ -34,19 +34,18 @@ stat -c '%U %a %n' /etc/akkimpyo/app.env /etc/akkimpyo/telegram.env /etc/akkimpy
 
 ## 3. 바꾸는 절차 (추정)
 
-모두 owner가 서버에서 한다. 바꾸는 동안 배포가 끼어들지 않게 배포 타이머를 먼저 멈추고 끝나면 켠다.
+모두 owner가 서버에서 한다. 배포는 owner가 명령할 때만 일어나므로(#52) 바꾸는 동안 배포 명령을 실행하지 않는다. 대기 중인 배포가 있으면 먼저 취소한다.
 
 ```
-systemctl stop akkimpyo-deploy.timer
+akkimpyo-deploy --cancel     # 대기 중인 배포가 있을 때만
 flock --nonblock /var/lib/akkimpyo-deploy/lock true && echo '돌고 있는 배포가 없다'
 # ... 아래 중 하나 ...
-systemctl start akkimpyo-deploy.timer
 ```
 
 ### access token 서명 키
 
 1. 새 키를 서버에서 만들어 `app.env`의 그 줄만 바꾼다(`openssl rand -base64 32`, 값을 화면에 내지 않는다. `server-setup.md` 5.2의 방식).
-2. 서버 컨테이너를 다시 만들어야 반영된다. 손으로 띄우는 명령은 정하지 않았다. 다음 배포 때 반영되거나, 지금 도는 이미지와 같은 값의 배포 PR로 다시 만들 수 있는지는 미확인이다.
+2. 서버 컨테이너를 다시 만들어야 반영된다. 손으로 띄우는 명령은 정하지 않았다. 다음 배포 때 반영된다. 지금 도는 것과 같은 버전으로 배포 명령을 다시 실행하면 아무것도 하지 않으므로(확인, `deploy/bin/deploy`의 `is_current`) 그것으로는 다시 만들어지지 않는다.
 3. 기기에서 다시 로그인되는지 본다.
 
 ### DB 비밀번호(앱 역할)

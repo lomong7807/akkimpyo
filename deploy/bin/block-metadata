@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# 컨테이너가 인스턴스 메타데이터(169.254.169.254의 TCP 80)에 닿지 못하게 Docker의 DOCKER-USER 체인에 규칙을 넣는다(#52).
+# 백업은 VM의 인스턴스 주체(instance principal) 자격으로 Object Storage에 올린다. 메타데이터에 닿는 프로세스는
+# 같은 자격을 얻어 가짜 백업을 올릴 수 있다. 그래서 브리지 네트워크의 컨테이너(앱, DB, 프록시, 같은 서버의 다른 컨테이너)를 막는다.
+# 백업의 OCI CLI 컨테이너는 --network host라 이 체인을 거치지 않아 계속 자격을 받는다.
+# 막지 못하는 것: 호스트 네트워크(--network host) 컨테이너와 VM의 프로세스. docs/ops/server-setup.md에서 확인한다.
+# DNS(UDP·TCP 53)와 NTP(UDP 123)도 같은 주소를 쓰므로 TCP 80만 막는다.
+#   block-metadata          규칙이 없으면 넣는다. 여러 번 불러도 규칙은 하나다
+#   block-metadata --check  규칙이 있는지만 본다. 없으면 1로 끝난다
+# akkimpyo-block-metadata.service가 Docker가 뜰 때마다 부른다(Docker를 다시 띄우거나 재부팅해도 다시 넣는다).
+set -euo pipefail
+export LC_ALL=C.UTF-8
+
+COMMENT=akkimpyo-block-metadata
+# IPv4·이중 스택 VNIC의 메타데이터 주소, IPv6 전용 VNIC의 메타데이터 주소(Oracle 문서 "Getting Instance Metadata").
+V4_RULE=(-d 169.254.169.254/32 -p tcp --dport 80 -m comment --comment "$COMMENT" -j REJECT)
+V6_RULE=(-d fd00:c1::a9fe:a9fe/128 -p tcp --dport 80 -m comment --comment "$COMMENT" -j REJECT)
+# Docker가 막 떴을 때 체인이 아직 없을 수 있어 기다린다.
+CHAIN_WAIT_SECONDS=${CHAIN_WAIT_SECONDS:-30}
+
+log() {
+  printf '%s\n' "$*" >&2
+}
+
+die() {
+  log "오류: $*"
+  exit 1
+}
+
+# has_chain 명령: 그 명령(iptables, ip6tables)에 DOCKER-USER 체인이 있다.
+has_chain() {
+  command -v -- "$1" >/dev/null && "$1" -w 10 -S DOCKER-USER >/dev/null 2>&1
+}
+
+# has_rule 명령 규칙...
+has_rule() {
+  local cmd=$1
+  shift
+  "$cmd" -w 10 -C DOCKER-USER "$@" 2>/dev/null
+}
+
+# ensure 명령 이름 규칙...: 규칙이 없으면 체인 맨 앞에 넣는다.
+ensure() {
+  local cmd=$1 name=$2
+  shift 2
+  if has_rule "$cmd" "$@"; then
+    log "$name: 규칙이 이미 있다"
+  else
+    "$cmd" -w 10 -I DOCKER-USER "$@"
+    log "$name: 규칙을 넣었다"
+  fi
+}
+
+main() {
+  local mode=apply i
+  case ${1:-} in
+    '') ;;
+    --check) mode=check ;;
+    *) die "모르는 인자: $1 (인자 없이 또는 --check)" ;;
+  esac
+  ((EUID == 0)) || die 'root로 실행한다'
+  command -v iptables >/dev/null || die 'iptables 명령이 없다'
+  for ((i = 0; i <= CHAIN_WAIT_SECONDS; i++)); do
+    has_chain iptables && break
+    ((i == CHAIN_WAIT_SECONDS)) ||
+      sleep 1
+  done
+  has_chain iptables ||
+    die 'IPv4 DOCKER-USER 체인이 없다. Docker가 떠 있는지, 방화벽 백엔드가 iptables인지(docker info의 Firewall Backend) 본다'
+
+  if [[ $mode == check ]]; then
+    local ok=0
+    if has_rule iptables "${V4_RULE[@]}"; then log 'IPv4: 규칙이 있다'; else log 'IPv4: 규칙이 없다'; ok=1; fi
+    if has_chain ip6tables; then
+      if has_rule ip6tables "${V6_RULE[@]}"; then log 'IPv6: 규칙이 있다'; else log 'IPv6: 규칙이 없다'; ok=1; fi
+    else
+      log 'IPv6: DOCKER-USER 체인이 없다(컨테이너에 IPv6가 없으면 막을 것도 없다)'
+    fi
+    return "$ok"
+  fi
+
+  ensure iptables IPv4 "${V4_RULE[@]}"
+  if has_chain ip6tables; then
+    ensure ip6tables IPv6 "${V6_RULE[@]}"
+  else
+    log 'IPv6: DOCKER-USER 체인이 없어 넣지 않는다(컨테이너에 IPv6가 없으면 막을 것도 없다)'
+  fi
+}
+
+main "$@"
