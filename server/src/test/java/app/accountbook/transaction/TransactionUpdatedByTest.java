@@ -8,11 +8,14 @@ import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.transaction.TransactionCommand.Entry;
 import app.accountbook.user.User;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.transaction.AfterTransaction;
 
 /**
  * 거래의 고친 사람({@code updatedBy})과 휴지통 시각({@code deletedAt}). 거래 테이블에는 고친 사람이 없어 이력의 마지막 행을
@@ -27,6 +30,8 @@ class TransactionUpdatedByTest {
     @Autowired TransactionService transactionService;
     @Autowired TransactionTrashQuery transactionTrashQuery;
     @Autowired Fixtures fixtures;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired EntityManager entityManager;
 
     User owner;
     User member;
@@ -70,6 +75,40 @@ class TransactionUpdatedByTest {
         assertThat(resent.transaction().updatedBy()).isEqualTo(member.getId());
         assertThat(resent.transaction().deletedAt()).isNotNull().isEqualTo(deleted.updatedAt());
         assertThat(transactionTrashQuery.page(owner.getId(), ledgerId, null).items()).containsExactly(deleted);
+    }
+
+    /**
+     * 뒤 판의 앱이 남긴, 이 앱의 {@link ChangeAction}에 없는 action 값이 마지막 이력에 있어도 상세의 고친 사람을 읽는다(#385).
+     * 앱 이미지를 되돌린 상황이다. action의 CHECK가 그 값을 막으므로 테스트 트랜잭션 안에서만 제약을 지운다. PostgreSQL의
+     * DDL은 트랜잭션을 따르므로 롤백되면 제약과 행이 돌아온다({@link #actionConstraintIsBack()}).
+     */
+    @Test
+    void 모르는_action_값이_든_이력이_있어도_상세의_고친_사람을_읽는다() {
+        Entry cmd = expense(1_000);
+        TransactionView created = transactionService.createOrReplay(owner.getId(), ledgerId, cmd, DEVICE)
+                .transaction();
+        TransactionView updated = transactionService.update(member.getId(), created.id(), created.version(),
+                expense(cmd.id(), 2_000), DEVICE);
+        entityManager.flush();
+
+        jdbc.execute("ALTER TABLE change_log DROP CONSTRAINT ck_change_log_action_values");
+        int changed = jdbc.update("UPDATE change_log SET action = 'FROM_A_NEWER_APP' WHERE transaction_id = ? AND version = ?",
+                updated.id(), updated.version());
+        assertThat(changed).isEqualTo(1);
+        entityManager.clear();
+
+        TransactionView detail = transactionService.get(owner.getId(), created.id());
+
+        assertThat(detail.updatedBy()).isEqualTo(member.getId());
+        assertThat(detail).isEqualTo(updated);
+    }
+
+    /** 컨테이너를 모든 테스트가 함께 쓰므로, 지운 제약이 롤백으로 돌아왔는지 테스트마다 확인한다. */
+    @AfterTransaction
+    void actionConstraintIsBack() {
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_change_log_action_values'", Long.class))
+                .isEqualTo(1);
     }
 
     private Entry expense(long amount) {
