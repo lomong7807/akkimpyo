@@ -54,6 +54,21 @@ class RefreshCookieTest {
                 .contains("; Secure", "; HttpOnly", "; SameSite=Strict").doesNotContain("Domain");
     }
 
+    /** 로그인·갱신은 같은 이름이 여럿이면 값을 받지 않고, 로그아웃은 받은 값을 모두 받는다(#320). 다른 이름은 보지 않는다. */
+    @Test
+    void 같은_이름의_쿠키가_여럿이면_read는_null이고_readAll은_모두_준다() {
+        StoppedClock clock = new StoppedClock();
+        clock.stopAt(NOW);
+        RefreshCookie cookie = new RefreshCookie(new MockEnvironment(), clock);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setCookies(new Cookie("__Secure-akkimpyo_refresh", "a"), new Cookie("akkimpyo_refresh", "x"),
+                new Cookie("__Secure-akkimpyo_refresh", "b"));
+
+        assertThat(cookie.read(request)).isNull();
+        assertThat(cookie.readAll(request)).containsExactly("a", "b");
+        assertThat(cookie.readAll(new MockHttpServletRequest())).isEmpty();
+    }
+
     /** 로그아웃의 응답(#28): 204이고 같은 이름·Path·속성에 Max-Age=0인 쿠키 하나다. */
     private static String clearCookie(RefreshCookie cookie) {
         ResponseEntity<Void> response = cookie.clear();

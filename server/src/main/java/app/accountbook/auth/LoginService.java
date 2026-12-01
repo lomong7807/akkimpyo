@@ -3,6 +3,7 @@ package app.accountbook.auth;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -70,13 +71,28 @@ public class LoginService {
     }
 
     /**
-     * 로그아웃(#28): refresh 쿠키 값의 계열을 폐기한다. 지금 토큰이든 이미 회전된 토큰이든 같고, 없거나 모르는 값이거나 이미
-     * 폐기된 계열이면 아무것도 하지 않는다(ADR 001 결정 3). 다른 계열(다른 기기)은 건드리지 않는다.
+     * 로그아웃(#28): refresh 쿠키 값마다 그 계열을 폐기한다. 지금 토큰이든 이미 회전된 토큰이든 같고, 모르는 값이거나 이미
+     * 폐기된 계열이면 그 값은 건너뛴다(ADR 001 결정 3). 받지 않은 계열(다른 기기)은 건드리지 않는다. 같은 이름의 쿠키가
+     * 여럿이어도 모두 폐기한다(#320). 값마다 따로 폐기하고, 한 값이 실패해도 나머지를 폐기한 뒤 처음 실패를 던진다.
      *
-     * @param refreshCookie 요청의 refresh 쿠키 값. 없으면 null
+     * @param refreshCookies 요청의 refresh 쿠키 값 모두. 없으면 빈 목록
      */
-    public void logout(String refreshCookie) {
-        refreshTokens.revokeFamily(refreshCookie);
+    public void logout(List<String> refreshCookies) {
+        RuntimeException failure = null;
+        for (String refreshCookie : refreshCookies.stream().distinct().toList()) {
+            try {
+                refreshTokens.revokeFamily(refreshCookie);
+            } catch (RuntimeException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
     }
 
     private IssuedRefreshToken newFamily(UUID userId, String refreshCookie) {

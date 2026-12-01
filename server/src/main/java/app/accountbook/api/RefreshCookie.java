@@ -37,11 +37,16 @@ final class RefreshCookie {
 
     /** 요청의 refresh 쿠키 값. 없거나 같은 이름이 여럿이면 어느 것을 믿을지 정하지 않고 null이다. */
     String read(HttpServletRequest request) {
-        List<String> values = Arrays.stream(request.getCookies() == null ? new Cookie[0] : request.getCookies())
+        List<String> values = readAll(request);
+        return values.size() == 1 ? values.getFirst() : null;
+    }
+
+    /** 요청에 온 refresh 쿠키 값 모두, 온 순서대로. 받은 값을 모두 폐기하는 로그아웃만 쓴다(#320). */
+    List<String> readAll(HttpServletRequest request) {
+        return Arrays.stream(request.getCookies() == null ? new Cookie[0] : request.getCookies())
                 .filter(cookie -> cookie.getName().equals(name))
                 .map(Cookie::getValue)
                 .toList();
-        return values.size() == 1 ? values.getFirst() : null;
     }
 
     /** access token을 본문으로, refresh token을 쿠키로 담은 응답. refresh token은 본문에 넣지 않는다. */
