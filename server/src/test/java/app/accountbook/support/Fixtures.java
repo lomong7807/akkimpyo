@@ -17,6 +17,7 @@ import app.accountbook.transaction.TransactionRepository;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
 import app.accountbook.transaction.TransactionView;
+import app.accountbook.user.SignupConsent;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
 import java.time.LocalDate;
@@ -28,6 +29,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** 서비스 테스트에서 반복되는 준비 작업. {@link IntegrationTest}가 등록한다. */
 @TestComponent
 public class Fixtures {
+
+    /** 두 문서의 테스트 지금 버전({@link HttpServerTest#TERMS_VERSION}, {@link HttpServerTest#PRIVACY_VERSION})에 모두 동의한 가입 입력(#504). */
+    public static final SignupConsent AGREED =
+            SignupConsent.agreed(HttpServerTest.TERMS_VERSION, HttpServerTest.PRIVACY_VERSION);
 
     private static final String DEVICE = "test-device";
 
@@ -57,7 +62,7 @@ public class Fixtures {
      * 카테고리와 겹치지 않게 하기 위해서다. 기본 카테고리 자체는 UserServiceTest가 본다.
      */
     public User user(String email) {
-        User user = userService.createUser(email, "password1", email.substring(0, email.indexOf('@')));
+        User user = userService.createUser(email, "password1", email.substring(0, email.indexOf('@')), AGREED);
         categoryRepository.deleteAll(categoryRepository.findByLedgerIdOrderByCreatedAtAsc(personalLedgerId(user))
                 .stream()
                 .filter(category -> !category.isSystem())
