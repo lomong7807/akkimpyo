@@ -1,4 +1,4 @@
-/* 옅은 색 원 위의 카테고리 아이콘(docs/design/guide.md 10.5). 색은 2.5절이고 아이콘과 원에만 쓴다(1절). */
+/* 옅은 색 원 위의 카테고리 아이콘(docs/design/guide.md 10.5). 색 키마다의 --category-fg, --category-bg는 categoryColors.module.css에 있다. */
 .circle {
   display: inline-flex;
   flex: none;
@@ -18,19 +18,3 @@
   width: var(--size-category-icon-small);
   height: var(--size-category-icon-small);
 }
-
-/* 색 키마다 아이콘 색(fg)과 원 바탕(bg) */
-.food { --category-fg: var(--color-category-food); --category-bg: var(--color-category-food-weak); }
-.cafe { --category-fg: var(--color-category-cafe); --category-bg: var(--color-category-cafe-weak); }
-.transport { --category-fg: var(--color-category-transport); --category-bg: var(--color-category-transport-weak); }
-.housing { --category-fg: var(--color-category-housing); --category-bg: var(--color-category-housing-weak); }
-.household { --category-fg: var(--color-category-household); --category-bg: var(--color-category-household-weak); }
-.health { --category-fg: var(--color-category-health); --category-bg: var(--color-category-health-weak); }
-.culture { --category-fg: var(--color-category-culture); --category-bg: var(--color-category-culture-weak); }
-.shopping { --category-fg: var(--color-category-shopping); --category-bg: var(--color-category-shopping-weak); }
-.gift { --category-fg: var(--color-category-gift); --category-bg: var(--color-category-gift-weak); }
-.education { --category-fg: var(--color-category-education); --category-bg: var(--color-category-education-weak); }
-.salary { --category-fg: var(--color-category-salary); --category-bg: var(--color-category-salary-weak); }
-.side-income { --category-fg: var(--color-category-side-income); --category-bg: var(--color-category-side-income-weak); }
-.allowance { --category-fg: var(--color-category-allowance); --category-bg: var(--color-category-allowance-weak); }
-.neutral { --category-fg: var(--color-category-neutral); --category-bg: var(--color-category-neutral-weak); }

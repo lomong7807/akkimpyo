@@ -1,0 +1,22 @@
+/* 누적 막대와 카테고리 게이지가 화면에 들어올 때 왼쪽에서 한 번 차오른다(guide 7.1). 숫자는 움직이지 않는다 */
+.barFill {
+  transform-origin: left center;
+  animation: barFill var(--motion-bar-fill-duration) var(--motion-bar-fill-easing) both;
+}
+
+@keyframes barFill {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 움직임 줄이기면 처음부터 다 찬 상태다 */
+@media (prefers-reduced-motion: reduce) {
+  .barFill {
+    animation: none;
+  }
+}

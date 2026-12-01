@@ -1,0 +1,76 @@
+/*
+ * 카테고리 게이지 줄(guide 8.1). 줄들이 열을 함께 써서 %와 금액의 오른쪽 끝이 줄마다 맞는다.
+ * 휴대폰: [아이콘 28 | 이름 | % | 금액], 그 아래 이름 줄부터 금액 끝까지 게이지(designer 2026-12-01)
+ */
+.list {
+  display: grid;
+  grid-template-columns: var(--size-category-icon-small) minmax(0, 1fr) auto auto;
+  column-gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-areas: "icon name share amount" ". gauge gauge gauge";
+  align-items: center;
+  row-gap: var(--space-8);
+  padding-block: var(--space-8);
+}
+
+.icon {
+  display: flex;
+  grid-area: icon;
+}
+
+.name {
+  grid-area: name;
+  min-width: 0;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.share {
+  grid-area: share;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+  text-align: end;
+}
+
+.amount {
+  grid-area: amount;
+  font: var(--text-body-strong);
+  text-align: end;
+}
+
+/* 트랙은 press 색(모든 카테고리 색과 3:1 이상, guide 8.1), 채움은 카테고리 색. 높이 8, 양 끝 둥글게 */
+.gauge {
+  grid-area: gauge;
+  height: var(--size-gauge);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background-color: var(--color-press);
+}
+
+.fill {
+  display: block;
+  width: var(--share);
+  height: 100%;
+  border-radius: var(--radius-full);
+  background-color: var(--category-fg);
+}
+
+/* 1024px 이상: 한 줄 [아이콘 | 이름(20%) | 게이지 | % | 금액] */
+@media (width >= 1024px) {
+  .list {
+    grid-template-columns: var(--size-category-icon-small) 20% minmax(0, 1fr) auto auto;
+    column-gap: var(--space-16);
+  }
+
+  .row {
+    grid-template-areas: "icon name gauge share amount";
+  }
+}

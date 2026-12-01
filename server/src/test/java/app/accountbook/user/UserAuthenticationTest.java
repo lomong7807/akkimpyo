@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.accountbook.support.IntegrationTest;
 import java.text.Normalizer;
 import java.text.Normalizer.Form;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,7 +27,7 @@ class UserAuthenticationTest {
     void 가입한_이메일의_대소문자와_앞뒤_공백은_달라도_된다(String signup, String login) {
         UUID userId = userService.createUser(signup, "password1", "주인").getId();
 
-        assertThat(userService.authenticate(login, "password1")).contains(userId);
+        assertThat(checkedUserId(login, "password1")).contains(userId);
     }
 
     @Test
@@ -36,9 +37,9 @@ class UserAuthenticationTest {
         UUID first = userService.createUser("first@example.com", decomposed, "하나").getId();
         UUID second = userService.createUser("second@example.com", composed, "둘").getId();
 
-        assertThat(userService.authenticate("first@example.com", composed)).contains(first);
-        assertThat(userService.authenticate("second@example.com", decomposed)).contains(second);
-        assertThat(userService.authenticate("first@example.com", composed + "2")).isEmpty();
+        assertThat(checkedUserId("first@example.com", composed)).contains(first);
+        assertThat(checkedUserId("second@example.com", decomposed)).contains(second);
+        assertThat(checkedUserId("first@example.com", composed + "2")).isEmpty();
     }
 
     @Test
@@ -46,9 +47,9 @@ class UserAuthenticationTest {
         userService.createUser("first@example.com", "password1", "하나");
         UUID second = userService.createUser("second@example.com", "password2", "둘").getId();
 
-        assertThat(userService.authenticate("first@example.com", "password2")).isEmpty();
-        assertThat(userService.authenticate("second@example.com", "password2")).contains(second);
-        assertThat(userService.authenticate("third@example.com", "password1")).isEmpty();
+        assertThat(checkedUserId("first@example.com", "password2")).isEmpty();
+        assertThat(checkedUserId("second@example.com", "password2")).contains(second);
+        assertThat(checkedUserId("third@example.com", "password1")).isEmpty();
     }
 
     @ParameterizedTest
@@ -59,7 +60,12 @@ class UserAuthenticationTest {
                 values (?, 'stored@example.com', ?, '이름', now())
                 """, UUID.randomUUID(), stored);
 
-        assertThat(userService.authenticate("stored@example.com", "password1")).isEmpty();
-        assertThat(userService.authenticate("stored@example.com", stored + "password1")).isEmpty();
+        assertThat(checkedUserId("stored@example.com", "password1")).isEmpty();
+        assertThat(checkedUserId("stored@example.com", stored + "password1")).isEmpty();
+    }
+
+    /** 로그인의 확인({@link UserService#checkPassword})이 맞다고 한 사용자의 id. */
+    private Optional<UUID> checkedUserId(String rawEmail, String rawPassword) {
+        return userService.checkPassword(rawEmail, rawPassword).map(PasswordCheck::userId);
     }
 }

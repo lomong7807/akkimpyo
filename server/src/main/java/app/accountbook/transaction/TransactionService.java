@@ -329,8 +329,7 @@ public class TransactionService {
      */
     private TransactionView view(Transaction tx) {
         UUID updatedBy = changeLogRepository
-                .findFirstByTransactionIdAndVersionLessThanEqualOrderByVersionDesc(tx.getId(), tx.getVersion())
-                .map(ChangeLog::getActorId)
+                .findLastActorIdUpToVersion(tx.getId(), tx.getVersion())
                 .orElse(null);
         return TransactionView.of(tx, updatedBy);
     }
