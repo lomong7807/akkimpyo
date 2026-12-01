@@ -1,8 +1,8 @@
 import { useId } from 'react'
 import Amount from '../../components/Amount'
+import AmountRow, { AmountRowLink } from '../../components/AmountRow'
 import { amountText } from '../../components/amountDisplay'
 import EmptyState from '../../components/EmptyState'
-import { Link } from '../../components/Link'
 import { SubScreen } from '../../components/Screen'
 import { openedFromList } from '../../components/openedFromList'
 import BasisTime from '../connection/BasisTime'
@@ -59,10 +59,7 @@ function AccountList({ accounts, basis }: { accounts: Account[]; basis: number |
           <BasisTime at={basis} />
         </p>
       )}
-      <p className={`${styles.row} ${styles.total}`}>
-        <span className={styles.name}>자산 합계</span>
-        <Balance value={sumOf(accounts)} />
-      </p>
+      <AmountRow weight="total" className={`${styles.row} ${styles.total}`} name="자산 합계" amount={<Balance value={sumOf(accounts)} />} />
       {accountTypes.map((type) => (
         <AccountGroup key={type} name={accountTypeNames[type]} accounts={accounts.filter((each) => each.type === type)} />
       ))}
@@ -75,12 +72,15 @@ function AccountGroup({ name, accounts }: { name: string; accounts: Account[] })
   if (accounts.length === 0) return null
   return (
     <div className={styles.group}>
-      <div className={`${styles.row} ${styles.head}`}>
-        <h2 id={headingId} className={styles.name}>
-          {name}
-        </h2>
-        <Balance value={sumOf(accounts)} />
-      </div>
+      <AmountRow
+        as="div"
+        nameAs="h2"
+        nameId={headingId}
+        weight="group"
+        className={`${styles.row} ${styles.head}`}
+        name={name}
+        amount={<Balance value={sumOf(accounts)} />}
+      />
       {/* Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다 */}
       <ul role="list" aria-labelledby={headingId} className={styles.list}>
         {accounts.map((account) => (
@@ -99,24 +99,19 @@ function AccountGroup({ name, accounts }: { name: string; accounts: Account[] })
  */
 function AccountLink({ account }: { account: Account }) {
   return (
-    <Link
+    <AmountRowLink
       to={`/accounts/${account.id}/edit`}
       state={openedFromList}
       className={`${styles.row} ${styles.account} ${styles.link}`}
       aria-label={`${account.name} ${amountText('balance', account.balance)}, 수정`}
-    >
-      <span className={styles.name}>{account.name}</span>
-      <Balance value={account.balance} />
-    </Link>
+      name={account.name}
+      amount={<Balance value={account.balance} />}
+    />
   )
 }
 
 function Balance({ value }: { value: number }) {
-  return (
-    <span className={styles.amount}>
-      <Amount kind="balance" value={value} />
-    </span>
-  )
+  return <Amount kind="balance" value={value} />
 }
 
 function sumOf(accounts: Account[]): number {

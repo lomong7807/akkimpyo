@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
-import { Button, ButtonLink } from '../../components/Button'
+import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
 import HeroAmount from '../../components/HeroAmount'
 import Icon from '../../components/Icon'
+import LoadFailure from '../../components/LoadFailure'
 import { CaretRight } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import { MainScreen } from '../../components/Screen'
@@ -195,17 +196,12 @@ function SectionFailure({ queries }: { queries: SectionQuery[] }) {
     queries.filter((query) => query.data === undefined).forEach((query) => void query.refetch())
   }
   return (
-    <div className={styles.failure}>
-      <p className={styles.failureTitle}>불러오지 못했어요.</p>
-      <p className={styles.failureDescription}>{offline ? '연결되면 자동으로 불러올게요.' : '잠시 후 다시 시도해 주세요.'}</p>
-      {!offline && (
-        <div className={styles.retry}>
-          <Button kind="text" busy={queries.some((query) => query.isFetching)} onClick={retry}>
-            다시 시도
-          </Button>
-        </div>
-      )}
-    </div>
+    <LoadFailure
+      size="card"
+      offline={offline}
+      busy={queries.some((query) => query.isFetching)}
+      onRetry={retry}
+    />
   )
 }
 

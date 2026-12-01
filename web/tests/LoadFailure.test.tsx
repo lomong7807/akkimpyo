@@ -59,3 +59,43 @@ describe('불러오지 못함(F-907)', () => {
     expect(actions.gap).toBe('var(--space-8)')
   })
 })
+
+describe('카드 안 크기(#495)', () => {
+  it('제목 요소 없이 본문 글자 한 줄과 보조 글자 둘째 줄, 글자 버튼 "다시 시도"를 왼쪽 정렬로 작게 둔다', () => {
+    render(<LoadFailure size="card" onRetry={() => {}} />)
+    expect(screen.queryByRole('heading')).toBeNull()
+    const title = screen.getByText('불러오지 못했어요.')
+    const description = screen.getByText('잠시 후 다시 시도해 주세요.')
+    expect(title.tagName).toBe('P')
+    expect(getComputedStyle(title).font).toBe('var(--text-body)')
+    expect(getComputedStyle(title).margin).toBe('0px')
+    expect(getComputedStyle(description).font).toBe('var(--text-secondary)')
+    expect(getComputedStyle(description).color).toBe('var(--color-text-secondary)')
+    expect(getComputedStyle(description).margin).toBe('0px')
+    const box = getComputedStyle(title.parentElement!)
+    expect(box.flexDirection).toBe('column')
+    expect(box.alignItems).toBe('flex-start')
+    expect(getComputedStyle(retryButton()).color).toBe('var(--color-accent)')
+    // 글자 버튼의 안쪽 여백만큼 당겨 글자를 문구와 같은 선에서 시작한다
+    expect(getComputedStyle(retryButton().parentElement!).marginInlineStart).toBe('calc(-1 * var(--space-8))')
+  })
+
+  it('"다시 시도"를 누르면 알리고, 다시 시도하는 동안은 처리 중이라 다시 눌리지 않는다', async () => {
+    const onRetry = vi.fn()
+    render(<LoadFailure size="card" onRetry={onRetry} />)
+    await userEvent.click(retryButton())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+    cleanup()
+    render(<LoadFailure size="card" onRetry={onRetry} busy />)
+    expect(retryButton().getAttribute('aria-busy')).toBe('true')
+    await userEvent.click(retryButton())
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('연결이 없으면 둘째 줄이 "연결되면 자동으로 불러올게요."이고 버튼이 없다', () => {
+    render(<LoadFailure size="card" offline onRetry={() => {}} />)
+    expect(screen.getByText('불러오지 못했어요.')).toBeTruthy()
+    expect(screen.getByText('연결되면 자동으로 불러올게요.')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})

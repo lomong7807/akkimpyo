@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FieldSkeleton } from '../src/components/FieldsSkeleton'
-import Skeleton, { LoadingStatus, SkeletonBar, SkeletonSpace } from '../src/components/Skeleton'
+import Skeleton, { LoadingStatus, SkeletonBar, SkeletonShape, SkeletonSpace } from '../src/components/Skeleton'
 import { useLoadingMessage } from '../src/components/useLoadingMessage'
 import { recordDom } from './support/recordDom'
 import { readWebFile } from './support/webFile'
@@ -114,6 +114,37 @@ describe('뼈대 막대', () => {
     const { container } = render(<FieldSkeleton />)
     const box = container.firstElementChild!.lastElementChild!
     expect(getComputedStyle(box).borderRadius).toBe('var(--radius-12)')
+  })
+})
+
+describe('뼈대 모양(막대·게이지, #497)', () => {
+  const shapeOf = (shape: 'stacked-bar' | 'gauge') =>
+    getComputedStyle(render(<SkeletonShape shape={shape} />).container.firstElementChild!)
+
+  it('누적 막대 자리는 StackedBar와 같은 높이 토큰이고 양 끝이 둥근 테두리 색 막대다', () => {
+    const bar = shapeOf('stacked-bar')
+    expect(bar.height).toBe('var(--size-stacked-bar)')
+    expect(bar.borderRadius).toBe('var(--radius-full)')
+    expect(bar.backgroundColor).toBe('var(--color-border)')
+    expect(readWebFile('src/components/StackedBar.module.css')).toMatch(/height: var\(--size-stacked-bar\);\s+overflow: hidden;\s+border-radius: var\(--radius-full\)/)
+  })
+
+  it('게이지 자리는 CategoryGaugeList와 같은 높이 토큰이고 양 끝이 둥근 테두리 색 막대이며 줄 폭을 다 쓴다', () => {
+    const gauge = shapeOf('gauge')
+    expect(gauge.height).toBe('var(--size-gauge)')
+    expect(gauge.borderRadius).toBe('var(--radius-full)')
+    expect(gauge.backgroundColor).toBe('var(--color-border)')
+    expect(gauge.width).toBe('100%')
+    expect(readWebFile('src/components/CategoryGaugeList.module.css')).toMatch(/height: var\(--size-gauge\);\s+overflow: hidden;\s+border-radius: var\(--radius-full\)/)
+  })
+
+  it('블록으로 놓여 바깥 간격은 쓰는 화면이 정한다', () => {
+    for (const shape of ['stacked-bar', 'gauge'] as const) {
+      expect(shapeOf(shape).display).toBe('block')
+      cleanup()
+    }
+    const css = readWebFile('src/components/Skeleton.module.css')
+    expect(css.slice(css.indexOf('.stackedBar,'))).not.toMatch(/margin/)
   })
 })
 
