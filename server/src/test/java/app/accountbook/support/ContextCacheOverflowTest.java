@@ -10,7 +10,6 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnectionAutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,10 +26,9 @@ import org.springframework.test.context.TestPropertySource;
 @Import(PostgresContainerConfig.class)
 class ContextCacheOverflowTest {
 
-    /** DB 쿼리에 필요한 것만. ServiceConnectionAutoConfiguration은 컨테이너를 @ServiceConnection 빈으로 내주던 때에 필요했다. */
+    /** DB 쿼리에 필요한 것만. */
     @Configuration(proxyBeanMethods = false)
-    @ImportAutoConfiguration({ServiceConnectionAutoConfiguration.class, DataSourceAutoConfiguration.class,
-            JdbcTemplateAutoConfiguration.class})
+    @ImportAutoConfiguration({DataSourceAutoConfiguration.class, JdbcTemplateAutoConfiguration.class})
     static class JdbcOnly {
     }
 
