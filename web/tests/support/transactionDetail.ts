@@ -117,8 +117,13 @@ export function startTransactionDetail(server: SetupServer, backend: Backend) {
     const changes: Record<string, unknown> = {}
     for (const field of [...editable.shared, ...editable[type]]) changes[field] = body[field] ?? null
     if (type !== 'TRANSFER' && changes.categoryId === null) changes.categoryId = detail.uncategorized[type]
+    // 환불 구분(#400): 지출만 받는다. 없으면 저장된 것을 두고 null이면 일반 지출로 되돌린다. 수입에 값이 있으면 거부한다
+    if (type === 'INCOME' && body.refundKind != null) {
+      return problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'refundKind', code: 'NOT_ALLOWED' }] })
+    }
+    if (type === 'EXPENSE' && 'refundKind' in body) changes.refundKind = body.refundKind ?? null
     const stored = item as unknown as Record<string, unknown>
-    const same = Object.entries(changes).every(([field, value]) => stored[field] === value)
+    const same = Object.entries(changes).every(([field, value]) => (stored[field] ?? null) === value)
     if (!same) Object.assign(item, changes, { version: item.version + 1, updatedAt: detail.now() })
     return HttpResponse.json({ ...item })
   }

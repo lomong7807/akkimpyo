@@ -293,6 +293,7 @@ describe('거래 수정(D-04 수정)', () => {
       occurredOn: '2026-11-25',
       occurredTime: '13:05',
       memo: '팀 점심\n영수증은 사진첩에',
+      refundKind: null,
     }
     const values = { ...openedValues, amount: 30000 }
     await keepDrafts('user-1', [

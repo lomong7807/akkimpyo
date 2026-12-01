@@ -4,6 +4,7 @@ import { isDate } from '../../lib/calendarDate'
 import { isValidTime } from '../../lib/timeText'
 import type { TransactionField, TransactionValues } from '../transactions/transactionForm'
 import { goneFields, goneReference, rejectedFieldsOf } from '../transactions/transactionRejection'
+import { keptRefundKindOf } from '../transactions/transactions'
 import { INVALID_VALUE } from './rejectionText'
 
 /*
@@ -81,7 +82,9 @@ export function pendingValuesOf(body: PendingBody): TransactionValues | undefine
   if (occurredTime !== null && !(typeof occurredTime === 'string' && isValidTime(occurredTime))) return undefined
   if (!Number.isSafeInteger(amount) || (amount as number) < 1) return undefined
   if (memo !== null && typeof memo !== 'string') return undefined
-  const shared = { type, amount: amount as number, occurredOn, occurredTime: occurredTime ?? '', memo: memo ?? '' }
+  const refundKind = keptRefundKindOf(type, body.refundKind)
+  if (refundKind === undefined) return undefined
+  const shared = { type, amount: amount as number, occurredOn, occurredTime: occurredTime ?? '', memo: memo ?? '', refundKind }
   if (type === 'TRANSFER') {
     const { fromAccountId, toAccountId } = body
     if (typeof fromAccountId !== 'string' || typeof toAccountId !== 'string') return undefined

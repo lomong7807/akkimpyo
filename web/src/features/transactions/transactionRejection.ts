@@ -95,6 +95,8 @@ function messageFor(field: TransactionField, code: string): string | undefined {
     },
     payee: { TOO_LONG: payeeTooLong, INVALID_FORMAT: unusableCharacter },
     memo: { TOO_LONG: memoTooLong, INVALID_FORMAT: unusableCharacter },
+    // 화면은 지출에만 고르기를 두고 모르는 구분을 보내지 않는다. 서버가 거부하면 칸에 두지 않고 화면 위 문구로 보인다(fieldOf)
+    refundKind: {},
     occurredOn: { REQUIRED: dateRequired, INVALID_FORMAT: dateRequired, OUT_OF_RANGE: dateOutOfRange(today()) },
     occurredTime: { INVALID_FORMAT: timeInvalid },
     accountId: { REQUIRED: accountRequired, INVALID_FORMAT: accountRequired, NOT_FOUND: accountGone },

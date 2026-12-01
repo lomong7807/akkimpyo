@@ -6,6 +6,7 @@ import StatusChip from '../../components/StatusChip'
 import { formatDate } from '../../lib/calendarDate'
 import type { CompareRow, CompareValue } from './conflictValues'
 import { detailOf, titleOf, type NameBook } from './listedText'
+import { amountKindOf, refundNameOf } from './refundText'
 import type { ListedTransaction, TransactionDetail } from './transactions'
 import styles from './ConflictPanel.module.css'
 
@@ -127,8 +128,6 @@ interface ConflictCompareProps {
   rows: CompareRow[]
 }
 
-const amountKinds = { EXPENSE: 'expense', INCOME: 'income', TRANSFER: 'transfer' } as const
-
 /**
  * N-04 (2): 두 열(왼쪽 최신 내용, 오른쪽 내 입력)에 두 값이 다른 항목만 줄로 보인다. 항목 이름은 줄 위 한 줄이다.
  * 값마다 앞에 열 이름이 있어 화면 읽기는 어느 열인지 읽는다. 글자를 키워 값 자리가 좁아지면 두 값을 위아래로 쌓고
@@ -161,7 +160,7 @@ function CompareCell({ label, value, memo }: { label: string; value: CompareValu
     <dd className={className}>
       <span className={styles.label}>{label}</span>{' '}
       <span className={styles.text}>
-        {amount ? <Amount kind={amountKinds[value.type]} value={value.value} /> : value.text}
+        {amount ? <Amount kind={amountKindOf(value)} value={value.value} /> : value.text}
       </span>
     </dd>
   )
@@ -180,10 +179,10 @@ interface LatestRowProps {
 
 /**
  * N-04 (5) 최신 거래 줄. 거래 줄 구성(0.4, F-215)과 같다: 첫 줄 날짜, 시각, 제목, 둘째 줄 보조 글자(카테고리 · 계좌,
- * 이체는 "{보내는 계좌}에서 {받는 계좌}로"), 오른쪽 끝 금액. 누르는 줄이 아니다.
+ * 이체는 "{보내는 계좌}에서 {받는 계좌}로"), 오른쪽 끝 금액. 누르는 줄이 아니다. 취소와 환불·돌려받음은 셋째 줄에 칩이다(0.4).
  */
 export function LatestRow({ transaction, names, today }: LatestRowProps) {
-  const { occurredOn, occurredTime, type, amount, status } = transaction
+  const { occurredOn, occurredTime, amount, status } = transaction
   const when = occurredTime === null ? formatDate(occurredOn, today) : `${formatDate(occurredOn, today)} ${occurredTime}`
   const detail = detailOf(transaction, names)
   return (
@@ -191,11 +190,24 @@ export function LatestRow({ transaction, names, today }: LatestRowProps) {
       <div className={styles.latestBody}>
         <p className={styles.latestFirst}>{`${when} ${titleOf(transaction, names)}`}</p>
         {detail && <p className={styles.latestDetail}>{detail}</p>}
+        <RowChips transaction={transaction} />
       </div>
       <p className={styles.latestAmount}>
-        <Amount kind={amountKinds[type]} value={amount} canceled={status === 'CANCELED'} />
+        <Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />
       </p>
     </div>
+  )
+}
+
+/** 줄의 칩(0.4의 순서: 취소, 환불·돌려받음). 없으면 줄이 없다 */
+function RowChips({ transaction }: { transaction: ListedTransaction }) {
+  const refund = refundNameOf(transaction)
+  if (transaction.status !== 'CANCELED' && refund === undefined) return null
+  return (
+    <p className={styles.chips}>
+      {transaction.status === 'CANCELED' && <StatusChip>취소</StatusChip>}
+      {refund && <StatusChip>{refund}</StatusChip>}
+    </p>
   )
 }
 
@@ -217,8 +229,8 @@ interface DuplicateRowsProps {
 
 /**
  * F-209 중복 경고 판(D-04 (30))의 맞는 거래. 최근 저장 순으로 3건까지, 더 있으면 "외 {N}건"이다. 줄은 N-04 (5) 최신 거래 줄과
- * 같은 모양이다: 첫 줄 날짜와 가맹점, 둘째 줄 "입력한 사람", 오른쪽 끝 금액. 취소 거래는 셋째 줄에 "취소" 칩(거래 줄 0.4의 칩
- * 자리). 누르는 줄이 아니다(designer #241 D1).
+ * 같은 모양이다: 첫 줄 날짜와 가맹점, 둘째 줄 "입력한 사람", 오른쪽 끝 금액. 취소와 환불·돌려받음은 셋째 줄에 칩(거래 줄
+ * 0.4의 칩 자리). 누르는 줄이 아니다(designer #241 D1).
  */
 export function DuplicateRows({ items, me, today }: DuplicateRowsProps) {
   const more = items.length - SHOWN_DUPLICATES
@@ -230,14 +242,10 @@ export function DuplicateRows({ items, me, today }: DuplicateRowsProps) {
             <div className={styles.latestBody}>
               <p className={styles.latestFirst}>{`${formatDate(item.occurredOn, today)} ${titleOfDuplicate(item)}`}</p>
               <p className={styles.latestDetail}>{`입력한 사람: ${createdByName(item, me)}`}</p>
-              {item.status === 'CANCELED' && (
-                <p className={styles.duplicateStatus}>
-                  <StatusChip>취소</StatusChip>
-                </p>
-              )}
+              <RowChips transaction={item} />
             </div>
             <p className={styles.latestAmount}>
-              <Amount kind={amountKinds[item.type]} value={item.amount} canceled={item.status === 'CANCELED'} />
+              <Amount kind={amountKindOf(item)} value={item.amount} canceled={item.status === 'CANCELED'} />
             </p>
           </li>
         ))}
