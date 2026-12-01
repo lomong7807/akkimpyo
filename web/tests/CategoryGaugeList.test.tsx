@@ -84,7 +84,7 @@ describe('카테고리 게이지 줄(guide 8.1, #464)', () => {
 
   it('휴대폰 배치에서 목록 폭이 글자 18자보다 좁으면(글자 125% 이상) [아이콘 | 이름] 아래 [% … 금액], 그 아래 게이지로 내린다(designer 2026-12-01, #465)', () => {
     expect(readCssRule(CSS, '.list')).toContain('container-type: inline-size')
-    const narrow = readWebFile(CSS).match(/@media \(width < 1024px\) \{\s*@container \(width < 18em\) \{([\s\S]*?)\n  \}\n\}/)
+    const narrow = readWebFile(CSS).match(/@media \(width < 1024px\) \{\s*@container \(width < 18em\) \{([\s\S]*?)\n {2}\}\n\}/)
     expect(narrow).not.toBeNull()
     const rules = narrow![1].replace(/\s+/g, ' ')
     expect(rules).toContain('.row { display: flex; flex-wrap: wrap;')
