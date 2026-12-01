@@ -54,9 +54,10 @@
   vertical-align: middle;
 }
 
-/* 막대 자리(블록). 높이·모서리는 StackedBar(.bar)와 CategoryGaugeList(.gauge)와 같은 토큰, 색은 글자 막대와 같다 */
+/* 막대 자리(블록). 높이·모서리는 StackedBar(.bar), CategoryGaugeList(.gauge), StatusChip(.chip)과 같은 토큰, 색은 글자 막대와 같다 */
 .stackedBar,
-.gauge {
+.gauge,
+.chip {
   display: block;
   width: 100%;
   border-radius: var(--radius-full);
@@ -69,4 +70,8 @@
 
 .gauge {
   height: var(--size-gauge);
+}
+
+.chip {
+  height: var(--size-chip);
 }

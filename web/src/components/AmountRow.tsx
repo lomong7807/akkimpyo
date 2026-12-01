@@ -15,9 +15,10 @@ interface RowLook {
   weight?: Weight
   /**
    * 좁을 때 금액을 내리는 기준. half(기본)는 이름 자리가 줄의 절반보다 좁아지면 다음 줄 오른쪽으로 내린다.
-   * fit은 이름 자리를 넓히지 않고 금액이 줄에 안 들어갈 때만 내린다(넓은 화면에서 여러 쌍을 한 줄에 모으는 내역 합계)
+   * fit은 이름 자리를 넓히지 않고 금액이 줄에 안 들어갈 때만 내린다(넓은 화면에서 여러 쌍을 한 줄에 모으는 내역 합계).
+   * none은 내리지 않는다. 이름이 남은 폭을 다 쓰고 금액은 줄의 절반까지만 차지한다(이름이 여러 줄인 충돌 판 거래 줄)
    */
-  wrap?: 'half' | 'fit'
+  wrap?: 'half' | 'fit' | 'none'
   /** 이름 글자색. secondary는 보조 글자색이다 */
   nameTone?: 'default' | 'secondary'
   /** 뿌리 요소에 더할 화면의 클래스. 줄의 안쪽 여백과 높이만 정한다. 글자와 배치는 덮어쓰지 않는다 */
@@ -31,10 +32,13 @@ interface RowContent {
 }
 
 interface AmountRowProps extends RowLook, RowContent {
-  /** 뿌리 요소. 기본은 문단(p)이다. 이름이 소제목이거나 정의 목록 안의 한 쌍이면 div로 한다 */
-  as?: 'p' | 'div'
-  /** 이름 요소. dt이면 금액은 dd가 되어 정의 목록(dl) 안의 한 쌍이 된다(이때 as는 div) */
-  nameAs?: 'span' | 'h2' | 'dt'
+  /** 뿌리 요소. 기본은 문단(p)이다. 이름이 소제목이거나 정의 목록 안의 한 쌍이면 div, 목록(ul) 안의 한 줄이면 li로 한다 */
+  as?: 'p' | 'div' | 'li'
+  /**
+   * 이름 요소. dt이면 금액은 dd가 되어 정의 목록(dl) 안의 한 쌍이 된다(이때 as는 div).
+   * div이면 이름 자리에 문단 여러 개(첫 줄·둘째 줄·칩)를 넣고, 금액도 문단(p)이 된다(이때 as는 div나 li)
+   */
+  nameAs?: 'span' | 'h2' | 'dt' | 'div'
   /** 이름 요소의 id. 목록의 aria-labelledby가 가리킬 때 쓴다 */
   nameId?: string
 }
@@ -46,6 +50,7 @@ function rowClass({ weight = 'item', wrap = 'half', nameTone = 'default', classN
     styles.amountRow,
     weightClasses[weight],
     wrap === 'half' && styles.wrapHalf,
+    wrap === 'none' && styles.wrapNone,
     nameTone === 'secondary' && styles.toneSecondary,
     className,
   ]
@@ -56,10 +61,10 @@ function rowClass({ weight = 'item', wrap = 'half', nameTone = 'default', classN
 /**
  * 이름·금액 줄(C-1, #496): [이름 … 금액(오른쪽 끝)]. 금액은 이름의 첫 줄에 맞추고, 좁으면 다음 줄 오른쪽으로 내린다.
  * 내려간 뒤에도 줄 폭보다 길 때만 금액 안에서 줄이 바뀐다. 이름은 줄임표 없이 줄을 바꾼다.
- * 계좌 목록의 자산 합계·묶음 머리와 내역의 수입·지출 합계가 쓴다.
+ * 계좌 목록의 자산 합계·묶음 머리, 내역·통계의 합계, 거래 상세의 유형·금액, 충돌 판의 거래 줄이 쓴다.
  */
 export default function AmountRow({ as: Root = 'p', nameAs: Name = 'span', nameId, name, amount, ...look }: AmountRowProps) {
-  const Value = Name === 'dt' ? 'dd' : 'span'
+  const Value = Name === 'dt' ? 'dd' : Name === 'div' ? 'p' : 'span'
   return (
     <Root className={rowClass(look)}>
       <Name id={nameId} className={styles.rowName}>

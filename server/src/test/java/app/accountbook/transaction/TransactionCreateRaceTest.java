@@ -72,6 +72,7 @@ class TransactionCreateRaceTest {
         Stream.of("change_log", "transaction", "account", "category", "ledger_member").forEach(table ->
                 jdbc.update("delete from " + table + " where ledger_id in (?, ?)", ledgerId, strangerLedgerId));
         jdbc.update("delete from ledger where id in (?, ?)", ledgerId, strangerLedgerId);
+        jdbc.update("delete from user_consent where user_id in (?, ?)", owner.getId(), stranger.getId());
         jdbc.update("delete from users where id in (?, ?)", owner.getId(), stranger.getId());
     }
 

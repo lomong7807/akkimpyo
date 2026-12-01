@@ -121,6 +121,18 @@ class LoginTest {
                 .assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
     }
 
+    /** 약관 동의(#504) 전에 가입한 계정에는 동의 기록이 없다. 그래도 로그인과 이용을 막지 않는다. */
+    @Test
+    void 동의_기록이_없는_계정도_로그인하고_쓸_수_있다() throws Exception {
+        assertThat(jdbc.queryForObject("select count(*) from user_consent where user_id = ?", Long.class, USER_ID))
+                .isZero();
+        String bearer = "Bearer " + login(EMAIL, PASSWORD).json().get("accessToken").asString();
+
+        Reply me = anyone.get("/api/v1/me", "Authorization", bearer);
+        assertThat(me.status()).as(me.body()).isEqualTo(200);
+        assertThat(me.json().get("email").asString()).isEqualTo(EMAIL);
+    }
+
     @Test
     void 이메일의_대소문자와_앞뒤_공백은_달라도_된다() throws Exception {
         assertThat(login(" MARKER-Login@Example.COM\\t", PASSWORD).status()).isEqualTo(200);

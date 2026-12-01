@@ -12,9 +12,11 @@ import app.accountbook.category.CategoryService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.support.Fixtures;
+import app.accountbook.support.HttpServerTest;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
 import app.accountbook.transaction.TransactionService;
+import app.accountbook.user.ConsentProperties;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
 import jakarta.persistence.EntityManager;
@@ -67,8 +69,8 @@ class DemoSeedTest {
         environment.setActiveProfiles(DemoSeed.PROFILE);
         StoppedClock clock = new StoppedClock();
         clock.stopAt(SEOUL_MARCH_FIRST);
-        seed = new DemoSeed(app.getBean(UserService.class), app.getBean(LedgerService.class),
-                app.getBean(AccountService.class), app.getBean(CategoryService.class),
+        seed = new DemoSeed(app.getBean(UserService.class), app.getBean(ConsentProperties.class),
+                app.getBean(LedgerService.class), app.getBean(AccountService.class), app.getBean(CategoryService.class),
                 app.getBean(TransactionService.class), jdbc, app.getBean(TransactionTemplate.class), seedContext,
                 clock);
     }
@@ -81,6 +83,13 @@ class DemoSeedTest {
         assertThat(jdbc.queryForList("select name from account where ledger_id = ?", String.class, ledgerId))
                 .containsExactlyInAnyOrder("지갑", "생활비 통장", "신용카드");
         assertThat(count("select count(*) from category where ledger_id = ?", ledgerId)).isEqualTo(17);
+        // 데모 계정도 두 문서의 지금 버전에 동의한 기록을 남긴다(#504).
+        assertThat(jdbc.queryForList("""
+                        select c.kind || ' ' || c.version from user_consent c join users u on u.id = c.user_id
+                        where u.email = ?
+                        """, String.class, DemoSeed.EMAIL))
+                .containsExactlyInAnyOrder("TERMS " + HttpServerTest.TERMS_VERSION,
+                        "PRIVACY " + HttpServerTest.PRIVACY_VERSION);
         assertThat(jdbc.queryForList("select type from transaction where ledger_id = ?", String.class, ledgerId))
                 .hasSize(DemoSamples.SAMPLES.size())
                 .contains("EXPENSE", "INCOME", "TRANSFER");

@@ -4,6 +4,7 @@ import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordChangeService;
 import app.accountbook.auth.PasswordResetService;
 import app.accountbook.auth.WithdrawalService;
+import app.accountbook.user.SignupConsent;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,8 +67,10 @@ class AuthController {
     @PostMapping(path = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<AccessTokenResponse> signup(@RequestBody SignupRequest request, HttpServletRequest http) {
+        SignupConsent consent = new SignupConsent(request.termsAgreed(), request.privacyAgreed(),
+                request.termsVersion(), request.privacyVersion());
         return refreshCookie.respond(HttpStatus.CREATED, loginService.signup(request.email(), request.password(),
-                request.displayName(), refreshCookie.read(http)));
+                request.displayName(), consent, refreshCookie.read(http)));
     }
 
     /**

@@ -59,26 +59,6 @@
   margin: 0;
 }
 
-/* 금액이 줄에 안 들어가면(글자 200%) 다음 줄 오른쪽으로 내린다 */
-.total {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-12);
-}
-
-.totalName {
-  color: var(--color-text-secondary);
-  font: var(--text-body);
-}
-
-.totalAmount {
-  margin: 0;
-  margin-inline-start: auto;
-  font: var(--text-body-strong);
-  text-align: end;
-}
-
 /* 넓은 화면은 두 칸이 카드 폭을 반씩 쓰고 칸마다 이름 아래 금액이다(designer 2026-12-01) */
 @media (width >= 1024px) {
   .totals {
@@ -87,13 +67,15 @@
     column-gap: var(--space-24);
   }
 
-  .total {
+  /* 합계 한 쌍(AmountRow)은 이름 아래 4px에 금액을 칸 왼쪽에 맞춰 둔다(세로로 쌓으므로 줄 묶음도 칸 왼쪽이다) */
+  .totals .total {
     flex-direction: column;
     align-items: flex-start;
+    align-content: flex-start;
     row-gap: var(--space-4);
   }
 
-  .totalAmount {
+  .totals .total > dd {
     margin-inline-start: 0;
     text-align: start;
   }

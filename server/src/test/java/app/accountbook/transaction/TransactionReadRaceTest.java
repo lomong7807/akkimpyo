@@ -73,6 +73,7 @@ class TransactionReadRaceTest {
         Stream.of("change_log", "transaction", "account", "category", "ledger_member").forEach(table ->
                 jdbc.update("delete from " + table + " where ledger_id = ?", ledgerId));
         jdbc.update("delete from ledger where id = ?", ledgerId);
+        jdbc.update("delete from user_consent where user_id = ?", owner.getId());
         jdbc.update("delete from users where id = ?", owner.getId());
     }
 

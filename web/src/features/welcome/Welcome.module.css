@@ -61,17 +61,11 @@
   list-style: none;
 }
 
-/* 칩 자리의 뼈대: 64x24 막대 다섯 개씩 두 줄. 좁은 화면에서도 두 줄을 지키도록 막대가 줄어든다 */
+/* 칩 자리의 뼈대: 64x24 칩 모양(SkeletonShape) 다섯 개씩 두 줄. 좁은 화면에서도 두 줄을 지키도록 칸이 줄어든다 */
 .chipBars {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, calc(2 * var(--space-32))));
   gap: var(--space-8);
-}
-
-.chipBar {
-  height: var(--size-chip);
-  border-radius: var(--radius-full);
-  background-color: var(--color-border);
 }
 
 .note {
