@@ -103,6 +103,38 @@ class TransactionUpdatedByTest {
         assertThat(detail).isEqualTo(updated);
     }
 
+    /**
+     * 마지막 이력의 action이 이 앱이 모르는 값이어도 그 거래를 고치고 지울 수 있다(#474). 다음 이력의 시각을 정할 때
+     * 앞 이력의 시각만 읽는다. 제약을 지우는 방식은 {@link #모르는_action_값이_든_이력이_있어도_상세의_고친_사람을_읽는다()}와 같다.
+     */
+    @Test
+    void 모르는_action_값이_든_이력이_있어도_그_거래를_고치고_지운다() {
+        Entry cmd = expense(1_000);
+        TransactionView created = transactionService.createOrReplay(owner.getId(), ledgerId, cmd, DEVICE)
+                .transaction();
+        markLastLogUnknown(created);
+
+        TransactionView updated = transactionService.update(member.getId(), created.id(), created.version(),
+                expense(cmd.id(), 2_000), DEVICE);
+        assertThat(updated.version()).isEqualTo(created.version() + 1);
+        assertThat(updated.updatedBy()).isEqualTo(member.getId());
+        markLastLogUnknown(updated);
+
+        TransactionView deleted = transactionService.delete(owner.getId(), created.id(), updated.version(), DEVICE);
+
+        assertThat(deleted.deleted()).isTrue();
+        assertThat(deleted.updatedBy()).isEqualTo(owner.getId());
+    }
+
+    private void markLastLogUnknown(TransactionView tx) {
+        entityManager.flush();
+        jdbc.execute("ALTER TABLE change_log DROP CONSTRAINT IF EXISTS ck_change_log_action_values");
+        int changed = jdbc.update("UPDATE change_log SET action = 'FROM_A_NEWER_APP' WHERE transaction_id = ? AND version = ?",
+                tx.id(), tx.version());
+        assertThat(changed).isEqualTo(1);
+        entityManager.clear();
+    }
+
     /** 컨테이너를 모든 테스트가 함께 쓰므로, 지운 제약이 롤백으로 돌아왔는지 테스트마다 확인한다. */
     @AfterTransaction
     void actionConstraintIsBack() {
