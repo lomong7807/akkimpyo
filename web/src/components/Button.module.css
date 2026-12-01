@@ -7,7 +7,7 @@
   min-width: var(--size-touch);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   background-color: transparent;
   font: var(--text-body-strong);
   text-decoration: none;

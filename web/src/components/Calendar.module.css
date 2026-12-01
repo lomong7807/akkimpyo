@@ -53,7 +53,7 @@
   width: min(100%, var(--size-touch));
   height: var(--size-touch);
   margin-inline: auto;
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   font: var(--text-body);
   transition: transform var(--motion-press-duration);
 }

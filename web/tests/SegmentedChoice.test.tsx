@@ -203,11 +203,11 @@ describe('양식 안의 유형 고르기', () => {
 describe('유형 고르기의 모양(components.md 4절)', () => {
   const styleOf = (element: Element) => getComputedStyle(element)
 
-  it('상자는 높이 48px, 1px 테두리, 모서리 10px, 면 색이고 고른 칸의 바탕을 모서리를 따라 자른다', () => {
+  it('상자는 높이 48px, 1px 테두리, 알약 모양, 면 색이고 고른 칸의 바탕을 모서리를 따라 자른다(시안 C)', () => {
     renderChoice()
     const box = styleOf(group())
     expect(box.minHeight).toBe('var(--size-field)')
-    expect(box.borderRadius).toBe('var(--radius-10)')
+    expect(box.borderRadius).toBe('var(--radius-full)')
     expect(box.backgroundColor).toBe('var(--color-surface)')
     expect(box.overflow).toBe('hidden')
     expect(readCssRule(CSS, '.box')).toContain('border: 1px solid var(--color-border-strong)')
@@ -223,13 +223,15 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     expect(styleOf(group()).gridAutoColumns).toBe('minmax(0, 1fr)')
   })
 
-  it('칸 사이에만 1px 선이 있고 칸에는 모서리가 없다', () => {
+  it('칸 사이 선은 없고, 칸은 상자 안쪽 4px에 그린 알약이다. 투명 테두리라 누르는 영역은 칸 전체 그대로다(시안 C)', () => {
     renderChoice(three)
     for (const radio of screen.getAllByRole('radio')) {
-      expect(styleOf(radio).borderTopWidth.replace('medium', '0px')).toMatch(/^0(px)?$/)
-      expect(styleOf(radio).borderRadius).toBe('0px')
+      expect(styleOf(radio).borderRadius).toBe('var(--radius-full)')
     }
-    expect(readCssRule(CSS, '.option + .option')).toContain('border-inline-start: 1px solid var(--color-border)')
+    const option = readCssRule(CSS, '.option')
+    expect(option).toContain('border: var(--space-4) solid transparent')
+    expect(option).toContain('background-clip: padding-box')
+    expect(readWebFile(CSS)).not.toContain('.option + .option')
   })
 
   it('고른 칸은 옅은 강조 바탕, 강조 글자, 굵은 본문이고 나머지는 보조 글자색, 본문이다', () => {
@@ -261,21 +263,16 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     )
   })
 
-  it('어두운 화면에서는 고른 칸 양옆의 칸 사이 선을 입력칸 테두리 색으로 긋는다(plan-b B-6). 밝은 화면은 그대로다', () => {
+  it('어두운 화면에서는 고른 알약 둘레에 입력칸 테두리 색 1px 선을 긋는다(plan-b B-6, 시안 C). 밝은 화면은 그대로다', () => {
     const css = readWebFile(CSS)
-    const sides = (root: string) =>
-      [
-        `${root} .option[aria-checked='true'] + .option`,
-        `${root} .option + .option[aria-checked='true']`,
-        `${root} .option[aria-current='page'] + .option`,
-        `${root} .option + .option[aria-current='page']`,
-      ].join(',\n')
-    const declaration = ' {\n    border-inline-start-color: var(--color-border-strong);\n  }'
+    const picked = (root: string) =>
+      [`${root} .option[aria-checked='true']`, `${root} .option[aria-current='page']`].join(',\n')
+    const declaration = ' {\n    box-shadow: inset 0 0 0 1px var(--color-border-strong);\n  }'
     expect(css).toContain(
-      `@media (prefers-color-scheme: dark) {\n  ${sides(":root:not([data-theme='light'])").replaceAll('\n', '\n  ')}${declaration}\n}`,
+      `@media (prefers-color-scheme: dark) {\n  ${picked(":root:not([data-theme='light'])").replaceAll('\n', '\n  ')}${declaration}\n}`,
     )
-    expect(css).toContain(`${sides(":root[data-theme='dark']")} {\n  border-inline-start-color: var(--color-border-strong);\n}`)
-    expect(css.match(/border-inline-start-color/g)).toHaveLength(2)
+    expect(css).toContain(`${picked(":root[data-theme='dark']")} {\n  box-shadow: inset 0 0 0 1px var(--color-border-strong);\n}`)
+    expect(css.match(/box-shadow/g)).toHaveLength(2)
   })
 
   it('고른 칸은 누르거나 마우스를 올려도 그대로이고, 칸은 작아지지 않는다. 비활성 모양은 없다', () => {

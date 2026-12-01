@@ -34,7 +34,7 @@
   /* 테두리가 굵어져도 글자가 움직이지 않도록 굵어진 만큼 안쪽 여백을 줄인다 */
   padding: 0 calc(var(--space-12) + 1px - var(--border-width));
   border: var(--border-width) solid var(--border-color);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   background-color: var(--color-surface);
   color: var(--color-text);
   font: var(--text-body);

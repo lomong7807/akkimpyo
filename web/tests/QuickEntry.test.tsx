@@ -69,7 +69,7 @@ describe('하단 탭의 거래 입력 칸(휴대폰 배치)', () => {
     expect(styleOf(within(tabBar()).getByRole('list')).gridAutoColumns).toBe('minmax(0, 1fr)')
   })
 
-  it('44px 강조색 바탕, 모서리 10px, 강조색 위 글자색의 Plus 24px이고 그림자와 글자가 없으며 칸 가운데에 있다', async () => {
+  it('44px 강조색 바탕, 모서리 12px, 강조색 위 글자색의 Plus 24px이고 그림자와 글자가 없으며 칸 가운데에 있다', async () => {
     await openAt('/more')
     const style = styleOf(quickEntry())
     const rule = readCssRule('src/app/TabBar.module.css', '.quickEntry')
@@ -78,7 +78,7 @@ describe('하단 탭의 거래 입력 칸(휴대폰 배치)', () => {
     expect(rule).toContain('height: min(var(--size-quick-entry), 100cqi);')
     expect(style.backgroundColor).toBe('var(--color-accent)')
     expect(style.color).toBe('var(--color-on-accent)')
-    expect(style.borderRadius).toBe('var(--radius-10)')
+    expect(style.borderRadius).toBe('var(--radius-12)')
     expect(readCssRule('src/app/TabBar.module.css', '.quickEntry')).not.toContain('shadow')
     expect(readCssRule('src/app/TabBar.module.css', '.quickEntry')).toContain('place-self: center')
     expect(quickEntry().textContent).toBe('')

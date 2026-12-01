@@ -20,6 +20,6 @@
 /* 입력칸 모양: 칸의 높이와 모서리의 멈춘 막대 */
 .fieldBox {
   height: var(--size-field);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   background-color: var(--color-border);
 }
