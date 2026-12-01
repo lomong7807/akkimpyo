@@ -214,11 +214,30 @@ class SignupTest {
         jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = current_date + 30 where email = ?",
                 EMAIL);
         long usersBefore = users();
+        long consentsBefore = consents();
 
         signup(" MARKER-Signup@Example.COM ", "password2", "다른 사람").assertFieldErrors("email:WITHDRAWAL_PENDING");
         // 형식이 하나라도 틀리면 유예 여부를 알리지 않는다.
         signup(EMAIL, "abc1234", " ").assertFieldErrors("password:INVALID_FORMAT", "displayName:REQUIRED");
         assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
+    }
+
+    /** 동의도 형식 검사에 들어가 허용 목록과 유예 여부보다 먼저 본다(#504, #505). 동의가 맞지 않은 요청에는 유예 여부를 알리지 않는다. */
+    @Test
+    void 탈퇴_유예_중인_이메일이어도_동의가_빠지거나_동의하지_않았으면_동의_오류만_준다() throws Exception {
+        assertThat(signup(EMAIL, PASSWORD, NAME).status()).isEqualTo(201);
+        jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = current_date + 30 where email = ?",
+                EMAIL);
+        long usersBefore = users();
+        long consentsBefore = consents();
+
+        post(body(EMAIL, PASSWORD, NAME, "")).assertFieldErrors("termsAgreed:REQUIRED", "privacyAgreed:REQUIRED",
+                "termsVersion:REQUIRED", "privacyVersion:REQUIRED");
+        post(body(EMAIL, PASSWORD, NAME, consent("true", "false", quoted(TERMS), quoted(PRIVACY))))
+                .assertFieldErrors("privacyAgreed:REQUIRED");
+        assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
     }
 
     /** 허용 목록을 유예 여부보다 먼저 본다. DUPLICATE와 같은 순서다. */
