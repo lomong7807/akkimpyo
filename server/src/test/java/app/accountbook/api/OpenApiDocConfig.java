@@ -67,6 +67,7 @@ class OpenApiDocConfig {
                     .content(new Content().addMediaType(PROBLEM_JSON, new MediaType()
                             .schema(new Schema<>().$ref("#/components/schemas/Problem"))))));
             openApi.getPaths().forEach((path, item) -> item.readOperations().forEach(op -> attach(path, op)));
+            listNullInNullableEnums(openApi);
         };
     }
 
@@ -108,6 +109,46 @@ class OpenApiDocConfig {
         }
         Stream.of(schema.getAllOf(), schema.getOneOf(), schema.getAnyOf()).filter(Objects::nonNull)
                 .forEach(parts -> parts.forEach(part -> require(part, schemas, seen)));
+    }
+
+    /**
+     * type이 null을 허용하는 enum은 목록에도 null을 넣는다. 목록에 null이 없으면 엄격한 JSON Schema 검사기가 null 값을 거절한다.
+     * 스키마와 동작의 매개변수·요청·응답에서 닿는 모든 스키마에 적용한다. null을 허용하지 않는 enum은 그대로 둔다.
+     */
+    @SuppressWarnings("rawtypes")
+    private static void listNullInNullableEnums(OpenAPI openApi) {
+        openApi.getComponents().getSchemas().values().forEach(OpenApiDocConfig::listNull);
+        openApi.getPaths().values().forEach(item -> item.readOperations().forEach(op -> {
+            if (op.getParameters() != null) {
+                op.getParameters().forEach(parameter -> listNull(parameter.getSchema()));
+            }
+            if (op.getRequestBody() != null && op.getRequestBody().getContent() != null) {
+                op.getRequestBody().getContent().values().forEach(media -> listNull(media.getSchema()));
+            }
+            op.getResponses().values().stream().filter(response -> response.getContent() != null)
+                    .forEach(response -> response.getContent().values().forEach(media -> listNull(media.getSchema())));
+        }));
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void listNull(Schema schema) {
+        if (schema == null) {
+            return;
+        }
+        if (schema.getEnum() != null && schema.getTypes() != null && schema.getTypes().contains("null")
+                && !schema.getEnum().contains(null)) {
+            schema.addEnumItemObject(null);
+        }
+        if (schema.getProperties() != null) {
+            ((Map<String, Schema>) schema.getProperties()).values().forEach(OpenApiDocConfig::listNull);
+        }
+        listNull(schema.getItems());
+        listNull(schema.getNot());
+        if (schema.getAdditionalProperties() instanceof Schema<?> values) {
+            listNull(values);
+        }
+        Stream.of(schema.getAllOf(), schema.getOneOf(), schema.getAnyOf(), schema.getPrefixItems())
+                .filter(Objects::nonNull).forEach(parts -> ((List<Schema>) parts).forEach(OpenApiDocConfig::listNull));
     }
 
     /** 표의 조건으로 붙는 오류 응답(ADR 003 결정 7). 동작에 어노테이션으로 적은 것은 그대로 둔다. */
