@@ -158,6 +158,21 @@ class TransactionListPlanTest {
         } catch (Exception e) {
             out.append(" | 표본 실패 ").append(e);
         }
+        try (Connection c = dataSource.getConnection(); var st = c.createStatement(); ResultSet rs = st.executeQuery("""
+                select count(*) filter (where backend_type = 'client backend'),
+                       count(*) filter (where state = 'idle in transaction'),
+                       coalesce(round(extract(epoch from max(clock_timestamp() - xact_start)))::bigint, -1),
+                       coalesce(max(age(backend_xmin)), -1),
+                       (select count(*) from pg_locks where not granted)
+                from pg_stat_activity where pid <> pg_backend_pid()
+                """)) {
+            rs.next();
+            out.append(" || 연결=").append(rs.getLong(1)).append(" idle_in_tx=").append(rs.getLong(2))
+                    .append(" 가장_오랜_트랜잭션=").append(rs.getLong(3)).append("s xmin_age=").append(rs.getLong(4))
+                    .append(" 기다리는_잠금=").append(rs.getLong(5));
+        } catch (Exception e) {
+            out.append(" || 요약 실패 ").append(e);
+        }
         diag("표본 " + out);
     }
 
@@ -203,7 +218,7 @@ class TransactionListPlanTest {
         diag("시작 " + no + " 앞 테스트 끝에서 " + (lastEnd == 0 ? -1 : (start - lastEnd) / 1_000_000) + "ms");
         startSampler();
         tableStats("전");
-        if (no % 2 == 1 && no > 1) {
+        if (Boolean.getBoolean("plan.forceVacuum") && no % 2 == 1 && no > 1) {
             long t = System.nanoTime();
             try (Connection c = dataSource.getConnection(); var st = c.createStatement()) {
                 c.setAutoCommit(true);
