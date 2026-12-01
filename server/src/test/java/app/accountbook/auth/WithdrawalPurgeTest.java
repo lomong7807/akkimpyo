@@ -93,7 +93,7 @@ class WithdrawalPurgeTest {
     private final List<UUID> ledgerIds = new ArrayList<>();
     private CompletableFuture<WithdrawalPurge.Result> purge;
 
-    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 재설정 토큰, 계열과 사용자 순이다. */
+    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 재설정 토큰, 동의 기록, 계열과 사용자 순이다. */
     @AfterEach
     void deleteCommittedRows() {
         if (purge != null) {
@@ -110,6 +110,7 @@ class WithdrawalPurgeTest {
         }
         userIds.forEach(userId -> {
             jdbc.update("delete from password_reset_token where user_id = ?", userId);
+            jdbc.update("delete from user_consent where user_id = ?", userId);
             RefreshTokenRows.deleteUser(jdbc, userId);
         });
     }
@@ -133,7 +134,7 @@ class WithdrawalPurgeTest {
 
     /**
      * 변경 이력 → 거래(라인은 FK cascade) → 계좌 → 카테고리(하위 먼저) → 구성원 → 장부, 그다음 refresh 토큰과 계열, 비밀번호
-     * 재설정 토큰(FK cascade 없음), 마지막으로 사용자다.
+     * 재설정 토큰, 가입 때 넣은 약관 동의 기록(FK cascade 없음), 마지막으로 사용자다. 처리방침상 동의 기록은 탈퇴 때 지운다.
      * 지운 뒤 information_schema의 FK 목록을 돌며 사용자와 장부를 가리키는 행이 어느 표에도 없는지 본다.
      */
     @Test
@@ -161,6 +162,7 @@ class WithdrawalPurgeTest {
         assertThat(count("change_log", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(5);
         assertThat(families).as("지우기 전").hasSize(2);
         assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
+        assertThat(count("user_consent", "user_id", user.getId())).as("지우기 전: 이용약관과 개인정보 처리방침").isEqualTo(2);
 
         try (CapturedLogs logs = CapturedLogs.start()) {
             purgeAt(NEXT_DAY).run();
@@ -171,8 +173,10 @@ class WithdrawalPurgeTest {
 
         List<Reference> toUser = references("users");
         assertThat(toUser).extracting(Reference::table)
-                .contains("ledger_member", "transaction", "refresh_token_family", "password_reset_token");
+                .contains("ledger_member", "transaction", "refresh_token_family", "password_reset_token",
+                        "user_consent");
         toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
+        assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
         List<Reference> toLedger = references("ledger");
         assertThat(toLedger).extracting(Reference::table)
                 .contains("ledger_member", "account", "category", "transaction", "change_log");

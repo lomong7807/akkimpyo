@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 탈퇴 유예가 끝난 계정의 영구 삭제(#506, F-020, P-110)에서 user가 맡는 부분. 예약 작업(auth의 WithdrawalPurge)이 계정마다
- * 트랜잭션 하나를 열고 {@link #lockDue}, {@link #deleteLedgers}, refresh·재설정 토큰 행 삭제, {@link #delete} 순으로 부른다.
+ * 트랜잭션 하나를 열고 {@link #lockDue}, {@link #deleteLedgers}, refresh·재설정 토큰 행 삭제, {@link #delete}(동의 기록과
+ * 사용자 행) 순으로 부른다.
  * 트랜잭션을 열지 않고 부른 쪽의 트랜잭션에 참여한다.
  */
 @Component
@@ -21,10 +22,12 @@ public class WithdrawnUsers {
 
     private final UserRepository userRepository;
     private final LedgerPurge ledgerPurge;
+    private final UserConsents consents;
 
-    WithdrawnUsers(UserRepository userRepository, LedgerPurge ledgerPurge) {
+    WithdrawnUsers(UserRepository userRepository, LedgerPurge ledgerPurge, UserConsents consents) {
         this.userRepository = userRepository;
         this.ledgerPurge = ledgerPurge;
+        this.consents = consents;
     }
 
     /** 마지막 취소 가능일이 {@code today}(서울 날짜)보다 앞인 사용자. 마지막 날 당일은 아직 대상이 아니다. 오래된 순이다. */
@@ -58,8 +61,12 @@ public class WithdrawnUsers {
         due.ledgerIds().forEach(ledgerPurge::purge);
     }
 
-    /** 사용자 행을 지운다. 그 사용자를 가리키는 행(장부 구성원, refresh 계열)을 먼저 지운 뒤에 부른다. */
+    /**
+     * 사용자의 동의 기록(#504)을 지우고 사용자 행을 지운다. 처리방침상 동의 기록은 탈퇴 때 지운다. 그 사용자를 가리키는 다른
+     * 행(장부 구성원, refresh 계열, 재설정 토큰)을 먼저 지운 뒤에 부른다.
+     */
     public void delete(DueWithdrawal due) {
+        consents.deleteOf(due.userId());
         if (userRepository.deleteWithdrawn(due.userId()) != 1) {
             throw new IllegalStateException("withdrawn user not found: " + due.userId());
         }

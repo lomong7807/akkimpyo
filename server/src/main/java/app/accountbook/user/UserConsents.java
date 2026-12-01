@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 /**
  * 가입의 약관 동의(#504, F-004, P-112). 입력을 지금 버전과 대 보고, 가입 트랜잭션 안에서 두 문서의 동의 기록을 넣는다.
  * 기록이 없는 계정(이 기능보다 먼저 가입한 계정)도 로그인과 이용은 막지 않으므로 기록을 읽어 판단하는 곳은 없다.
+ * 기록은 탈퇴 영구 삭제(#506) 때 사용자 행보다 먼저 지운다.
  */
 @Component
 class UserConsents {
@@ -42,6 +43,14 @@ class UserConsents {
     void record(UUID userId, Instant agreedAt) {
         insert(userId, ConsentKind.TERMS, current.termsVersion(), agreedAt);
         insert(userId, ConsentKind.PRIVACY, current.privacyVersion(), agreedAt);
+    }
+
+    /**
+     * 사용자의 동의 기록을 모두 지운다. 탈퇴 영구 삭제(#506)가 같은 트랜잭션에서 사용자 행을 지우기 바로 전에 부른다.
+     * 처리방침상 동의 기록은 탈퇴 때 지운다. FK가 기본 동작(거절)이라 남아 있으면 사용자 행을 지울 수 없다.
+     */
+    void deleteOf(UUID userId) {
+        jdbc.sql("delete from user_consent where user_id = :userId").param("userId", userId).update();
     }
 
     private void insert(UUID userId, ConsentKind kind, String version, Instant agreedAt) {

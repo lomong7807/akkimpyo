@@ -111,7 +111,7 @@ class ServiceMethodInventoryTest {
             "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
                     + "없다",
             "WithdrawnUsers.delete",
-            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"))
+            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자의 동의 기록과 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
