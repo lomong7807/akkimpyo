@@ -1,3 +1,4 @@
+import { AmountRowSkeleton } from '../../components/AmountRow'
 import Card from '../../components/Card'
 import { MonthNavigationSpace } from '../../components/MonthNavigationSpace'
 import { SegmentedLinksSpace } from '../../components/SegmentedLinksSpace'
@@ -14,14 +15,8 @@ export default function TransactionListSkeleton() {
       <div className={styles.totalsCard}>
         <Card>
           <div className={styles.totals}>
-            <div className={`${styles.total} ${styles.totalSkeleton}`}>
-              <SkeletonBar kind="name" text="body" />
-              <SkeletonBar kind="amount" text="title" />
-            </div>
-            <div className={`${styles.total} ${styles.totalSkeleton}`}>
-              <SkeletonBar kind="name" text="body" />
-              <SkeletonBar kind="amount" text="title" />
-            </div>
+            <AmountRowSkeleton weight="total" wrap="fit" nameTone="secondary" className={`${styles.total} ${styles.totalSkeleton}`} />
+            <AmountRowSkeleton weight="total" wrap="fit" nameTone="secondary" className={`${styles.total} ${styles.totalSkeleton}`} />
           </div>
         </Card>
       </div>

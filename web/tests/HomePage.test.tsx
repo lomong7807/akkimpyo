@@ -26,7 +26,7 @@ import {
 } from './support/transactionScreen'
 import { TRANSACTION_LIST_STALE_MS } from '../src/features/transactions/transactionListQueries'
 import { monthOf, today } from '../src/lib/calendarDate'
-import { resetViewport, setViewportWidth } from './support/viewport'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
 /* C-01 홈(1A 최소판, #90). 목록 API(#15)와 계좌 목록(#13)은 가짜 서버가 계약대로 답한다. */
@@ -113,6 +113,18 @@ const accountsRegion = () => region('계좌 잔액')
 const recentRegion = () => region('최근 거래')
 const addressOf = ({ router }: Opened) => router.state.location.pathname + router.state.location.search
 const styleOf = (element: Element) => getComputedStyle(element)
+const oneLineInput = () => within(main()).getByRole<HTMLInputElement>('textbox', { name: '한 줄 입력' })
+/** 홈 구역들을 담은 그리드 */
+const homeGrid = () => main().querySelector<HTMLElement>('[class*="home"]')!
+/** 그리드 영역 이름들(여러 줄로 쓴 값을 한 줄로) */
+const areasOf = (grid: Element) => getComputedStyle(grid).gridTemplateAreas.replace(/\s+/g, ' ')
+
+/** `elements`가 문서에서 이 순서로 놓였는지(키보드와 화면 읽기 순서) */
+function inDocumentOrder(elements: Element[]): boolean {
+  return elements.every(
+    (each, index) => index === 0 || (elements[index - 1].compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  )
+}
 const tabBar = () => document.querySelector<HTMLElement>('[class*="tabBar"]')!
 const sidebar = () => document.querySelector<HTMLElement>('[class*="sidebar"]')!
 
@@ -208,15 +220,35 @@ describe('주소와 공통 틀', () => {
     expect(addressOf(opened)).toBe('/home')
   })
 
-  it('구역 순서는 한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래다(예산, 이벤트, 확인할 거래는 2·3단계라 없다)', async () => {
+  it('휴대폰 배치의 구역 순서는 이번 달 합계, 한 줄 입력, 계좌 잔액, 최근 거래다(시안 D D-1, #526. 예산, 이벤트, 확인할 거래는 2·3단계라 없다)', async () => {
     putTransactions()
     await openHome()
     const headings = within(main()).getAllByRole('heading', { level: 2 })
     expect(headings.map((each) => each.textContent)).toEqual(['11월 합계', '계좌 잔액', '최근 거래'])
-    // 입력칸은 한 줄 입력 하나이고 맨 위 구역이다(C-01 (1), #233)
-    const [oneLine] = within(main()).getAllByRole('textbox')
-    expect(within(main()).getAllByRole('textbox')).toEqual([within(main()).getByRole('textbox', { name: '한 줄 입력' })])
-    expect(oneLine.compareDocumentPosition(headings[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // 입력칸은 한 줄 입력 하나다(C-01 (1), #233). 보이는 순서와 키보드·화면 읽기 순서가 같다(DOM 순서)
+    expect(within(main()).getAllByRole('textbox')).toEqual([oneLineInput()])
+    expect(inDocumentOrder([headings[0], oneLineInput(), headings[1], headings[2]])).toBe(true)
+  })
+
+  it('넓은 화면의 구역 순서는 한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래 그대로다(guide 9.2, owner 결정 10)', async () => {
+    installMatchMedia(1280)
+    putTransactions()
+    await openHome()
+    const headings = within(main()).getAllByRole('heading', { level: 2 })
+    expect(headings.map((each) => each.textContent)).toEqual(['11월 합계', '계좌 잔액', '최근 거래'])
+    expect(inDocumentOrder([oneLineInput(), headings[0], headings[1], headings[2]])).toBe(true)
+  })
+
+  it('보기 전용은 어느 폭이든 한 줄 입력이 없고 이번 달 합계가 맨 위다', async () => {
+    const viewport = installMatchMedia(390)
+    asViewer()
+    putTransactions()
+    await openHome()
+    for (const width of [390, 1280]) {
+      act(() => viewport.resizeTo(width))
+      expect(within(main()).queryByRole('textbox')).toBeNull()
+      expect(homeGrid().firstElementChild!.contains(totalsRegion())).toBe(true)
+    }
   })
 })
 
@@ -804,15 +836,12 @@ describe('최근 거래(F-113)', () => {
 })
 
 describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
-  /** 한 줄 입력 카드, 이번 달 합계, 계좌 잔액, 최근 거래 */
-  const cards = () => [
-    within(main()).getByRole('textbox', { name: '한 줄 입력' }).closest('[class*="card"]')!,
-    totalsRegion(),
-    accountsRegion(),
-    recentRegion(),
-  ]
+  /** 이번 달 합계, 계좌 잔액, 최근 거래 */
+  const cards = () => [totalsRegion(), accountsRegion(), recentRegion()]
+  /** 한 줄 입력을 감싼 면. 넓은 화면은 흰 카드이고 휴대폰 배치는 면이 없다 */
+  const oneLineSurface = () => oneLineInput().closest<HTMLElement>('[class*="card"]')!
 
-  it('한 줄 입력, 계좌 잔액, 최근 거래는 흰 카드, 이번 달 합계는 강조 바탕 카드(시안 C, guide 2.2, #466)이고 선이 없다', async () => {
+  it('계좌 잔액, 최근 거래는 흰 카드, 이번 달 합계는 강조 바탕 카드(시안 C, guide 2.2, #466)이고 선이 없다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
@@ -824,25 +853,60 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
       expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
       expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
     }
-    // 한 줄 입력 카드는 머리가 없다(입력칸 이름이 머리를 대신한다)
-    expect(cards()[0].tagName).toBe('DIV')
-    expect(cards()[0].querySelector('h2')).toBeNull()
     expect(readWebFile(CSS)).not.toMatch(/border(-top|-bottom)?:/)
     // 강조 바탕 카드 안에는 --color-border-strong 선을 두지 않는다(대비 3.06 / 2.65, guide 2.2)
     expect(readWebFile(CSS)).not.toContain('--color-border-strong')
   })
 
-  it('휴대폰 배치는 네 카드가 한 줄로 이어지고 카드 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
+  it('휴대폰 배치의 한 줄 입력은 카드 면(바탕·그림자·안쪽 여백) 없이 입력 줄 하나다. 이름, 입력칸, "입력", 도움말은 그대로다(시안 D D-1, #526)', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
-    const home = main().querySelector('[class*="home"]')!
+    const surface = oneLineSurface()
+    expect(styleOf(surface).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(styleOf(surface).boxShadow).toBe('none')
+    for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
+      expect(styleOf(surface)[`padding${side}`]).toMatch(/^0(px)?$/)
+    }
+    // 머리가 없다(입력칸 이름이 머리를 대신한다)
+    expect(surface.querySelector('h2')).toBeNull()
+    const scope = within(surface)
+    expect(scope.getByText('한 줄 입력').tagName).toBe('LABEL')
+    expect(scope.getByText('예: 점심 12000')).toBeTruthy()
+    expect(scope.getByRole('textbox', { name: '한 줄 입력' })).toBeTruthy()
+    expect(scope.getByRole('button', { name: '입력' })).toBeTruthy()
+    // 새 값을 만들지 않는다: 면을 없애기만 하고 색·간격 값은 쓰지 않는다
+    const rule = readCssRule(CSS, '.oneLine > div')
+    expect(rule).not.toMatch(/var\(--/)
+  })
+
+  it('넓은 화면의 한 줄 입력은 흰 카드 그대로다(guide 9.2)', async () => {
+    putTransactions()
+    await openHome()
+    setViewportWidth(1280)
+    const surface = oneLineSurface()
+    expect(surface.tagName).toBe('DIV')
+    expect(surface.querySelector('h2')).toBeNull()
+    expect(styleOf(surface).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(surface).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(surface).boxShadow).toBe('var(--shadow-card)')
+    // jsdom은 한 줄로 쓴 padding의 var()를 계산하지 못한다. 안쪽 여백을 지우는 규칙이 휴대폰 배치에만 있는지 글자로 본다
+    expect(readWebFile(CSS)).toMatch(/@media \(width < 1024px\) \{\s*\.oneLine > div \{/)
+    expect(readWebFile(CSS).match(/\.oneLine > div/g)).toHaveLength(1)
+  })
+
+  it('휴대폰 배치는 네 구역이 한 줄로 이어지고 구역 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
+    putTransactions()
+    await openHome()
+    setViewportWidth(390)
+    const home = homeGrid()
     expect(styleOf(home).display).toBe('grid')
     expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 1fr)')
     expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
-    // 같은 칸의 두 카드 사이는 카드의 12px이다
-    expect(accountsRegion().previousElementSibling).toBe(totalsRegion())
-    expect(readCssRule(CARD_CSS, '.card + .card')).toContain('margin-top: var(--space-12);')
+    // 구역마다 그리드 칸 하나이고 그 사이가 그리드의 12px이다. 카드끼리 맞닿지 않아 카드의 사이 여백이 더해지지 않는다
+    expect(home.children).toHaveLength(4)
+    for (const card of cards()) expect(card.parentElement!.parentElement).toBe(home)
+    for (const card of cards()) expect(card.previousElementSibling).toBeNull()
     // 화면 끝까지 넓히지 않는다
     expect(readCssRule(CSS, '.home')).not.toContain('margin')
     expect(readWebFile(CSS)).not.toMatch(/--bleed|--inset/)
@@ -858,25 +922,60 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
   })
 
   it('넓은 화면은 한 줄 입력 카드(전체 폭) 아래 두 칸이다: 칸 사이 12px을 뺀 폭을 2:3으로 나누고 함께 스크롤한다', async () => {
+    installMatchMedia(1280)
     putTransactions()
     await openHome()
     setViewportWidth(1280)
-    const home = main().querySelector('[class*="home"]')!
+    const home = homeGrid()
     expect(styleOf(home).display).toBe('grid')
     expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 3fr)')
     expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
-    const [oneLine, left, right] = [...home.children]
-    expect(within(oneLine as HTMLElement).getByRole('textbox', { name: '한 줄 입력' })).toBeTruthy()
-    expect(styleOf(oneLine).gridColumn).toBe('1 / -1')
-    expect(within(left as HTMLElement).getAllByRole('heading', { level: 2 }).map((each) => each.textContent)).toEqual([
-      '11월 합계',
-      '계좌 잔액',
-    ])
-    expect(within(right as HTMLElement).getAllByRole('heading', { level: 2 }).map((each) => each.textContent)).toEqual([
-      '최근 거래',
-    ])
-    expect(styleOf(left).overflowY).not.toBe('auto')
-    expect(styleOf(right).overflowY).not.toBe('auto')
+    // 왼쪽 칸은 합계 아래 계좌 잔액, 오른쪽 칸은 최근 거래다. 마지막 줄(1fr)이 최근 거래의 남는 높이를 받아 합계 줄이 늘지 않는다
+    expect(areasOf(home)).toBe("'oneLine oneLine' 'totals recent' 'accounts recent'")
+    expect(styleOf(home).gridTemplateRows).toBe('auto auto 1fr')
+    expect(styleOf(home).alignItems).toBe('start')
+    const areaOf = (element: Element) => {
+      const cell = [...home.children].find((child) => child.contains(element))!
+      return styleOf(cell).gridArea
+    }
+    expect(areaOf(oneLineInput())).toBe('oneLine')
+    expect(areaOf(totalsRegion())).toBe('totals')
+    expect(areaOf(accountsRegion())).toBe('accounts')
+    expect(areaOf(recentRegion())).toBe('recent')
+    for (const cell of home.children) expect(styleOf(cell).overflowY).not.toBe('auto')
+  })
+
+  it('넓은 화면의 보기 전용은 한 줄 입력 줄 없이 합계·계좌 잔액과 최근 거래 두 칸이다', async () => {
+    installMatchMedia(1280)
+    asViewer()
+    putTransactions()
+    await openHome()
+    setViewportWidth(1280)
+    expect(areasOf(homeGrid())).toBe("'totals recent' 'accounts recent'")
+    expect(styleOf(homeGrid()).gridTemplateRows).toBe('auto 1fr')
+  })
+
+  it('입력하는 중에 폭이 바뀌어도 쓴 글과 초점이 그대로이고, 구역 순서는 바뀐 폭의 순서를 따른다(#526)', async () => {
+    const viewport = installMatchMedia(390)
+    putTransactions()
+    const { user } = await openHome()
+    const input = oneLineInput()
+    await user.click(input)
+    await user.keyboard('점심 12000')
+    const totalsHeading = () => within(main()).getByRole('heading', { level: 2, name: /월 합계$/ })
+    const accountsHeading = () => within(main()).getByRole('heading', { level: 2, name: '계좌 잔액' })
+
+    act(() => viewport.resizeTo(1280))
+    expect(oneLineInput()).toBe(input)
+    expect(input.value).toBe('점심 12000')
+    expect(document.activeElement).toBe(input)
+    expect(inDocumentOrder([input, totalsHeading(), accountsHeading()])).toBe(true)
+
+    act(() => viewport.resizeTo(390))
+    expect(oneLineInput()).toBe(input)
+    expect(input.value).toBe('점심 12000')
+    expect(document.activeElement).toBe(input)
+    expect(inDocumentOrder([totalsHeading(), input, accountsHeading()])).toBe(true)
   })
 
   it('넓은 화면에서 한 줄 입력 카드 안의 입력 줄은 35rem까지다(plan-b 6.1)', async () => {

@@ -13,6 +13,7 @@ import { problem } from './support/problem'
 import { holdClock, passTime } from './support/testClock'
 import { id, LEDGER, openApp, resetGlobals, settle, startServer, type Opened } from './support/transactionScreen'
 import { resetViewport, setViewportWidth } from './support/viewport'
+import { readWebFile } from './support/webFile'
 
 /*
  * E-01 월별 통계(#242, F-301, E 공통). 계산은 서버가 한다(P-205, #16 응답 계약). 카테고리 이름은 카테고리 목록(#34)에서 찾는다.
@@ -722,11 +723,16 @@ describe('불러오는 중', () => {
     const [spending, figures, top] = [...bones.children]
     expect(styleOf(spending).backgroundColor).toBe('var(--color-accent-weak)')
     expect(spending.querySelectorAll('[class*="hero"]')).toHaveLength(1)
-    expect(spending.querySelectorAll('[class*="skeletonTrack"]')).toHaveLength(1)
+    expect(spending.querySelectorAll('[class*="stackedBar"]')).toHaveLength(1)
     expect(figures.querySelectorAll('[class*="totals"] > div')).toHaveLength(2)
     expect(top.querySelectorAll('[class*="skeletonRow"]')).toHaveLength(3)
+    expect(top.querySelectorAll('[class*="skeletonRow"] > [class*="gauge"]')).toHaveLength(3)
     slow.answer(HttpResponse.json(statsOf('2026-11')))
     await untilContent()
+  })
+
+  it('막대·게이지 뼈대는 공통 Skeleton 모양을 쓰고 화면 CSS가 따로 그리지 않는다(#497)', () => {
+    expect(readWebFile('src/features/stats/MonthlyStats.module.css')).not.toMatch(/\.skeletonTrack|\.skeletonGauge|--size-stacked-bar|--size-gauge/)
   })
 })
 

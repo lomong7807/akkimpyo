@@ -40,13 +40,14 @@
 ### 런북 2번: 쓰기를 막는다
 
 ```
-systemctl stop akkimpyo-backup.timer akkimpyo-deploy.timer
+systemctl stop akkimpyo-backup.timer
+akkimpyo-deploy --cancel                         # 대기 중인 배포가 있을 때만. 없으면 '대기 중인 배포가 없다'로 끝난다
 flock --nonblock /var/lib/akkimpyo-deploy/lock true && echo '돌고 있는 배포가 없다'
 systemctl is-active akkimpyo-backup.service      # inactive나 failed면 돌고 있지 않다
 docker stop akkimpyo-server-1
 ```
 
-- 앞 두 줄과 `is-active`는 `deploy/deploy.md`와 같은 형태다(확인). 백업은 작업 폴더의 `lock`으로 겹치지 않게 돈다(확인, `deploy/bin/backup`). `docker stop`으로 앱을 멈추는 것은 추정이다. 프록시는 그대로 두면 `/api` 요청이 502가 된다(추정).
+- 배포 타이머는 없다(#52). `--cancel`, `flock`, `is-active` 줄은 `deploy/deploy.md` '운영'과 같은 형태다(확인). 백업은 작업 폴더의 `lock`으로 겹치지 않게 돈다(확인, `deploy/bin/backup`). `docker stop`으로 앱을 멈추는 것은 추정이다. 프록시는 그대로 두면 `/api` 요청이 502가 된다(추정).
 - `akkimpyo-backup-check.timer`는 멈추지 않는다(런북 2번).
 
 ### 런북 3번: 지금 상태를 남긴다 (추정)
@@ -85,14 +86,13 @@ ssh <서버> "sudo docker exec -i akkimpyo-db-1 pg_restore --exit-on-error -U po
 
 ### 런북 10번: 서비스를 연다
 
-순서를 지킨다(런북 10번, 확인). 백업을 먼저 한 번 돌리고, 백업 타이머를 켜고, main의 `deploy/production.env`가 지금 도는 이미지와 같은지 본 뒤 배포 타이머를 마지막에 켠다.
+순서를 지킨다(런북 10번, 확인). 백업을 먼저 한 번 돌리고, 백업 타이머를 켠다. 배포에는 다시 켤 타이머가 없다(#52). 지금 도는 버전을 보고, 다른 버전이 필요하면 그때 배포 명령을 실행한다.
 
 ```
 systemctl start akkimpyo-backup.service          # 끝날 때까지 기다린다
 cat /var/lib/akkimpyo-backup/last-success
 systemctl start akkimpyo-backup.timer
-tail -n 1 /var/lib/akkimpyo-deploy/history       # main의 배포 파일과 digest를 대조한다
-systemctl start akkimpyo-deploy.timer
+akkimpyo-deploy                                  # 인자 없이: 지금 도는 digest와 최근 이력
 ```
 
 `akkimpyo-backup.service`는 `Type=oneshot`이다(확인). 그래서 `systemctl start`는 백업이 끝날 때까지 돌아오지 않는다(추정).

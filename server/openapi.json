@@ -307,6 +307,64 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/auth/withdrawal" : {
+      "post" : {
+        "operationId" : "withdraw",
+        "parameters" : [ {
+          "description" : "화면이 보낸 요청이라는 표시. 값은 보지 않는다",
+          "in" : "header",
+          "name" : "X-Akkimpyo-Client",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/Error429"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/v1/ledgers/{ledgerId}/accounts" : {
       "get" : {
         "operationId" : "listAccounts",
@@ -2094,6 +2152,33 @@
         },
         "tags" : [ "me-controller" ]
       }
+    },
+    "/api/v1/me/withdrawal" : {
+      "get" : {
+        "operationId" : "getWithdrawalPreview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      }
     }
   },
   "components" : {
@@ -2275,6 +2360,23 @@
           }
         },
         "required" : [ "balance", "hidden", "id", "name", "openingBalance", "openingDate", "type" ]
+      },
+      "AffectedLedger" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "memberCount", "name" ]
       },
       "CategoryChild" : {
         "type" : "object",
@@ -2929,7 +3031,7 @@
           },
           "refundKind" : {
             "type" : [ "string", "null" ],
-            "enum" : [ "REFUND", "REIMBURSEMENT" ]
+            "enum" : [ "REFUND", "REIMBURSEMENT", null ]
           },
           "status" : {
             "type" : "string",
@@ -3044,7 +3146,7 @@
           "refundKind" : {
             "type" : [ "string", "null" ],
             "description" : "지출에만. 없으면 저장된 값을 두고, null이면 일반 지출",
-            "enum" : [ "REFUND", "REIMBURSEMENT" ]
+            "enum" : [ "REFUND", "REIMBURSEMENT", null ]
           },
           "toAccountId" : {
             "type" : "string",
@@ -3097,6 +3199,49 @@
           }
         },
         "required" : [ "hidden" ]
+      },
+      "WithdrawalPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "blockingLedgers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLedger"
+            }
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "soloLedgers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AffectedLedger"
+            }
+          }
+        },
+        "required" : [ "blockingLedgers", "lastDay", "soloLedgers" ]
+      },
+      "WithdrawalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string",
+            "format" : "password",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "password" ]
+      },
+      "WithdrawalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "lastDay" ]
       },
       "YearlyStatsResponse" : {
         "type" : "object",

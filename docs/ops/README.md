@@ -1,7 +1,7 @@
 # 운영 문서
 
 - 상태: 안(2026-11-30, devops). [#54](https://github.com/lomong7807/akkimpyo/issues/54)의 문서다.
-- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. `deploy/production.env`는 main에 아직 없다(첫 배포 PR이 만든다).
+- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. 배포 방식은 2026-12-01에 바뀌었다(#52): owner가 서버에서 버전을 골라 명령할 때만 배포한다([deploy.md](deploy.md)).
 - 서버는 "춘천 리전 VM"이라고만 쓴다. 서버 IP, 주소 후보, 이메일, 비밀값은 적지 않는다. 예시는 `example.com`과 `<...>` 자리 표시만 쓴다.
 
 ## 표기
@@ -17,7 +17,7 @@
 
 | 문서 | 다루는 것 |
 |---|---|
-| [deploy.md](deploy.md) | 배포 PR 만들기, 머지 뒤 일어나는 일, 되돌리기, 마이그레이션 규칙, service worker 긴급 끄기, 배포 뒤 확인 |
+| [deploy.md](deploy.md) | 배포할 버전 고르기, 서버에서 배포 명령 실행, `yes` 뒤 일어나는 일, 되돌리기, 마이그레이션 규칙, service worker 긴급 끄기, 배포 뒤 확인 |
 | [backup-restore.md](backup-restore.md) | 백업의 종류와 한계, 보관, 복원 때 서버에서 할 일, 백업 고르기, 복원 훈련 |
 | [monitoring.md](monitoring.md) | 텔레그램 알림과 받았을 때 할 일, 아직 없는 감시 |
 | [secrets.md](secrets.md) | 비밀값의 이름과 위치, 바꾸는 절차, 새었을 때 |
@@ -27,7 +27,8 @@
 
 원본은 아래 파일이다. 이 디렉터리의 문서는 원본을 옮겨 적지 않고 링크한다. 서로 다르면 원본이 맞다.
 
-- 배포: [`deploy/deploy.md`](../../deploy/deploy.md), [`deploy/bin/deploy`](../../deploy/bin/deploy), 배포 PR 양식 [`.github/PULL_REQUEST_TEMPLATE/deploy.md`](../../.github/PULL_REQUEST_TEMPLATE/deploy.md)
+- 배포: [`deploy/deploy.md`](../../deploy/deploy.md), [`deploy/bin/deploy`](../../deploy/bin/deploy)(서버의 `akkimpyo-deploy` 명령), [`deploy/systemd/akkimpyo-deploy.service`](../../deploy/systemd/akkimpyo-deploy.service)
+- 메타데이터 차단: [`deploy/bin/block-metadata`](../../deploy/bin/block-metadata), [`deploy/systemd/akkimpyo-block-metadata.service`](../../deploy/systemd/akkimpyo-block-metadata.service)
 - 백업: [`deploy/backup.md`](../../deploy/backup.md), [`docs/db/backup-restore.md`](../db/backup-restore.md), [`docs/db/restore-runbook.md`](../db/restore-runbook.md)
 - 결정: [ADR 005](../adr/005-deployment-topology.md)(배포 구성), [ADR 008](../adr/008-backup-restore.md)(백업·복원), [`docs/db/migration-standards.md`](../db/migration-standards.md)
 
@@ -58,11 +59,22 @@ flowchart LR
 
 | 누구 | 하는 것 | 하지 않는 것 |
 |---|---|---|
-| owner | 배포 PR 머지, 서버 접속과 설치, 비밀값 넣기와 바꾸기, 복원과 복원 훈련, 운영 DB를 고치는 일의 승인 | — |
-| devops(봇) | 배포 PR과 이 문서 준비, 알림 해석 돕기 | 서버 접속, 클라우드 명령, 배포 workflow 실행, 머지 |
+| owner | 배포할 버전을 골라 서버에서 배포 명령 실행(`sudo akkimpyo-deploy`), 서버 접속과 설치, 비밀값 넣기와 바꾸기, 복원과 복원 훈련, 운영 DB를 고치는 일의 승인 | — |
+| devops(봇) | 이 문서와 배포 스크립트 준비, 배포할 버전의 정보(커밋, digest, 마이그레이션) 정리, 알림 해석 돕기 | 서버 접속, 클라우드 명령, 배포 명령 실행, 머지 |
 | 다른 봇 | 이슈와 PR | 서버, 비밀값, 운영 DB |
-| CI(GitHub Actions) | 이미지 빌드(`image.yml`), 배포 PR 검사(`deploy-pr.yml`), 테스트 | 서버에 배포하지 않는다. 서버가 main을 가져간다(pull 방식) |
-| 서버(타이머) | main의 `deploy/production.env`를 보고 교체, 매일 백업, 무소식 점검 | 레포에 쓰지 않는다(배포 키는 읽기 전용) |
+| CI(GitHub Actions) | main 머지 때 이미지 빌드·푸시(`image.yml`), 테스트 | 배포하지 않는다. main 머지는 배포를 일으키지 않고, 배포 workflow는 없다. 서버에 접속하지 않는다 |
+| 서버(배포 명령) | owner가 실행했을 때만: main 커밋과 이미지 확인, owner의 `yes`, 미리 알림, 10분 뒤 교체 | 레포에 쓰지 않는다(배포 키는 읽기 전용) |
+| 서버(타이머·서비스) | 매일 백업, 무소식 점검, Docker가 뜰 때 메타데이터 차단 규칙 넣기 | 배포하지 않는다(배포 타이머는 없다) |
+
+## 보관 기간
+
+| 무엇 | 어디 | 기간 | 근거 |
+|---|---|---|---|
+| 프록시 접근 로그(IP 포함) | 프록시 볼륨의 `/data/access-log/` | 최대 14일 | owner 결정 2026-12-01(ADR 005 결정 6). `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`(확인. 줄은 최대 13일 남짓) |
+| 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 크기 기준(10MB × 5개) | `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
+| journald | 서버 | 35일 이상 | 백업 이름을 찾는 데 쓴다(`server-setup.md` 1.8). 아낌표 사용자의 IP는 journald로 가지 않는다(추정, `server-setup.md` 1.8) |
+| 백업 | Object Storage | 최대 35일 | ADR 008, P-229 |
+| 삭제 기록 | 운영 DB(2단계 전에 만든다, #140) | 40일 | owner 결정 2026-12-01. 백업보다 길어야 복원 뒤 다시 지울 수 있다 |
 
 ## 받아들인 위험 (ADR 005, 확인)
 

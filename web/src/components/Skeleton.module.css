@@ -53,3 +53,20 @@
   background-color: var(--color-border);
   vertical-align: middle;
 }
+
+/* 막대 자리(블록). 높이·모서리는 StackedBar(.bar)와 CategoryGaugeList(.gauge)와 같은 토큰, 색은 글자 막대와 같다 */
+.stackedBar,
+.gauge {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-full);
+  background-color: var(--color-border);
+}
+
+.stackedBar {
+  height: var(--size-stacked-bar);
+}
+
+.gauge {
+  height: var(--size-gauge);
+}

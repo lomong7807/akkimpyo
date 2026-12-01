@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode 
 import { useSearchParams } from 'react-router'
 import Amount from '../components/Amount'
 import AmountField from '../components/AmountField'
+import AmountRow from '../components/AmountRow'
 import BottomSheet from '../components/BottomSheet'
 import { Button, ButtonLink } from '../components/Button'
 import Card from '../components/Card'
@@ -28,7 +29,7 @@ import RetryMessage from '../components/RetryMessage'
 import ScreenMessage from '../components/ScreenMessage'
 import SegmentedChoice from '../components/SegmentedChoice'
 import SegmentedLinks from '../components/SegmentedLinks'
-import Skeleton, { SkeletonBar } from '../components/Skeleton'
+import Skeleton, { SkeletonBar, SkeletonShape } from '../components/Skeleton'
 import StackedBar from '../components/StackedBar'
 import StatusChip from '../components/StatusChip'
 import SwitchRow from '../components/SwitchRow'
@@ -355,6 +356,13 @@ function ValuesSection() {
         ['hero-amount-default', 'HeroAmount', '기본', <HeroAmount kind="expense" value={1245300} />],
         ['hero-amount-negative', 'HeroAmount', '음수 (잔액 모양)', <HeroAmount kind="balance" value={-3000} />],
       ]} />
+      <Group title="AmountRow" entries={[
+        ['amount-row-item', 'AmountRow', '기본 (계좌 줄)', <AmountRow name="급여통장" amount={<Amount kind="balance" value={3210000} />} />],
+        ['amount-row-group', 'AmountRow', '묶음 머리', <AmountRow weight="group" name="카드" amount={<Amount kind="balance" value={-612400} />} />],
+        ['amount-row-total', 'AmountRow', '합계 굵기', <AmountRow weight="total" name="자산 합계" amount={<Amount kind="balance" value={3682600} />} />],
+        ['amount-row-secondary', 'AmountRow', '합계 (이름 보조색)', <AmountRow weight="total" nameTone="secondary" name="수입" amount={<Amount kind="income" value={3200000} />} />],
+        ['amount-row-wrap', 'AmountRow', '좁을 때 금액 줄바꿈', <AmountRow name="생활비 모으는 공동 통장 (자동이체)" amount={<Amount kind="balance" value={9999999999} />} />],
+      ]} />
       <Group title="StatusChip, Icon" entries={[
         ['status-chip-default', 'StatusChip', '기본', <StatusChip>반복</StatusChip>],
         ['status-chip-danger', 'StatusChip', '오류', <StatusChip danger>저장 안 됨</StatusChip>],
@@ -421,6 +429,7 @@ function MessagesSection({ here }: { here: Here }) {
         ['load-failure-default', 'LoadFailure', '오류', <LoadFailure onRetry={noop} headingLevel={2} />],
         ['load-failure-busy', 'LoadFailure', '처리 중', <LoadFailure onRetry={noop} busy headingLevel={2} />],
         ['load-failure-offline', 'LoadFailure', '오류 (연결 없음)', <LoadFailure onRetry={noop} offline headingLevel={2} />],
+        ['load-failure-card', 'LoadFailure', '카드 안 size="card"', <Card title="최근 거래"><LoadFailure size="card" onRetry={noop} /></Card>],
       ]} />
     </Section>
   )
@@ -432,8 +441,9 @@ function LoadingSection() {
   )
   return (
     <Section id="loading" title="불러오는 중">
-      <Group title="SkeletonBar, Skeleton, FieldsSkeleton" entries={[
+      <Group title="SkeletonBar, SkeletonShape, Skeleton, FieldsSkeleton" entries={[
         ['skeleton-bars', 'SkeletonBar', 'name, amount', <div className={styles.bars}>{(['hero', 'title', 'body', 'label'] as const).map(barRow)}</div>],
+        ['skeleton-shapes', 'SkeletonShape', 'stacked-bar, gauge', <div className={styles.bars}><SkeletonShape shape="stacked-bar" /><SkeletonShape shape="gauge" /></div>],
         ['skeleton-default', 'Skeleton', '불러오는 중 (0.3초 뒤 보임)', <Skeleton>{barRow('body')}</Skeleton>],
         ['fields-skeleton-default', 'FieldsSkeleton, FieldSkeleton, ValueSkeleton', '불러오는 중 (0.3초 뒤 보임)', <FieldsSkeleton><FieldSkeleton /><ValueSkeleton /></FieldsSkeleton>],
       ]} />
