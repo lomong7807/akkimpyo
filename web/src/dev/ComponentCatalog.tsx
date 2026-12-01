@@ -5,6 +5,7 @@ import AmountField from '../components/AmountField'
 import BottomSheet from '../components/BottomSheet'
 import { Button, ButtonLink } from '../components/Button'
 import Card from '../components/Card'
+import CategoryGaugeList from '../components/CategoryGaugeList'
 import CategoryIcon from '../components/CategoryIcon'
 import CenterDialog from '../components/CenterDialog'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -27,6 +28,7 @@ import ScreenMessage from '../components/ScreenMessage'
 import SegmentedChoice from '../components/SegmentedChoice'
 import SegmentedLinks from '../components/SegmentedLinks'
 import Skeleton, { SkeletonBar } from '../components/Skeleton'
+import StackedBar from '../components/StackedBar'
 import StatusChip from '../components/StatusChip'
 import SwitchRow from '../components/SwitchRow'
 import { PasswordField, TextField } from '../components/TextField'
@@ -101,6 +103,7 @@ export default function ComponentCatalog() {
       <ChoicesSection here={here} />
       <ListsSection here={here} />
       <ValuesSection />
+      <BarsSection />
       <MessagesSection here={here} />
       <LoadingSection />
       <DialogsSection />
@@ -205,7 +208,7 @@ function TextAreaSample({ error }: { error?: string }) {
 function PickerSample({ initial, error, readOnly }: { initial: string; error?: string; readOnly?: boolean }) {
   const [value, setValue] = useState(initial)
   const chosen = categories.find(({ name }) => name === value)
-  const options = categories.map(({ name, color, icon }) => ({ value: name, label: name, icon: <CategoryIcon color={color} icon={icon} size="small" /> }))
+  const options = categories.map(({ name, color, icon }) => ({ value: name, label: name, icon: <CategoryIcon color={color} icon={icon} size="large" /> }))
   const leading = chosen && <CategoryIcon color={chosen.color} icon={chosen.icon} size="small" />
   return (
     <PickerField label="카테고리" valueText={value} leading={leading} error={error} readOnly={readOnly}>
@@ -332,7 +335,7 @@ function ListsSection({ here }: { here: Here }) {
 }
 
 function ValuesSection() {
-  const iconRow = (size: 20 | 24) => (
+  const iconRow = (size: 16 | 20 | 24) => (
     <div className={styles.row}>{Object.entries(icons).map(([name, icon]) => <Icon key={name} icon={icon} size={size} />)}</div>
   )
   return (
@@ -352,6 +355,34 @@ function ValuesSection() {
         ['status-chip-wrap', 'StatusChip', '줄바꿈', <StatusChip wrap>다른 기기에서 고친 거래와 겹쳐 확인이 필요해요</StatusChip>],
         ['icon-24', 'Icon', '24px', iconRow(24)],
         ['icon-20', 'Icon', '20px', iconRow(20)],
+        ['icon-16', 'Icon', '16px', iconRow(16)],
+      ]} />
+    </Section>
+  )
+}
+
+/** 시안 C의 통계 "지출이 큰 카테고리"와 같은 값. 지출 합계 269,000원이고 다섯 밖은 34,500원이다 */
+const topSpending = ([
+  ['식비', 66_500],
+  ['주거·통신', 55_000],
+  ['경조사·선물', 50_000],
+  ['쇼핑', 39_000],
+  ['문화·여가', 24_000],
+] as const).map(([name, amount]) => ({ name, amount, ...categoryLookOf('EXPENSE', name) }))
+
+/** 어두운 화면은 카탈로그 전체의 ?theme=dark로 본다 */
+function BarsSection() {
+  const [first] = topSpending
+  return (
+    <Section id="bars" title="막대">
+      <Group title="StackedBar" entries={[
+        ['stacked-bar-default', 'StackedBar', '기본 (다섯과 그 밖)', <StackedBar segments={topSpending} rest={34_500} />],
+        ['stacked-bar-single', 'StackedBar', '하나뿐', <StackedBar segments={[first]} />],
+        ['stacked-bar-empty', 'StackedBar', '비어 있음 (지출 0원)', <StackedBar segments={[]} />],
+      ]} />
+      <Group title="CategoryGaugeList" entries={[
+        ['category-gauge-default', 'CategoryGaugeList', '기본', <CategoryGaugeList items={topSpending} total={269_000} />],
+        ['category-gauge-single', 'CategoryGaugeList', '하나뿐', <CategoryGaugeList items={[first]} total={first.amount} />],
       ]} />
     </Section>
   )
