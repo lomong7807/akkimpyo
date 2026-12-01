@@ -225,6 +225,30 @@ class OpenApiDocTest {
         assertThat(wrong).isEmpty();
     }
 
+    /** 손으로 검사하는 요청에서 서버가 null을 빠진 칸처럼 받는 칸은 문서에도 null 허용이다(#537, architect 규칙 #102). */
+    @Test
+    void null을_빠진_칸처럼_받는_요청_칸은_null_허용으로_적힌다() throws Exception {
+        JsonNode schemas = root().path("components").path("schemas");
+        List<String> fields = List.of("TransactionRequest/occurredTime", "TransactionRequest/categoryId",
+                "TransactionRequest/payee", "TransactionRequest/memo", "TransactionRequest/refundKind",
+                "TransactionUpdateRequest/occurredTime", "TransactionUpdateRequest/categoryId",
+                "TransactionUpdateRequest/payee", "TransactionUpdateRequest/memo",
+                "TransactionUpdateRequest/refundKind", "CategoryRequest/parentId");
+        List<String> notNullable = new ArrayList<>();
+        for (String field : fields) {
+            String[] parts = field.split("/");
+            JsonNode type = schemas.path(parts[0]).path("properties").path(parts[1]).path("type");
+            boolean allowsNull = false;
+            for (JsonNode value : type.isArray() ? type : List.of(type)) {
+                allowsNull |= value.asString().equals("null");
+            }
+            if (!allowsNull) {
+                notNullable.add(field);
+            }
+        }
+        assertThat(notNullable).isEmpty();
+    }
+
     private Map<RequestMappingInfo, HandlerMethod> apiOperations() {
         return mappings.getHandlerMethods().entrySet().stream()
                 .filter(entry -> entry.getKey().getPathPatternsCondition().getPatternValues().stream()
