@@ -93,7 +93,7 @@ class WithdrawalPurgeTest {
     private final List<UUID> ledgerIds = new ArrayList<>();
     private CompletableFuture<WithdrawalPurge.Result> purge;
 
-    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 계열과 사용자 순이다. */
+    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 재설정 토큰, 계열과 사용자 순이다. */
     @AfterEach
     void deleteCommittedRows() {
         if (purge != null) {
@@ -108,7 +108,10 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
         }
-        userIds.forEach(userId -> RefreshTokenRows.deleteUser(jdbc, userId));
+        userIds.forEach(userId -> {
+            jdbc.update("delete from password_reset_token where user_id = ?", userId);
+            RefreshTokenRows.deleteUser(jdbc, userId);
+        });
     }
 
     /** 서울 날짜로 마지막 취소 가능일 당일(23:59:59)까지는 아직 취소할 수 있어 두고, 다음 날 0시부터 지운다(P-110). */
@@ -129,7 +132,8 @@ class WithdrawalPurgeTest {
     }
 
     /**
-     * 변경 이력 → 거래(라인은 FK cascade) → 계좌 → 카테고리(하위 먼저) → 구성원 → 장부, 그다음 refresh 토큰과 계열, 마지막으로 사용자다.
+     * 변경 이력 → 거래(라인은 FK cascade) → 계좌 → 카테고리(하위 먼저) → 구성원 → 장부, 그다음 refresh 토큰과 계열, 비밀번호
+     * 재설정 토큰(FK cascade 없음), 마지막으로 사용자다.
      * 지운 뒤 information_schema의 FK 목록을 돌며 사용자와 장부를 가리키는 행이 어느 표에도 없는지 본다.
      */
     @Test
@@ -149,12 +153,14 @@ class WithdrawalPurgeTest {
         fixtures.purgeRecord(UUID.randomUUID(), ledgerId, ChangeAction.PURGE, user.getId());
         refreshTokens.issue(user.getId());
         refreshTokens.issue(user.getId());
+        resetToken(user);
         withdraw(user, LAST_DAY);
         List<UUID> families = jdbc.queryForList("select id from refresh_token_family where user_id = ?", UUID.class,
                 user.getId());
         assertThat(count("transaction_line", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(4);
         assertThat(count("change_log", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(5);
         assertThat(families).as("지우기 전").hasSize(2);
+        assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
 
         try (CapturedLogs logs = CapturedLogs.start()) {
             purgeAt(NEXT_DAY).run();
@@ -165,7 +171,7 @@ class WithdrawalPurgeTest {
 
         List<Reference> toUser = references("users");
         assertThat(toUser).extracting(Reference::table)
-                .contains("ledger_member", "transaction", "refresh_token_family");
+                .contains("ledger_member", "transaction", "refresh_token_family", "password_reset_token");
         toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
         List<Reference> toLedger = references("ledger");
         assertThat(toLedger).extracting(Reference::table)
@@ -303,6 +309,14 @@ class WithdrawalPurgeTest {
         jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) values (?, ?, ?, 'OWNER', now())",
                 UUID.randomUUID(), ledgerId, owner.getId());
         return ledgerId;
+    }
+
+    /** 재설정 요청(#503)이 남긴 쓰지 않은 토큰 한 행. 값은 아무 32바이트다. */
+    private void resetToken(User user) {
+        jdbc.update("""
+                insert into password_reset_token (id, user_id, token_hash, created_at, expires_at)
+                values (?, ?, ?, now(), now() + interval '30 minutes')
+                """, UUID.randomUUID(), user.getId(), RefreshTokenRows.sha256(UUID.randomUUID().toString()));
     }
 
     /** 탈퇴 신청(#502)과 같은 모양으로 접수 시각과 마지막 취소 가능일을 적는다. */
