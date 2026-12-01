@@ -85,11 +85,15 @@ class UserServiceTest {
     }
 
     @Test
-    void exists_tellsOnlyWhetherTheUserIsThere() {
+    void isActive_tellsWhetherTheUserIsThereAndNotWithdrawing() {
         User user = userService.createUser("owner@example.com", PASSWORD, "주인");
+        User withdrawing = userService.createUser("withdrawing@example.com", PASSWORD, "탈퇴");
+        jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = DATE '2027-01-01'"
+                + " where id = ?", withdrawing.getId());
 
-        assertThat(userService.exists(user.getId())).isTrue();
-        assertThat(userService.exists(UUID.randomUUID())).isFalse();
+        assertThat(userService.isActive(user.getId())).isTrue();
+        assertThat(userService.isActive(UUID.randomUUID())).isFalse();
+        assertThat(userService.isActive(withdrawing.getId())).isFalse();
     }
 
     // --- 기본 카테고리 (P-223): 지출 11개, 수입 4개, 미분류 2개가 명세에 적힌 이름과 순서로 생긴다 ---

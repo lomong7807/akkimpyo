@@ -3,8 +3,9 @@ package app.accountbook.user;
 import java.util.UUID;
 
 /**
- * 로그인의 비밀번호 확인 결과(ADR 001 결정 7). 확인할 때 본 저장값을 담고, 계열을 만드는 트랜잭션에서
- * {@link UserService#lockUnchanged}로 그 값이 그대로인지 다시 본다. 저장값은 user 밖에서 꺼낼 수 없다.
+ * 로그인과 탈퇴 신청의 비밀번호 확인 결과(ADR 001 결정 7, #502). 확인할 때 본 저장값을 담고, 계열을 만들거나 탈퇴를 기록하는
+ * 트랜잭션에서 {@link UserService#lockUnchanged}나 {@link UserService#recordWithdrawal}이 그 값이 그대로인지 다시 본다.
+ * 저장값은 user 밖에서 꺼낼 수 없다.
  */
 public final class PasswordCheck {
 

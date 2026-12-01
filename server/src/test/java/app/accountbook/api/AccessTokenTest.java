@@ -211,7 +211,7 @@ class AccessTokenTest {
 
     @Test
     void 사용자를_조회하지_못하면_로그인이_풀린_것이_아니라_500이다() throws Exception {
-        doThrow(new DataAccessResourceFailureException("DB에 닿지 못함")).when(userService).exists(any());
+        doThrow(new DataAccessResourceFailureException("DB에 닿지 못함")).when(userService).isActive(any());
 
         Reply reply = me("Bearer " + valid());
 

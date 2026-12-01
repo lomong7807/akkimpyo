@@ -84,7 +84,7 @@ class AuthOriginTest {
         assertNotAllowed(anyone.send("POST", AUTH, null, "Authorization", bearer, "X-Akkimpyo-Client", "web",
                 "Origin", EVIL));
 
-        verify(userService, never()).exists(any());
+        verify(userService, never()).isActive(any());
     }
 
     @ParameterizedTest

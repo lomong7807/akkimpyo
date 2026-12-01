@@ -2,6 +2,7 @@ package app.accountbook.api;
 
 import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordChangeService;
+import app.accountbook.auth.WithdrawalService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,11 +29,14 @@ class AuthController {
 
     private final LoginService loginService;
     private final PasswordChangeService passwordChangeService;
+    private final WithdrawalService withdrawalService;
     private final RefreshCookie refreshCookie;
 
-    AuthController(LoginService loginService, PasswordChangeService passwordChangeService, RefreshCookie refreshCookie) {
+    AuthController(LoginService loginService, PasswordChangeService passwordChangeService,
+                   WithdrawalService withdrawalService, RefreshCookie refreshCookie) {
         this.loginService = loginService;
         this.passwordChangeService = passwordChangeService;
+        this.withdrawalService = withdrawalService;
         this.refreshCookie = refreshCookie;
     }
 
@@ -102,5 +106,20 @@ class AuthController {
         passwordChangeService.changePassword(userId, request.currentPassword(), request.newPassword(),
                 refreshCookie.read(http));
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * 탈퇴 신청(#502, F-018): access token으로 인증하고 비밀번호를 다시 받는다. 30일 유예에 넣고 모든 기기를 로그아웃시킨다.
+     * 200 본문은 마지막 취소 가능일이고 브라우저의 refresh 쿠키를 지운다. 다른 구성원이 있는 내 장부가 있거나 이미 유예 중이면
+     * 409다(ADR 001 결정 3, P-110).
+     */
+    @ResponseStatus(HttpStatus.OK)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    @ApiResponse(responseCode = "429", ref = "#/components/responses/Error429")
+    @PostMapping(path = "/withdrawal", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<WithdrawalResponse> withdraw(@AuthenticationPrincipal UUID userId,
+                                                @RequestBody WithdrawalRequest request) {
+        return refreshCookie.clear(new WithdrawalResponse(withdrawalService.withdraw(userId, request.password())));
     }
 }

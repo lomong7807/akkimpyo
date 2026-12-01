@@ -264,6 +264,27 @@ class SchemaTest {
                 .hasMessageContaining("users_email_key");
     }
 
+    /** 탈퇴 접수 시각과 마지막 취소 가능일은 함께 있거나 함께 없다(#502). 영구 삭제(#506)는 마지막 취소 가능일로 찾는다. */
+    @Test
+    void withdrawalColumnsComeInPairsAndLastDayIsIndexedOnlyWhenSet() {
+        UUID user = UUID.randomUUID();
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, created_at)
+                values (?, 'withdrawal@example.com', 'hash', '탈퇴', now())
+                """, user);
+
+        assertRejectedBy("ck_users_withdrawal_pair", () -> jdbc.update(
+                "update users set withdrawal_requested_at = now() where id = ?", user));
+        assertRejectedBy("ck_users_withdrawal_pair", () -> jdbc.update(
+                "update users set withdrawal_last_day = DATE '2027-01-01' where id = ?", user));
+        jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = DATE '2027-01-01'"
+                + " where id = ?", user);
+        assertThat(jdbc.queryForObject("""
+                select indexdef from pg_indexes
+                 where schemaname = 'public' and tablename = 'users' and indexname = 'ix_users_withdrawal_last_day'
+                """, String.class)).endsWith("(withdrawal_last_day) WHERE (withdrawal_last_day IS NOT NULL)");
+    }
+
     @Test
     void lineAmountAtRangeEdgesIsAcceptedByDatabase() {
         UUID tx = insertTransaction(LocalDate.of(2026, 11, 18));

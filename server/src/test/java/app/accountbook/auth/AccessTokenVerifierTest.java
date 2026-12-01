@@ -40,7 +40,7 @@ class AccessTokenVerifierTest {
     @BeforeEach
     void setUp() {
         clock.stopAt(NOW);
-        when(users.exists(SignedInUser.ID)).thenReturn(true);
+        when(users.isActive(SignedInUser.ID)).thenReturn(true);
     }
 
     @Test
@@ -100,7 +100,7 @@ class AccessTokenVerifierTest {
 
     @Test
     void 사용자를_조회하지_못하면_빈_값이_아니라_예외다() {
-        when(users.exists(any())).thenThrow(new DataAccessResourceFailureException("DB에 닿지 못함"));
+        when(users.isActive(any())).thenThrow(new DataAccessResourceFailureException("DB에 닿지 못함"));
 
         assertThatThrownBy(() -> verifier.verify(TestAccessTokens.valid(SignedInUser.ID, NOW)))
                 .isInstanceOf(DataAccessResourceFailureException.class);

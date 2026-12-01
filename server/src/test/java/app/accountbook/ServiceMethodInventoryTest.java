@@ -51,6 +51,9 @@ class ServiceMethodInventoryTest {
             "UserService.changePassword",
             "비밀번호 바꾸기(#31)의 저장. 호출자의 checkPasswordChange가 준 결과(그 사용자, 확인한 저장값, 새 해시)를 auth의 "
                     + "트랜잭션에서 돌려주는 것뿐이다. 다른 사용자를 고를 인자가 없다",
+            "UserService.recordWithdrawal",
+            "탈퇴 신청(#502)의 기록. 호출자의 checkWithdrawal이 준 결과(그 사용자, 확인한 저장값)를 auth의 트랜잭션에서 "
+                    + "돌려주는 것뿐이다. 다른 사용자를 고를 인자가 없다",
             "LoginService.refresh",
             "갱신. 아직 호출자가 없다. 사용자 id를 받지 않고, refresh 쿠키가 쓸 수 있는 값일 때만 그 계열의 사용자 토큰을 준다",
             "LoginService.logout",
@@ -67,8 +70,9 @@ class ServiceMethodInventoryTest {
             "TransactionService가 구성원 확인 뒤에 부르는 내부용 조회. 다른 패키지에서 불러 공개 범위를 좁힐 수 없다",
             "UserService.createUser",
             "가입. 아직 호출자가 없다",
-            "UserService.exists",
-            "토큰의 사용자가 아직 있는지 요청마다 보는 조회(ADR 001 결정 1). 호출자를 정하기 전이고 있다/없다만 답한다",
+            "UserService.isActive",
+            "토큰의 사용자가 아직 있고 탈퇴 유예 중이 아닌지 요청마다 보는 조회(ADR 001 결정 1, #502). 호출자를 정하기 전이고 "
+                    + "참거짓만 답한다",
             "LoginService.login",
             "로그인. 아직 호출자가 없다. 사용자 id를 받지 않고, 이메일과 비밀번호가 맞을 때만 그 사용자의 토큰을 준다",
             "LoginService.signup",
