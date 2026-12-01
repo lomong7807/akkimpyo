@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import Amount from '../src/components/Amount'
@@ -81,14 +81,49 @@ describe('금액의 글자(00-common 3.2)', () => {
     expect(element.classList.contains('tabular-nums')).toBe(true)
   })
 
-  // 글자가 나뉘면 화면 낭독기가 금액을 나눠 읽을 수 있다
+  // 부호와 숫자는 글자 하나이고 "원"만 따로 감싼다(guide 3.2, #438). 사이에 빈칸이 없다
   it.each([
-    ['음수 잔액', <Amount kind="balance" value={-9999999999} />],
+    ['음수 잔액', <Amount kind="balance" value={-9999999999} />, '-9,999,999,999'],
+    ['수입', <Amount kind="income" value={3000} />, '+3,000'],
+    ['취소한 지출', <Amount kind="expense" value={12000} canceled />, '12,000'],
+  ])('부호와 숫자는 글자 하나이고 바로 뒤에 "원"을 따로 감싼다: %s', (_, amount, number) => {
+    const { element } = show(amount)
+    expect([...element.childNodes].map((node) => [node.nodeName, node.textContent])).toEqual([
+      ['#text', number],
+      ['SPAN', '원'],
+    ])
+  })
+
+  it.each([
+    ['지출', <Amount kind="expense" value={12000} />],
     ['수입', <Amount kind="income" value={3000} />],
-    ['취소한 지출', <Amount kind="expense" value={12000} canceled />],
-  ])('부호와 숫자, "원"은 글자 하나다: %s', (_, amount) => {
-    const { element, text } = show(amount)
-    expect([...element.childNodes].map((node) => [node.nodeType, node.textContent])).toEqual([[Node.TEXT_NODE, text]])
+    ['이체', <Amount kind="transfer" value={500000} />],
+    ['음수 잔액', <Amount kind="balance" value={-120000} />],
+    ['취소한 수입', <Amount kind="income" value={3000} canceled />],
+  ])('"원"은 금액 글자의 0.8배 크기, 보조 글자색, 400이다(guide 3.2): %s', (_, amount) => {
+    const unit = show(amount).element.lastElementChild!
+    const style = getComputedStyle(unit)
+    expect(style.fontSize).toBe('var(--font-size-unit)')
+    expect(style.color).toBe('var(--color-text-secondary)')
+    expect(style.fontWeight).toBe('400')
+    // 줄 높이를 물려받으면 작은 "원"이 기준선에서 어긋나 줄이 1~3px 높아진다. 1로 두어 금액 줄 높이를 그대로 지킨다
+    expect(style.lineHeight).toBe('1')
+  })
+
+  it('"원"을 감싸도 화면 읽기 이름은 "895,700원" 그대로다', () => {
+    render(
+      <>
+        <a href="#balance">
+          <Amount kind="balance" value={895700} />
+        </a>
+        <button type="button">
+          <Amount kind="income" value={3000} />
+        </button>
+      </>,
+    )
+    expect(screen.getByRole('link').textContent).toBe('895,700원')
+    expect(screen.getByRole('link', { name: '895,700원' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '+3,000원' })).toBeTruthy()
   })
 
   it('줄 폭보다 길면 넘치지 않고 줄을 바꾼다', () => {

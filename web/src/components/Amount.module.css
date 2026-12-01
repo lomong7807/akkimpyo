@@ -20,3 +20,12 @@
 .canceled {
   text-decoration: line-through;
 }
+
+/* 금액 뒤의 "원"(guide 3.2). 금액의 종류와 상관없이 보조 글자색이다. 취소선은 금액에서 이어 받는다 */
+.unit {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-unit);
+  font-weight: 400;
+  /* 자리의 줄 높이(16/24 등)를 물려받으면 작은 글자가 기준선에서 어긋나 줄이 높아진다. 1이면 금액 줄 높이가 그대로다 */
+  line-height: 1;
+}

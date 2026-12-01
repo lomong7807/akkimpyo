@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import type { Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline } from './support/connection'
@@ -322,8 +323,8 @@ describe('홈 최근 거래(C-01)', () => {
     await seedPending(pendingExpense({ amount: 5000, payee: '대기' }))
     await openHome()
     const totals = screen.getByRole('region', { name: /11월 합계/ })
-    expect(within(totals).getAllByText('0원').length).toBeGreaterThan(0)
-    expect(within(totals).queryByText('5,000원')).toBeNull()
+    expect(within(totals).getAllByText(byAmount('0원')).length).toBeGreaterThan(0)
+    expect(within(totals).queryByText(byAmount('5,000원'))).toBeNull()
     expect(screen.getByText('대기')).toBeTruthy()
   })
 

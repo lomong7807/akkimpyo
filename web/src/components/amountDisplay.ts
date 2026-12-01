@@ -8,7 +8,12 @@ const digits = new Intl.NumberFormat('ko-KR')
  * 금액 칸의 글자(lib/amountText)와는 다르다. 그것은 칸을 쓰는 화면만 싣는다.
  */
 export function amountText(kind: AmountKind, value: number): string {
-  return `${signOf(kind, value)}${digits.format(Math.abs(value))}원`
+  return `${amountNumber(kind, value)}원`
+}
+
+/** 금액 글자에서 "원"을 뺀 부호와 숫자. Amount는 "원"만 따로 감싸 작고 옅게 보인다(guide 3.2, #438). */
+export function amountNumber(kind: AmountKind, value: number): string {
+  return `${signOf(kind, value)}${digits.format(Math.abs(value))}`
 }
 
 /**

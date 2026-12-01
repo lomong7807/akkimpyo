@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { untilOpened, untilUnshielded } from './support/dialog'
 import { startMockServer } from './support/mockServer'
@@ -416,7 +417,7 @@ describe('닫기', () => {
     await untilOpened()
     await opened.user.click(within(discardQuestion()!).getByRole('button', { name: '버리기' }))
     await untilDetail()
-    expect(within(screen.getByRole('main')).getByText('25,000원')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText(byAmount('25,000원'))).toBeTruthy()
     expect(detail.requests.update).toEqual([])
   })
 
