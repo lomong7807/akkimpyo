@@ -748,6 +748,130 @@ describe('연결 없이 열기(기기 사본, P-902)', () => {
     expect(await screen.findByText(waitForConnection)).toBeTruthy()
     expect(screen.queryByLabelText('이름')).toBeNull()
   })
+
+  /*
+   * 서버의 수정은 네 칸을 통째로 바꾼다(#33). 사본으로 채운 화면은 저장 직전에 목록을 한 번 받아 사용자가 고치지 않은 칸을
+   * 서버 값으로 맞춘 뒤 보낸다. 받지 못하면 보내지 않는다. 받은 값이 사본과 달라도 알리지 않는다(planner #384).
+   */
+  describe('사본으로 채운 화면의 저장(#384)', () => {
+    /** 사본을 남긴 뒤 다른 기기가 시작 잔액, 기준일, 종류를 바꿨다. 거래의 몫(250,000)은 그대로다 */
+    const changedElsewhere = {
+      ...salary,
+      type: 'CASH',
+      balance: 2250000,
+      openingBalance: 2000000,
+      openingDate: '2026-11-05',
+    }
+
+    /** 사본(시작 잔액 1,000,000)으로 연 뒤 연결이 돌아와 목록을 다시 받을 때까지 기다린다 */
+    async function openCopyThenReconnect(onServer: object = changedElsewhere) {
+      accounts.items = [onServer, card]
+      await seedDevice([salary, card])
+      const opened = await openOffline(editPath(id.salary))
+      await untilForm()
+      expect(balance().value).toBe('1,000,000')
+      const before = accounts.requests.length
+      backend.refreshResponse = undefined
+      backend.cookieUser = 'user-1'
+      accounts.response = undefined
+      act(() => goOnline())
+      await waitFor(() => expect(accounts.requests.length).toBeGreaterThan(before))
+      await settle()
+      expect(saveButton().getAttribute('aria-disabled')).toBeNull()
+      return opened
+    }
+
+    it('이름만 고쳐 저장하면 다른 기기가 바꾼 시작 잔액·기준일·종류를 그대로 두고 이름만 바꾼다(재현 1~4)', async () => {
+      const opened = await openCopyThenReconnect()
+      // 칸은 처음 채운 사본의 값 그대로다(planner: 알리지 않는다)
+      expect(balance().value).toBe('1,000,000')
+      const requested = accounts.requests.length
+      await rename(opened.user)
+      await opened.user.click(saveButton())
+
+      expect(await screen.findByRole('link', { name: '월급통장 2,250,000원, 수정' })).toBeTruthy()
+      expect(sentBodies()).toEqual([{ name: '월급통장', type: 'CASH', openingBalance: 2000000, openingDate: '2026-11-05' }])
+      expect(accounts.items[0]).toMatchObject({ name: '월급통장', type: 'CASH', openingBalance: 2000000 })
+      // 저장 직전에 목록을 한 번 받았다(저장 뒤 다시 받는 것은 따로다)
+      expect(accounts.requests.length).toBeGreaterThan(requested)
+      expect(toastRegion().textContent).toBe('저장했어요')
+    })
+
+    it('사용자가 고친 칸은 받은 서버 값보다 사용자 값을 보내고, 고치지 않은 칸만 서버 값으로 맞춘다', async () => {
+      const { user } = await openCopyThenReconnect({ ...changedElsewhere, name: '다른 기기의 이름' })
+      await user.clear(balance())
+      await user.type(balance(), '1500000')
+      await pickDate(user, '2026년 11월 3일')
+      await user.click(saveButton())
+
+      await waitFor(() => expect(sentBodies()).toHaveLength(1))
+      // 이름과 종류는 고치지 않아 서버 값이다. 금액과 기준일은 사용자가 고쳤다
+      expect(sentBodies()[0]).toEqual({
+        name: '다른 기기의 이름',
+        type: 'CASH',
+        openingBalance: 1500000,
+        openingDate: '2026-11-03',
+      })
+    })
+
+    it('사용자가 고친 이름, 종류, 금액, 기준일은 모두 사용자 값이다', async () => {
+      const { user } = await openCopyThenReconnect()
+      await rename(user)
+      await user.click(type('카드'))
+      await user.clear(owed())
+      await user.type(owed(), '1200000')
+      await pickDate(user, '2026년 11월 3일')
+      await user.click(saveButton())
+
+      await waitFor(() => expect(sentBodies()).toHaveLength(1))
+      expect(sentBodies()[0]).toEqual({ name: '월급통장', type: 'CARD', openingBalance: -1200000, openingDate: '2026-11-03' })
+    })
+
+    it.each([
+      ['서버 오류', () => problem(500, 'INTERNAL_ERROR'), failed],
+      ['연결 끊김', () => HttpResponse.error(), lost],
+    ])('저장 직전에 목록을 받지 못하면(%s) 수정을 보내지 않고 저장 실패 문구와 "다시 시도"이며, 다시 시도하면 받아 맞춘 뒤 보낸다', async (_, response, text) => {
+      const { user } = await openCopyThenReconnect()
+      accounts.response = response
+      await rename(user)
+      await user.click(saveButton())
+
+      expect((await screen.findByRole('alert')).textContent).toBe(text)
+      await settle()
+      expect(accounts.updated).toEqual([])
+      expect(name().value).toBe('월급통장')
+      accounts.response = undefined
+      act(() => goOnline())
+      await waitFor(() => expect(retryButton().getAttribute('aria-disabled')).toBeNull())
+      await user.click(retryButton())
+      expect(await screen.findByRole('link', { name: '월급통장 2,250,000원, 수정' })).toBeTruthy()
+      expect(sentBodies()).toEqual([{ name: '월급통장', type: 'CASH', openingBalance: 2000000, openingDate: '2026-11-05' }])
+    })
+
+    it('받은 목록에 그 계좌가 없으면(그사이 지워짐) 보내지 않고 찾을 수 없음이다(R6)', async () => {
+      const { user } = await openCopyThenReconnect()
+      accounts.items = [card]
+      await rename(user)
+      await user.click(saveButton())
+      expect(await screen.findByText(notFound)).toBeTruthy()
+      expect(accounts.updated).toEqual([])
+    })
+
+    it('서버 목록으로 채운 화면은 동작이 그대로다. 저장 전에 목록을 받지 않고 고친 값을 보낸다(나중 저장이 남는다, P-217)', async () => {
+      const answer = delayed()
+      accounts.updateResponse = answer.respond
+      const { user } = await openFromList()
+      accounts.items = [changedElsewhere, card]
+      await rename(user)
+      await user.click(saveButton())
+      await answer.arrived
+
+      expect(accounts.requests).toHaveLength(1)
+      expect(sentBodies()).toEqual([{ name: '월급통장', type: 'BANK', openingBalance: 1000000, openingDate: '2026-11-01' }])
+      answer.answer(HttpResponse.json({ ...salary, name: '월급통장' }))
+      expect(await screen.findByText('자산 합계')).toBeTruthy()
+    })
+  })
 })
 
 describe('불러오지 못함(연결은 있음)', () => {

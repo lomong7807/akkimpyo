@@ -84,6 +84,21 @@ export function toAccountUpdate(values: AccountValues, opened: EditableAccount):
   return amountKept ? { ...update, openingBalance: opened.openingBalance } : update
 }
 
+/**
+ * 기기 사본으로 채운 화면이 보낼 값(#384). 서버는 네 칸을 통째로 바꾸므로(#33) 사본의 값 그대로인 칸, 곧 사용자가 고치지 않은 칸은
+ * 저장 직전에 받은 서버 값으로 맞춘다. 사본을 남긴 뒤 다른 기기가 바꾼 값이 사본의 옛 값으로 되돌아가지 않게 한다.
+ * 사용자가 고친 칸은 사용자 값이다(planner #384).
+ */
+export function alignUntouched(update: NewAccount, copy: EditableAccount, server: EditableAccount): NewAccount {
+  const pick = <F extends keyof NewAccount>(field: F) => (update[field] === copy[field] ? server[field] : update[field])
+  return {
+    name: pick('name'),
+    type: pick('type'),
+    openingBalance: pick('openingBalance'),
+    openingDate: pick('openingDate'),
+  }
+}
+
 /** 보낼 값이 저장된 계좌와 같다. 칸의 글자가 달라도(앞뒤 공백, 0원의 부호) 바꾼 것이 없다. */
 export function isSameAccount(update: NewAccount, saved: EditableAccount): boolean {
   return (
