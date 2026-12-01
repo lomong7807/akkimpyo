@@ -203,6 +203,18 @@ public class UserService {
     }
 
     /**
+     * 비밀번호 재설정 요청(#503, F-012)의 받는 사람. 이메일은 가입·로그인과 같이 맞춘다(P-101). 비었으면 REQUIRED,
+     * 형식이 틀리면 INVALID_FORMAT(254자를 넘으면 TOO_LONG)인 입력 오류이고 문구에 입력값을 넣지 않는다. 가입된 이메일이면
+     * 그 사용자 행을 {@code FOR NO KEY UPDATE}로 잠그고 id와 맞춘 이메일을 준다. 가입되지 않았으면 비어 있다. auth가 재설정
+     * 토큰을 만드는 트랜잭션 안에서 부른다. 잠금은 그 트랜잭션이 끝날 때까지 남아 같은 사용자의 요청을 차례로 세운다.
+     * 로그는 남기지 않는다(부르는 쪽이 사용자 id만 남긴다).
+     */
+    public Optional<PasswordResetRecipient> lockPasswordResetRecipient(String rawEmail) {
+        String email = EmailNormalizer.normalize(rawEmail);
+        return userRepository.lockIdByEmail(email).map(id -> new PasswordResetRecipient(id, email));
+    }
+
+    /**
      * 이 id의 사용자가 있고 탈퇴 유예 중이 아닌가. 토큰의 사용자가 탈퇴를 신청했거나 지워졌는지 요청마다 본다(ADR 001 결정 1,
      * #502). 사용자의 값은 내주지 않는다.
      */

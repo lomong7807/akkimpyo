@@ -158,6 +158,49 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/auth/password-reset" : {
+      "post" : {
+        "operationId" : "requestPasswordReset",
+        "parameters" : [ {
+          "description" : "화면이 보낸 요청이라는 표시. 값은 보지 않는다",
+          "in" : "header",
+          "name" : "X-Akkimpyo-Client",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/v1/auth/refresh" : {
       "post" : {
         "operationId" : "refresh",
@@ -2671,6 +2714,15 @@
           }
         },
         "required" : [ "currentPassword", "newPassword" ]
+      },
+      "PasswordResetRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "email" ]
       },
       "Person" : {
         "type" : "object",
