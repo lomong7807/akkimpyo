@@ -53,7 +53,8 @@ describe('카테고리 아이콘', () => {
 
   it.each([
     ['large', 'var(--size-category-icon)', 'var(--size-icon-24)'],
-    ['small', 'var(--size-category-icon-small)', 'var(--size-icon-20)'],
+    // 28px 원 안은 16px(owner 결정 2026-12-01, B-2)
+    ['small', 'var(--size-category-icon-small)', 'var(--size-icon-16)'],
   ] as const)('%s는 원이 %s이고 안의 아이콘이 %s다', (size, circleSize, iconSize) => {
     renderIcon({ size })
     const style = getComputedStyle(circle())

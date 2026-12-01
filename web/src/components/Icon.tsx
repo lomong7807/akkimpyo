@@ -5,12 +5,12 @@ export type IconSvg = string
 
 interface IconProps {
   icon: IconSvg
-  size: 20 | 24
+  size: 16 | 20 | 24
   /** 아이콘 혼자 뜻을 전할 때만 준다. 없으면 장식으로 보고 화면 낭독기가 읽지 않는다. */
   label?: string
 }
 
-const sizeClasses = { 20: styles.size20, 24: styles.size24 }
+const sizeClasses = { 16: styles.size16, 20: styles.size20, 24: styles.size24 }
 
 // Phosphor Regular의 SVG 파일은 viewBox가 모두 같고 path만 다르다.
 function pathsOf(svg: string): string[] {
