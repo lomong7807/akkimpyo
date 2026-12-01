@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startBackend, type Backend } from './support/backend'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
+import { installMatchMedia } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
 
@@ -39,6 +40,8 @@ async function startApp() {
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
   localStorage.clear()
+  // 홈은 폭에 따라 구역 순서를 바꾼다(useWideScreen, #526). jsdom에는 matchMedia가 없어 휴대폰 폭으로 흉내 낸다
+  installMatchMedia(390)
 })
 
 afterEach(() => {
