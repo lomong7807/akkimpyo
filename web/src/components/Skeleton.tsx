@@ -58,3 +58,13 @@ export function SkeletonBar({ kind, text }: SkeletonBarProps) {
     </span>
   )
 }
+
+const shapeClasses = { 'stacked-bar': styles.stackedBar, gauge: styles.gauge }
+
+/**
+ * 글자가 아닌 막대 자리의 멈춘 모양. 높이와 모서리는 그 막대 컴포넌트와 같은 토큰이다.
+ * stacked-bar는 StackedBar, gauge는 CategoryGaugeList의 게이지 자리다. 바깥 간격은 쓰는 화면이 정한다.
+ */
+export function SkeletonShape({ shape }: { shape: 'stacked-bar' | 'gauge' }) {
+  return <span className={shapeClasses[shape]} />
+}
