@@ -1,7 +1,7 @@
 # 알림
 
 - 상태: 안(2026-11-30, devops). 표기(확인·추정·미확인·아직 없음)는 [README](README.md)를 따른다.
-- 원칙: **받으면 할 일이 있는 것만 알린다.** 성공한 백업처럼 할 일이 없는 것은 알리지 않는다. 배포가 끝났다는 알림은 내가 머지한 배포의 결과를 보는 용도로 둔다.
+- 원칙: **받으면 할 일이 있는 것만 알린다.** 성공한 백업처럼 할 일이 없는 것은 알리지 않는다. 배포가 끝났다는 알림은 내가 서버에서 실행한 배포의 결과를 보는 용도로 둔다.
 - 모든 알림은 `/opt/akkimpyo/bin/notify-telegram`으로 텔레그램에 간다. 토큰 파일 `/etc/akkimpyo/telegram.env`가 root 소유, 권한 600이 아니면 보내지 않는다(확인).
 - 알림 글에 비밀값, 이메일, 거래 내용을 넣지 않는다.
 
@@ -11,15 +11,15 @@
 
 | 알림 | 할 일 |
 |---|---|
-| 배포 파일이 바뀌었다. N분 뒤 교체한다 | 내가 머지한 배포인지 본다. 아니면 10분 안에 막는다([deploy.md](deploy.md) 5절) |
-| 교체하지 않았다 | 아무것도 바뀌지 않았다. 이유를 고친 뒤 `rm /var/lib/akkimpyo-deploy/failed` |
-| 이전 이미지로 되돌렸다 | Revert 배포 PR로 main을 맞춘다([deploy.md](deploy.md) 4절) |
+| 서버에서 배포 명령을 받았다. N분 뒤 교체한다 | 내가 실행한 것인지 본다. 아니면 10분 안에 서버에서 `sudo akkimpyo-deploy --cancel`([deploy.md](deploy.md) 5절) |
+| 교체하지 않았다 | 아무것도 바뀌지 않았다. 이유를 고친 뒤 같은 명령을 다시 실행한다 |
+| 이전 이미지로 되돌렸다 | 서버는 앞 버전으로 돌아가 있다. 원인을 고친 버전으로 다시 명령한다([deploy.md](deploy.md) 4절) |
 | 되돌렸지만 되돌린 판도 확인을 통과하지 못했다 | 서비스가 멈춰 있을 수 있다. `docker logs akkimpyo-server-1`. 복원이 필요할 수 있다([backup-restore.md](backup-restore.md)) |
-| 되돌리지 않고 멈췄다 | 배포 PR 본문의 되돌리는 방법 |
+| 되돌리지 않고 멈췄다 | 앞 버전으로 같은 명령을 실행한다([deploy.md](deploy.md) 4절) |
 | 교체 중에 예상하지 못하게 끝났다 | `docker ps --filter label=com.docker.compose.project=akkimpyo`로 도는 것을 본다 |
-| N분째 배포 파일을 받아 오지 못한다 | 배포 키, GitHub 호스트 키, 네트워크 |
+| 대기 중이던 배포를 취소했다 | 내가 취소한 것이 아니면 서버 접속 자격이 새었는지 본다([secrets.md](secrets.md)) |
 
-보내지 못한 결과 알림은 `/var/lib/akkimpyo-deploy/unsent.*`에 남고 다음 실행이 다시 보낸다.
+보내지 못한 결과 알림은 `/var/lib/akkimpyo-deploy/unsent.*`에 남고 다음 명령이나 배포 서비스 실행이 다시 보낸다.
 
 ## 2. 백업 (`[아낌표 백업]`, 확인)
 

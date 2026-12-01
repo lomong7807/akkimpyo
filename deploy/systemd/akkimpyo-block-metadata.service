@@ -1,0 +1,14 @@
+[Unit]
+Description=아낌표 컨테이너가 인스턴스 메타데이터(백업 자격)에 닿지 못하게 막는다
+# Docker가 뜰 때마다(재부팅, Docker 다시 시작) 규칙을 다시 넣는다. Docker가 내려가면 이 단위도 내려간다.
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/akkimpyo/bin/block-metadata
+
+[Install]
+WantedBy=docker.service

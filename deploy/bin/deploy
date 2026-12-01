@@ -1,19 +1,26 @@
 #!/usr/bin/env bash
-# main의 deploy/production.env를 보고 운영 이미지를 바꾼다. 설치와 운영 방법은 deploy/deploy.md다.
-#   deploy                 한 번 돈다. systemd 타이머(akkimpyo-deploy.timer)가 인자 없이 부른다
-#   deploy --check 파일    배포 파일의 형식만 본다. CI의 Deploy PR 검사가 쓴다
-# 레포에서 받는 것은 배포 파일의 내용뿐이다. compose와 허용 목록은 서버에 설치된 사본만 쓴다.
+# owner가 서버에서 고른 버전으로만 운영 이미지를 바꾼다(#52, #55). 설치와 운영 방법은 deploy/deploy.md다.
+#   akkimpyo-deploy                         지금 도는 버전, 대기 중인 배포, 최근 이력, 되돌릴 때 줄 값을 보여 준다
+#   akkimpyo-deploy 버전 [--rollback-safe yes|no] [--sw-disable yes|no]
+#       버전은 main 커밋 SHA(앞 7~40자) 또는 그 커밋으로 만든 서버·웹 이미지의 digest(sha256:64자)다.
+#       main에서 빌드된 이미지인지 확인하고 digest를 보여 준 뒤 yes를 받으면, 텔레그램으로 미리 알리고
+#       WAIT_SECONDS 뒤 akkimpyo-deploy.service가 교체한다. 되돌리기도 같은 명령에 앞 버전을 준다.
+#   akkimpyo-deploy --cancel                대기 중인 배포를 취소한다(교체를 시작한 뒤에는 끊지 않는다)
+#   akkimpyo-deploy --run                   akkimpyo-deploy.service만 부른다. 대기 중인 배포를 기다렸다가 교체한다
+# 교체는 이 명령으로만 시작한다. 타이머도, GitHub에서 서버로 오는 신호도 없다.
+# 레포에서는 main의 커밋 이력만 읽는다(읽기 전용 배포 키). compose와 허용 목록은 서버에 설치된 사본만 쓴다.
 # 출력은 모두 표준 오류로 나간다. env 파일의 값은 출력하지 않는다.
 set +x
 set -euo pipefail
 umask 077
 export LC_ALL=C.UTF-8 TZ=Asia/Seoul
+# 이미지 받기 토큰은 서비스와 같은 곳에서 읽는다(sudo로 실행해도 /root/.docker가 아니다).
+export DOCKER_CONFIG=${DOCKER_CONFIG:-/etc/akkimpyo/docker}
 
-BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-DEPLOY_FILE_PATH=deploy/production.env
+# /usr/local/sbin/akkimpyo-deploy 같은 링크로 불러도 설치 폴더의 notify-telegram을 찾는다.
+BIN_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 MIGRATION_DIR=server/src/main/resources/db/migration
-# 같은 알림(형식 오류 등)을 다시 보내는 간격(초).
-REPEAT_SECONDS=$((6 * 3600))
+UNIT=akkimpyo-deploy.service
 # 교체 뒤 env 파일에 꼭 있어야 하는 이름(범위 보강 6, 13, 15, 17).
 REQUIRED_ENV=(DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY WEB_ORIGIN)
 LIMIT_NOTE='이전 이미지로 돌아가도 이미 적용된 마이그레이션은 그대로다(스키마는 되돌리지 않는다). 이전 이미지가 새 스키마에서 뜨지 않으면 백업 복구가 필요하고, 자동으로 복구하지 않는다.'
@@ -25,6 +32,14 @@ log() {
 die() {
   log "오류: $*"
   exit 1
+}
+
+usage() {
+  log '쓰는 법(root로):
+  akkimpyo-deploy                         지금 상태와 되돌릴 때 줄 값
+  akkimpyo-deploy 버전 [--rollback-safe yes|no] [--sw-disable yes|no]
+                                          버전: main 커밋 SHA(앞 7~40자) 또는 이미지 digest(sha256:…)
+  akkimpyo-deploy --cancel                대기 중인 배포 취소'
 }
 
 # --- 설정 ---
@@ -52,7 +67,6 @@ set_defaults() {
   HEALTH_INTERVAL_SECONDS=5
   HEALTH_REQUEST_SECONDS=35
   PROXY_WAIT_SECONDS=60
-  FETCH_ALERT_AFTER_SECONDS=1800
 }
 
 # 설정 파일은 없어도 된다(기본값이 운영 값이다). 셸로 실행하지 않고 "이름=값" 줄만 읽는다. 모르는 이름이 있으면 멈춘다.
@@ -71,8 +85,7 @@ load_config() {
         DEPLOY_STATE_DIR | BACKUP_BIN | HEALTH_URL)
         printf -v "$key" '%s' "$value"
         ;;
-      WAIT_SECONDS | HEALTH_TRIES | HEALTH_INTERVAL_SECONDS | HEALTH_REQUEST_SECONDS | PROXY_WAIT_SECONDS | \
-        FETCH_ALERT_AFTER_SECONDS)
+      WAIT_SECONDS | HEALTH_TRIES | HEALTH_INTERVAL_SECONDS | HEALTH_REQUEST_SECONDS | PROXY_WAIT_SECONDS)
         [[ $value =~ ^[0-9]+$ ]] || die "$file: $key 는 0 이상의 정수다"
         printf -v "$key" '%s' "$value"
         ;;
@@ -95,13 +108,21 @@ root_only_writable() {
   [[ $owner == 0 ]] && (((8#$mode & 8#022) == 0))
 }
 
-# --- 상태 파일 ---
-
-state_get() {
-  if [[ -r $DEPLOY_STATE_DIR/$1 ]]; then
-    sed -n "s/^$2=//p" "$DEPLOY_STATE_DIR/$1"
-  fi
+# 모든 동작이 먼저 하는 확인.
+prepare() {
+  local tool
+  ((EUID == 0)) || die 'root로 실행한다(sudo akkimpyo-deploy …)'
+  load_config
+  for tool in docker git ssh flock timeout systemctl; do
+    command -v -- "$tool" >/dev/null || die "명령이 없다: $tool"
+  done
+  [[ $(date +%z) == +0900 ]] || die '시간대 자료(tzdata)가 없다'
+  mkdir -p -- "$DEPLOY_STATE_DIR"
+  [[ $(stat -c '%u %a' "$DEPLOY_STATE_DIR") == '0 700' ]] || die "$DEPLOY_STATE_DIR 이 root 소유, 권한 700이 아니다"
+  root_only_writable "$COMPOSE_FILE_PATH" || die "$COMPOSE_FILE_PATH 이 root만 고칠 수 있는 파일이 아니다"
 }
+
+# --- 상태 파일 ---
 
 # 표준 입력으로 상태 파일을 바꾼다. 쓰다가 끊겨도 이전 내용이 남는다.
 state_put() {
@@ -109,70 +130,16 @@ state_put() {
   mv -- "$DEPLOY_STATE_DIR/$1.partial" "$DEPLOY_STATE_DIR/$1"
 }
 
-# 상태 파일의 앞 네 줄(배포 파일 내용)이 지금 받은 배포 파일과 같다.
-state_matches() {
-  [[ -r $DEPLOY_STATE_DIR/$1 && $(head -n 4 -- "$DEPLOY_STATE_DIR/$1") == "$(desired_text)" ]]
-}
-
-# 배포 이력 한 줄: 시각, 결과, 이미지, SW_DISABLE, 커밋, 걸린 시간, 단계.
+# 배포 이력 한 줄: 시각, 결과, 이미지, SW_DISABLE, 이미지의 커밋, 걸린 시간, 단계.
 record_history() {
   printf '%s\t%s\tserver=%s\tweb=%s\tsw=%s\tcommit=%s\tseconds=%s\tstep=%s\n' \
-    "$(date +%Y-%m-%dT%H:%M:%S%:z)" "$1" "${D_SERVER#*@}" "${D_WEB#*@}" "$D_SW" "$file_commit" \
+    "$(date +%Y-%m-%dT%H:%M:%S%:z)" "$1" "${D_SERVER#*@}" "${D_WEB#*@}" "$D_SW" "$image_commit" \
     "$(($(date +%s) - started))" "${2:--}" >>"$DEPLOY_STATE_DIR/history"
 }
 
-# --- 알림 ---
-
-notify() {
-  TELEGRAM_ENV_FILE=$TELEGRAM_ENV_FILE "$BIN_DIR/notify-telegram"
+desired_text() {
+  printf 'SERVER_IMAGE=%s\nWEB_IMAGE=%s\nROLLBACK_SAFE=%s\nSW_DISABLE=%s' "$D_SERVER" "$D_WEB" "$D_ROLLBACK" "$D_SW"
 }
-
-# 한 건 보낸다. 못 보내면 남겨 두고 다음 실행이 다시 보낸다.
-alert() {
-  log "알림: $1"
-  printf '[아낌표 배포] %s\n' "$1" | notify && return 0
-  log '알림을 보내지 못했다. 다음 실행이 다시 보낸다'
-  printf '[아낌표 배포] (늦게 보낸 알림) %s\n' "$1" >"$(mktemp "$DEPLOY_STATE_DIR/unsent.$(date +%s).XXXXXX")"
-}
-
-resend_unsent() {
-  local file
-  for file in "$DEPLOY_STATE_DIR"/unsent.*; do
-    [[ -e $file ]] || continue
-    if ! notify <"$file"; then
-      log '남은 알림을 아직 보내지 못한다'
-      return 0
-    fi
-    rm -- "$file"
-  done
-}
-
-# alert_once 이름 글: 같은 글은 REPEAT_SECONDS 안에 다시 보내지 않는다. 못 보내면 다음 실행이 다시 보낸다.
-alert_once() {
-  local file=$DEPLOY_STATE_DIR/alerted.$1 sum now last_sum='' last_at=0
-  sum=$(printf '%s' "$2" | sha256sum | cut -c 1-64)
-  now=$(date +%s)
-  if [[ -r $file ]]; then
-    read -r last_sum last_at <"$file" || true
-  fi
-  if [[ $last_sum == "$sum" ]] && ((now - last_at < REPEAT_SECONDS)); then
-    log "$2"
-    log '(같은 알림을 이미 보냈다)'
-    return 0
-  fi
-  log "알림: $2"
-  if printf '[아낌표 배포] %s\n' "$2" | notify; then
-    printf '%s %s\n' "$sum" "$now" | state_put "alerted.$1"
-  else
-    log '알림을 보내지 못했다. 다음 실행이 다시 보낸다'
-  fi
-}
-
-clear_alert() {
-  rm -f -- "$DEPLOY_STATE_DIR/alerted.$1"
-}
-
-# --- 배포 파일 ---
 
 # expect_image 줄번호 이름 저장소 줄 변수
 expect_image() {
@@ -193,37 +160,55 @@ expect_choice() {
   printf -v "$4" '%s' "${BASH_REMATCH[1]}"
 }
 
-# parse_deploy_file 파일: 정해진 네 줄만 받는다. 맞으면 D_SERVER, D_WEB, D_ROLLBACK, D_SW를 채운다.
-# 틀리면 refusal에 이유를 넣고 1을 낸다.
-parse_deploy_file() {
+# load_request 상태파일: 배포 요청(요청 명령이 쓴 여섯 줄)을 읽어 D_*, noticed_at, image_commit을 채운다.
+load_request() {
   local -a lines=()
   refusal=''
-  if [[ ! -f $1 ]]; then
-    refusal='파일이 없다'
-    return 1
-  fi
-  if (($(wc -c <"$1") > 1024)); then
-    refusal='1024바이트보다 크다'
-    return 1
-  fi
-  # CR, 탭, NUL, ASCII 밖 글자를 모두 막는다.
-  if LC_ALL=C grep -qa '[^ -~]' "$1"; then
-    refusal='ASCII 인쇄 가능 문자가 아닌 것(CR, 탭, 한글 등)이 있다'
-    return 1
-  fi
-  mapfile -t lines <"$1"
-  if ((${#lines[@]} != 4)); then
-    refusal="줄이 ${#lines[@]}개다. SERVER_IMAGE, WEB_IMAGE, ROLLBACK_SAFE, SW_DISABLE 네 줄만 이 순서로 둔다"
+  mapfile -t lines < <(head -n 7 -- "$DEPLOY_STATE_DIR/$1")
+  if ((${#lines[@]} != 6)); then
+    refusal="줄이 ${#lines[@]}개다(6개여야 한다)"
     return 1
   fi
   expect_image 1 SERVER_IMAGE "$SERVER_REPOSITORY" "${lines[0]}" D_SERVER &&
     expect_image 2 WEB_IMAGE "$WEB_REPOSITORY" "${lines[1]}" D_WEB &&
     expect_choice 3 ROLLBACK_SAFE "${lines[2]}" D_ROLLBACK &&
-    expect_choice 4 SW_DISABLE "${lines[3]}" D_SW
+    expect_choice 4 SW_DISABLE "${lines[3]}" D_SW || return 1
+  if ! [[ ${lines[4]} =~ ^noticed_at=([0-9]+)$ ]]; then
+    refusal='5번째 줄은 noticed_at=<초>여야 한다'
+    return 1
+  fi
+  noticed_at=${BASH_REMATCH[1]}
+  if ! [[ ${lines[5]} =~ ^commit=([0-9a-f]{40})$ ]]; then
+    refusal='6번째 줄은 commit=<40자>여야 한다'
+    return 1
+  fi
+  image_commit=${BASH_REMATCH[1]}
 }
 
-desired_text() {
-  printf 'SERVER_IMAGE=%s\nWEB_IMAGE=%s\nROLLBACK_SAFE=%s\nSW_DISABLE=%s' "$D_SERVER" "$D_WEB" "$D_ROLLBACK" "$D_SW"
+# --- 알림 ---
+
+notify() {
+  TELEGRAM_ENV_FILE=$TELEGRAM_ENV_FILE "$BIN_DIR/notify-telegram"
+}
+
+# 한 건 보낸다. 못 보내면 남겨 두고 다음 배포 명령이 다시 보낸다.
+alert() {
+  log "알림: $1"
+  printf '[아낌표 배포] %s\n' "$1" | notify && return 0
+  log '알림을 보내지 못했다. 다음 배포 명령이 다시 보낸다'
+  printf '[아낌표 배포] (늦게 보낸 알림) %s\n' "$1" >"$(mktemp "$DEPLOY_STATE_DIR/unsent.$(date +%s).XXXXXX")"
+}
+
+resend_unsent() {
+  local file
+  for file in "$DEPLOY_STATE_DIR"/unsent.*; do
+    [[ -e $file ]] || continue
+    if ! notify <"$file"; then
+      log '남은 알림을 아직 보내지 못한다'
+      return 0
+    fi
+    rm -- "$file"
+  done
 }
 
 # --- 레포 읽기(읽기 전용 배포 키) ---
@@ -243,28 +228,22 @@ fetch_main() {
     git -c init.defaultBranch=main init --quiet --bare "$DEPLOY_STATE_DIR/repo.git"
   fi
   git_repo config remote.origin.url "$REPO_URL"
-  # 작업 트리가 없는 bare 저장소다. 파일을 꺼내 실행하지 않고 배포 파일의 내용만 읽는다.
+  # 작업 트리가 없는 bare 저장소다. 파일을 꺼내 실행하지 않고 커밋 이력과 마이그레이션 파일 이름만 읽는다.
   git_repo fetch --quiet --no-tags --force origin "+refs/heads/$REPO_BRANCH:refs/heads/$REPO_BRANCH"
-}
-
-# 가져오기가 FETCH_ALERT_AFTER_SECONDS 넘게 계속 실패하면 알린다. 잠깐의 GitHub 장애는 알리지 않는다.
-fetch_failed() {
-  local now first
-  now=$(date +%s)
-  first=$(state_get fetch-failing since)
-  if [[ -z $first ]]; then
-    first=$now
-    printf 'since=%s\n' "$now" | state_put fetch-failing
-  fi
-  if ((now - first >= FETCH_ALERT_AFTER_SECONDS)); then
-    alert_once fetch "$(((now - first) / 60))분째 $REPO_BRANCH의 $DEPLOY_FILE_PATH 를 받아 오지 못한다. 배포 키($DEPLOY_KEY_FILE)와 GitHub 호스트 키, 네트워크를 본다. 그동안 배포는 일어나지 않는다."
-  fi
-  exit 1
 }
 
 # known_commit 커밋: 가져온 브랜치에 있는 커밋이다.
 known_commit() {
   [[ $1 =~ ^[0-9a-f]{40}$ ]] && git_repo merge-base --is-ancestor "$1" "refs/heads/$REPO_BRANCH" 2>/dev/null
+}
+
+# 커밋 제목과 그 끝의 (#번호)를 subject, pr에 넣는다.
+read_subject() {
+  subject=$(git_repo log -1 --format=%s "$image_commit" 2>/dev/null) || subject='(제목을 읽지 못했다)'
+  pr=''
+  if [[ $subject =~ \(#([0-9]+)\)$ ]]; then
+    pr=${BASH_REMATCH[1]}
+  fi
 }
 
 # --- 지금 돌고 있는 것 ---
@@ -387,6 +366,67 @@ revision_of() {
   [[ $rev =~ ^[0-9a-f]{40}$ ]] && printf '%s' "$rev"
 }
 
+# image_by_tag 저장소 커밋: Image 워크플로가 붙인 커밋 태그로 이미지를 받아 digest 이름(저장소@sha256:…)을 낸다.
+# 태그는 레지스트리에서 옮겨질 수 있으므로 이 뒤로는 digest 이름만 쓴다. 남겨 둔 이미지(지금 판, 직전 판)는 받지 않고 쓴다.
+image_by_tag() {
+  local ref
+  if ! docker image inspect "$1:$2" >/dev/null 2>&1 && ! docker pull --quiet "$1:$2" >/dev/null 2>&1; then
+    log "이미지를 받지 못했다: $1:$2"
+    return 1
+  fi
+  while IFS= read -r ref; do
+    if [[ $ref == "$1@sha256:"* && ${ref#"$1@sha256:"} =~ ^[0-9a-f]{64}$ ]]; then
+      printf '%s' "$ref"
+      return 0
+    fi
+  done < <(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1:$2")
+  log "받은 이미지에 $1 의 digest가 없다: $1:$2"
+  return 1
+}
+
+# resolve_version 버전: 커밋 SHA나 digest에서 D_SERVER, D_WEB, image_commit을 정한다.
+# main에 있는 커밋이고, 두 이미지의 커밋 표시가 그 커밋일 때만 받는다. 아니면 이유를 내고 멈춘다(알림은 없다).
+resolve_version() {
+  local v=${1,,} digest ref kind rev no_image
+  no_image='GitHub의 Image 워크플로가 그 커밋에서 성공했는지 본다. 문서만 바꾼 커밋은 이미지를 만들지 않는다'
+  if [[ $v =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    digest=$v
+    if pull "$SERVER_REPOSITORY@$digest" 2>/dev/null; then
+      D_SERVER=$SERVER_REPOSITORY@$digest
+      image_commit=$(revision_of "$D_SERVER") || die '서버 이미지에 커밋 표시(org.opencontainers.image.revision)가 없다'
+      known_commit "$image_commit" ||
+        die "서버 이미지의 커밋 ${image_commit:0:12}이 $REPO_BRANCH에 없다. main에서 빌드된 이미지만 배포한다"
+      D_WEB=$(image_by_tag "$WEB_REPOSITORY" "$image_commit") || die "그 커밋의 웹 이미지가 없다. $no_image"
+    elif pull "$WEB_REPOSITORY@$digest" 2>/dev/null; then
+      D_WEB=$WEB_REPOSITORY@$digest
+      image_commit=$(revision_of "$D_WEB") || die '웹 이미지에 커밋 표시(org.opencontainers.image.revision)가 없다'
+      known_commit "$image_commit" ||
+        die "웹 이미지의 커밋 ${image_commit:0:12}이 $REPO_BRANCH에 없다. main에서 빌드된 이미지만 배포한다"
+      D_SERVER=$(image_by_tag "$SERVER_REPOSITORY" "$image_commit") || die "그 커밋의 서버 이미지가 없다. $no_image"
+    else
+      die "이 digest의 이미지를 $SERVER_REPOSITORY, $WEB_REPOSITORY 어디에서도 받지 못했다"
+    fi
+  elif [[ $v =~ ^[0-9a-f]{7,40}$ ]]; then
+    image_commit=$(git_repo rev-parse --verify --quiet "$v^{commit}") ||
+      die "커밋 $v 를 $REPO_BRANCH 이력에서 찾지 못했다(머지되지 않은 커밋이거나, 앞자리가 여러 커밋과 맞는다)"
+    known_commit "$image_commit" ||
+      die "커밋 ${image_commit:0:12}이 $REPO_BRANCH에 없다. main에서 빌드된 이미지만 배포한다"
+    log '이미지를 받는다…'
+    D_SERVER=$(image_by_tag "$SERVER_REPOSITORY" "$image_commit") || die "그 커밋의 서버 이미지가 없다. $no_image"
+    D_WEB=$(image_by_tag "$WEB_REPOSITORY" "$image_commit") || die "그 커밋의 웹 이미지가 없다. $no_image"
+  else
+    usage
+    die "버전은 커밋 SHA(16진수 7~40자) 또는 sha256:<64자>다: $1"
+  fi
+  # 태그는 레지스트리에 쓸 수 있으면 옮길 수 있다. 이미지 안의 커밋 표시가 고른 커밋과 같아야 받는다.
+  for kind in 서버 웹; do
+    if [[ $kind == 서버 ]]; then ref=$D_SERVER; else ref=$D_WEB; fi
+    rev=$(revision_of "$ref") || rev='없음'
+    [[ $rev == "$image_commit" ]] ||
+      die "$kind 이미지의 커밋 표시($rev)가 ${image_commit:0:12}…이 아니다. 이미지를 믿을 수 없어 배포하지 않는다"
+  done
+}
+
 # migration_summary 지금 서버 이미지 새 서버 이미지: 두 이미지의 커밋 사이에 바뀐 마이그레이션 파일.
 migration_summary() {
   local old_rev='' new_rev changes added others
@@ -421,30 +461,25 @@ migration_summary() {
   [[ -z $others ]] || printf ' — 주의(이미 있던 파일이 바뀌거나 지워진다. 지워진 것은 DB에 남는다): %s' "$others"
 }
 
-# 이미지의 커밋이 가져온 브랜치에 없으면 경고 한 줄을 낸다.
-revision_warning() {
-  local rev
-  [[ -n $2 ]] || return 0
-  rev=$(revision_of "$2") || true
-  known_commit "$rev" || printf '\n주의: %s 이미지의 커밋이 %s에 없다' "$1" "$REPO_BRANCH"
-}
-
 # 아낌표 이미지만, 남길 것을 뺀 나머지를 지운다. 전체 정리(prune)는 쓰지 않는다.
+# 커밋 태그로 받은 이미지는 태그와 digest 이름을 모두 지운다.
 # cleanup_images 저장소 남길이미지...
 cleanup_images() {
-  local repo=$1 ref keep
+  local repo=$1 tag digest keep
   shift
-  while IFS= read -r ref; do
-    [[ $ref == "$repo@sha256:"* ]] || continue
+  while IFS='|' read -r tag digest; do
+    [[ $digest == sha256:* ]] || continue
     for keep in "$@"; do
-      [[ $ref == "$keep" ]] && continue 2
+      [[ $repo@$digest == "$keep" ]] && continue 2
     done
-    if docker image rm "$ref" >/dev/null 2>&1; then
-      log "옛 이미지를 지웠다: $ref"
+    [[ $tag == '<none>' ]] || docker image rm "$repo:$tag" >/dev/null 2>&1 || true
+    docker image rm "$repo@$digest" >/dev/null 2>&1 || true
+    if docker image inspect "$repo@$digest" >/dev/null 2>&1; then
+      log "옛 이미지를 지우지 못했다(쓰는 컨테이너가 있을 수 있다): $repo@$digest"
     else
-      log "옛 이미지를 지우지 못했다(쓰는 컨테이너가 있을 수 있다): $ref"
+      log "옛 이미지를 지웠다: $repo@$digest"
     fi
-  done < <(docker image ls --all --digests --format '{{.Repository}}@{{.Digest}}' "$repo")
+  done < <(docker image ls --all --digests --format '{{.Tag}}|{{.Digest}}' "$repo")
 }
 
 # --- 교체 ---
@@ -573,30 +608,37 @@ rollback() {
 
 # --- 결과 ---
 
-describe() {
-  local pr_text='없음(커밋 제목에 (#번호)가 없다)'
-  [[ -z $pr ]] || pr_text=#$pr
-  printf '커밋: %s %s\nPR: %s\n서버: %s → %s\n웹: %s → %s\nSW_DISABLE: %s → %s' \
-    "${file_commit:0:12}" "$file_subject" "$pr_text" \
-    "$(digest_of "$P_SERVER")" "$(digest_of "$D_SERVER")" "$(digest_of "$P_WEB")" "$(digest_of "$D_WEB")" \
-    "${P_SW:-없음}" "$D_SW"
-}
-
 digest_of() {
   if [[ -n $1 ]]; then printf '%s' "${1#*@}"; else printf '없음(첫 배포)'; fi
 }
 
-# finish_failed 결과 단계 글: 실패를 남기고 끝낸다. 같은 배포 파일로는 다시 하지 않는다.
+describe() {
+  local pr_text='없음(커밋 제목에 (#번호)가 없다)'
+  [[ -z $pr ]] || pr_text=#$pr
+  printf '커밋: %s %s\nPR: %s\n서버: %s → %s\n웹: %s → %s\nSW_DISABLE: %s → %s' \
+    "${image_commit:0:12}" "$subject" "$pr_text" \
+    "$(digest_of "$P_SERVER")" "$(digest_of "$D_SERVER")" "$(digest_of "$P_WEB")" "$(digest_of "$D_WEB")" \
+    "${P_SW:-없음}" "$D_SW"
+}
+
+rollback_text() {
+  if [[ $D_ROLLBACK == yes ]]; then
+    printf '상태 확인이 실패하면 이전 이미지로 되돌린다'
+  else
+    printf '상태 확인이 실패해도 되돌리지 않고 멈춘다'
+  fi
+}
+
+# finish_failed 결과 단계 글: 실패를 이력에 남기고 알린 뒤 끝낸다. 다시 하려면 owner가 명령을 다시 실행한다.
 finish_failed() {
   phase=finished
-  { desired_text; printf '\nstep=%s\nat=%s\n' "$2" "$(date +%s)"; } | state_put failed
-  rm -f -- "$DEPLOY_STATE_DIR/pending"
+  rm -f -- "$DEPLOY_STATE_DIR/deploying"
   record_history "$1" "$2"
   alert "$3
 $(describe)
 직전 백업: $backup_object
 걸린 시간: $(($(date +%s) - started))초
-같은 배포 파일로 다시 하려면 서버에서 $DEPLOY_STATE_DIR/failed 를 지운다(다시 알리고 ${WAIT_SECONDS}초 기다린 뒤 교체한다). 다른 값이면 새 배포 PR을 머지한다."
+같은 버전으로 다시 하려면 고친 뒤 서버에서 같은 배포 명령을 다시 실행한다. 다른 버전이면 그 버전으로 실행한다."
   exit 1
 }
 
@@ -614,56 +656,40 @@ failed_after_swap() {
   if [[ $D_ROLLBACK == yes ]]; then
     finish_failed 멈춤 "$step" "배포가 실패했고 되돌아갈 이전 판이 없어 멈췄다. 실패 단계: $step. 앱이 내려가 있을 수 있다."
   fi
-  finish_failed 멈춤 "$step" "배포가 실패했다. ROLLBACK_SAFE=no라 되돌리지 않고 멈췄다. 실패 단계: $step. 앱이 내려가 있을 수 있다. 배포 PR 본문의 되돌리는 방법을 따른다."
+  finish_failed 멈춤 "$step" "배포가 실패했다. ROLLBACK_SAFE=no라 되돌리지 않고 멈췄다. 실패 단계: $step. 앱이 내려가 있을 수 있다. docs/ops/deploy.md의 되돌리는 방법을 따른다."
 }
 
-# 예상하지 못한 오류나 신호로 교체 중에 끝나면 실패로 남기고 알린다. 같은 배포 파일로 다시 하지 않는다.
+# 예상하지 못한 오류나 신호로 끝날 때. 기다리는 중이면 취소로, 교체 중이면 중단으로 남기고 알린다.
 on_exit() {
   local rc=$?
   trap - EXIT
   set +e
-  if ((rc != 0)) && [[ $phase == deploy ]]; then
-    phase=finished
-    { desired_text; printf '\nstep=%s\nat=%s\n' "$step" "$(date +%s)"; } | state_put failed
-    rm -f -- "$DEPLOY_STATE_DIR/pending"
-    record_history 중단 "$step"
-    alert "배포 스크립트가 교체 중에 예상하지 못하게 끝났다(종료 코드 $rc). 단계: $step. 지금 도는 컨테이너를 확인한다.
+  if ((rc != 0)); then
+    case $phase in
+      requested)
+        phase=finished
+        rm -f -- "$DEPLOY_STATE_DIR/request"
+        record_history 취소 '서비스 시작'
+        alert "배포 명령이 배포 서비스($UNIT)를 시작하지 못하고 끝나 대기 중인 배포를 취소했다(종료 코드 $rc). 교체하지 않았다.
+커밋: ${image_commit:0:12} $subject"
+        ;;
+      wait)
+        phase=finished
+        rm -f -- "$DEPLOY_STATE_DIR/request"
+        record_history 취소 '기다리는 중 멈춤'
+        alert "배포를 기다리는 중에 배포 서비스가 끝났다(systemctl stop, 재부팅 등. 종료 코드 $rc). 교체하지 않았다. 다시 하려면 서버에서 같은 배포 명령을 실행한다.
 $(describe)"
+        ;;
+      deploy)
+        phase=finished
+        rm -f -- "$DEPLOY_STATE_DIR/deploying"
+        record_history 중단 "$step"
+        alert "배포 스크립트가 교체 중에 예상하지 못하게 끝났다(종료 코드 $rc). 단계: $step. 지금 도는 컨테이너를 확인한다.
+$(describe)"
+        ;;
+    esac
   fi
   exit "$rc"
-}
-
-# --- 한 번 돌기 ---
-
-# 변경을 처음 봤을 때: 교체할 수 있는지 먼저 보고, 시작 알림을 보낸 뒤에만 기다리기 시작한다.
-notice() {
-  local again=$1 problems=() text migration ref
-  step='알림 전 확인'
-  check_app_env || problems+=("${env_problems[@]}")
-  for ref in "$D_SERVER" "$D_WEB"; do
-    pull "$ref" || problems+=("이미지를 받지 못했다: ${ref#*@}")
-  done
-  if ((${#problems[@]} > 0)); then
-    rm -f -- "$DEPLOY_STATE_DIR/pending"
-    alert_once precheck "배포 파일이 바뀌었지만 교체하지 않는다. 고치면 다음 확인 때 다시 본다.
-$(printf -- '- %s\n' "${problems[@]}")
-커밋: ${file_commit:0:12} ${pr:+(#$pr)}"
-    exit 1
-  fi
-  clear_alert precheck
-  migration=$(migration_summary "$P_SERVER" "$D_SERVER")
-  text="${again}배포 파일이 바뀌었다. $((WAIT_SECONDS / 60))분 뒤($(date -d "@$((now + WAIT_SECONDS))" +%H:%M) 이후 첫 확인 때) 교체한다.
-$(describe)
-마이그레이션: $migration
-ROLLBACK_SAFE=$D_ROLLBACK: $(if [[ $D_ROLLBACK == yes ]]; then printf '상태 확인이 실패하면 이전 이미지로 되돌린다'; else printf '상태 확인이 실패해도 되돌리지 않고 멈춘다'; fi)$(revision_warning 서버 "$D_SERVER")$(revision_warning 웹 "$D_WEB")
-내가 머지한 배포가 아니면 그 안에 $REPO_BRANCH의 $DEPLOY_FILE_PATH 를 되돌리거나 서버에서 systemctl stop akkimpyo-deploy.timer 한다."
-  log "알림: $text"
-  if ! printf '[아낌표 배포] %s\n' "$text" | notify; then
-    rm -f -- "$DEPLOY_STATE_DIR/pending"
-    log '시작 알림을 보내지 못해 교체하지 않는다. 다음 확인 때 다시 보낸다'
-    exit 1
-  fi
-  { desired_text; printf '\nnoticed_at=%s\ncommit=%s\n' "$now" "$file_commit"; } | state_put pending
 }
 
 deploy_now() {
@@ -706,10 +732,10 @@ $(printf -- '- %s\n' "${env_problems[@]}")"
   wait_proxy || failed_after_swap "$step"
   step='교체 뒤 확인'
   read_current
-  is_current || failed_after_swap "$step(도는 이미지나 SW_DISABLE이 배포 파일과 다르다)"
+  is_current || failed_after_swap "$step(도는 이미지나 SW_DISABLE이 고른 값과 다르다)"
 
   phase=finished
-  rm -f -- "$DEPLOY_STATE_DIR/pending" "$DEPLOY_STATE_DIR/failed"
+  rm -f -- "$DEPLOY_STATE_DIR/deploying"
   record_history 성공
   cleanup_images "$SERVER_REPOSITORY" "$D_SERVER" "$P_SERVER"
   cleanup_images "$WEB_REPOSITORY" "$D_WEB" "$P_WEB"
@@ -719,113 +745,250 @@ $(describe)
 걸린 시간: $(($(date +%s) - started))초"
 }
 
-main() {
-  local tool pending_at
-  step='설정'
-  load_config
-  for tool in docker git ssh flock timeout sha256sum; do
-    command -v -- "$tool" >/dev/null || die "명령이 없다: $tool"
-  done
-  [[ $(date +%z) == +0900 ]] || die '시간대 자료(tzdata)가 없다'
-  mkdir -p -- "$DEPLOY_STATE_DIR"
-  [[ $(stat -c '%u %a' "$DEPLOY_STATE_DIR") == '0 700' ]] || die "$DEPLOY_STATE_DIR 이 root 소유, 권한 700이 아니다"
-  root_only_writable "$COMPOSE_FILE_PATH" || die "$COMPOSE_FILE_PATH 이 root만 고칠 수 있는 파일이 아니다"
+# --- 명령 ---
 
-  step='잠금'
-  exec 8>"$DEPLOY_STATE_DIR/lock"
-  if ! flock --nonblock 8; then
-    log '다른 배포가 돌고 있다. 끊지 않고 이번에는 아무것도 하지 않는다'
-    exit 0
-  fi
-  resend_unsent
-
-  step='배포 파일 가져오기'
-  fetch_main || fetch_failed
-  rm -f -- "$DEPLOY_STATE_DIR/fetch-failing"
-  clear_alert fetch
-  file_commit=$(git_repo log -1 --format=%H "refs/heads/$REPO_BRANCH" -- "$DEPLOY_FILE_PATH")
-  if [[ -z $file_commit ]]; then
-    log "$REPO_BRANCH에 $DEPLOY_FILE_PATH 가 없다. 할 일이 없다"
-    exit 0
-  fi
-  file_subject=$(git_repo log -1 --format=%s "$file_commit")
-  pr=''
-  if [[ $file_subject =~ \(#([0-9]+)\)$ ]]; then
-    pr=${BASH_REMATCH[1]}
-  fi
-  rm -f -- "$DEPLOY_STATE_DIR/fetched.env"
-  if git_repo cat-file -e "refs/heads/$REPO_BRANCH:$DEPLOY_FILE_PATH" 2>/dev/null; then
-    git_repo show "refs/heads/$REPO_BRANCH:$DEPLOY_FILE_PATH" >"$DEPLOY_STATE_DIR/fetched.env"
-  fi
-
-  step='배포 파일 검사'
-  if ! parse_deploy_file "$DEPLOY_STATE_DIR/fetched.env"; then
-    local cancelled=''
-    if [[ -e $DEPLOY_STATE_DIR/pending ]]; then
-      rm -f -- "$DEPLOY_STATE_DIR/pending"
-      cancelled=' 대기 중이던 배포도 취소했다.'
-    fi
-    alert_once refused "$REPO_BRANCH의 $DEPLOY_FILE_PATH 를 받지 않는다(배포하지 않는다): $refusal.$cancelled
-커밋: ${file_commit:0:12} $file_subject"
-    exit 1
-  fi
-  clear_alert refused
-
-  step='지금 상태'
-  now=$(date +%s)
-  started=$now
-  backup_object='-'
+# 인자 없이: 지금 상태를 보여 준다. 아무것도 바꾸지 않고 GitHub에 접속하지 않는다.
+main_status() {
+  local rev rollback_digest kind ref
   read_current
-  P_SERVER=$C_SERVER P_WEB=$C_WEB P_SW=$C_SW
-  if is_current; then
-    if [[ -e $DEPLOY_STATE_DIR/pending ]]; then
-      rm -f -- "$DEPLOY_STATE_DIR/pending"
-      record_history 취소
-      alert "대기 중이던 배포를 취소했다. 배포 파일이 지금 돌고 있는 값으로 돌아갔다.
-커밋: ${file_commit:0:12} $file_subject"
-    fi
-    rm -f -- "$DEPLOY_STATE_DIR/failed"
-    clear_alert precheck
-    log '배포 파일과 지금 돌고 있는 것이 같다. 할 일이 없다'
-    exit 0
-  fi
-  if state_matches failed; then
-    log "이 배포 파일은 실패한 적이 있어 다시 하지 않는다($DEPLOY_STATE_DIR/failed)"
-    exit 0
-  fi
-  if state_matches pending; then
-    pending_at=$(state_get pending noticed_at)
-    if ((now - pending_at >= WAIT_SECONDS)); then
-      deploy_now
+  log '지금 도는 것'
+  for kind in 서버 웹; do
+    if [[ $kind == 서버 ]]; then ref=$C_SERVER; else ref=$C_WEB; fi
+    if [[ -z $ref ]]; then
+      log "  $kind: 없음"
     else
-      log "알림을 보낸 뒤 기다리는 중이다. 남은 시간 $((WAIT_SECONDS - (now - pending_at)))초"
+      rev=$(revision_of "$ref") || rev='알 수 없음'
+      log "  $kind: ${ref#*@} (커밋 $rev)"
     fi
-    exit 0
-  fi
-  if [[ -e $DEPLOY_STATE_DIR/pending ]]; then
-    notice '기다리는 동안 배포 파일이 다시 바뀌었다. 앞의 값은 교체하지 않고 새 값으로 다시 기다린다.
-'
+  done
+  log "  SW_DISABLE: ${C_SW:-없음}"
+  if [[ -e $DEPLOY_STATE_DIR/request ]]; then
+    if load_request request; then
+      log "대기 중인 배포: 커밋 $image_commit, ROLLBACK_SAFE=$D_ROLLBACK, SW_DISABLE=$D_SW"
+      log "  $(date -d "@$((noticed_at + WAIT_SECONDS))" '+%H:%M:%S') 이후 교체한다. 취소: sudo akkimpyo-deploy --cancel"
+    else
+      log "대기 중인 배포 파일을 읽지 못했다($refusal): $DEPLOY_STATE_DIR/request"
+    fi
   else
-    notice ''
+    log '대기 중인 배포: 없음'
+  fi
+  if [[ -e $DEPLOY_STATE_DIR/deploying ]]; then
+    log "교체 중이다(또는 지난 교체가 끝을 남기지 못하고 끊겼다). journalctl -u $UNIT -o cat 을 본다"
+  fi
+  log '최근 배포 이력(시각, 결과, 서버, 웹, SW_DISABLE, 커밋, 걸린 초, 단계)'
+  if [[ -s $DEPLOY_STATE_DIR/history ]]; then
+    tail -n 5 -- "$DEPLOY_STATE_DIR/history" | sed 's/^/  /' >&2
+    # 성공한 배포 중 지금 서버와 다른 마지막 것. 그 서버 digest를 주면 같은 커밋의 웹도 함께 고른다.
+    rollback_digest=$(awk -F '\t' -v cur="${C_SERVER#*@}" \
+      '$2 == "성공" { d = $3; sub(/^server=/, "", d); if (d != cur) last = d } END { print last }' \
+      "$DEPLOY_STATE_DIR/history")
+    if [[ -n $rollback_digest ]]; then
+      log "앞 버전으로 되돌리기: sudo akkimpyo-deploy $rollback_digest"
+      log '  (마이그레이션을 건너 돌아가면 --rollback-safe yes|no를 함께 준다. docs/ops/deploy.md)'
+    fi
+  else
+    log '  없음'
   fi
 }
 
-if [[ ${1:-} == --check ]]; then
-  (($# == 2)) || die '쓰는 법: deploy --check 파일'
-  set_defaults
-  parse_deploy_file "$2" || die "$2: $refusal"
-  log "$2: 형식이 맞다"
-  exit 0
-fi
-(($# == 0)) || die '인자를 받지 않는다(형식 검사는 --check 파일)'
+# 버전을 받아 확인하고, owner가 yes를 입력하면 미리 알린 뒤 배포 서비스에 넘긴다.
+main_request() {
+  local version=$1 opt_rollback=$2 opt_sw=$3 migration answer text at
+  step='잠금'
+  exec 8>"$DEPLOY_STATE_DIR/lock"
+  flock --nonblock 8 || die "다른 배포가 기다리거나 진행 중이다. 상태는 sudo akkimpyo-deploy, 취소는 sudo akkimpyo-deploy --cancel"
+  [[ ! -e $DEPLOY_STATE_DIR/request ]] ||
+    die '대기 중인 배포가 있다. 먼저 sudo akkimpyo-deploy --cancel 한다'
+  if [[ -e $DEPLOY_STATE_DIR/deploying ]]; then
+    log "지난 교체가 끝을 남기지 못하고 끊겼던 흔적을 지운다(journalctl -u $UNIT 로 그때를 볼 수 있다)"
+    rm -f -- "$DEPLOY_STATE_DIR/deploying"
+  fi
+  resend_unsent
+
+  step='main 받기'
+  fetch_main || die "$REPO_BRANCH 를 받아 오지 못했다. 배포 키($DEPLOY_KEY_FILE)와 GitHub 호스트 키, 네트워크를 본다"
+  step='버전 확인'
+  resolve_version "$version"
+  read_subject
+
+  step='지금 상태'
+  read_current
+  P_SERVER=$C_SERVER P_WEB=$C_WEB P_SW=$C_SW
+  D_SW=${opt_sw:-${C_SW:-no}}
+  D_ROLLBACK=${opt_rollback:-yes}
+  if is_current; then
+    log "이미 그 버전이 돌고 있다(SW_DISABLE=$D_SW). 할 일이 없다"
+    exit 0
+  fi
+  if ! check_app_env; then
+    log '교체하지 않는다: env 파일 검사'
+    printf -- '- %s\n' "${env_problems[@]}" >&2
+    exit 1
+  fi
+  migration=$(migration_summary "$P_SERVER" "$D_SERVER")
+  if [[ -z $opt_rollback && $migration != 없음* && $migration != '첫 배포'* ]]; then
+    log "마이그레이션: $migration"
+    die '마이그레이션이 바뀌거나 알 수 없어 --rollback-safe yes|no를 직접 고른다. yes: 상태 확인이 실패하면 지금 이미지로 되돌린다(새 스키마에서 지금 이미지가 뜰 때만). no: 되돌리지 않고 멈춘다'
+  fi
+
+  at=$(date -d "@$(($(date +%s) + WAIT_SECONDS))" +%H:%M)
+  log "
+배포할 버전
+$(describe)
+마이그레이션: $migration
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+
+digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
+yes를 입력하면 텔레그램으로 미리 알리고 $((WAIT_SECONDS / 60))분 뒤($at쯤) 교체한다. DB가 있으면 교체 직전에 백업한다.
+진행하려면 yes를 입력한다:"
+  answer=''
+  read -r answer || true
+  [[ $answer == yes ]] || { log 'yes가 아니라 배포하지 않았다'; exit 1; }
+
+  step='미리 알림'
+  noticed_at=$(date +%s)
+  text="서버에서 배포 명령을 받았다. $((WAIT_SECONDS / 60))분 뒤($(date -d "@$((noticed_at + WAIT_SECONDS))" +%H:%M)) 교체한다.
+$(describe)
+마이그레이션: $migration
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+내가 실행한 것이 아니면 그 안에 서버에서 sudo akkimpyo-deploy --cancel 한다."
+  log "알림: $text"
+  printf '[아낌표 배포] %s\n' "$text" | notify ||
+    die '미리 알림을 보내지 못해 배포하지 않는다(알림 없이 교체하지 않는다). telegram.env와 네트워크를 본 뒤 다시 실행한다'
+
+  phase=requested
+  { desired_text; printf '\nnoticed_at=%s\ncommit=%s\n' "$noticed_at" "$image_commit"; } | state_put request
+  exec 8>&-
+  systemctl start --no-block "$UNIT"
+  phase=finished
+  log "배포 서비스에 넘겼다. 진행: journalctl -u $UNIT -o cat -f / 상태: sudo akkimpyo-deploy / 취소: sudo akkimpyo-deploy --cancel"
+}
+
+# 대기 중인 배포를 취소한다. 교체를 시작했으면(request가 deploying으로 바뀌었으면) 끊지 않는다.
+main_cancel() {
+  mv -- "$DEPLOY_STATE_DIR/request" "$DEPLOY_STATE_DIR/request.cancelled" 2>/dev/null ||
+    die '대기 중인 배포가 없다. 교체를 시작했으면 끊지 않는다. 끝난 뒤 앞 버전으로 다시 배포한다(sudo akkimpyo-deploy 로 값을 본다)'
+  started=$(date +%s)
+  if ! load_request request.cancelled; then
+    D_SERVER='' D_WEB='' D_SW='' image_commit=''
+  fi
+  record_history 취소 '대기 중 취소'
+  rm -f -- "$DEPLOY_STATE_DIR/request.cancelled"
+  alert "대기 중이던 배포를 취소했다(서버에서 --cancel). 교체하지 않았다.
+커밋: ${image_commit:0:12}
+서버: ${D_SERVER#*@}
+웹: ${D_WEB#*@}"
+}
+
+# akkimpyo-deploy.service가 부른다. 알린 시각에서 WAIT_SECONDS가 지나면 교체한다.
+main_run() {
+  local wait_until now
+  step='잠금'
+  exec 8>"$DEPLOY_STATE_DIR/lock"
+  flock --wait 60 8 || die '잠금을 얻지 못했다'
+  resend_unsent
+  if [[ ! -e $DEPLOY_STATE_DIR/request ]]; then
+    log '대기 중인 배포가 없다'
+    exit 0
+  fi
+  if ! load_request request; then
+    rm -f -- "$DEPLOY_STATE_DIR/request"
+    alert "대기 중인 배포 파일을 읽지 못해 교체하지 않는다: $refusal"
+    exit 1
+  fi
+  read_subject
+  started=$(date +%s)
+  read_current
+  P_SERVER=$C_SERVER P_WEB=$C_WEB P_SW=$C_SW
+
+  step='기다리기'
+  phase=wait
+  wait_until=$((noticed_at + WAIT_SECONDS))
+  log "$(date -d "@$wait_until" +%H:%M:%S)까지 기다린 뒤 교체한다. 취소: sudo akkimpyo-deploy --cancel"
+  while now=$(date +%s) && ((now < wait_until)); do
+    if [[ ! -e $DEPLOY_STATE_DIR/request ]]; then
+      phase=finished
+      log '대기 중이던 배포가 취소됐다'
+      exit 0
+    fi
+    sleep $((wait_until - now < 5 ? wait_until - now : 5))
+  done
+  # 취소(--cancel)와 겨루는 자리. 이름 바꾸기는 한쪽만 성공한다.
+  if ! mv -- "$DEPLOY_STATE_DIR/request" "$DEPLOY_STATE_DIR/deploying" 2>/dev/null; then
+    phase=finished
+    log '대기 중이던 배포가 취소됐다'
+    exit 0
+  fi
+  phase=deploy
+  read_current
+  P_SERVER=$C_SERVER P_WEB=$C_WEB P_SW=$C_SW
+  if is_current; then
+    phase=finished
+    rm -f -- "$DEPLOY_STATE_DIR/deploying"
+    log '이미 그 버전이 돌고 있다. 할 일이 없다'
+    exit 0
+  fi
+  deploy_now
+}
+
+main() {
+  local mode version='' opt_rollback='' opt_sw=''
+  case ${1:-} in
+    '')
+      (($# == 0)) || { usage; die '빈 인자는 받지 않는다'; }
+      mode=status
+      ;;
+    --run | --cancel)
+      (($# == 1)) || { usage; die "$1 은 다른 인자를 받지 않는다"; }
+      mode=${1#--}
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*)
+      usage
+      die "모르는 옵션: $1"
+      ;;
+    *)
+      mode=request
+      version=$1
+      # 모양이 틀리면 GitHub에서 받아 오기 전에 멈춘다.
+      [[ ${version,,} =~ ^sha256:[0-9a-f]{64}$ || ${version,,} =~ ^[0-9a-f]{7,40}$ ]] ||
+        { usage; die "버전은 커밋 SHA(16진수 7~40자) 또는 sha256:<64자>다: $version"; }
+      shift
+      while (($# > 0)); do
+        case $1 in
+          --rollback-safe | --sw-disable)
+            [[ ${2:-} == yes || ${2:-} == no ]] || { usage; die "$1 다음에는 yes나 no를 준다"; }
+            if [[ $1 == --rollback-safe ]]; then opt_rollback=$2; else opt_sw=$2; fi
+            shift 2
+            ;;
+          *)
+            usage
+            die "모르는 인자: $1"
+            ;;
+        esac
+      done
+      ;;
+  esac
+  step='설정'
+  prepare
+  case $mode in
+    status) main_status ;;
+    request) main_request "$version" "$opt_rollback" "$opt_sw" ;;
+    cancel) main_cancel ;;
+    run) main_run ;;
+  esac
+}
 
 set_defaults
 phase=prepare
 step='시작'
-file_commit='' file_subject='' pr='' started=0 backup_object='-' health_result='-'
+image_commit='' subject='' pr='' started=0 backup_object='-' health_result='-' noticed_at=0 refusal=''
 D_SERVER='' D_WEB='' D_ROLLBACK='' D_SW='' P_SERVER='' P_WEB='' P_SW=''
 trap on_exit EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-main
+main "$@"
