@@ -51,6 +51,8 @@ import app.accountbook.transaction.TransactionView;
 import app.accountbook.user.User;
 import app.accountbook.user.UserProfile;
 import app.accountbook.user.UserService;
+import app.accountbook.user.WithdrawalLedger;
+import app.accountbook.user.WithdrawalPreview;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.Year;
@@ -247,6 +249,11 @@ class CrossLedgerAccessTest {
         assertThat(asA(() -> userService.checkPasswordChange(a, "password1", "password2")).userId()).isEqualTo(a);
         assertThat(asA(() -> catchThrowable(() -> passwordChangeService.changePassword(a, "wrong-pass1", "password2",
                 null)))).isInstanceOf(InvalidRequestException.class);
+        // 탈퇴 사전 검사(#502)도 대상 없이 호출자의 것만 본다.
+        WithdrawalPreview preview = asA(() -> userService.withdrawalPreview(a));
+        assertThat(preview.blockingLedgers()).isEmpty();
+        assertThat(preview.soloLedgers()).extracting(WithdrawalLedger::id).containsExactly(ledgerA);
+        assertThat(preview.toString()).doesNotContain(secretsOfB);
         assertThat(snapshot()).isEqualTo(baseline);
     }
 

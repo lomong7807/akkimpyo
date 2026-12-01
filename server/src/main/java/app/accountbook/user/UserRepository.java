@@ -37,4 +37,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** 장부의 구성원인 사용자를 한 번에 읽는다. */
     @Query("select u from User u join LedgerMember m on m.userId = u.id where m.ledgerId = :ledgerId")
     List<User> findMembersOf(UUID ledgerId);
+
+    /** 사용자가 속한 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다). */
+    @Query("""
+            select new app.accountbook.user.WithdrawalLedger(l.id, l.name, m.role, count(o))
+              from LedgerMember m join Ledger l on l.id = m.ledgerId join LedgerMember o on o.ledgerId = m.ledgerId
+             where m.userId = :userId
+             group by l.id, l.name, m.role, m.createdAt
+             order by m.createdAt, l.id
+            """)
+    List<WithdrawalLedger> findLedgersForWithdrawal(@Param("userId") UUID userId);
 }
