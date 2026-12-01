@@ -692,9 +692,10 @@ on_exit() {
         if ! withdraw_request && ((request_written)); then
           log '배포 서비스나 --cancel이 대기 중인 배포를 이미 가져갔다'
         else
+          [[ -n $cancel_reason ]] || cancel_reason="단계 '$step'에서 끝났다. 129는 터미널 연결이 끊긴 것이다"
           record_history 취소 "$step"
           alert "배포 명령이 배포 서비스($UNIT)에 넘기지 못하고 끝나 배포를 취소했다(종료 코드 $rc). 교체하지 않았다. 다시 하려면 서버에서 같은 배포 명령을 실행한다.
-이유: ${cancel_reason:-단계 '$step'에서 끝났다. 129는 터미널 연결이 끊긴 것이다}
+이유: $cancel_reason
 커밋: ${image_commit:0:12} $subject"
         fi
         ;;
