@@ -48,9 +48,9 @@ describe('모양', () => {
     expect(style.minHeight).toBe(height)
   })
 
-  it.each(kinds)('%s는 모서리 10px이고 누르는 영역 폭이 44px 이상이다', (kind) => {
+  it.each(kinds)('%s는 모서리 12px이고 누르는 영역 폭이 44px 이상이다', (kind) => {
     const style = getComputedStyle(renderButton(kind))
-    expect(style.borderRadius).toBe('var(--radius-10)')
+    expect(style.borderRadius).toBe('var(--radius-12)')
     expect(style.minWidth).toBe('var(--size-touch)')
   })
 

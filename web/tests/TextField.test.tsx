@@ -85,11 +85,11 @@ describe.each(fields)('%s', (_, Field) => {
     expect(style(error).color).toBe('var(--color-danger)')
   })
 
-  it('칸은 높이 48px, 모서리 10px, 면 색 바탕이다', () => {
+  it('칸은 높이 48px, 모서리 12px, 면 색 바탕이다', () => {
     render(<Field label="이메일" />)
     const style = getComputedStyle(screen.getByLabelText('이메일'))
     expect(style.height).toBe('var(--size-field)')
-    expect(style.borderRadius).toBe('var(--radius-10)')
+    expect(style.borderRadius).toBe('var(--radius-12)')
     expect(style.backgroundColor).toBe('var(--color-surface)')
   })
 

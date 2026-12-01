@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FieldSkeleton } from '../src/components/FieldsSkeleton'
 import Skeleton, { LoadingStatus, SkeletonBar, SkeletonSpace } from '../src/components/Skeleton'
 import { useLoadingMessage } from '../src/components/useLoadingMessage'
 import { recordDom } from './support/recordDom'
@@ -107,6 +108,12 @@ describe('뼈대 막대', () => {
 
   it('멈춰 있다', () => {
     expect(readWebFile('src/components/Skeleton.module.css')).not.toMatch(/animation|transition|gradient|@keyframes/)
+  })
+
+  it('입력칸 모양 뼈대는 입력칸처럼 모서리가 12px이다(시안 C, #464)', () => {
+    const { container } = render(<FieldSkeleton />)
+    const box = container.firstElementChild!.lastElementChild!
+    expect(getComputedStyle(box).borderRadius).toBe('var(--radius-12)')
   })
 })
 

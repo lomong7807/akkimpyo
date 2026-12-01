@@ -48,6 +48,7 @@ const categoryColors: Record<string, readonly [string, string]> = Object.fromEnt
 )
 
 const shadows = {
+  '--shadow-card': ['0 1px 2px rgba(15, 18, 20, 0.04), 0 2px 8px rgba(15, 18, 20, 0.04)', 'none'],
   '--shadow-quick-entry': ['0 4px 12px rgba(15, 18, 20, 0.16)', '0 4px 12px rgba(0, 0, 0, 0.48)'],
   '--shadow-sheet': ['0 -2px 16px rgba(15, 18, 20, 0.12)', '0 -2px 16px rgba(0, 0, 0, 0.48)'],
   '--shadow-dialog': ['0 8px 24px rgba(15, 18, 20, 0.12)', '0 8px 24px rgba(0, 0, 0, 0.48)'],
@@ -95,6 +96,9 @@ const sizes = {
   '--size-sheet-handle': 36,
   '--size-category-icon': 40,
   '--size-category-icon-small': 28,
+  '--size-stacked-bar': 12,
+  '--size-gauge': 8,
+  '--size-legend-dot': 8,
 } as const
 
 const widths = {
@@ -256,6 +260,10 @@ describe('간격, 모서리, 크기, 선', () => {
     expect(token('--focus-ring-offset')).toBe('2px')
     expect(token('--border-width-strong')).toBe('2px')
   })
+
+  it('누적 막대 조각 사이 틈 2px는 선처럼 글자 크기를 따르지 않는다(guide 4.1, 시안 C)', () => {
+    expect(tokensIn()('--size-stacked-bar-gap')).toBe('2px')
+  })
 })
 
 describe('움직임', () => {
@@ -267,6 +275,12 @@ describe('움직임', () => {
     expect(token('--motion-press-scale')).toBe('0.98')
     expect(token('--motion-toast-duration')).toBe('150ms')
     expect(token('--motion-spinner-duration')).toBe('800ms')
+  })
+
+  it('막대가 차오르는 움직임은 300ms, ease-out이다(guide 7.1, 시안 C)', () => {
+    const token = tokensIn()
+    expect(token('--motion-bar-fill-duration')).toBe('300ms')
+    expect(token('--motion-bar-fill-easing')).toBe('ease-out')
   })
 
   it('움직임 줄이기를 켜면 눌러도 크기가 바뀌지 않는다', () => {

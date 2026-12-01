@@ -1,5 +1,6 @@
 /*
- * 흰 카드(guide 10.2). 바탕(--color-bg)과의 면 색 차이로만 나뉘고 그림자와 테두리가 없다.
+ * 흰 카드(guide 10.2). 바탕(--color-bg)과의 면 색 차이와 옅은 카드 그림자로 나뉘고 테두리가 없다(시안 C, #464).
+ * 어두운 화면은 그림자가 없다(--shadow-card: none). 링크 카드도 이 규칙을 함께 쓴다.
  * 카드 안에 카드나 구분선을 두지 않는다. 카드 안의 묶음은 여백으로 나눈다.
  */
 .card {
@@ -8,6 +9,7 @@
   border-radius: var(--radius-16);
   background-color: var(--color-surface);
   color: var(--color-text);
+  box-shadow: var(--shadow-card);
 }
 
 .card + .card {

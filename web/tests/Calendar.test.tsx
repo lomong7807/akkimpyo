@@ -421,13 +421,13 @@ describe('모양', () => {
     expect(mark('2026년 11월 3일').classList.contains('tabular-nums')).toBe(true)
   })
 
-  it('오늘과 고른 날의 표시는 칸 폭과 관계없이 44x44px, 모서리 10px로 가운데에 있다', () => {
+  it('오늘과 고른 날의 표시는 칸 폭과 관계없이 44x44px, 모서리 12px로 가운데에 있다', () => {
     open('2026-11-20')
     for (const name of ['2026년 11월 20일', '2026년 11월 26일']) {
       const style = getComputedStyle(mark(name))
       expect(style.width).toBe('min(100%, var(--size-touch))')
       expect(style.height).toBe('var(--size-touch)')
-      expect(style.borderRadius).toBe('var(--radius-10)')
+      expect(style.borderRadius).toBe('var(--radius-12)')
       expect(style.marginInline).toBe('auto')
     }
   })

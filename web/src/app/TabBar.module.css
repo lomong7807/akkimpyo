@@ -93,7 +93,7 @@
   place-self: center;
   width: min(var(--size-quick-entry), 100cqi);
   height: min(var(--size-quick-entry), 100cqi);
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   background-color: var(--color-accent);
   color: var(--color-on-accent);
   transition: transform var(--motion-press-duration);

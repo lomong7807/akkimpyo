@@ -24,14 +24,16 @@ describe('카드 (plan-b 4절)', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('카드 바탕, 모서리 16px, 안쪽 여백 20px이고 그림자와 테두리가 없다', () => {
+  it('카드 바탕, 모서리 16px, 안쪽 여백 20px, 카드 그림자이고 테두리가 없다(시안 C)', () => {
     render(<Card title="11월 합계">내용</Card>)
     const card = screen.getByRole('region', { name: '11월 합계' })
     expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
     expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+    expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
     // jsdom은 한 줄로 쓴 padding의 var()를 계산하지 못해 규칙을 글자로 읽는다
     expect(readCssRule(CSS, '.card')).toContain('padding: var(--space-20)')
-    expect(readWebFile(CSS)).not.toMatch(/box-shadow|border:|border-(top|right|bottom|left|width|style|color)/)
+    expect(readWebFile(CSS).match(/box-shadow/g)).toHaveLength(1)
+    expect(readWebFile(CSS)).not.toMatch(/border:|border-(top|right|bottom|left|width|style|color)/)
   })
 
   it('머리는 카드 머리 글자다', () => {

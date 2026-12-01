@@ -33,7 +33,7 @@
 
   /*
    * 카테고리 아이콘(docs/design/guide.md 2.5). --color-category-{키}는 아이콘 색, -weak는 원 바탕이다.
-   * 아이콘과 원에만 쓴다(guide.md 1절). OKLCH가 기준이고 hex는 그 값을 sRGB로 바꾼 것이다.
+   * 아이콘과 원, 그리고 누적 막대 조각·게이지 채움·범례 점에만 쓴다(guide.md 1절, #464). OKLCH가 기준이고 hex는 그 값을 sRGB로 바꾼 것이다.
    * 기타, 미분류, 이체, 사용자가 만든 카테고리는 neutral이다. 계좌 종류(bank, card, cash)는 쓰는 화면이 없어 아직 두지 않는다.
    */
   --color-category-food: #c06325; /* oklch(0.60 0.14 50) */
@@ -69,6 +69,7 @@
   --shadow-quick-entry: 0 4px 12px rgba(15, 18, 20, 0.16); /* 빠른 입력 버튼. 휴대폰 배치에서는 쓰지 않는다(owner 결정 11) */
   --shadow-sheet: 0 -2px 16px rgba(15, 18, 20, 0.12); /* 바닥 시트 */
   --shadow-dialog: 0 8px 24px rgba(15, 18, 20, 0.12); /* 가운데 창, 펼친 판 */
+  --shadow-card: 0 1px 2px rgba(15, 18, 20, 0.04), 0 2px 8px rgba(15, 18, 20, 0.04); /* 카드(시안 C). 어두운 화면은 없음 */
 
   /*
    * 글자. 변수 하나가 굵기, 크기, 줄 높이, 글꼴을 함께 담는다. font: var(--text-body)처럼 쓴다.
@@ -100,10 +101,10 @@
   --space-40: 2.5rem;
 
   /* 모서리 */
-  --radius-10: 0.625rem; /* 입력칸, 버튼, 날짜 칸의 고른 표시, 뼈대 막대 */
-  --radius-12: 0.75rem; /* 바닥 시트, 가운데 창, 펼친 판, 토스트 */
+  --radius-10: 0.625rem; /* 뼈대 막대, 토스트 버튼, 동기화 표시 */
+  --radius-12: 0.75rem; /* 입력칸, 버튼, 날짜 칸의 고른 표시(시안 C), 바닥 시트, 가운데 창, 펼친 판, 토스트 */
   --radius-16: 1rem; /* 카드 */
-  --radius-full: 9999px; /* 칩, 배지, 시트 손잡이, 스위치 */
+  --radius-full: 9999px; /* 칩, 배지, 시트 손잡이, 스위치, 유형 고르기, 누적 막대·게이지 양 끝 */
 
   /* 요소 크기 */
   --size-topbar: 3.5rem; /* 56 상단 바 */
@@ -115,14 +116,17 @@
   --size-touch: 2.75rem; /* 44 누르는 영역의 최솟값 */
   --size-chip: 1.5rem; /* 24 표시 칩 */
   --size-chip-choice: 2rem; /* 32 고르는 칩 */
-  --size-icon-16: 1rem; /* 16 거래 입력의 카테고리 칸의 28px 아이콘 원 안 */
+  --size-icon-16: 1rem; /* 16 28px 아이콘 원 안(거래 입력의 카테고리 칸, 카테고리 게이지 줄) */
   --size-icon-20: 1.25rem; /* 20 줄 안, 버튼 안 */
   --size-icon-24: 1.5rem; /* 24 하단 탭, 상단 바 */
   --size-row: 3.5rem; /* 56 목록 한 줄의 최솟값 */
   --size-toast: 3.5rem; /* 56 토스트의 최솟값 */
   --size-sheet-handle: 2.25rem; /* 36 바닥 시트 손잡이의 폭 */
   --size-category-icon: 2.5rem; /* 40 카테고리 아이콘 원(카테고리 고르기, 목록, 거래 줄) */
-  --size-category-icon-small: 1.75rem; /* 28 거래 입력의 카테고리 칸의 아이콘 원 */
+  --size-category-icon-small: 1.75rem; /* 28 거래 입력의 카테고리 칸, 카테고리 게이지 줄의 아이콘 원 */
+  --size-stacked-bar: 0.75rem; /* 12 누적 막대의 높이 */
+  --size-gauge: 0.5rem; /* 8 카테고리 게이지의 높이 */
+  --size-legend-dot: 0.5rem; /* 8 누적 막대 범례의 점 */
 
   /* 화면 폭. 배치를 나누는 768px와 1024px는 변수를 쓸 수 없는 미디어 조건에 직접 쓴다 */
   --width-content-narrow: 40rem; /* 640 휴대폰 배치 내용 폭 */
@@ -145,6 +149,7 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --border-width-strong: 2px; /* 초점 칸과 오류 칸의 테두리, 전환 줄의 아래 선 */
+  --size-stacked-bar-gap: 2px; /* 누적 막대 조각 사이. 카드 바탕이 보인다 */
 
   /* 움직임 */
   --motion-sheet-duration: 200ms;
@@ -153,6 +158,8 @@
   --motion-press-scale: 0.98;
   --motion-toast-duration: 150ms;
   --motion-spinner-duration: 800ms; /* 버튼의 처리 중 원이 한 바퀴 도는 시간 */
+  --motion-bar-fill-duration: 300ms; /* 누적 막대·게이지가 처음 한 번 차오르는 시간 */
+  --motion-bar-fill-easing: ease-out;
 }
 
 /* 어두운 화면: 시스템 설정을 따를 때. 아래 수동 지정 블록과 값이 같아야 한다 */
@@ -212,6 +219,7 @@
     --shadow-quick-entry: 0 4px 12px rgba(0, 0, 0, 0.48);
     --shadow-sheet: 0 -2px 16px rgba(0, 0, 0, 0.48);
     --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.48);
+    --shadow-card: none;
   }
 }
 
@@ -271,6 +279,7 @@
   --shadow-quick-entry: 0 4px 12px rgba(0, 0, 0, 0.48);
   --shadow-sheet: 0 -2px 16px rgba(0, 0, 0, 0.48);
   --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.48);
+  --shadow-card: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
