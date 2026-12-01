@@ -132,6 +132,50 @@ class LogoutTest {
         assertThat(reply.headers().get("Cache-Control")).containsExactly(NO_STORE);
     }
 
+    /** 로그아웃에서는 받은 값마다 폐기해도 해가 없다(#320, security·architect 권고). 다른 기기의 계열은 남는다. */
+    @Test
+    void 같은_이름의_쿠키가_여럿이면_받은_값마다_그_계열을_폐기하고_204다() throws Exception {
+        String first = cookie(login());
+        String second = cookie(login());
+        String there = cookie(login());
+
+        assertCleared(logout(first + "; " + COOKIE + "=" + second));
+
+        refresh(first).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
+        refresh(second).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
+        assertThat(refresh(there).status()).isEqualTo(200);
+    }
+
+    /** 값마다 하나일 때와 같은 규칙이다. 모르는 값과 형식이 틀린 값은 건너뛰고 나머지를 폐기한다(#320). */
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "malformed"})
+    void 같은_이름의_쿠키_중_하나를_모르더라도_나머지는_폐기하고_204다(String sent) throws Exception {
+        String cookie = cookie(login());
+        String other = sent.equals("unknown") ? "A".repeat(43) : "x";
+
+        assertCleared(logout(other + "; " + COOKIE + "=" + cookie));
+
+        refresh(cookie).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
+    }
+
+    /** 로그인과 갱신은 같은 이름이 여럿이면 어느 것도 믿지 않는다. 로그아웃만 바뀌었다(#320). */
+    @Test
+    void 로그인과_갱신은_같은_이름의_쿠키가_여럿이면_지금처럼_받지_않는다() throws Exception {
+        String first = cookie(login());
+        String second = cookie(login());
+        String both = COOKIE + "=" + first + "; " + COOKIE + "=" + second;
+
+        Reply loggedIn = anyone.send("POST", LOGIN, "{\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\"}",
+                "Content-Type", "application/json", "X-Akkimpyo-Client", "web", "Cookie", both);
+        Reply refreshed = anyone.send("POST", REFRESH, null, "X-Akkimpyo-Client", "web", "Cookie", both);
+
+        assertThat(loggedIn.status()).as(loggedIn.body()).isEqualTo(200);
+        refreshed.assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
+        assertThat(refreshed.headers()).doesNotContainKey("Set-Cookie");
+        assertThat(refresh(first).status()).as("로그인이 폐기하지 않음").isEqualTo(200);
+        assertThat(refresh(second).status()).as("로그인이 폐기하지 않음").isEqualTo(200);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void 전용_헤더가_없거나_다른_출처면_403이고_쿠키를_지우지_않고_폐기하지_않는다(boolean withoutClientHeader)
