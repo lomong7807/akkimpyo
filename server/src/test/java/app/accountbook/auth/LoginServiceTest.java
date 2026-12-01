@@ -47,7 +47,7 @@ class LoginServiceTest {
     @BeforeEach
     void setUp() {
         clock.stopAt(NOW);
-        when(users.exists(SignedInUser.ID)).thenReturn(true);
+        when(users.isActive(SignedInUser.ID)).thenReturn(true);
         when(transactions.execute(any()))
                 .thenAnswer(call -> call.<TransactionCallback<?>>getArgument(0).doInTransaction(null));
     }

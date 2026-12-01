@@ -35,13 +35,13 @@ public class AccessTokenVerifier {
     }
 
     /**
-     * 유효한 토큰이고 그 사용자가 있으면 사용자 id. 왜 유효하지 않은지는 나누지 않는다.
+     * 유효한 토큰이고 그 사용자가 있고 탈퇴 유예 중이 아니면(#502) 사용자 id. 왜 유효하지 않은지는 나누지 않는다.
      * 사용자가 있는지 알 수 없으면(DB 오류) 예외를 그대로 던진다. 로그인이 풀린 것이 아니기 때문이다.
      */
     public Optional<UUID> verify(String token) {
         return decode(token)
                 .map(jwt -> UUID.fromString(jwt.getSubject()))
-                .filter(userService::exists);
+                .filter(userService::isActive);
     }
 
     private Optional<Jwt> decode(String token) {

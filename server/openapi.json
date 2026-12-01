@@ -264,6 +264,64 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/auth/withdrawal" : {
+      "post" : {
+        "operationId" : "withdraw",
+        "parameters" : [ {
+          "description" : "화면이 보낸 요청이라는 표시. 값은 보지 않는다",
+          "in" : "header",
+          "name" : "X-Akkimpyo-Client",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawalRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WithdrawalResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/Error429"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "auth-controller" ]
+      }
+    },
     "/api/v1/ledgers/{ledgerId}/accounts" : {
       "get" : {
         "operationId" : "listAccounts",
@@ -3111,6 +3169,27 @@
           }
         },
         "required" : [ "blockingLedgers", "lastDay", "soloLedgers" ]
+      },
+      "WithdrawalRequest" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string",
+            "format" : "password",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "password" ]
+      },
+      "WithdrawalResponse" : {
+        "type" : "object",
+        "properties" : {
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "lastDay" ]
       },
       "YearlyStatsResponse" : {
         "type" : "object",
