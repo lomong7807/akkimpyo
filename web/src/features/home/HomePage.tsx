@@ -269,16 +269,14 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
 /**
  * 지출(큰 숫자), 수입, 차액. 수입이 0원이면 부호와 강조색 없이 "0원"이다(내역의 합계와 같다). 음수인 합계(환불이 더 큰 달)는
  * 본문 글자색과 "-"다(totalKind, #390). 차액은 부호를 늘 붙인다.
- * 큰 숫자는 공통 HeroAmount가 그린다. 칸 폭을 넘으면 text-title로 내리고(L-12), 작은 짝은 화면 읽기에 숨긴다.
+ * 큰 숫자는 공통 HeroAmount가 지출의 값 칸(dd) 자체로 그린다. 칸 폭을 넘으면 text-title로 내리고(L-12), 작은 짝은 화면 읽기에 숨긴다.
  */
 function Figures({ totals }: { totals: IncomeAndExpense }) {
   return (
     <dl className={styles.summary}>
       <div className={styles.spending}>
         <dt className={styles.figureName}>지출</dt>
-        <dd className={styles.heroLine}>
-          <HeroAmount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-        </dd>
+        <HeroAmount as="dd" kind={totalKind('expense', totals.expense)} value={totals.expense} />
       </div>
       <div className={styles.figure}>
         <dt className={styles.figureName}>수입</dt>

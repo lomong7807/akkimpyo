@@ -27,6 +27,23 @@ describe('큰 금액 (L-12, 통계 #465)', () => {
     expect(styleOf(fallback).font).toBe('var(--text-title)')
   })
 
+  it('as="dd"이면 정의 목록의 값 칸(dd) 자체가 되고 문단(p)이 끼지 않는다. 모양은 p일 때와 같다(홈 이번 달 합계, #466)', () => {
+    const { container } = render(
+      <dl>
+        <dt>지출</dt>
+        <HeroAmount as="dd" kind="expense" value={1245300} />
+      </dl>,
+    )
+    const hero = container.querySelector('dt')!.nextElementSibling!
+    expect(hero.tagName).toBe('DD')
+    expect(hero.querySelector('p')).toBeNull()
+    expect(styleOf(hero).font).toBe('var(--text-hero)')
+    expect([...hero.querySelectorAll('.tabular-nums')].map((copy) => copy.textContent)).toEqual([
+      '1,245,300원',
+      '1,245,300원',
+    ])
+  })
+
   it('금액의 모양은 Amount의 종류를 따른다(음수 잔액은 "-"와 본문 글자색)', () => {
     const { big } = renderHero({ kind: 'balance', value: -3000 })
     expect(big.textContent).toBe('-3,000원')

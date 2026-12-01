@@ -337,6 +337,17 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(styleOf(difference).color).toBe('var(--color-text)')
   })
 
+  it('지출의 값 칸(dd)이 곧 큰 숫자 칸이고 그 사이에 문단(p)이 끼지 않는다(화면 읽기에 정의 값이 금액 하나로 들린다)', async () => {
+    putTransactions()
+    list.totals.set('2026-11', { income: 3245000, expense: 1052500 })
+    await openHome()
+    const spending = valueOf(totalsRegion(), '지출')
+    expect(spending.tagName).toBe('DD')
+    expect(spending.querySelector('p')).toBeNull()
+    expect(styleOf(spending).font).toBe('var(--text-hero)')
+    expect(shownText(spending)).toBe('1,052,500원')
+  })
+
   it('지출이 수입보다 크면 차액에 "-"가 붙고, 수입이 0원이면 부호와 강조색 없이 "0원"이다', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 0, expense: 120000 })
