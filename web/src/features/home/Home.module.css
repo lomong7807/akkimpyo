@@ -215,25 +215,3 @@
   font: var(--text-body);
 }
 
-/* 구역을 불러오지 못함: 문구와 "다시 시도"를 왼쪽 정렬로 작게 둔다 */
-.failure {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.failureTitle {
-  margin: 0;
-  font: var(--text-body);
-}
-
-.failureDescription {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font: var(--text-secondary);
-}
-
-/* 글자 버튼의 안쪽 여백만큼 당겨 글자를 문구와 같은 선에서 시작한다 */
-.retry {
-  margin-inline-start: calc(-1 * var(--space-8));
-}
