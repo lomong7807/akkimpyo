@@ -9,6 +9,7 @@ import { addScreens, openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { recordDom } from './support/recordDom'
 import { passTime } from './support/testClock'
+import { installMatchMedia } from './support/viewport'
 import { createFakeLocks, createStuckLocks, installLocks, removeLocks, SESSION_LOCK } from './support/webLocks'
 
 vi.stubGlobal('scrollTo', vi.fn())
@@ -20,6 +21,8 @@ let list: List
 beforeEach(() => {
   backend = startBackend(server)
   list = startList(server, backend)
+  // 홈은 폭에 따라 구역 순서를 바꾼다(useWideScreen, #526). jsdom에는 matchMedia가 없어 휴대폰 폭으로 흉내 낸다
+  installMatchMedia(390)
   sessionStorage.clear()
   localStorage.clear()
 })
