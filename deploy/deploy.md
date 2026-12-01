@@ -17,7 +17,7 @@ owner가 서버에서 버전을 골라 명령할 때만 운영 이미지를 바�
 모두 root로(`sudo`) 실행한다. `/usr/local/sbin/akkimpyo-deploy`는 `/opt/akkimpyo/bin/deploy`의 링크다.
 
 ```
-sudo akkimpyo-deploy                         # 지금 도는 버전, 대기 중인 배포, 최근 이력 5줄, 되돌릴 때 줄 값
+sudo akkimpyo-deploy                         # 지금 도는 버전, 대기 중인 배포와 배포 서비스가 기다리고 있는지, 최근 이력 5줄, 되돌릴 때 줄 값
 sudo akkimpyo-deploy <버전> [--rollback-safe yes|no] [--sw-disable yes|no]
 sudo akkimpyo-deploy --cancel                # 대기 중인 배포 취소(교체를 시작한 뒤에는 끊지 않는다)
 ```
@@ -29,7 +29,7 @@ sudo akkimpyo-deploy --cancel                # 대기 중인 배포 취소(교�
 
 ### 버전 명령이 하는 일
 
-1. **모양 검사.** 버전 모양이 틀리면 GitHub에 가기 전에 멈춘다.
+1. **모양 검사.** 표준 입력이 터미널이 아니면(`echo yes | sudo akkimpyo-deploy …`처럼 파이프나 스크립트) 바로 멈춘다. `yes`는 사람이 터미널에서 직접 입력한다. 버전 모양이 틀리면 GitHub에 가기 전에 멈춘다.
 2. **잠금.** `/var/lib/akkimpyo-deploy/lock`을 잡지 못하거나 대기 중인 배포가 있으면 멈춘다. 한 번에 하나만 기다린다.
 3. **main 받기.** 레포 읽기 전용 배포 키로 main을 bare 저장소(`/var/lib/akkimpyo-deploy/repo.git`)에 받는다. 커밋 이력만 읽고, 레포의 파일을 꺼내 실행하지 않는다.
 4. **버전 확인.** 아래 중 하나라도 아니면 이유를 내고 멈춘다(알림은 없다).
@@ -37,15 +37,19 @@ sudo akkimpyo-deploy --cancel                # 대기 중인 배포 취소(교�
    - 그 커밋 태그의 서버·웹 이미지가 ghcr.io에 둘 다 있다.
    - 두 이미지 안의 커밋 표시(`org.opencontainers.image.revision`)가 그 커밋이다. 태그는 레지스트리에 쓸 수 있으면 옮길 수 있어서 이것까지 본다.
 5. **보여 주기.** 커밋, 제목, PR 번호, 지금·새 서버·웹 digest, `SW_DISABLE`, 마이그레이션 변경(두 서버 이미지의 커밋 사이), `ROLLBACK_SAFE`를 보여 준다. 이미 그 버전이 돌고 있으면 할 일이 없다고 끝난다. env 파일 검사(아래)에 걸리면 이름만 내고 멈춘다.
-6. **owner 확인.** `yes`를 입력해야 진행한다. 그 전에 digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
+6. **owner 확인.** 터미널에서 `yes`를 입력해야 진행한다. 그 전에 digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
 7. **미리 알림.** 텔레그램으로 "서버에서 배포 명령을 받았다. 10분 뒤(HH:MM) 교체한다"와 위 내용을 보낸다. **보내지 못하면 배포하지 않는다.**
-8. **넘기기.** 대기 중인 배포를 `/var/lib/akkimpyo-deploy/request`에 적고 `akkimpyo-deploy.service`를 시작한다. 명령은 여기서 끝난다. SSH가 끊겨도 서비스가 끝까지 간다.
+8. **넘기기.** 대기 중인 배포를 `/var/lib/akkimpyo-deploy/request`에 적고 `akkimpyo-deploy.service`를 시작한다. 서비스가 60초 안에 돌기 시작하는지(또는 대기 중인 배포를 가져갔는지) 본 뒤 명령은 끝난다. 넘긴 뒤로는 SSH가 끊겨도 서비스가 끝까지 간다.
+   - 미리 알림을 보낸 뒤 넘기기 전에 명령이 끝나거나(SSH가 끊겨 터미널이 닫힌 경우 등), 서비스가 시작에 실패하거나 60초 안에 시작하지 않으면 대기 중인 배포를 지우고 취소 알림을 보낸다. 미리 알림만 받고 아무 일도 없이 끝나는 일이 없게 한다.
 
 ### 배포 서비스(`akkimpyo-deploy.service`, `deploy --run`)가 하는 일
 
-1. **기다리기.** 미리 알린 시각에서 10분(`WAIT_SECONDS`) 동안 5초마다 대기 중인 배포가 남아 있는지 본다. `--cancel`로 지워지면 교체하지 않고 끝난다.
-2. **교체 시작.** `request`를 `deploying`으로 이름을 바꾼다. 취소와 이 자리를 겨루면 한쪽만 이긴다. 이 뒤로는 `--cancel`이 듣지 않는다.
-3. **교체.**
+1. **시작 검사.**
+   - 잠금을 60초(`LOCK_WAIT_SECONDS`) 안에 잡지 못하면(다른 `deploy --run`이 돌고 있다) 대기 중인 배포를 지우고 알린다.
+   - 미리 알린 시각에서 `WAIT_SECONDS` + 30분이 지난 요청이면 교체하지 않고 지운 뒤 알린다. 넘기는 중에 전원이 나가는 등으로 남은 요청을 나중에 누가 서비스를 시작해도 새 알림 없이 쓰지 않는다.
+2. **기다리기.** 미리 알린 시각에서 10분(`WAIT_SECONDS`) 동안 5초마다 대기 중인 배포가 남아 있는지 본다. `--cancel`로 지워지면 교체하지 않고 끝난다.
+3. **교체 시작.** `request`를 `deploying`으로 이름을 바꾼다. 취소와 이 자리를 겨루면 한쪽만 이긴다. 이 뒤로는 `--cancel`이 듣지 않는다.
+4. **교체.**
    1. env 파일을 다시 검사한다(기다리는 사이 바뀌었을 수 있다).
    2. 두 이미지를 받는다.
    3. 교체 직전 백업(`/opt/akkimpyo/bin/backup`). 실패하면 교체하지 않는다. DB 컨테이너가 아직 없으면(첫 배포) 건너뛴다.
@@ -53,8 +57,8 @@ sudo akkimpyo-deploy --cancel                # 대기 중인 배포 취소(교�
    5. **서버를 먼저** 바꾸고 상태 확인을 통과한 뒤에 프록시를 바꾼다. 서버가 실패하면 새 웹과 service worker가 나가지 않는다.
    6. 상태 확인: 서버 컨테이너 안에서 `GET /actuator/health`(이미지의 curl, 호스트 포트 없음). HTTP 200이고 최상위 `status`가 `UP`이면 통과. 5초 간격으로 24번. 한 요청은 35초까지 기다린다. DB가 내려가 있으면 서버가 DB를 30초 기다린 뒤 503을 내기 때문이다(PR #306에서 30.1초). `UP`이 아닌 답을 3번 받으면 남은 횟수를 기다리지 않는다.
    7. 프록시가 돌고 3초 뒤에도 다시 시작하지 않았는지 본다. 교체 뒤 도는 이미지와 `SW_DISABLE`이 고른 값과 같은지 다시 본다.
-4. **실패하면.** `ROLLBACK_SAFE=yes`이고 이전 판이 있으면 이전 이미지로 되돌리고(같은 순서와 assets 규칙) 알린다. `no`이거나 첫 배포면 되돌리지 않고 멈춰서 알린다. 다시 하려면 owner가 명령을 다시 실행한다(자동으로 다시 하지 않는다).
-5. **끝나면.** 이력에 한 줄, 완료 알림. 아낌표 이미지 중 지금 판과 바로 앞 판만 남기고 지운다(태그와 digest 이름 모두, `docker image rm`). `docker system prune`이나 `docker image prune`은 쓰지 않는다.
+5. **실패하면.** `ROLLBACK_SAFE=yes`이고 이전 판이 있으면 이전 이미지로 되돌리고(같은 순서와 assets 규칙) 알린다. `no`이거나 첫 배포면 되돌리지 않고 멈춰서 알린다. 다시 하려면 owner가 명령을 다시 실행한다(자동으로 다시 하지 않는다).
+6. **끝나면.** 이력에 한 줄, 완료 알림. 아낌표 이미지 중 지금 판과 바로 앞 판만 남기고 지운다(태그와 digest 이름 모두, `docker image rm`). `docker system prune`이나 `docker image prune`은 쓰지 않는다.
 
 compose는 이렇게 부른다. 이미지와 `SW_DISABLE`은 확인한 값만 셸 환경으로 넘기고 나머지는 env 파일에서만 온다.
 
@@ -79,10 +83,12 @@ SERVER_IMAGE=...@sha256:... WEB_IMAGE=...@sha256:... SW_DISABLE=... docker compo
 
 | 알림 | 언제 | owner가 할 일 |
 |---|---|---|
-| 서버에서 배포 명령을 받았다. N분 뒤 교체한다 | `yes`를 입력한 직전. 커밋, PR 번호, 지금·새 digest, `SW_DISABLE`, 마이그레이션, `ROLLBACK_SAFE` | **내가 실행한 것이 아니면** 그 안에 서버에서 `sudo akkimpyo-deploy --cancel`. 그리고 서버 접속 자격이 새었는지 본다 |
+| 서버에서 배포 명령을 받았다. N분 뒤 교체한다 | `yes`를 입력한 직후. 커밋, PR 번호, 지금·새 digest, `SW_DISABLE`, 마이그레이션, `ROLLBACK_SAFE` | **내가 실행한 것이 아니면** 그 안에 서버에서 `sudo akkimpyo-deploy --cancel`. 그리고 서버 접속 자격이 새었는지 본다 |
 | 대기 중이던 배포를 취소했다 | `--cancel` | 없다 |
-| 배포 명령이 배포 서비스를 시작하지 못하고 끝나 … 취소했다 | `systemctl start`가 실패 | `systemctl status akkimpyo-deploy` |
+| 배포 명령이 배포 서비스에 넘기지 못하고 끝나 배포를 취소했다 | 미리 알린 뒤 서비스에 넘기기 전에 명령이 끝났다(SSH가 끊겨 터미널이 닫힘 등. 종료 코드 129). 또는 서비스가 시작에 실패했거나 60초 안에 시작하지 않았다. 알림의 '이유' 줄에 나온다 | 서비스가 실패했으면 `systemctl status akkimpyo-deploy`. 다시 하려면 같은 명령을 다시 실행한다 |
 | 배포를 기다리는 중에 배포 서비스가 끝났다 | 기다리는 동안 `systemctl stop`, 재부팅 등 | 다시 하려면 같은 명령을 다시 실행한다 |
+| 배포 서비스가 N초 안에 잠금을 얻지 못해 대기 중인 배포를 취소했다 | 다른 `deploy --run`이 도는 중에 서비스가 시작됐다 | 도는 `deploy --run`이 끝난 뒤 같은 명령을 다시 실행한다 |
+| 미리 알린 지 N분이 지난 배포 요청이라 교체하지 않았다 | 서비스가 시작하지 못하고 남은 요청을 나중에 `systemctl start`나 `deploy --run`이 집었다 | 배포하려면 같은 명령을 다시 실행해 새로 알린다 |
 | 배포가 끝났다 | 성공. 직전 백업 객체 이름, 걸린 시간 | 없다 |
 | 교체하지 않았다(env 파일 검사, 이미지를 받지 못했다, 직전 백업, assets) | 교체 전 단계의 실패. 아무것도 바뀌지 않았다 | 고친 뒤 같은 명령을 다시 실행한다 |
 | 이전 이미지로 되돌렸다 | 상태 확인이 실패하고 `ROLLBACK_SAFE=yes` | 원인을 본다 |
@@ -195,6 +201,7 @@ docker logs akkimpyo-server-1
 | `WAIT_SECONDS` | `600` |
 | `HEALTH_TRIES`, `HEALTH_INTERVAL_SECONDS`, `HEALTH_REQUEST_SECONDS` | `24`, `5`, `35` |
 | `PROXY_WAIT_SECONDS` | `60` |
+| `LOCK_WAIT_SECONDS` | `60` |
 | `REPO_URL`, `REPO_BRANCH` | `git@github.com:lomong7807/akkimpyo.git`, `main` |
 | `SERVER_REPOSITORY`, `WEB_REPOSITORY` | `ghcr.io/lomong7807/akkimpyo-server`, `ghcr.io/lomong7807/akkimpyo-web` |
 | `COMPOSE_PROJECT`, `COMPOSE_FILE_PATH`, `ENV_ALLOWLIST_FILE`, `APP_ENV_FILE` | `akkimpyo`, `/opt/akkimpyo/deploy/compose.yaml`, `/opt/akkimpyo/deploy/env.allowlist`, `/etc/akkimpyo/app.env` |

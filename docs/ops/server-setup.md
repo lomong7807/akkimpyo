@@ -518,7 +518,7 @@ install -m 644 deploy/systemd/akkimpyo-deploy.service /etc/systemd/system/
 systemctl daemon-reload
 
 systemctl list-timers --all 'akkimpyo-deploy*'     # 0 timers listed
-akkimpyo-deploy                                    # 인자 없이: 지금 도는 버전(첫 배포 전에는 없다)과 이력. 아무것도 바꾸지 않는다
+sudo akkimpyo-deploy                               # 인자 없이: 지금 도는 버전(첫 배포 전에는 없다)과 이력. 아무것도 바꾸지 않는다
 ```
 
 - 배포 서비스(`akkimpyo-deploy.service`)에는 `[Install]`이 없어 켜 두지 않는다. 배포 명령이 owner의 `yes`를 받은 뒤에만 시작한다.
@@ -617,7 +617,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 2. 배포를 멈추고 아낌표의 세 컨테이너와 `db-data` 볼륨만 지운다.
 
    ```
-   akkimpyo-deploy --cancel 2>/dev/null || true      # 대기 중인 배포가 있으면 취소한다
+   sudo akkimpyo-deploy --cancel 2>/dev/null || true # 대기 중인 배포가 있으면 취소한다
    flock --nonblock /var/lib/akkimpyo-deploy/lock true && echo '돌고 있는 배포가 없다'
    docker stop akkimpyo-proxy-1 akkimpyo-server-1 akkimpyo-db-1
    docker rm akkimpyo-proxy-1 akkimpyo-server-1 akkimpyo-db-1
@@ -631,7 +631,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 3. 다시 배포하게 한다.
 
    ```
-   akkimpyo-deploy <첫 배포와 같은 커밋 SHA>
+   sudo akkimpyo-deploy <첫 배포와 같은 커밋 SHA>
    ```
 
    도는 컨테이너가 없으므로 명령은 지금 판과 다르다고 보고, `yes`와 미리 알림 뒤 10분 뒤 교체한다(추정: `deploy/bin/deploy`의 `is_current`를 읽고). 7.2와 7.3을 다시 본다.
