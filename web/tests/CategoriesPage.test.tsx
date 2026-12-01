@@ -367,7 +367,8 @@ describe('흰 카드와 카테고리 아이콘(plan-b 6.4, #426)', () => {
     expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
     expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
     expect(card.parentElement).toBe(screen.getByRole('main'))
-    expect(card.previousElementSibling).toBe(screen.getByRole('radiogroup', { name: '구분' }).parentElement)
+    // 고르기는 쌓일지를 정하는 틀 안에 있다(#500)
+    expect(card.previousElementSibling).toBe(screen.getByRole('radiogroup', { name: '구분' }).parentElement?.parentElement)
     expect(card.contains(content().getByText('미분류'))).toBe(true)
   })
 
@@ -468,7 +469,8 @@ describe('지출과 수입', () => {
 
   it('위 24px, 아래 8px이고 폭은 내용 폭이다', async () => {
     await openList()
-    const box = screen.getByRole('radiogroup').parentElement!
+    // 고르기는 쌓일지를 정하는 틀 안에 있다(#500)
+    const box = screen.getByRole('radiogroup').parentElement!.parentElement!
     expect(styleOf(box).getPropertyValue('margin-block')).toBe('var(--space-24) var(--space-8)')
     expect(styleOf(screen.getByRole('main')).getPropertyValue('--gutter')).toBe('var(--space-16)')
   })
