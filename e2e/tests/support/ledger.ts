@@ -174,16 +174,16 @@ export async function expectHomeBalances(page: Page, byType: [string, string][],
 export interface MonthTotals {
   expense: string
   income: string
-  /** 수입 - 지출. 0이 아니면 부호를 늘 붙인다(01 작성자 판단 37) */
-  difference: string
+  /** 수입 - 지출. [이름, 금액]. 양수는 "남은 돈"과 "+"(01 작성자 판단 37), 음수는 "넘은 돈"과 부호 없는 금액(02 0.2, 시안 D D-6) */
+  remaining: readonly [name: '남은 돈' | '넘은 돈', amount: string]
 }
 
 /**
- * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달} 합계" 구역에 지출(큰 숫자), 수입, 차액 순서다. 수입이 0원이면 부호 없이
+ * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달} 합계" 구역에 지출(큰 숫자), 수입, 남은 돈(음수면 넘은 돈) 순서다. 수입이 0원이면 부호 없이
  * "0원"이다(02 0.2). 계산은 P-205(이체, 취소, 삭제를 뺀다). 큰 지출 숫자는 폭에 따라 고르는 두 벌이고 작은 짝은 화면 읽기에
  * 숨기므로(aria-hidden), 화면 읽기에 보이는 것(aria snapshot)으로 본다.
  */
-export async function expectMonthTotals(page: Page, monthName: string, { expense, income, difference }: MonthTotals) {
+export async function expectMonthTotals(page: Page, monthName: string, { expense, income, remaining: [remainingName, remaining] }: MonthTotals) {
   await expect(page).toHaveURL('/home')
   await expect(page.getByRole('region', { name: `${monthName} 합계`, exact: true })).toMatchAriaSnapshot(
     lines([
@@ -191,8 +191,8 @@ export async function expectMonthTotals(page: Page, monthName: string, { expense
       `- definition: ${quoted(expense)}`,
       '- term: "수입"',
       `- definition: ${quoted(income)}`,
-      '- term: "차액"',
-      `- definition: ${quoted(difference)}`,
+      `- term: ${quoted(remainingName)}`,
+      `- definition: ${quoted(remaining)}`,
     ]),
   )
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import Amount from '../../components/Amount'
 import AmountRow, { AmountRowSkeleton } from '../../components/AmountRow'
-import { totalKind } from '../../components/amountDisplay'
+import { amountText, remainingName, totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
@@ -235,8 +235,8 @@ interface MonthTotalsProps extends SectionProps {
 }
 
 /**
- * (2) 이번 달 합계(F-111). 지출만 큰 숫자이고 수입과 차액은 그 아래 줄이다(designer 결정 14).
- * 보내지 않은 입력은 합계에 더하지 않으므로(작성자 판단 43), 이번 달에 1건 이상이면 차액 아래에 그 건수를 알린다. 같은
+ * (2) 이번 달 합계(F-111). 지출만 큰 숫자이고 수입과 남은 돈(음수면 넘은 돈)은 그 아래 줄이다(designer 결정 14, 시안 D D-6).
+ * 보내지 않은 입력은 합계에 더하지 않으므로(작성자 판단 43), 이번 달에 1건 이상이면 남은 돈 아래에 그 건수를 알린다. 같은
  * 화면의 그날 합계(보이는 보내지 않음 줄을 더함)와 다른 까닭을 그 자리에서 알린다(designer #234 B). 그 알림만 누를 곳은 없다(#236).
  * 합계가 보이면 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(planner 2026-11-25, #242). 모양은 계좌 잔액과 같고
  * 링크 이름에 머리 줄, 세 값, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
@@ -246,12 +246,13 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
   const pending = usePendingTransactions()
   const pendingCount = useMemo(() => pendingCountInMonth(pending, month), [pending, month])
   if (state === 'ready') {
+    const remaining = totals!.income - totals!.expense
     const pendingNote = pendingCount > 0 ? `보내지 않은 입력 ${pendingCount}건은 아직 합계에 없어요` : undefined
     const name = [
       label,
       `지출 ${wonOf(totals!.expense)}`,
       `수입 ${totals!.income > 0 ? '+' : ''}${wonOf(totals!.income)}`,
-      `차액 ${signedWonOf(totals!.income - totals!.expense)}`,
+      `${remainingName(remaining)} ${amountText('remaining', remaining)}`,
       basis === undefined ? undefined : basisText(basis),
       pendingNote,
     ]
@@ -283,11 +284,13 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
 }
 
 /**
- * 지출(큰 숫자), 수입, 차액. 수입이 0원이면 부호와 강조색 없이 "0원"이다(내역의 합계와 같다). 음수인 합계(환불이 더 큰 달)는
- * 본문 글자색과 "-"다(totalKind, #390). 차액은 부호를 늘 붙인다.
+ * 지출(큰 숫자), 수입, 남은 돈. 수입이 0원이면 부호와 강조색 없이 "0원"이다(내역의 합계와 같다). 음수인 합계(환불이 더 큰 달)는
+ * 본문 글자색과 "-"다(totalKind, #390). 남은 돈은 본문 글자색이고 양수에 "+"를 붙이며(작성자 판단 37), 음수면 이름이
+ * "넘은 돈"이고 부호가 없다(시안 D D-6).
  * 큰 숫자는 공통 HeroAmount가 지출의 값 칸(dd) 자체로 그린다. 칸 폭을 넘으면 text-title로 내리고(L-12), 작은 짝은 화면 읽기에 숨긴다.
  */
 function Figures({ totals }: { totals: IncomeAndExpense }) {
+  const remaining = totals.income - totals.expense
   return (
     <dl className={styles.summary}>
       <div className={styles.spending}>
@@ -301,9 +304,9 @@ function Figures({ totals }: { totals: IncomeAndExpense }) {
         </dd>
       </div>
       <div className={styles.figure}>
-        <dt className={styles.figureName}>차액</dt>
+        <dt className={styles.figureName}>{remainingName(remaining)}</dt>
         <dd className={styles.figureAmount}>
-          <Amount kind="difference" value={totals.income - totals.expense} />
+          <Amount kind="remaining" value={remaining} />
         </dd>
       </div>
     </dl>
@@ -415,11 +418,6 @@ function sumOf(accounts: Account[]): number {
 /** 링크 이름에 넣는 금액. 화면의 잔액과 같은 글자다("-612,400원"). */
 function wonOf(value: number): string {
   return `${formatAmount(Math.abs(value), value < 0)}원`
-}
-
-/** 링크 이름에 넣는 차액. 화면의 차액과 같이 양수에 "+"를 붙인다(작성자 판단 37). */
-function signedWonOf(value: number): string {
-  return `${value > 0 ? '+' : ''}${wonOf(value)}`
 }
 
 interface RecentSectionProps extends SectionProps {

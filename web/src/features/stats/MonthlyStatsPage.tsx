@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import Amount from '../../components/Amount'
 import AmountRow from '../../components/AmountRow'
-import { totalKind } from '../../components/amountDisplay'
+import { remainingName, totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import CategoryGaugeList from '../../components/CategoryGaugeList'
@@ -163,19 +163,23 @@ function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresPr
 }
 
 /**
- * 수입과 차액(0.2의 색 규칙). 지출은 맨 위 카드의 큰 숫자라 여기에 두지 않는다(owner 2026-12-01). 수입이 0원이면 부호와
- * 강조색 없이 "0원"이다(홈, 내역과 같다). 차액은 서버가 준 값이고 부호를 늘 붙인다.
+ * 수입과 남은 돈(0.2의 색 규칙). 지출은 맨 위 카드의 큰 숫자라 여기에 두지 않는다(owner 2026-12-01). 수입이 0원이면 부호와
+ * 강조색 없이 "0원"이다(홈, 내역과 같다). 남은 돈은 서버가 준 값이고 양수면 강조색과 "+", 0원이면 본문 글자색 "0원",
+ * 음수면 이름이 "넘은 돈"이고 부호 없는 본문 글자색이다(시안 D D-6). 홈의 남은 돈(작성자 판단 37)과 달리 양수가 강조색이다.
  */
 function Totals({ stats }: { stats: MonthlyStats }) {
   return (
     <dl className={styles.totals}>
       <TotalRow name="수입" amount={<Amount kind={totalKind('income', stats.income)} value={stats.income} />} />
-      <TotalRow name="차액" amount={<Amount kind="difference" value={stats.net} />} />
+      <TotalRow
+        name={remainingName(stats.net)}
+        amount={<Amount kind={stats.net > 0 ? 'income' : 'remaining'} value={stats.net} />}
+      />
     </dl>
   )
 }
 
-/** 수입·차액 카드의 [이름(보조색) … 금액(굵은 본문)] 한 쌍. 넓은 화면은 칸마다 이름 아래 금액이라 이름 자리를 넓히지 않는다 */
+/** 수입·남은 돈 카드의 [이름(보조색) … 금액(굵은 본문)] 한 쌍. 넓은 화면은 칸마다 이름 아래 금액이라 이름 자리를 넓히지 않는다 */
 function TotalRow({ name, amount }: { name: string; amount: ReactNode }) {
   return <AmountRow as="div" nameAs="dt" wrap="fit" nameTone="secondary" className={styles.total} name={name} amount={amount} />
 }

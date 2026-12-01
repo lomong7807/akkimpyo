@@ -16,7 +16,7 @@ export interface MonthlyStats {
   income: number
   /** 지출은 양수로 온다. 환불이 더 큰 달은 음수 그대로다 */
   expense: number
-  /** 차액(수입 − 지출) */
+  /** 남은 돈(수입 − 지출, 음수면 넘은 돈) */
   net: number
   /** 금액이 큰 순(같으면 categoryId 순)으로 다섯 개까지. 0원 이하는 없고 미분류도 카테고리다. 거래가 없는 달은 비었다 */
   topExpenses: TopExpense[]
