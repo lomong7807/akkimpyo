@@ -1,8 +1,9 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
-import type { Categories } from './support/categories'
+import { categoryOf, type Categories } from './support/categories'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
 import { readCssRule } from './support/cssRule'
@@ -12,7 +13,6 @@ import { problem } from './support/problem'
 import { holdClock, passTime } from './support/testClock'
 import { id, LEDGER, openApp, resetGlobals, settle, startServer, type Opened } from './support/transactionScreen'
 import { resetViewport, setViewportWidth } from './support/viewport'
-import { readWebFile } from './support/webFile'
 
 /*
  * E-01 월별 통계(#242, F-301, E 공통). 계산은 서버가 한다(P-205, #16 응답 계약). 카테고리 이름은 카테고리 목록(#34)에서 찾는다.
@@ -64,6 +64,26 @@ function putNovember() {
   return november
 }
 
+/** 시안 C의 11월: 지출 카테고리가 여섯 개 이상이라 상위 5개 밖의 지출("그 밖")이 있다 */
+function putSixCategories() {
+  const more = ['주거·통신', '경조사·선물', '쇼핑', '문화·여가'].map((name) => categoryOf('EXPENSE', name))
+  categories.items = [...categories.items, ...more]
+  stats.months.set(
+    '2026-11',
+    statsOf('2026-11', {
+      income: 3200000,
+      expense: 269000,
+      top: [
+        [id.food, 66500],
+        [more[0].id, 55000],
+        [more[1].id, 50000],
+        [more[2].id, 39000],
+        [more[3].id, 24000],
+      ],
+    }),
+  )
+}
+
 const main = () => screen.getByRole('main')
 const addressOf = ({ router }: Opened) => router.state.location.pathname + router.state.location.search
 const styleOf = (element: Element) => getComputedStyle(element)
@@ -77,15 +97,34 @@ function shownText(element: Element): string {
   copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove())
   return copy.textContent ?? ''
 }
-/** (5) 수입·지출·차액의 [이름, 값] */
+/** 맨 위 카드("{달}월 지출"): 지출 합계와 누적 막대 */
+const spendingCard = (name = '11월 지출') => screen.getByRole('region', { name })
+/** 맨 위 카드의 큰 숫자 줄 */
+const heroOf = (card: HTMLElement) => card.querySelector('p')!
+/** 누적 막대(화면 읽기에서 숨긴 막대 자체). 조각이 자식이다 */
+const stackedBarOf = (card: HTMLElement) =>
+  card.querySelector<HTMLElement>('[class*="spendingBar"] > div > [aria-hidden="true"]')!
+const segmentsOf = (card: HTMLElement) => [...stackedBarOf(card).children] as HTMLElement[]
+/** 누적 막대 범례 줄의 화면 읽기 글 */
+const legendOf = (card: HTMLElement) => within(card).queryAllByRole('listitem').map(shownText)
+/** 지출 합계가 0원 이하인 달: 조각과 범례 없이 press 색 트랙만이다 */
+function expectTrackOnly(card: HTMLElement) {
+  expect(legendOf(card)).toEqual([])
+  expect(segmentsOf(card)).toHaveLength(0)
+  expect(styleOf(stackedBarOf(card)).backgroundColor).toBe('var(--color-press)')
+}
+/** 합계 카드의 [이름, 값] */
 const totals = () => [...main().querySelectorAll('dt')].map((term) => [term.textContent, shownText(term.nextElementSibling!)])
 const totalOf = (name: string) =>
   [...main().querySelectorAll('dt')].find((term) => term.textContent === name)!.nextElementSibling!.querySelector('span')!
 const topRegion = () => screen.getByRole('region', { name: '지출이 큰 카테고리' })
 const queryTopRegion = () => screen.queryByRole('region', { name: '지출이 큰 카테고리' })
 const topRows = () => within(topRegion()).getAllByRole('listitem')
-/** 카테고리 줄의 막대(채움) */
-const barOf = (row: HTMLElement) => row.querySelector<HTMLElement>('[aria-hidden="true"] > span')!
+/** 카테고리 줄 앞의 아이콘 원 */
+const iconOf = (row: HTMLElement) => row.querySelector('[aria-hidden="true"]')!
+/** 카테고리 줄 아래의 게이지 채움 */
+const gaugeOf = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>(':scope > [aria-hidden="true"]:last-child')!.firstElementChild as HTMLElement
 const basis = () => within(main()).queryByText(/ 기준$/)
 const failure = () => within(main()).queryByRole('heading', { level: 2, name: failed })
 const retry = () => within(main()).queryByRole('button', { name: '다시 시도' })
@@ -335,17 +374,121 @@ describe('월 경계(기기의 오늘이 속한 달, planner 2026-11-26)', () =>
   })
 })
 
-describe('(5) 수입, 지출, 차액', () => {
-  it('서버가 준 값을 수입, 지출, 차액 순서로 보인다. 수입은 강조색과 "+", 지출과 차액은 본문 글자색이다', async () => {
+describe('맨 위 카드: 지출 합계와 누적 막대(guide 8.1, #465)', () => {
+  it('머리는 화면의 달 이름 그대로 "{달}월 지출"(h2)이고, 바탕은 accent-weak, 그림자는 카드 그림자다', async () => {
+    putNovember()
+    await openStats()
+    const card = spendingCard()
+    expect(within(card).getByRole('heading', { level: 2 }).textContent).toBe('11월 지출')
+    expect(styleOf(card).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
+  })
+
+  it('올해가 아닌 달은 머리에 연도를 붙인다', async () => {
+    stats.months.set('2025-12', statsOf('2025-12', { expense: 7000, top: [[id.traffic, 7000]] }))
+    await openStats('/stats/monthly?month=2025-12')
+    expect(spendingCard('2025년 12월 지출')).toBeTruthy()
+  })
+
+  it('지출 합계는 본문 글자색의 큰 숫자(text-hero)이고, 칸이 좁을 때의 작은 짝(L-12)은 화면 읽기에서 숨긴다', async () => {
+    putNovember()
+    await openStats()
+    const card = spendingCard()
+    const amounts = within(card).getAllByText(byAmount('1,245,300원'))
+    expect(amounts).toHaveLength(2)
+    const shown = amounts.filter((amount) => !amount.closest('[aria-hidden="true"]'))
+    expect(shown).toHaveLength(1)
+    expect(styleOf(shown[0]).color).toBe('var(--color-text)')
+    expect(styleOf(heroOf(card)).font).toBe('var(--text-hero)')
+    expect(shownText(card)).toMatch(/^11월 지출1,245,300원/)
+  })
+
+  it('누적 막대는 서버 순서의 상위 카테고리 조각 뒤에 "그 밖"(지출 합계 − 상위 합) 조각이고, 범례는 이름과 지출 합계에 대한 몫이다', async () => {
+    putNovember()
+    await openStats()
+    expect(legendOf(spendingCard())).toEqual(['식비 33.1%', '교통 16.5%', '미분류 8.3%', '그 밖 42.1%'])
+    const segments = segmentsOf(spendingCard())
+    expect(segments.map((segment) => segment.style.getPropertyValue('--grow'))).toEqual(['412000', '206000', '103000', '524300'])
+    expect(segments.map((segment) => styleOf(segment).getPropertyValue('--category-fg'))).toEqual([
+      'var(--color-category-food)',
+      'var(--color-category-transport)',
+      'var(--color-category-neutral)',
+      'var(--color-text-secondary)',
+    ])
+  })
+
+  it('막대는 화면 읽기에서 숨기고, 화면 읽기는 머리, 합계, 범례 글자를 읽는다', async () => {
+    putNovember()
+    await openStats()
+    const card = spendingCard()
+    expect(stackedBarOf(card).getAttribute('aria-hidden')).toBe('true')
+    expect(shownText(card)).toBe('11월 지출1,245,300원식비 33.1%교통 16.5%미분류 8.3%그 밖 42.1%')
+  })
+
+  it('카테고리가 여섯 개 이상인 달은 상위 5개 밖의 지출이 "그 밖"이다(시안 C의 11월)', async () => {
+    putSixCategories()
+    await openStats()
+    expect(legendOf(spendingCard())).toEqual([
+      '식비 24.7%',
+      '주거·통신 20.4%',
+      '경조사·선물 18.6%',
+      '쇼핑 14.5%',
+      '문화·여가 8.9%',
+      '그 밖 12.8%',
+    ])
+    expect(segmentsOf(spendingCard()).at(-1)!.style.getPropertyValue('--grow')).toBe('34500')
+  })
+
+  it('카테고리가 하나뿐이고 지출 합계와 같으면 조각 하나, 범례 한 줄(100.0%)이고 "그 밖"이 없다', async () => {
+    stats.months.set('2026-11', statsOf('2026-11', { expense: 7000, top: [[id.traffic, 7000]] }))
+    await openStats()
+    expect(legendOf(spendingCard())).toEqual(['교통 100.0%'])
+    expect(segmentsOf(spendingCard())).toHaveLength(1)
+  })
+
+  it('상위 합이 지출 합계보다 크면(밖의 카테고리가 순환불) "그 밖"이 없고 몫은 상위 합에 대한 것이다(designer 2026-12-01)', async () => {
+    stats.months.set('2026-11', statsOf('2026-11', { expense: 90000, top: [[id.food, 80000], [id.traffic, 20000]] }))
+    await openStats()
+    expect(within(spendingCard()).getAllByText(byAmount('90,000원'))).toHaveLength(2)
+    expect(legendOf(spendingCard())).toEqual(['식비 80.0%', '교통 20.0%'])
+    expect(topRows().map(shownText)).toEqual(['식비 80.0% 80,000원', '교통 20.0% 20,000원'])
+  })
+
+  it('환불이 더 커 지출 합계가 0원 이하인데 상위 카테고리가 있으면, 합계는 "-"를 붙인 그 값이고 막대는 트랙만, 범례가 없으며 카테고리 카드는 목록을 둔다(designer 2026-12-01)', async () => {
+    stats.months.set('2026-11', statsOf('2026-11', { expense: -3000, top: [[id.food, 5000]] }))
+    await openStats()
+    const card = spendingCard()
+    const amounts = within(card).getAllByText(byAmount('-3,000원'))
+    expect(amounts).toHaveLength(2)
+    expect(styleOf(amounts[0]).color).toBe('var(--color-text)')
+    expectTrackOnly(card)
+    expect(topRows().map(shownText)).toEqual(['식비 100.0% 5,000원'])
+  })
+
+  it('머리 아래 큰 숫자, 그 아래 16px에 막대다', () => {
+    expect(readCssRule(CSS, '.spendingBar')).toContain('margin-top: var(--space-16);')
+  })
+})
+
+describe('합계 카드: 수입, 차액', () => {
+  it('머리 없는 카드에 서버가 준 수입, 차액 순서다. 맨 위 카드와 겹치는 "지출" 줄은 없다(owner 2026-12-01)', async () => {
     putNovember()
     await openStats()
     expect(totals()).toEqual([
       ['수입', '+3,200,000원'],
-      ['지출', '1,245,300원'],
       ['차액', '+1,954,700원'],
     ])
+    const card = main().querySelector('dl')!.parentElement!
+    expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
+    expect(within(card).queryByRole('heading')).toBeNull()
+    expect(card.previousElementSibling).toBe(spendingCard())
+  })
+
+  it('수입은 강조색과 "+", 차액은 본문 글자색이다', async () => {
+    putNovember()
+    await openStats()
     expect(styleOf(totalOf('수입')).color).toBe('var(--color-accent)')
-    expect(styleOf(totalOf('지출')).color).toBe('var(--color-text)')
     expect(styleOf(totalOf('차액')).color).toBe('var(--color-text)')
   })
 
@@ -354,7 +497,6 @@ describe('(5) 수입, 지출, 차액', () => {
     await openStats()
     expect(totals()).toEqual([
       ['수입', '+100,000원'],
-      ['지출', '220,000원'],
       ['차액', '-120,000원'],
     ])
   })
@@ -366,18 +508,19 @@ describe('(5) 수입, 지출, 차액', () => {
     expect(styleOf(totalOf('수입')).color).toBe('var(--color-text)')
   })
 
-  it('환불이 더 커 지출이 음수인 달은 "-"를 붙인 본문 글자색이다(0.2)', async () => {
+  it('환불이 더 커 지출이 음수인 달은 맨 위 카드의 합계가 "-"를 붙인 본문 글자색이다(0.2)', async () => {
     stats.months.set('2026-11', statsOf('2026-11', { expense: -12000 }))
     await openStats()
+    const amounts = within(spendingCard()).getAllByText(byAmount('-12,000원'))
+    expect(amounts).toHaveLength(2)
+    expect(styleOf(amounts[0]).color).toBe('var(--color-text)')
     expect(totals()).toEqual([
       ['수입', '0원'],
-      ['지출', '-12,000원'],
       ['차액', '+12,000원'],
     ])
-    expect(styleOf(totalOf('지출')).color).toBe('var(--color-text)')
   })
 
-  it('휴대폰 배치는 세 줄(사이 8px)이고 이름은 보조 글자색 본문, 금액은 굵은 본문으로 오른쪽 끝이다', async () => {
+  it('휴대폰 배치는 두 줄(사이 8px)이고 이름은 보조 글자색 본문, 금액은 굵은 본문으로 오른쪽 끝이다', async () => {
     putNovember()
     await openStats()
     setViewportWidth(390)
@@ -392,13 +535,14 @@ describe('(5) 수입, 지출, 차액', () => {
     expect(amount.marginInlineStart).toBe('auto')
   })
 
-  it('넓은 화면은 세 칸이 가로로 나란히이고 칸마다 이름 아래 금액이다(왼쪽 정렬)', async () => {
+  it('넓은 화면은 두 칸이 가로로 나란히(사이 24px)이고 칸마다 이름 아래 금액이다(왼쪽 정렬, designer 2026-12-01)', async () => {
     putNovember()
     await openStats()
     setViewportWidth(1280)
     const list = styleOf(main().querySelector('dl')!)
     expect(list.display).toBe('grid')
-    expect(list.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
+    expect(list.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))')
+    expect(list.columnGap).toBe('var(--space-24)')
     const figure = styleOf(main().querySelector('dt')!.parentElement!)
     expect(figure.flexDirection).toBe('column')
     expect(styleOf(main().querySelector('dd')!).marginInlineStart).toBe('0px')
@@ -406,17 +550,41 @@ describe('(5) 수입, 지출, 차액', () => {
   })
 })
 
-describe('(6)(7) 지출이 큰 카테고리', () => {
-  it('머리 "지출이 큰 카테고리"(h2) 아래에 서버 순서대로 카테고리 이름과 금액을 보인다', async () => {
+describe('(6)(7) 지출이 큰 카테고리 카드(guide 8.1, #465)', () => {
+  it('머리 "지출이 큰 카테고리"(h2, 카드 머리 글자) 아래에 서버 순서대로 이름, 지출 합계에 대한 몫(소수 한 자리), 금액을 보인다', async () => {
     putNovember()
     await openStats()
     const head = within(topRegion()).getByRole('heading', { level: 2 })
     expect(head.textContent).toBe('지출이 큰 카테고리')
-    expect(styleOf(head).font).toBe('var(--text-body-strong)')
-    expect(topRows().map(shownText)).toEqual(['식비412,000원', '교통206,000원', '미분류103,000원'])
+    expect(styleOf(head).font).toBe('var(--text-card-title)')
+    expect(styleOf(topRegion()).backgroundColor).toBe('var(--color-surface)')
+    expect(topRows().map(shownText)).toEqual(['식비 33.1% 412,000원', '교통 16.5% 206,000원', '미분류 8.3% 103,000원'])
+    expect(within(topRows()[0]).getByText(byAmount('412,000원'))).toBeTruthy()
   })
 
-  it('이름은 카테고리 목록(#34)의 최상위 이름이고, 목록에 없는 id면 이름 자리를 비운다(planner #242)', async () => {
+  it('줄 앞은 카테고리의 색과 아이콘이다. 미분류는 회색 원이다', async () => {
+    putNovember()
+    await openStats()
+    expect(topRows().map((row) => styleOf(iconOf(row)).getPropertyValue('--category-fg'))).toEqual([
+      'var(--color-category-food)',
+      'var(--color-category-transport)',
+      'var(--color-category-neutral)',
+    ])
+  })
+
+  it('카테고리가 여섯 개 이상인 달도 서버가 준 다섯 줄이고 몫은 지출 합계에 대한 것이다', async () => {
+    putSixCategories()
+    await openStats()
+    expect(topRows().map(shownText)).toEqual([
+      '식비 24.7% 66,500원',
+      '주거·통신 20.4% 55,000원',
+      '경조사·선물 18.6% 50,000원',
+      '쇼핑 14.5% 39,000원',
+      '문화·여가 8.9% 24,000원',
+    ])
+  })
+
+  it('이름은 카테고리 목록(#34)의 최상위 이름이고, 목록에 없는 id면 이름 자리를 비우고 회색 원이다(planner #242)', async () => {
     stats.months.set(
       '2026-11',
       statsOf('2026-11', {
@@ -428,7 +596,8 @@ describe('(6)(7) 지출이 큰 카테고리', () => {
       }),
     )
     await openStats()
-    expect(topRows().map(shownText)).toEqual(['20,000원', '식비10,000원'])
+    expect(topRows().map(shownText)).toEqual([' 66.7% 20,000원', '식비 33.3% 10,000원'])
+    expect(styleOf(iconOf(topRows()[0])).getPropertyValue('--category-fg')).toBe('var(--color-category-neutral)')
   })
 
   it('다섯 개면 다섯 줄, 하나면 한 줄이다', async () => {
@@ -459,7 +628,7 @@ describe('(6)(7) 지출이 큰 카테고리', () => {
     expect(topRows()).toHaveLength(5)
     stats.months.set('2026-10', statsOf('2026-10', { expense: 7000, top: [[id.traffic, 7000]] }))
     await opened.user.click(monthButton('이전 달')!)
-    await waitFor(() => expect(topRows().map(shownText)).toEqual(['교통7,000원']))
+    await waitFor(() => expect(topRows().map(shownText)).toEqual(['교통 100.0% 7,000원']))
   })
 
   it('줄은 누를 수 없다: 링크·버튼이 아니고 초점을 받지 않으며 ">"가 없다(1B, designer #242)', async () => {
@@ -467,77 +636,34 @@ describe('(6)(7) 지출이 큰 카테고리', () => {
     await openStats()
     expect(within(topRegion()).queryAllByRole('link')).toEqual([])
     expect(within(topRegion()).queryAllByRole('button')).toEqual([])
-    expect(topRegion().querySelectorAll('[tabindex], svg')).toHaveLength(0)
-    expect(readCssRule(CSS, '.topRow')).not.toMatch(/cursor|transition/)
-    expect(readWebFile(CSS)).not.toMatch(/\.topRow:(active|hover|focus)/)
+    expect(topRegion().querySelectorAll('[tabindex]')).toHaveLength(0)
+    // 줄마다 아이콘 원 하나뿐이다
+    expect(topRows().map((row) => row.querySelectorAll('svg').length)).toEqual([1, 1, 1])
   })
 
-  it('막대는 5개 중 가장 큰 금액을 전체 폭으로 보고 금액에 비례하며, 화면 읽기에서 숨긴다', async () => {
+  it('게이지는 가장 큰 금액을 전체 폭으로 보고 금액에 비례하며, 화면 읽기에서 숨긴다', async () => {
     putNovember()
     await openStats()
-    const rows = topRows()
-    expect(rows.map((row) => barOf(row).style.getPropertyValue('--share'))).toEqual(['100%', '50%', '25%'])
-    for (const row of rows) expect(barOf(row).parentElement!.getAttribute('aria-hidden')).toBe('true')
-    expect(barOf(rows[0]).getAttribute('style')).toBe('--share: 100%;')
+    expect(topRows().map((row) => gaugeOf(row).style.getPropertyValue('--share'))).toEqual(['100%', '50%', '25%'])
+    for (const row of topRows()) expect(gaugeOf(row).parentElement!.getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('막대의 비율은 소수 둘째 자리까지 반올림한다(금액은 원 단위 정수이고 폭만 비율이다)', async () => {
+  it('게이지 폭의 비율은 소수 둘째 자리까지 반올림한다(금액은 원 단위 정수이고 폭만 비율이다)', async () => {
     stats.months.set('2026-11', statsOf('2026-11', { expense: 4, top: [[id.food, 3], [id.traffic, 1]] }))
     await openStats()
-    expect(topRows().map((row) => barOf(row).style.getPropertyValue('--share'))).toEqual(['100%', '33.33%'])
-  })
-
-  it('막대는 높이 8px, 모서리 0, 바탕 color-border, 채움은 보조 글자색이다(00-common 2.6)', () => {
-    const track = readCssRule(CSS, '.bar')
-    expect(track).toContain('height: var(--space-8);')
-    expect(track).toContain('background-color: var(--color-border);')
-    expect(track).not.toMatch(/radius/)
-    const fill = readCssRule(CSS, '.barFill')
-    expect(fill).toContain('width: var(--share);')
-    expect(fill).toContain('background-color: var(--color-text-secondary);')
-    expect(fill).not.toMatch(/radius/)
-  })
-
-  it('줄은 56px 이상, 좌우 16px, 위아래 8px이고 이름은 본문, 금액은 굵은 본문 오른쪽 끝이다', async () => {
-    putNovember()
-    await openStats()
-    setViewportWidth(390)
-    expect(styleOf(topRows()[0]).minHeight).toBe('var(--size-row)')
-    expect(readCssRule(CSS, '.topRow')).toContain('padding: var(--space-8) var(--space-16);')
-    expect(readCssRule(CSS, '.topRow')).not.toMatch(/border|background/)
-    expect(styleOf(topRows()[0].querySelector('[class*="topName"]')!).font).toBe('var(--text-body)')
-    const amount = styleOf(topRows()[0].querySelector('[class*="topAmount"]')!)
-    expect(amount.font).toBe('var(--text-body-strong)')
-    expect(amount.textAlign).toBe('end')
-  })
-
-  it('휴대폰 배치는 이름과 금액 아래 4px에 막대가 전체 폭이고, 넓은 화면은 한 줄에 이름 25%, 막대, 금액이다', async () => {
-    putNovember()
-    await openStats()
-    setViewportWidth(390)
-    const row = topRows()[0]
-    const list = row.parentElement!
-    expect(styleOf(row).gridTemplateAreas).toBe('"name amount" "bar bar"')
-    expect(styleOf(row).rowGap).toBe('var(--space-4)')
-    setViewportWidth(1280)
-    expect(styleOf(row).gridTemplateAreas).toBe('"name bar amount"')
-    expect(styleOf(list).gridTemplateColumns).toBe('25% minmax(0, 1fr) auto')
-    expect(styleOf(list).columnGap).toBe('var(--space-12)')
-  })
-
-  it('줄은 목록의 칸을 나눠 써(subgrid) 금액 폭이 달라도 막대 바탕의 폭이 모든 줄에서 같다', () => {
-    expect(readCssRule(CSS, '.topRow')).toContain('grid-template-columns: subgrid;')
-    expect(readCssRule(CSS, '.topRow')).toContain('grid-column: 1 / -1;')
-    expect(readCssRule(CSS, '.topList')).toContain('display: grid;')
+    expect(topRows().map((row) => gaugeOf(row).style.getPropertyValue('--share'))).toEqual(['100%', '33.33%'])
+    expect(topRows().map(shownText)).toEqual(['식비 75.0% 3원', '교통 25.0% 1원'])
   })
 })
 
 describe('데이터 없음', () => {
-  it('거래가 없는 달은 합계가 모두 0원이고 (6) 자리에 "{달}월에 입력한 거래가 없어요"와 "거래 입력"(지출)이다', async () => {
+  it('거래가 없는 달은 맨 위 카드가 0원에 트랙만, 합계가 모두 0원이고, 카테고리 카드 자리에 "{달}월에 입력한 거래가 없어요"와 "거래 입력"(지출)이다', async () => {
     const opened = await openStats('/stats/monthly?month=2026-10')
+    const card = spendingCard('10월 지출')
+    expect(within(card).getAllByText(byAmount('0원'))).toHaveLength(2)
+    expectTrackOnly(card)
     expect(totals()).toEqual([
       ['수입', '0원'],
-      ['지출', '0원'],
       ['차액', '0원'],
     ])
     expect(queryTopRegion()).toBeNull()
@@ -562,24 +688,27 @@ describe('데이터 없음', () => {
     expect(within(main()).queryByRole('link', { name: '거래 입력' })).toBeNull()
   })
 
-  it('수입만 있고 지출이 없으면 (6) 자리에 "{달}월에는 지출이 없어요"만 있다', async () => {
+  it('수입만 있고 지출이 없으면 맨 위 카드가 0원에 트랙만이고 (6) 자리에 "{달}월에는 지출이 없어요"만 있다', async () => {
     stats.months.set('2026-11', statsOf('2026-11', { income: 3200000 }))
     await openStats()
+    expect(within(spendingCard()).getAllByText(byAmount('0원'))).toHaveLength(2)
+    expectTrackOnly(spendingCard())
     expect(totals()[0]).toEqual(['수입', '+3,200,000원'])
     expect(screen.getByText('11월에는 지출이 없어요')).toBeTruthy()
     expect(queryTopRegion()).toBeNull()
     expect(within(main()).queryByRole('link')).toBeNull()
   })
 
-  it('환불이 더 커 지출이 0원 이하인 달도 "{달}월에는 지출이 없어요"다(planner #242)', async () => {
+  it('환불이 더 커 지출이 0원 이하이고 상위 카테고리가 없는 달도 "{달}월에는 지출이 없어요"다(planner #242)', async () => {
     stats.months.set('2026-11', statsOf('2026-11', { expense: -12000 }))
     await openStats()
+    expectTrackOnly(spendingCard())
     expect(screen.getByText('11월에는 지출이 없어요')).toBeTruthy()
   })
 })
 
 describe('불러오는 중', () => {
-  it('300ms 뒤에 합계 세 줄과 카테고리 줄 3개 모양의 뼈대를 보이고 달 이동은 바로 보인다', async () => {
+  it('300ms 뒤에 맨 위 카드(머리, 큰 숫자, 트랙), 합계 두 줄, 카테고리 줄 3개 모양의 뼈대를 보이고 달 이동은 바로 보인다', async () => {
     const slow = delayed()
     stats.response = () => slow.respond()
     holdClock()
@@ -589,13 +718,18 @@ describe('불러오는 중', () => {
     expect(screen.queryByText(loading)).toBeNull()
     await passTime(300)
     expect(screen.getByText(loading)).toBeTruthy()
-    const bones = main().querySelector('[aria-hidden="true"] [class*="totals"]')!.parentElement!
-    expect(bones.querySelectorAll('[class*="totals"] > div')).toHaveLength(3)
-    expect(bones.querySelectorAll('[class*="topRow"]')).toHaveLength(3)
+    const bones = main().querySelector('[aria-hidden="true"] [class*="figures"]')!
+    const [spending, figures, top] = [...bones.children]
+    expect(styleOf(spending).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(spending.querySelectorAll('[class*="hero"]')).toHaveLength(1)
+    expect(spending.querySelectorAll('[class*="skeletonTrack"]')).toHaveLength(1)
+    expect(figures.querySelectorAll('[class*="totals"] > div')).toHaveLength(2)
+    expect(top.querySelectorAll('[class*="skeletonRow"]')).toHaveLength(3)
     slow.answer(HttpResponse.json(statsOf('2026-11')))
     await untilContent()
   })
 })
+
 
 describe('네트워크 오류(F-907, F-908)', () => {
   it('서버 오류면 내용 자리에 "불러오지 못했어요.", "잠시 후 다시 시도해 주세요."와 "다시 시도"이고, 누르면 다시 받는다', async () => {
@@ -647,12 +781,12 @@ describe('네트워크 오류(F-907, F-908)', () => {
     expect(stats.requests.length).toBe(before + 1)
   })
 
-  it('기준 시각은 합계 바로 위 한 줄 오른쪽 끝의 보조 글자색 캡션이다(designer #242)', async () => {
+  it('기준 시각은 맨 위 카드 바로 위 한 줄 오른쪽 끝의 보조 글자색 캡션이다(designer #242)', async () => {
     putNovember()
     await openStats()
     act(() => goOffline())
     const line = basis()!.parentElement!
-    expect(line.nextElementSibling).toBe(main().querySelector('dl'))
+    expect(line.nextElementSibling).toBe(spendingCard())
     expect(styleOf(line).color).toBe('var(--color-text-secondary)')
     expect(styleOf(line).font).toBe('var(--text-caption)')
     expect(styleOf(line).textAlign).toBe('end')
