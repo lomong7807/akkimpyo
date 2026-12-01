@@ -421,6 +421,7 @@ function MessagesSection({ here }: { here: Here }) {
         ['load-failure-default', 'LoadFailure', '오류', <LoadFailure onRetry={noop} headingLevel={2} />],
         ['load-failure-busy', 'LoadFailure', '처리 중', <LoadFailure onRetry={noop} busy headingLevel={2} />],
         ['load-failure-offline', 'LoadFailure', '오류 (연결 없음)', <LoadFailure onRetry={noop} offline headingLevel={2} />],
+        ['load-failure-card', 'LoadFailure', '카드 안 size="card"', <Card title="최근 거래"><LoadFailure size="card" onRetry={noop} /></Card>],
       ]} />
     </Section>
   )
