@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { readCssRule } from './support/cssRule'
@@ -615,7 +616,7 @@ describe('거래 줄(0.4)', () => {
     await openList()
     const amountOf = (item: { amount: unknown }, text: string) => {
       const row = allRows().find((each) => each.getAttribute('href') === `/transactions/${(item as { id: string }).id}`)!
-      return within(row).getByText(text)
+      return within(row).getByText(byAmount(text))
     }
     expect(styleOf(amountOf(items.lunch, '9,000원')).color).toBe('var(--color-text)')
     expect(styleOf(amountOf(items.salary, '+3,200,000원')).color).toBe('var(--color-accent)')
@@ -626,7 +627,7 @@ describe('거래 줄(0.4)', () => {
     const { canceled } = putNovember()
     await openList()
     const row = allRows().find((each) => each.getAttribute('href') === `/transactions/${canceled.id}`)!
-    const amount = within(row).getByText('25,000원')
+    const amount = within(row).getByText(byAmount('25,000원'))
     expect(styleOf(amount).color).toBe('var(--color-text-secondary)')
     expect(styleOf(amount).textDecoration).toBe('line-through')
     expect(row.textContent).toBe('김밥천국식비 · 지갑 · 13:0525,000원취소')
@@ -650,7 +651,7 @@ describe('거래 줄(0.4)', () => {
     await openList()
     const [row] = rowsOf('11월 26일 (목)')
     expect(row.textContent).toBe(`올래국수식비 · 신한카드 · 15:40+12,000원${chip}`)
-    expect(styleOf(within(row).getByText('+12,000원')).color).toBe('var(--color-accent)')
+    expect(styleOf(within(row).getByText(byAmount('+12,000원'))).color).toBe('var(--color-accent)')
     const shown = within(row).getByText(chip)
     expect([styleOf(shown).backgroundColor, styleOf(shown).color]).toEqual(['var(--color-border)', 'var(--color-text-secondary)'])
     expect(screen.getByRole('link', { name: `올래국수 +12,000원 11월 26일 (목) 15:40 식비 · 신한카드 ${chip}` })).toBeTruthy()
@@ -660,7 +661,7 @@ describe('거래 줄(0.4)', () => {
     list.months.set('2026-11', [refundOf('REFUND', { status: 'CANCELED' })])
     await openList()
     const [row] = rowsOf('11월 26일 (목)')
-    const amount = within(row).getByText('+12,000원')
+    const amount = within(row).getByText(byAmount('+12,000원'))
     expect([styleOf(amount).color, styleOf(amount).textDecoration]).toEqual(['var(--color-text-secondary)', 'line-through'])
     expect(row.textContent).toBe('올래국수식비 · 신한카드 · 15:40+12,000원취소환불')
     const status = within(row).getByText('취소').parentElement!

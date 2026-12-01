@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
 import { setDeviceClock } from './support/clock'
 import { untilOpened } from './support/dialog'
 import { startMockServer } from './support/mockServer'
@@ -353,7 +354,7 @@ describe('최신 내용 보기', () => {
     await untilDetail()
     expect(discardQuestion()).toBeNull()
     expect(pathOf(opened)).toBe(detailPath(opened.item))
-    expect(within(screen.getByRole('main')).getByText('40,000원')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText(byAmount('40,000원'))).toBeTruthy()
     expect(detail.requests.update).toHaveLength(1)
     await act(() => opened.router.navigate(-1))
     await waitFor(() => expect(pathOf(opened)).toBe('/transactions'))
@@ -395,7 +396,7 @@ describe('최신 거래가 내가 보낸 값과 같음(앞 저장이 성공했�
     expect(sheet()).toBeNull()
     expect(pathOf(opened)).toBe(detailPath(item))
     await waitFor(() => expect(toastText()).toBe('저장했어요'))
-    expect(within(screen.getByRole('main')).getByText('30,000원')).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByText(byAmount('30,000원'))).toBeTruthy()
   })
 
   it('비교는 고칠 수 있는 칸으로만 한다(가맹점의 앞뒤 공백은 같은 값)', async () => {

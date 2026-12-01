@@ -57,7 +57,7 @@ describe('Icon', () => {
     expect(screen.getByRole('img', { name: '오류' }).getAttribute('fill')).toBe('currentColor')
   })
 
-  it.each([20, 24] as const)('크기 %d은 그 크기의 토큰으로 그린다', (size) => {
+  it.each([16, 20, 24] as const)('크기 %d은 그 크기의 토큰으로 그린다', (size) => {
     render(<Icon icon={icons.Plus} size={size} label="더하기" />)
     const style = getComputedStyle(screen.getByRole('img', { name: '더하기' }))
     expect(style.width).toBe(`var(--size-icon-${size})`)
