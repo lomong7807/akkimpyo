@@ -1,8 +1,10 @@
 /*
  * 카테고리 게이지 줄(guide 8.1). 줄들이 열을 함께 써서 %와 금액의 오른쪽 끝이 줄마다 맞는다.
  * 휴대폰: [아이콘 28 | 이름 | % | 금액], 그 아래 이름 줄부터 금액 끝까지 게이지(designer 2026-12-01)
+ * 목록이 자기 폭으로 글자를 키웠는지 본다(맨 아래 좁은 배치)
  */
 .list {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: var(--size-category-icon-small) minmax(0, 1fr) auto auto;
   column-gap: var(--space-12);
@@ -72,5 +74,38 @@
 
   .row {
     grid-template-areas: "icon name gauge share amount";
+  }
+}
+
+/*
+ * 휴대폰 배치에서 글자를 키워(125% 이상) 목록 폭이 글자 18자 폭보다 좁으면, 네 칸에 나누면 이름 칸이 한두 글자로 줄어든다.
+ * 그때는 칸을 함께 쓰지 않고 줄마다 [아이콘 | 이름] 아래 [% ... 금액], 그 아래 게이지로 내린다(재지 않고 CSS로).
+ * %·금액·게이지는 이름 시작선에 맞추고, 금액이 %와 한 줄에 안 들어가면 다음 줄 오른쪽으로 간다(designer 2026-12-01)
+ */
+@media (width < 1024px) {
+  @container (width < 18em) {
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: var(--space-12);
+    }
+
+    .name {
+      flex: 1 0 calc(100% - var(--size-category-icon-small) - var(--space-12));
+    }
+
+    .share {
+      margin-inline-start: calc(var(--size-category-icon-small) + var(--space-12));
+    }
+
+    .amount {
+      margin-inline-start: auto;
+    }
+
+    .gauge {
+      flex: 1 0 calc(100% - var(--size-category-icon-small) - var(--space-12));
+      margin-inline-start: calc(var(--size-category-icon-small) + var(--space-12));
+    }
   }
 }

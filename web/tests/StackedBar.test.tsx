@@ -96,6 +96,13 @@ describe('누적 막대(guide 8.1, #464)', () => {
     expect(readWebFile(CSS)).toMatch(/@media \(width >= 768px\) \{\s*\.legend \{\s*display: flex;\s*flex-wrap: wrap;/)
   })
 
+  it('막대 폭이 글자 18자보다 좁으면(글자 125% 이상) 범례를 한 칸으로 내린다(designer 2026-12-01, #465)', () => {
+    const { bar } = renderBar({ segments: top5, rest: 34_500 })
+    expect(bar.parentElement!.className).toMatch(/root/)
+    expect(readCssRule(CSS, '.root')).toContain('container-type: inline-size')
+    expect(readWebFile(CSS)).toMatch(/@container \(width < 18em\) \{\s*\.legend \{\s*grid-template-columns: minmax\(0, 1fr\);\s*\}\s*\}/)
+  })
+
   it('"그 밖"이 0원이면 그 조각과 범례 줄을 두지 않는다', () => {
     const { segments } = renderBar({ segments: top5.slice(0, 1) })
     expect(segments).toHaveLength(1)

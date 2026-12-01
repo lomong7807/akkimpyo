@@ -14,6 +14,7 @@ import DisabledReason from '../components/DisabledReason'
 import EmptyState from '../components/EmptyState'
 import ErrorMessage from '../components/ErrorMessage'
 import FieldsSkeleton, { FieldSkeleton, ValueSkeleton } from '../components/FieldsSkeleton'
+import HeroAmount from '../components/HeroAmount'
 import Icon from '../components/Icon'
 import * as icons from '../components/icons'
 import layout from '../components/layout.module.css'
@@ -349,6 +350,10 @@ function ValuesSection() {
         ['amount-balance', 'Amount', '잔액', <Amount kind="balance" value={1234567} />],
         ['amount-balance-negative', 'Amount', '잔액 (음수)', <Amount kind="balance" value={-50000} />],
         ['amount-difference', 'Amount', '차액', <Amount kind="difference" value={30000} />],
+      ]} />
+      <Group title="HeroAmount" entries={[
+        ['hero-amount-default', 'HeroAmount', '기본', <HeroAmount kind="expense" value={1245300} />],
+        ['hero-amount-negative', 'HeroAmount', '음수 (잔액 모양)', <HeroAmount kind="balance" value={-3000} />],
       ]} />
       <Group title="StatusChip, Icon" entries={[
         ['status-chip-default', 'StatusChip', '기본', <StatusChip>반복</StatusChip>],

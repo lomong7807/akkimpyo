@@ -1,3 +1,8 @@
+/* 범례가 두 칸에 들지 않을 만큼 글자를 키웠는지를 막대 폭으로 본다 */
+.root {
+  container-type: inline-size;
+}
+
 /* 누적 막대(guide 8.1): 높이 12, 양 끝 둥글게. 조각 사이 2px 틈으로 카드 바탕이 보인다 */
 .bar {
   display: flex;
@@ -32,6 +37,13 @@
   padding: 0;
   list-style: none;
   font: var(--text-caption);
+}
+
+/* 글자를 키워(125% 이상) 폭이 글자 18자 폭보다 좁으면 한 칸으로 내린다. 두 칸이면 이름과 %가 옆 칸을 덮는다 */
+@container (width < 18em) {
+  .legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (width >= 768px) {
