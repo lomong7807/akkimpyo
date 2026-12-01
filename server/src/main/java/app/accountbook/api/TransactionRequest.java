@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -46,7 +47,7 @@ record TransactionRequest(@Schema(requiredMode = REQUIRED, implementation = UUID
                           @Schema(implementation = String.class, description = ENTRY_ONLY) JsonNode payee,
                           @Schema(implementation = String.class) JsonNode memo,
                           @Schema(implementation = RefundKind.class, description = "지출에만. 없거나 null이면 일반 지출")
-                          JsonNode refundKind,
+                          @Nullable JsonNode refundKind,
                           @Schema(implementation = UUID.class, description = TRANSFER_ONLY) JsonNode fromAccountId,
                           @Schema(implementation = UUID.class, description = TRANSFER_ONLY) JsonNode toAccountId) {
 

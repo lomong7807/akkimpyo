@@ -2799,9 +2799,9 @@
             "description" : "지출·수입에만."
           },
           "refundKind" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "지출에만. 없거나 null이면 일반 지출",
-            "enum" : [ "REFUND", "REIMBURSEMENT" ]
+            "enum" : [ "REFUND", "REIMBURSEMENT", null ]
           },
           "toAccountId" : {
             "type" : "string",
