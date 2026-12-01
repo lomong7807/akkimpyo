@@ -738,7 +738,8 @@ describe('거래 줄(0.4)', () => {
         'ellipsis',
       ])
     }
-    expect(styleOf(title).font).toBe('var(--text-body)')
+    // 이름은 굵은 본문(16/24 600)이다(시안 D D-4, guide 10.5)
+    expect(styleOf(title).font).toBe('var(--text-body-strong)')
     expect(styleOf(row.querySelector('[class*="first"]')!).columnGap).toBe('var(--space-12)')
     const amount = row.querySelector('[class*="amount"]')!
     // 본문 금액(plan-b 5.1)은 굵기 토큰이 600뿐이라 굵은 본문이다(B-1, #423과 같다)
@@ -756,7 +757,7 @@ describe('거래 줄(0.4)', () => {
     expect(row.querySelector('[id$="-detail"]')!.contains(time)).toBe(true)
     expect(time.parentElement!.getAttribute('aria-hidden')).toBe('true')
     expect(time.parentElement!.textContent).toBe(' · 12:30')
-    expect([styleOf(time).color, styleOf(time).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
+    expect([styleOf(time).color, styleOf(time).font]).toEqual(['var(--color-text-secondary)', 'var(--text-caption)'])
     expect(time.classList).toContain('tabular-nums')
   })
 
@@ -768,11 +769,28 @@ describe('거래 줄(0.4)', () => {
     expect(bus.querySelector('[id$="-time"]')).toBeNull()
   })
 
-  it('둘째 줄은 보조 글자색 보조 글자다', async () => {
+  it('둘째 줄은 보조 글자색 캡션(13/18)이다. 계좌·시각은 그대로 있다(시안 D D-4, guide 10.5)', async () => {
     putNovember()
     await openList()
     const detail = rowsOf('11월 26일 (목)')[0].querySelector('[class*="detail"]')!
-    expect([styleOf(detail).color, styleOf(detail).font]).toEqual(['var(--color-text-secondary)', 'var(--text-secondary)'])
+    expect([styleOf(detail).color, styleOf(detail).font]).toEqual(['var(--color-text-secondary)', 'var(--text-caption)'])
+    expect(detail.textContent).toBe('외식 · 신한카드 · 12:30')
+  })
+
+  it('이체 줄의 "보내는 계좌에서 받는 계좌로"도 보조 글자색 캡션이고 이름은 굵은 본문이다(시안 D D-4)', async () => {
+    list.months.set('2026-11', [
+      transferOf({ occurredOn: '2026-11-25', fromAccountId: id.salary, toAccountId: id.card, amount: 450000 }),
+    ])
+    await openList()
+    const [row] = rowsOf('11월 25일 (수)')
+    const detail = row.querySelector('[class*="detail"]')!
+    expect(detail.textContent).toBe('급여통장에서 신한카드로')
+    expect([styleOf(detail).color, styleOf(detail).font]).toEqual(['var(--color-text-secondary)', 'var(--text-caption)'])
+    expect(styleOf(row.querySelector('[class*="title"]')!).font).toBe('var(--text-body-strong)')
+  })
+
+  it('거래 줄 CSS에 굵기 500이 없다(guide 3.1)', () => {
+    expect(readWebFile(CSS)).not.toMatch(/font-weight:\s*500/)
   })
 
   it('줄은 56px 이상, 좌우 16px, 위아래 8px이고 선이 없다. 누르거나 올리면 누름 색이다', async () => {
@@ -987,6 +1005,8 @@ describe('첫 불러오기', () => {
     const [first, second] = row.children[1].children
     expect(first.className).toMatch(/_first_/)
     expect(second.className).toMatch(/_detail_/)
+    // 둘째 줄 막대도 캡션(13/18) 줄 높이라 내용으로 바뀔 때 줄 높이가 같다(시안 D D-4)
+    expect(styleOf(second.firstElementChild!).font).toBe('var(--text-caption)')
   })
 
   it('첫 쪽을 못 받으면 합계와 목록 자리에 "불러오지 못했어요."(달 이름 아래의 2단계 제목)와 "다시 시도"를 보인다', async () => {
