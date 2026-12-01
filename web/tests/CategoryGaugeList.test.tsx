@@ -3,12 +3,16 @@ import { afterEach, describe, expect, it } from 'vitest'
 import CategoryGaugeList from '../src/components/CategoryGaugeList'
 import { categoryLookOf } from '../src/features/categories/categoryLook'
 import { readCssRule } from './support/cssRule'
+import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
 const CSS = 'src/components/CategoryGaugeList.module.css'
 const styleOf = (element: Element) => getComputedStyle(element)
 
-afterEach(cleanup)
+afterEach(() => {
+  resetViewport()
+  cleanup()
+})
 
 const item = (name: string, amount: number) => ({ name, amount, ...categoryLookOf('EXPENSE', name) })
 // 시안 C의 "지출이 큰 카테고리". 지출 합계 269,000원
@@ -95,6 +99,16 @@ describe('카테고리 게이지 줄(guide 8.1, #464)', () => {
     expect(rules).toContain(`.share { ${nameStart}; }`)
     expect(rules).toContain('.amount { margin-inline-start: auto; }')
     expect(rules).toContain(`.gauge { flex: 1 0 ${besideIcon}; ${nameStart}; }`)
+  })
+
+  it('화면 폭을 흉내 낸 테스트에서도 좁은 배치 규칙은 1024px 미만에만 남는다(통계·홈 화면 테스트가 쓴다, #465)', () => {
+    render(<CategoryGaugeList items={top5} total={269_000} />)
+    const narrowLayout = () =>
+      [...document.querySelectorAll('style')].some((style) => /@container \(width < 18em\) \{[^}]*_row_/.test(style.textContent))
+    setViewportWidth(390)
+    expect(narrowLayout()).toBe(true)
+    setViewportWidth(1280)
+    expect(narrowLayout()).toBe(false)
   })
 
   it('하나뿐이면 게이지가 다 차고 몫은 합계에 대한 것이다', () => {
