@@ -51,31 +51,34 @@ export default function SegmentedChoice<T extends string>({
   }
 
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      aria-describedby={describedBy}
-      aria-readonly={readOnly || undefined}
-      className={styles.box}
-      onKeyDown={handleKeyDown}
-    >
-      {options.map((option) => {
-        const checked = option.value === value
-        return (
-          <button
-            key={option.value}
-            ref={checked ? ref : undefined}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            className={styles.option}
-            onClick={() => choose(option.value)}
-          >
-            {option.label}
-          </button>
-        )
-      })}
+    // 상자가 쌓일지를 이 틀의 폭으로 정한다(#500)
+    <div className={styles.frame}>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        aria-describedby={describedBy}
+        aria-readonly={readOnly || undefined}
+        className={styles.box}
+        onKeyDown={handleKeyDown}
+      >
+        {options.map((option) => {
+          const checked = option.value === value
+          return (
+            <button
+              key={option.value}
+              ref={checked ? ref : undefined}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              tabIndex={checked ? 0 : -1}
+              className={styles.option}
+              onClick={() => choose(option.value)}
+            >
+              {option.label}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
