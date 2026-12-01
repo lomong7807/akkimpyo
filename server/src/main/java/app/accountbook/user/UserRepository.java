@@ -22,6 +22,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "select password_hash from users where id = :id for no key update", nativeQuery = true)
     Optional<String> lockPasswordHashForChange(@Param("id") UUID id);
 
+    /**
+     * 비밀번호 재설정 요청(#503): 맞춘 이메일의 사용자 행을 FOR NO KEY UPDATE로 잠그고 id를 읽는다. 같은 사용자의 요청끼리
+     * 서로 기다린다. 이메일은 UNIQUE라 행은 많아야 하나다.
+     */
+    @Query(value = "select id from users where email = :email for no key update", nativeQuery = true)
+    Optional<UUID> lockIdByEmail(@Param("email") String email);
+
     @Modifying
     @Query(value = "update users set password_hash = :hash where id = :id", nativeQuery = true)
     void updatePasswordHash(@Param("id") UUID id, @Param("hash") String hash);
