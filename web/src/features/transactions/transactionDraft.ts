@@ -1,7 +1,7 @@
 import { isDate } from '../../lib/calendarDate'
 import { isUuid } from '../../lib/uuid'
 import type { TransactionValues } from './transactionForm'
-import { transactionTypes } from './transactions'
+import { keptRefundKindOf, transactionTypes } from './transactions'
 
 /*
  * 거래 입력의 쓰던 값(00-common 4.1, #234 C2, 설계 7절). 기기 저장소의 값은 믿지 않고 모양을 다시 본다.
@@ -81,6 +81,8 @@ function transactionValuesOf(values: unknown): TransactionValues | undefined {
   >
   const texts = [payee, categoryId, accountId, toAccountId, occurredTime, memo]
   if (!transactionTypes.includes(type as TransactionValues['type'])) return undefined
+  const refundKind = keptRefundKindOf(type, (values as { refundKind?: unknown }).refundKind)
+  if (refundKind === undefined) return undefined
   if (amount !== undefined && !(Number.isSafeInteger(amount) && (amount as number) >= 0)) return undefined
   if (!texts.every((text) => typeof text === 'string') || typeof occurredOn !== 'string' || !isDate(occurredOn)) {
     return undefined
@@ -95,5 +97,6 @@ function transactionValuesOf(values: unknown): TransactionValues | undefined {
     occurredOn,
     occurredTime: occurredTime as string,
     memo: memo as string,
+    refundKind,
   }
 }

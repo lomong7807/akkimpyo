@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { reapplyMine } from '../src/features/transactions/conflictValues'
+import { compareRows, reapplyMine } from '../src/features/transactions/conflictValues'
+import type { NameBook } from '../src/features/transactions/listedText'
 import type { TransactionField, TransactionValues } from '../src/features/transactions/transactionForm'
 
 /*
@@ -19,6 +20,7 @@ const lunch: TransactionValues = {
   occurredOn: '2026-11-25',
   occurredTime: '13:05',
   memo: '팀 점심',
+  refundKind: null,
 }
 
 /** 연 때의 이체. 받는 계좌는 이체에만 있다 */
@@ -32,6 +34,7 @@ const saving: TransactionValues = {
   occurredOn: '2026-11-24',
   occurredTime: '09:00',
   memo: '비상금',
+  refundKind: null,
 }
 
 interface FieldCase {
@@ -52,6 +55,7 @@ const fieldCases: FieldCase[] = [
   { name: '카테고리', field: 'categoryId', opened: lunch, mine: 'category-grocery', elsewhere: 'category-traffic' },
   { name: '가맹점/내용', field: 'payee', opened: lunch, mine: '김밥나라', elsewhere: '고기국수집' },
   { name: '메모', field: 'memo', opened: lunch, mine: '영수증은 사진첩에', elsewhere: '팀 회식' },
+  { name: '환불 구분', field: 'refundKind', opened: lunch, mine: 'REFUND', elsewhere: 'REIMBURSEMENT' },
   { name: '받는 계좌(이체)', field: 'toAccountId', opened: saving, mine: 'account-wallet', elsewhere: 'account-card' },
 ]
 
@@ -75,5 +79,32 @@ describe.each(fieldCases)('내 입력 다시 적용: $name', ({ field, opened, m
     const typed = { ...opened, [partner]: partnerMine }
     const latest = { ...opened, [field]: elsewhere }
     expect(reapplyMine(opened, typed, latest)).toEqual({ ...opened, [field]: elsewhere, [partner]: partnerMine })
+  })
+})
+
+describe('비교 줄의 유형은 유형과 환불 구분을 합친 값이다(N-04 (2), planner #405)', () => {
+  const names = { account: () => '지갑', categoryWithParent: () => '식비' } as unknown as NameBook
+
+  it('환불 구분만 다르면 유형 줄 하나이고 글자는 D-06 (2)와 같다', () => {
+    const rows = compareRows({ ...lunch, refundKind: 'REFUND' }, lunch, names, '2026-11-26')
+    expect(rows.map(({ name, latest, mine }) => [name, latest, mine])).toEqual([
+      ['유형', { kind: 'text', text: '지출 · 환불' }, { kind: 'text', text: '지출' }],
+    ])
+    expect(compareRows(lunch, { ...lunch, refundKind: 'REIMBURSEMENT' }, names, '2026-11-26')[0].mine).toEqual({
+      kind: 'text',
+      text: '지출 · 돌려받음',
+    })
+  })
+
+  it('금액 값은 환불 구분을 함께 준다(강조색 +)', () => {
+    const back = { ...lunch, refundKind: 'REIMBURSEMENT' as const }
+    expect(compareRows({ ...back, amount: 30000 }, back, names, '2026-11-26')).toEqual([
+      {
+        field: 'amount',
+        name: '금액',
+        latest: { kind: 'amount', type: 'EXPENSE', refundKind: 'REIMBURSEMENT', value: 30000 },
+        mine: { kind: 'amount', type: 'EXPENSE', refundKind: 'REIMBURSEMENT', value: 25000 },
+      },
+    ])
   })
 })

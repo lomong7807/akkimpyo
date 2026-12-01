@@ -10,6 +10,7 @@ import { transferLook } from '../categories/categoryLook'
 import { PENDING_PATH } from '../sync/useSyncState'
 import { detailOf, titleOf, type NameBook } from './listedText'
 import type { ShownTransaction } from './pendingTransactions'
+import { amountKindOf, refundNameOf } from './refundText'
 import type { DayTotal } from './transactions'
 import styles from './TransactionList.module.css'
 
@@ -101,11 +102,6 @@ function DaySums({ total }: { total: DayTotal }) {
   )
 }
 
-const amountKinds = { EXPENSE: 'expense', INCOME: 'income', TRANSFER: 'transfer' } as const
-
-/** 환불 구분의 칩 글자(00-common 2.2, 판단 7) */
-const refundChips = { REFUND: '환불', REIMBURSEMENT: '돌려받음' } as const
-
 interface TransactionRowProps {
   transaction: ShownTransaction
   names: NameBook
@@ -135,7 +131,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
   const look = transaction.type === 'TRANSFER' ? transferLook : names.look(transaction.categoryId)
   const time = transaction.occurredTime
   const canceled = transaction.status === 'CANCELED'
-  const refund = transaction.type === 'TRANSFER' || !transaction.refundKind ? undefined : refundChips[transaction.refundKind]
+  const refund = refundNameOf(transaction)
   const chips = [
     transaction.pending &&
       (transaction.rejected ? (
@@ -184,7 +180,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
             )}
           </span>
           <span id={`${id}-amount`} className={styles.amount}>
-            <Amount kind={refund ? 'income' : amountKinds[transaction.type]} value={transaction.amount} canceled={canceled} />
+            <Amount kind={amountKindOf(transaction)} value={transaction.amount} canceled={canceled} />
           </span>
         </span>
         {chips.length > 0 && (

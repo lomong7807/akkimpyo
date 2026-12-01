@@ -32,6 +32,7 @@ import ConflictPanel, { AgainQuestion, LatestRow, type PanelFailure } from './Co
 import { updatedTextOf } from './conflictValues'
 import { DetailPaneContext } from './detailPane'
 import { nameBookOf, titleOf, type NameBook } from './listedText'
+import { amountKindOf, typeTextOf } from './refundText'
 import { DetailSkeleton, FieldsSkeleton } from './TransactionDetailSkeleton'
 import { purgeNoticeOf } from './purgeNotice'
 import { useKeptLastMonth } from './lastMonth'
@@ -46,8 +47,6 @@ import styles from './TransactionDetail.module.css'
 /** 앞서 본 화면이 없을 때(주소를 바로 연 경우) "뒤로"와 삭제 뒤에 가는 곳 */
 const PARENT = '/transactions'
 
-const typeNames = { EXPENSE: '지출', INCOME: '수입', TRANSFER: '이체' } as const
-const amountKinds = { EXPENSE: 'expense', INCOME: 'income', TRANSFER: 'transfer' } as const
 const statusNames = { POSTED: '완료', CANCELED: '취소', PENDING: '승인 대기' } as const
 
 /**
@@ -210,15 +209,18 @@ function EditLink({ id }: { id: string }) {
   )
 }
 
-/** (2) 유형과 금액, (3) 가맹점/내용(비면 카테고리 이름, 이체는 줄이 없다). 이름을 아직 모르면 가맹점만 보인다. */
+/**
+ * (2) 유형과 금액, (3) 가맹점/내용(비면 카테고리 이름, 이체는 줄이 없다). 이름을 아직 모르면 가맹점만 보인다.
+ * 환불·돌려받음은 "지출 · 환불"이고 금액은 강조색 +다(D-06 (2), 00-common 2.2).
+ */
 function Summary({ transaction, names }: { transaction: ListedTransaction; names: NameBook | undefined }) {
-  const { type, amount, status } = transaction
+  const { amount, status } = transaction
   return (
     <div className={styles.summary}>
       <p className={styles.head}>
-        <span className={styles.type}>{typeNames[type]}</span>
+        <span className={styles.type}>{typeTextOf(transaction)}</span>
         <span className={styles.amount}>
-          <Amount kind={amountKinds[type]} value={amount} canceled={status === 'CANCELED'} />
+          <Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />
         </span>
       </p>
       {transaction.type !== 'TRANSFER' && (

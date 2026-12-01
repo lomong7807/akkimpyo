@@ -9,7 +9,7 @@ import type { Category } from '../categories/categories'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { deviceKey } from '../me/deviceKey'
 import { rememberLastAccount } from './lastAccount'
-import type { DayTotal, IncomeAndExpense, ListedTransaction, NewTransaction } from './transactions'
+import { keptRefundKindOf, type DayTotal, type IncomeAndExpense, type ListedTransaction, type NewTransaction } from './transactions'
 
 /*
  * 연결이 없을 때의 새 거래 저장(F-103, P-225, P-904, #234 B). 새 거래 입력(D-04)과 한 줄 입력 결과 확인(D-05, #233)이 쓴다.
@@ -114,9 +114,12 @@ export function pendingRow({ body, state }: PendingTransaction, categories: Cate
   }
   const { accountId, categoryId, payee } = body
   if (typeof accountId !== 'string' || (payee !== null && typeof payee !== 'string')) return undefined
+  // 환불·돌려받음은 서버에 있는 줄처럼 칩과 강조색 +로 보인다(00-common 2.2)
+  const refundKind = keptRefundKindOf(type, body.refundKind)
+  if (refundKind === undefined) return undefined
   const uncategorized = categories.find((category) => category.system && category.kind === type)?.id ?? ''
   const category = typeof categoryId === 'string' ? categoryId : uncategorized
-  return { ...shared, type, accountId, categoryId: category, payee }
+  return { ...shared, type, accountId, categoryId: category, payee, refundKind }
 }
 
 /**

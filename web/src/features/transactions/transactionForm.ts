@@ -5,6 +5,7 @@ import { isValidTime } from '../../lib/timeText'
 import { hasUnusableCharacter, lengthOf, trimSpaces } from '../../lib/visibleText'
 import type {
   NewTransaction,
+  RefundKind,
   TransactionContent,
   TransactionDetail,
   TransactionType,
@@ -29,6 +30,8 @@ export interface TransactionValues {
   /** 칸의 글자. 비었으면 시각이 없다. */
   occurredTime: string
   memo: string
+  /** 지출의 환불 구분(D-04 (12)). 일반 지출은 null이고, 수입과 이체는 늘 null이다. */
+  refundKind: RefundKind | null
 }
 
 export type TransactionField = Exclude<keyof TransactionValues, 'type'>
@@ -43,10 +46,11 @@ export const transactionFields: TransactionField[] = [
   'occurredOn',
   'occurredTime',
   'memo',
+  'refundKind',
 ]
 
 /** "더 보기" 아래에 접혀 있는 칸 */
-export const foldedFields: readonly TransactionField[] = ['occurredTime', 'memo']
+export const foldedFields: readonly TransactionField[] = ['occurredTime', 'memo', 'refundKind']
 
 export const PAYEE_MAX = 100
 export const MEMO_MAX = 500
@@ -74,6 +78,7 @@ export function newTransactionValues(): TransactionValues {
     occurredOn: today(),
     occurredTime: currentTime(),
     memo: '',
+    refundKind: null,
   }
 }
 
@@ -134,7 +139,7 @@ function toAccountError({ accountId, toAccountId }: TransactionValues): string |
 }
 
 /**
- * 유형을 바꿀 때 함께 바꾸는 칸(D-04 (2)). 금액, 날짜, 시각, 메모, 가맹점/내용은 그대로 둔다.
+ * 유형을 바꿀 때 함께 바꾸는 칸(D-04 (2)). 금액, 날짜, 시각, 메모, 가맹점/내용은 그대로 둔다. 환불 구분은 끈다(일반 지출).
  * 계좌 칸 하나가 지출·수입의 계좌와 이체의 보내는 계좌를 함께 맡아 서로 옮겨 간다. 이체로 바꾸면 받는 계좌는 빈다.
  * 카테고리는 지출과 수입의 구분이 달라 새 유형과 구분이 다르면 비운다(`categoryKind`는 고른 카테고리의 구분).
  */
@@ -143,7 +148,7 @@ export function typeChange(
   type: TransactionType,
   categoryKind: (categoryId: string) => TransactionType | undefined,
 ): Partial<TransactionValues> {
-  const change: Partial<TransactionValues> = { type }
+  const change: Partial<TransactionValues> = { type, refundKind: null }
   if (type === 'TRANSFER') change.toAccountId = ''
   else if (values.categoryId !== '' && categoryKind(values.categoryId) !== type) change.categoryId = ''
   return change
@@ -166,7 +171,7 @@ export function savedTransactionValues(
   }
   if (transaction.type === 'TRANSFER') {
     const { fromAccountId, toAccountId } = transaction
-    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId }
+    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId, refundKind: null }
   }
   const { categoryId, accountId, payee } = transaction
   return {
@@ -175,6 +180,7 @@ export function savedTransactionValues(
     categoryId: isUncategorized(categoryId) ? '' : categoryId,
     accountId,
     toAccountId: '',
+    refundKind: transaction.type === 'EXPENSE' ? (transaction.refundKind ?? null) : null,
   }
 }
 
@@ -191,14 +197,20 @@ export function hasSameContent(a: TransactionValues, b: TransactionValues): bool
   return JSON.stringify(toTransactionContent(a)) === JSON.stringify(toTransactionContent(b))
 }
 
-/** 수정으로 보낼 값(#36). `version`은 화면이 연 때의 거래의 것이다. 받는 값은 toNewTransaction과 같다. */
+/**
+ * 수정으로 보낼 값(#36). `version`은 화면이 연 때의 거래의 것이다. 받는 값은 toNewTransaction과 같다.
+ * 지출은 일반 지출이어도 환불 구분을 null로 보낸다. 빼면 서버가 저장된 구분을 그대로 두어 환불을 일반 지출로 되돌릴 수 없다(#400).
+ */
 export function toTransactionUpdate(values: TransactionValues, version: number): TransactionUpdate {
-  return { ...toTransactionContent(values), version }
+  const content = toTransactionContent(values)
+  return content.type === 'EXPENSE'
+    ? { ...content, refundKind: content.refundKind ?? null, version }
+    : { ...content, version }
 }
 
 /**
  * 거래에 넣을 값. 서버가 저장할 모양으로 맞춘다(가맹점은 앞뒤 공백을 지우고, 글자는 조합형, 빈 칸은 null).
- * 날짜와 시각은 시간대 변환 없이 그대로 보낸다.
+ * 날짜와 시각은 시간대 변환 없이 그대로 보낸다. 환불 구분은 환불·돌려받음인 지출에만 넣는다(없으면 일반 지출, #397).
  */
 function toTransactionContent(values: TransactionValues): TransactionContent {
   const occurredTime = values.occurredTime === '' ? null : normalizeTime(values.occurredTime)
@@ -225,5 +237,6 @@ function toTransactionContent(values: TransactionValues): TransactionContent {
     amount,
     payee: payee === '' ? null : payee,
     memo,
+    ...(values.type === 'EXPENSE' && values.refundKind !== null && { refundKind: values.refundKind }),
   }
 }

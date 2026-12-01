@@ -136,6 +136,8 @@ describe('저장에 성공', () => {
       amount: 30000,
       payee: '김밥나라',
       memo: '팀 점심\n영수증은 사진첩에',
+      // 일반 지출도 null로 보낸다. 빼면 서버가 저장된 환불 구분을 그대로 둔다(#400)
+      refundKind: null,
       version: 3,
     })
   })

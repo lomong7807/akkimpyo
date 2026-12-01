@@ -18,10 +18,19 @@ export type TransactionType = (typeof transactionTypes)[number]
 
 const statuses = ['PENDING', 'POSTED', 'CANCELED'] as const
 
-const refundKinds = ['REFUND', 'REIMBURSEMENT'] as const
+export const refundKinds = ['REFUND', 'REIMBURSEMENT'] as const
 
 /** 지출의 환불 구분(서버 #8, PR #397). 환불은 원 거래를 돌려받은 것, 돌려받음은 남이 대신 갚은 것이다(F-206). */
 export type RefundKind = (typeof refundKinds)[number]
+
+/**
+ * 기기에 남긴 값(쓰던 입력, 쌓아 둔 만들기 본문)의 환불 구분. 칸이 없거나 null이면 일반 지출(null)이다(#405 전에 남긴 것도).
+ * 지출이 아닌데 있거나 모르는 구분이면 모양이 틀린 것이라 undefined다.
+ */
+export function keptRefundKindOf(type: unknown, refundKind: unknown): RefundKind | null | undefined {
+  if (refundKind === undefined || refundKind === null) return null
+  return type === 'EXPENSE' ? refundKinds.find((kind) => kind === refundKind) : undefined
+}
 
 /** 지출·수입. 날짜와 시각은 시간대 없이 입력한 그대로 보낸다. */
 export interface NewIncomeOrExpense {
@@ -39,6 +48,11 @@ export interface NewIncomeOrExpense {
   amount: number
   payee: string | null
   memo: string | null
+  /**
+   * 지출의 환불 구분(#397). 만들기는 없거나 null이면 일반 지출이다. 수정은 없으면 저장된 구분을 두고 null이면 일반 지출로
+   * 되돌린다(#400). 수입에 값을 넣으면 서버가 400(refundKind, NOT_ALLOWED)으로 거부한다.
+   */
+  refundKind?: RefundKind | null
 }
 
 export interface NewTransfer {

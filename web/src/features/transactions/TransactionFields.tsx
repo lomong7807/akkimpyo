@@ -16,7 +16,8 @@ import { categoryKindOf } from './formDefaults'
 import { useEntryCategories } from './entryLists'
 import { AccountField, CategoryField } from './TransactionPickers'
 import { MEMO_MAX, memoLength, PAYEE_MAX, payeeLength, typeChange, type TransactionField } from './transactionForm'
-import type { TransactionType } from './transactions'
+import { refundNames } from './refundText'
+import type { RefundKind, TransactionType } from './transactions'
 import type { TransactionForm } from './useTransactionForm'
 import styles from './TransactionNew.module.css'
 
@@ -28,6 +29,23 @@ const typeOptions: { value: TransactionType; label: string }[] = [
 
 /** 계좌 칸의 이름(D-04 (6), (17)) */
 const accountLabels: Record<TransactionType, string> = { EXPENSE: '계좌', INCOME: '들어온 계좌', TRANSFER: '보내는 계좌' }
+
+/** 환불 구분 고르기(D-04 (12)). 일반 지출은 값이 없다(null) */
+type RefundChoice = RefundKind | 'GENERAL'
+
+const REFUND_LABEL = '일반 지출·환불·돌려받음'
+
+const refundOptions: { value: RefundChoice; label: string }[] = [
+  { value: 'GENERAL', label: '일반 지출' },
+  { value: 'REFUND', label: refundNames.REFUND },
+  { value: 'REIMBURSEMENT', label: refundNames.REIMBURSEMENT },
+]
+
+/** 고른 구분 바로 아래의 도움말(D-04 (12)). 일반 지출은 없다 */
+const refundHelps: Record<RefundKind, string> = {
+  REFUND: '환불받은 돈이에요. 원래 지출의 카테고리를 고르면 그 카테고리 지출에서 빠져요.',
+  REIMBURSEMENT: '친구에게 돌려받은 돈은 원래 쓴 카테고리의 지출에서 빠져요',
+}
 
 /** 수정에서 유형 아래의 도움말(D-04 (2), P-213) */
 const TYPE_FIXED = '유형은 바꿀 수 없어요. 바꾸려면 삭제하고 새로 입력해 주세요.'
@@ -48,7 +66,10 @@ interface TransactionFieldsProps {
   suggestion?: Pick<CategorySuggestion, 'help' | 'suggest' | 'pick'>
 }
 
-/** D-04 새 입력과 수정의 칸(유형, 금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기 아래의 시각과 메모) */
+/**
+ * D-04 새 입력과 수정의 칸(유형, 금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기 아래의 시각, 메모, 지출의 환불 구분).
+ * 환불 구분은 수정에서도 바꿀 수 있다(P-213). 웹에는 나누기·할부·반복이 없어 함께 켤 수 없는 규칙을 보일 자리가 없다.
+ */
 export default function TransactionFields({
   form,
   readOnly,
@@ -92,6 +113,7 @@ export default function TransactionFields({
   const { error: accountError, ref: accountRef } = control('accountId')
   const { error: toAccountError, ref: toAccountRef } = control('toAccountId')
   const { error: categoryError, ref: categoryRef } = control('categoryId')
+  const { error: refundError, ref: refundRef } = control('refundKind')
 
   // 칸 묶음은 흰 카드 한 장이다(guide 10.2, 9.3). 저장 자리는 카드 밖 맨 아래 그대로다
   return (
@@ -218,6 +240,28 @@ export default function TransactionFields({
             onChange={(event) => change({ memo: event.target.value })}
             onBlur={() => check('memo')}
           />
+          {values.type === 'EXPENSE' && (
+            // 이름은 화면 읽기에만 둔다. 세 칸의 글자가 무엇을 고르는지 말한다(D-04 (12))
+            <Field
+              label={REFUND_LABEL}
+              labelHidden
+              group
+              help={values.refundKind === null ? undefined : refundHelps[values.refundKind]}
+              error={refundError}
+            >
+              {({ 'aria-describedby': describedBy }) => (
+                <SegmentedChoice
+                  ref={refundRef}
+                  label={REFUND_LABEL}
+                  options={refundOptions}
+                  value={values.refundKind ?? 'GENERAL'}
+                  onChange={(choice) => change({ refundKind: choice === 'GENERAL' ? null : choice })}
+                  readOnly={readOnly}
+                  aria-describedby={describedBy}
+                />
+              )}
+            </Field>
+          )}
         </div>
       </div>
     </Card>

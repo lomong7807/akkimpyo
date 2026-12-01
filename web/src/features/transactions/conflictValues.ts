@@ -2,8 +2,9 @@ import { formatDate } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
 import { normalizeTime } from '../../lib/timeInput'
 import type { NameBook } from './listedText'
+import { refundOf, typeTextOf } from './refundText'
 import { normalizePayee, transactionFields, type TransactionValues } from './transactionForm'
-import type { TransactionType } from './transactions'
+import type { RefundKind, TransactionType } from './transactions'
 
 /*
  * 수정 충돌 안내(N-04 (1)~(3), F-909)와 같은 거래를 다시 보낸 결과의 선택 판(ADR 006 결정 3)이 보이는 값.
@@ -14,14 +15,16 @@ import type { TransactionType } from './transactions'
 export const NONE = '(없음)'
 
 const UNCATEGORIZED = '미분류'
-const typeNames = { EXPENSE: '지출', INCOME: '수입', TRANSFER: '이체' } as const
 /** D-04 계좌 칸의 이름(TransactionFields와 같다) */
 const accountNames = { EXPENSE: '계좌', INCOME: '들어온 계좌', TRANSFER: '보내는 계좌' } as const
 
 type CompareField = 'type' | (typeof transactionFields)[number]
 
-/** N-04 (2)의 순서. 유형은 선택 판에서 유형이 다를 때만 다르다(수정은 유형을 바꿀 수 없다, P-213). */
-const compareOrder: CompareField[] = [
+/**
+ * N-04 (2)의 순서. 유형은 선택 판에서 유형이 다를 때만 다르다(수정은 유형을 바꿀 수 없다, P-213).
+ * 환불 구분은 따로 줄이 없고 "유형" 줄에 합쳐 "지출 · 환불"처럼 보인다(D-06 (2)와 같은 글자, planner 결정 #405).
+ */
+const compareOrder: Exclude<CompareField, 'refundKind'>[] = [
   'type',
   'amount',
   'occurredOn',
@@ -33,7 +36,7 @@ const compareOrder: CompareField[] = [
   'memo',
 ]
 
-const fieldNames: Record<Exclude<CompareField, 'accountId'>, string> = {
+const fieldNames: Record<Exclude<CompareField, 'accountId' | 'refundKind'>, string> = {
   type: '유형',
   amount: '금액',
   occurredOn: '날짜',
@@ -44,11 +47,13 @@ const fieldNames: Record<Exclude<CompareField, 'accountId'>, string> = {
   memo: '메모',
 }
 
-/** 비교 줄의 한 값. 금액은 그 거래의 유형으로 색과 부호를 정한다(00-common 2.2). */
-export type CompareValue = { kind: 'text'; text: string } | { kind: 'amount'; type: TransactionType; value: number }
+/** 비교 줄의 한 값. 금액은 그 거래의 유형과 환불 구분으로 색과 부호를 정한다(00-common 2.2). */
+export type CompareValue =
+  | { kind: 'text'; text: string }
+  | { kind: 'amount'; type: TransactionType; refundKind: RefundKind | null; value: number }
 
 export interface CompareRow {
-  field: CompareField
+  field: Exclude<CompareField, 'refundKind'>
   /** 항목 이름. 칸의 이름과 같다 */
   name: string
   latest: CompareValue
@@ -111,8 +116,12 @@ function accountNameOf(latest: TransactionType, mine: TransactionType): string {
 function contentOf(values: TransactionValues, field: CompareField): string | number | null {
   const transfer = values.type === 'TRANSFER'
   switch (field) {
-    case 'type':
-      return values.type
+    case 'type': {
+      const refund = refundOf(values)
+      return refund === null ? values.type : `${values.type}:${refund}`
+    }
+    case 'refundKind':
+      return refundOf(values)
     case 'amount':
       return values.amount ?? null
     case 'occurredOn':
@@ -133,14 +142,21 @@ function contentOf(values: TransactionValues, field: CompareField): string | num
   }
 }
 
-function shownOf(values: TransactionValues, field: CompareField, names: NameBook, today: string): CompareValue {
-  if (field === 'amount') return { kind: 'amount', type: values.type, value: values.amount ?? 0 }
+function shownOf(values: TransactionValues, field: CompareRow['field'], names: NameBook, today: string): CompareValue {
+  if (field === 'amount') {
+    return { kind: 'amount', type: values.type, refundKind: refundOf(values), value: values.amount ?? 0 }
+  }
   return { kind: 'text', text: textOf(values, field, names, today) }
 }
 
-function textOf(values: TransactionValues, field: Exclude<CompareField, 'amount'>, names: NameBook, today: string): string {
+function textOf(
+  values: TransactionValues,
+  field: Exclude<CompareRow['field'], 'amount'>,
+  names: NameBook,
+  today: string,
+): string {
   const content = contentOf(values, field)
-  if (field === 'type') return typeNames[values.type]
+  if (field === 'type') return typeTextOf(values)
   if (content === null) return NONE
   switch (field) {
     case 'occurredOn':

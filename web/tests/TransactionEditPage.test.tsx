@@ -302,7 +302,8 @@ describe('유형(D-04 (2), P-213)', () => {
     put(item)
     await openEdit(item)
     expect(screen.queryByRole('radiogroup', { name: '유형' })).toBeNull()
-    expect(screen.queryAllByRole('radio')).toEqual([])
+    // 지출의 환불 구분(D-04 (12))은 수정에서도 고른다. 유형의 세 칸만 없다
+    expect(screen.queryAllByRole('radio', { name: /^(지출|수입|이체)$/ })).toEqual([])
     const field = within(typeValue() as HTMLElement)
     expect(field.getByText('유형').className).toContain('label')
     expect(field.getByText(name)).toBeTruthy()

@@ -17,6 +17,7 @@ const opened = {
   occurredOn: '2026-11-25',
   occurredTime: '13:05',
   memo: '',
+  refundKind: null,
 } as const
 
 const mine = { ...opened, amount: 30000 }
@@ -49,6 +50,7 @@ describe('수정 입력의 쓰던 값', () => {
     ['날짜가 없음', { ...opened, occurredOn: undefined }],
     ['날짜 모양이 아님', { ...opened, occurredOn: '2026-13-01' }],
     ['모르는 유형', { ...opened, type: 'REFUND' }],
+    ['모르는 환불 구분', { ...opened, refundKind: 'GIFT' }],
     ['가맹점이 글자가 아님', { ...opened, payee: 1 }],
     ['객체가 아님', 'opened'],
   ])('연 때의 값이 있는데 모양이 틀리면(%s) 채우지 않는다', (_, openedValues) => {
@@ -62,6 +64,10 @@ describe('수정 입력의 쓰던 값', () => {
       expect(editTransactionDraftOf({ version: 1, values: mine, openedValues: without(field) })).toBeUndefined()
     },
   )
+
+  it('환불 구분이 없는 옛 모양(#405 전에 남긴 것)은 일반 지출로 받는다', () => {
+    expect(editTransactionDraftOf({ version: 1, values: without('refundKind') })?.values).toEqual(opened)
+  })
 
   it('연 때의 값에 금액이 없으면(쓰지 않은 칸) 받는다', () => {
     expect(editTransactionDraftOf({ version: 1, values: mine, openedValues: without('amount') })?.openedValues).toEqual({

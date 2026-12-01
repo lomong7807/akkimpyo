@@ -225,9 +225,11 @@
   margin-top: var(--space-16);
 }
 
-/* 취소 거래의 칩. 거래 줄(0.4)처럼 둘째 줄 아래 4px이다 */
-.duplicateStatus {
+/* 취소, 환불·돌려받음의 칩. 거래 줄(0.4)처럼 둘째 줄 아래 4px이고 칩 사이는 8px이다 */
+.chips {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
   margin: var(--space-4) 0 0;
 }
 
