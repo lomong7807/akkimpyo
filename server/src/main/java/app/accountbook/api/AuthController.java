@@ -113,6 +113,7 @@ class AuthController {
      * 200 본문은 마지막 취소 가능일이고 브라우저의 refresh 쿠키를 지운다. 다른 구성원이 있는 내 장부가 있거나 이미 유예 중이면
      * 409다(ADR 001 결정 3, P-110).
      */
+    @ResponseStatus(HttpStatus.OK)
     @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
     @ApiResponse(responseCode = "429", ref = "#/components/responses/Error429")
     @PostMapping(path = "/withdrawal", consumes = MediaType.APPLICATION_JSON_VALUE,
