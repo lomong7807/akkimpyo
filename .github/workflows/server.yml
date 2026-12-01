@@ -27,7 +27,8 @@ jobs:
   server:
     name: server (Gradle build)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 느린 실행에서 빌드가 약 10분 걸려 두 번 취소됐다(2026-12-01). 근본 원인은 TransactionListPlanTest 시드 방식으로, 따로 본다.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: server

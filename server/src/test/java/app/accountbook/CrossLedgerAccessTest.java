@@ -12,6 +12,7 @@ import app.accountbook.account.AccountType;
 import app.accountbook.category.Category;
 import app.accountbook.category.CategoryCommand;
 import app.accountbook.auth.PasswordChangeService;
+import app.accountbook.auth.WithdrawalService;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
 import app.accountbook.common.AccountHasTransactionsException;
@@ -51,6 +52,8 @@ import app.accountbook.transaction.TransactionView;
 import app.accountbook.user.User;
 import app.accountbook.user.UserProfile;
 import app.accountbook.user.UserService;
+import app.accountbook.user.WithdrawalLedger;
+import app.accountbook.user.WithdrawalPreview;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.Year;
@@ -118,6 +121,7 @@ class CrossLedgerAccessTest {
     @Autowired LedgerService ledgerService;
     @Autowired UserService userService;
     @Autowired PasswordChangeService passwordChangeService;
+    @Autowired WithdrawalService withdrawalService;
     @Autowired Fixtures fixtures;
     @Autowired EntityManager entityManager;
     @Autowired JdbcTemplate jdbc;
@@ -209,6 +213,7 @@ class CrossLedgerAccessTest {
         ledgerService = recorded(ledgerService);
         userService = recorded(userService);
         passwordChangeService = recorded(passwordChangeService);
+        withdrawalService = recorded(withdrawalService);
     }
 
     @TestFactory
@@ -247,6 +252,15 @@ class CrossLedgerAccessTest {
         assertThat(asA(() -> userService.checkPasswordChange(a, "password1", "password2")).userId()).isEqualTo(a);
         assertThat(asA(() -> catchThrowable(() -> passwordChangeService.changePassword(a, "wrong-pass1", "password2",
                 null)))).isInstanceOf(InvalidRequestException.class);
+        // 탈퇴(#502)도 대상 없이 호출자의 것만 본다. 틀린 비밀번호로는 아무것도 바꾸지 않는다.
+        WithdrawalPreview preview = asA(() -> userService.withdrawalPreview(a));
+        assertThat(preview.blockingLedgers()).isEmpty();
+        assertThat(preview.soloLedgers()).extracting(WithdrawalLedger::id).containsExactly(ledgerA);
+        assertThat(preview.toString()).doesNotContain(secretsOfB);
+        assertThat(asA(() -> catchThrowable(() -> userService.checkWithdrawal(a, "wrong-pass1"))))
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(asA(() -> catchThrowable(() -> withdrawalService.withdraw(a, "wrong-pass1"))))
+                .isInstanceOf(InvalidRequestException.class);
         assertThat(snapshot()).isEqualTo(baseline);
     }
 

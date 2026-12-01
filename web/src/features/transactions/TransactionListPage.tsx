@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Navigate, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router'
 import Amount from '../../components/Amount'
+import AmountRow from '../../components/AmountRow'
 import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
@@ -408,21 +409,18 @@ function TotalFigures({ totals }: { totals: IncomeAndExpense }) {
     <div className={styles.totalsCard}>
       <Card>
         <dl className={styles.totals}>
-          <div className={styles.total}>
-            <dt className={styles.totalName}>수입</dt>
-            <dd className={styles.totalAmount}>
-              <Amount kind={totalKind('income', totals.income)} value={totals.income} />
-            </dd>
-          </div>
-          <div className={styles.total}>
-            <dt className={styles.totalName}>지출</dt>
-            <dd className={styles.totalAmount}>
-              <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-            </dd>
-          </div>
+          <TotalRow name="수입" amount={<Amount kind={totalKind('income', totals.income)} value={totals.income} />} />
+          <TotalRow name="지출" amount={<Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />} />
         </dl>
       </Card>
     </div>
+  )
+}
+
+/** 합계 카드의 [이름(보조색) … 금액(제목 크기)] 한 쌍. 넓은 화면에서 여러 쌍을 한 줄에 모으므로 금액이 안 들어갈 때만 내린다 */
+function TotalRow({ name, amount }: { name: string; amount: ReactNode }) {
+  return (
+    <AmountRow as="div" nameAs="dt" weight="total" wrap="fit" nameTone="secondary" className={styles.total} name={name} amount={amount} />
   )
 }
 

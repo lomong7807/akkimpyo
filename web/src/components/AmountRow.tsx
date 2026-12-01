@@ -1,0 +1,107 @@
+import type { ReactNode } from 'react'
+import { Link } from './Link'
+import { SkeletonBar } from './Skeleton'
+import styles from './AmountRow.module.css'
+
+/**
+ * 줄의 굵기(합계 굵기 선택지).
+ * - item: 이름 본문, 금액 굵은 본문(계좌 줄)
+ * - group: 이름 라벨 크기, 금액 굵은 본문(묶음 머리)
+ * - total: 이름 본문, 금액 제목 크기(합계 줄)
+ */
+type Weight = 'item' | 'group' | 'total'
+
+interface RowLook {
+  weight?: Weight
+  /**
+   * 좁을 때 금액을 내리는 기준. half(기본)는 이름 자리가 줄의 절반보다 좁아지면 다음 줄 오른쪽으로 내린다.
+   * fit은 이름 자리를 넓히지 않고 금액이 줄에 안 들어갈 때만 내린다(넓은 화면에서 여러 쌍을 한 줄에 모으는 내역 합계)
+   */
+  wrap?: 'half' | 'fit'
+  /** 이름 글자색. secondary는 보조 글자색이다 */
+  nameTone?: 'default' | 'secondary'
+  /** 뿌리 요소에 더할 화면의 클래스. 줄의 안쪽 여백과 높이만 정한다. 글자와 배치는 덮어쓰지 않는다 */
+  className?: string
+}
+
+interface RowContent {
+  name: ReactNode
+  /** 금액. 보통 <Amount /> */
+  amount: ReactNode
+}
+
+interface AmountRowProps extends RowLook, RowContent {
+  /** 뿌리 요소. 기본은 문단(p)이다. 이름이 소제목이거나 정의 목록 안의 한 쌍이면 div로 한다 */
+  as?: 'p' | 'div'
+  /** 이름 요소. dt이면 금액은 dd가 되어 정의 목록(dl) 안의 한 쌍이 된다(이때 as는 div) */
+  nameAs?: 'span' | 'h2' | 'dt'
+  /** 이름 요소의 id. 목록의 aria-labelledby가 가리킬 때 쓴다 */
+  nameId?: string
+}
+
+const weightClasses: Record<Weight, string> = { item: styles.weightItem, group: styles.weightGroup, total: styles.weightTotal }
+
+function rowClass({ weight = 'item', wrap = 'half', nameTone = 'default', className }: RowLook): string {
+  return [
+    styles.amountRow,
+    weightClasses[weight],
+    wrap === 'half' && styles.wrapHalf,
+    nameTone === 'secondary' && styles.toneSecondary,
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
+ * 이름·금액 줄(C-1, #496): [이름 … 금액(오른쪽 끝)]. 금액은 이름의 첫 줄에 맞추고, 좁으면 다음 줄 오른쪽으로 내린다.
+ * 내려간 뒤에도 줄 폭보다 길 때만 금액 안에서 줄이 바뀐다. 이름은 줄임표 없이 줄을 바꾼다.
+ * 계좌 목록의 자산 합계·묶음 머리와 내역의 수입·지출 합계가 쓴다.
+ */
+export default function AmountRow({ as: Root = 'p', nameAs: Name = 'span', nameId, name, amount, ...look }: AmountRowProps) {
+  const Value = Name === 'dt' ? 'dd' : 'span'
+  return (
+    <Root className={rowClass(look)}>
+      <Name id={nameId} className={styles.rowName}>
+        {name}
+      </Name>
+      <Value className={styles.rowAmount}>{amount}</Value>
+    </Root>
+  )
+}
+
+interface AmountRowLinkProps extends RowLook, RowContent {
+  to: string
+  state?: unknown
+  'aria-label'?: string
+}
+
+/** 누르면 다른 화면으로 가는 이름·금액 줄. 줄 전체가 링크 하나다(계좌 줄). 눌림·초점 모양은 화면이 className으로 준다 */
+export function AmountRowLink({ to, state, 'aria-label': label, name, amount, ...look }: AmountRowLinkProps) {
+  return (
+    <Link to={to} state={state} aria-label={label} className={rowClass(look)}>
+      <span className={styles.rowName}>{name}</span>
+      <span className={styles.rowAmount}>{amount}</span>
+    </Link>
+  )
+}
+
+const skeletonTexts = {
+  item: ['body', 'body'],
+  group: ['label', 'body'],
+  total: ['body', 'title'],
+} as const satisfies Record<Weight, readonly [string, string]>
+
+/**
+ * 이름·금액 줄의 뼈대. 실제 줄과 같은 선택지를 받아 같은 클래스의 줄에 그 굵기의 글자 크기만 한 막대 두 개를 둔다
+ * (Skeleton 안에 놓는다). 그래야 내용으로 바뀔 때 줄이 밀리지 않는다.
+ */
+export function AmountRowSkeleton(look: RowLook) {
+  const [nameText, amountText] = skeletonTexts[look.weight ?? 'item']
+  return (
+    <div className={rowClass(look)}>
+      <SkeletonBar kind="name" text={nameText} />
+      <SkeletonBar kind="amount" text={amountText} />
+    </div>
+  )
+}

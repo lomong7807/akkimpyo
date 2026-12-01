@@ -59,7 +59,7 @@ class AccessTokenIssuerTest {
     @Test
     void 발급한_토큰은_검증을_지나고_15분에_끝난다() {
         UserService users = mock();
-        when(users.exists(any())).thenReturn(true);
+        when(users.isActive(any())).thenReturn(true);
         AccessTokenVerifier verifier = new AccessTokenVerifier(key, clock, users);
         clock.stopAt(NOW);
         String token = issuer.issue(USER_ID);

@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
-import { Button, ButtonLink } from '../../components/Button'
+import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
 import HeroAmount from '../../components/HeroAmount'
 import Icon from '../../components/Icon'
+import LoadFailure from '../../components/LoadFailure'
 import { CaretRight } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import { MainScreen } from '../../components/Screen'
 import { LoadingStatus, SkeletonBar, SkeletonSpace } from '../../components/Skeleton'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
+import { useWideScreen } from '../../components/wideScreen'
 import { formatAmount } from '../../lib/amountText'
 import { formatMonth, monthOf, today } from '../../lib/calendarDate'
 import { basisText } from '../../lib/timeText'
@@ -84,17 +86,19 @@ function keptFrom<T>(kept: Kept<LastMonth> | null | undefined, pick: (value: Las
  * 기기에 남긴 값(최근 한 달, 계좌, 카테고리)이 있으면 받는 동안 뼈대 대신 먼저 보이고(00-common 4.5), 연결이 없거나 새로 받지
  * 못하면 그 값을 기준 시각과 함께 보인다(F-908, P-902). 합계와 잔액은 마지막으로 서버와 맞춘 값이라 보내지 않은 입력을 넣지 않는다.
  * 홈을 열면 최근 한 달을 받아 기기에 남긴다(#238).
- * 맨 위는 한 줄 입력(C-01 (1), #233)이고 보기 전용에게는 없다. 이번 달 합계를 누르면 이번 달 월별 통계(E-01, #242)다.
+ * 한 줄 입력(C-01 (1), #233)은 보기 전용에게는 없다. 이번 달 합계를 누르면 이번 달 월별 통계(E-01, #242)다.
  * 1A 임시: 숨긴 계좌가 없다.
  * 예산·진행 중 이벤트·확인할 거래는 2·3단계다.
- * 구역마다 흰 카드 하나다(guide 10.2). 넓은 화면은 한 줄 입력 카드(전체 폭) 아래 두 칸이다: 왼쪽에 합계와 계좌 잔액, 오른쪽에
- * 최근 거래(guide 9.2).
+ * 휴대폰 배치는 이번 달 합계, 한 줄 입력, 계좌 잔액, 최근 거래 순서다(시안 D D-1, #526). 넓은 화면은 한 줄 입력 카드(전체 폭)
+ * 아래 두 칸이다: 왼쪽에 합계와 계좌 잔액, 오른쪽에 최근 거래(guide 9.2). 키보드와 화면 읽기 순서가 보이는 순서와 같도록
+ * 폭에 따라 DOM 순서를 바꾸고, 넓은 화면의 칸은 그리드 영역으로 놓는다.
  */
 export default function HomePage() {
   // 화면을 연 날의 오늘. 이번 달(기기의 오늘이 속한 달, planner 결정 2026-11-25)과 날짜 이름(올해인지)을 정한다
   const [openedOn] = useState(today)
   const month = monthOf(openedOn)
   const ledger = useCurrentLedger()
+  const wide = useWideScreen()
   const totals = useMonthTotals(month)
   const accounts = useAccounts()
   const categories = useCategories()
@@ -122,23 +126,39 @@ export default function HomePage() {
   const skeletonShown = message !== undefined
   const dataOf = <T,>(each: Shown<T>) => (each.state === 'ready' ? each.data : undefined)
 
+  const monthTotals = (
+    <MonthTotals
+      month={month}
+      label={`${formatMonth(month, openedOn)} 합계`}
+      totals={dataOf(shown.totals)}
+      basis={basisOf(shown.totals)}
+      state={states.totals}
+      queries={[totals]}
+      skeletonShown={skeletonShown}
+    />
+  )
   return (
     <MainScreen>
       <h1 className={styles.title}>홈</h1>
       {/* 뼈대는 구역마다 있지만 화면 읽기에는 한 번만 알린다 */}
       <LoadingStatus message={loading ? message : undefined} />
-      <div className={styles.home}>
-        {canEdit(ledger) && <OneLineInput />}
-        <div className={styles.column}>
-          <MonthTotals
-            month={month}
-            label={`${formatMonth(month, openedOn)} 합계`}
-            totals={dataOf(shown.totals)}
-            basis={basisOf(shown.totals)}
-            state={states.totals}
-            queries={[totals]}
-            skeletonShown={skeletonShown}
-          />
+      <div className={canEdit(ledger) ? `${styles.home} ${styles.withOneLine}` : styles.home}>
+        {/*
+         * 이번 달 합계는 휴대폰 배치에서 한 줄 입력 앞, 넓은 화면에서 그 뒤다. 한 줄 입력은 늘 같은 자리·같은 key에 두어 폭이 바뀌어도
+         * 옮기지 않는다(쓰던 글, 초점, 한글 조합, 화상 키보드가 그대로다). 자리를 바꾸는 것은 상태가 없는 합계 카드이고 다시 그린다
+         */}
+        {!wide && (
+          <div key="totals-before-one-line" className={styles.totals}>
+            {monthTotals}
+          </div>
+        )}
+        {canEdit(ledger) && <OneLineInput key="one-line" />}
+        {wide && (
+          <div key="totals" className={styles.totals}>
+            {monthTotals}
+          </div>
+        )}
+        <div key="accounts" className={styles.accounts}>
           <AccountBalances
             accounts={dataOf(shown.accounts)}
             basis={basisOf(shown.accounts)}
@@ -147,7 +167,7 @@ export default function HomePage() {
             skeletonShown={skeletonShown}
           />
         </div>
-        <div className={styles.column}>
+        <div key="recent" className={styles.recent}>
           <RecentSection
             today={openedOn}
             recent={dataOf(shown.recent)}
@@ -195,17 +215,12 @@ function SectionFailure({ queries }: { queries: SectionQuery[] }) {
     queries.filter((query) => query.data === undefined).forEach((query) => void query.refetch())
   }
   return (
-    <div className={styles.failure}>
-      <p className={styles.failureTitle}>불러오지 못했어요.</p>
-      <p className={styles.failureDescription}>{offline ? '연결되면 자동으로 불러올게요.' : '잠시 후 다시 시도해 주세요.'}</p>
-      {!offline && (
-        <div className={styles.retry}>
-          <Button kind="text" busy={queries.some((query) => query.isFetching)} onClick={retry}>
-            다시 시도
-          </Button>
-        </div>
-      )}
-    </div>
+    <LoadFailure
+      size="card"
+      offline={offline}
+      busy={queries.some((query) => query.isFetching)}
+      onRetry={retry}
+    />
   )
 }
 

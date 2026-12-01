@@ -1,7 +1,8 @@
 /*
- * 홈(C-01). 구역마다 흰 카드 하나이고 카드 사이는 12px이다(guide 10.2). 선으로 나누지 않는다.
- * 휴대폰 배치는 네 카드가 화면 좌우 여백(16px) 안에서 한 줄로 이어진다. 넓은 화면(1024px 이상)은 한 줄 입력 카드(전체 폭)
- * 아래 두 칸이고 본문 폭은 --width-content-wide다(guide 9.2).
+ * 홈(C-01). 구역마다 흰 카드 하나이고 구역 사이는 12px이다(guide 10.2). 선으로 나누지 않는다.
+ * 휴대폰 배치는 이번 달 합계, 한 줄 입력, 계좌 잔액, 최근 거래가 화면 좌우 여백(16px) 안에서 한 줄로 이어지고 한 줄 입력만
+ * 카드 면이 없다(시안 D D-1, #526). 넓은 화면(1024px 이상)은 한 줄 입력 카드(전체 폭) 아래 두 칸이고 본문 폭은
+ * --width-content-wide다(guide 9.2). 순서는 HomePage가 폭에 맞게 DOM으로 놓고, 넓은 화면의 칸은 아래 그리드 영역이 정한다.
  * 최근 거래의 날짜 머리와 거래 줄은 카드 안쪽 여백에 맞추므로 줄 자체의 좌우 여백(--row-inset)을 0으로 둔다.
  */
 .home {
@@ -12,20 +13,58 @@
   gap: var(--space-12);
 }
 
-/* 왼쪽 칸(합계, 계좌 잔액)은 칸 사이 12px을 뺀 폭의 40%, 오른쪽 칸(최근 거래)은 나머지다. 두 칸은 함께 스크롤한다(L-13) */
+/*
+ * 왼쪽 칸(합계 아래 계좌 잔액)은 칸 사이 12px을 뺀 폭의 40%, 오른쪽 칸(최근 거래)은 나머지다. 두 칸은 함께 스크롤한다(L-13).
+ * 최근 거래가 왼쪽 두 카드보다 길면 남는 높이는 마지막 줄(1fr)이 받아 합계와 계좌 잔액 사이는 12px 그대로다.
+ * 보기 전용은 한 줄 입력이 없어 그 줄을 두지 않는다.
+ */
 @media (width >= 1024px) {
   .home {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'totals recent'
+      'accounts recent';
     align-items: start;
+  }
+
+  .home.withOneLine {
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'oneLine oneLine'
+      'totals recent'
+      'accounts recent';
+  }
+
+  .oneLine {
+    grid-area: oneLine;
+  }
+
+  .totals {
+    grid-area: totals;
+  }
+
+  .accounts {
+    grid-area: accounts;
+  }
+
+  .recent {
+    grid-area: recent;
   }
 }
 
 /*
- * (1) 한 줄 입력(C-01, #233). 휴대폰 배치는 화면 맨 위 첫 카드이고 넓은 화면은 화면 이름 아래 전체 폭이다. 결과 확인(D-05)을
- * 넓은 화면에서 펼치면 이 카드 안에서 아래로 늘어난다
+ * (1) 한 줄 입력(C-01, #233). 휴대폰 배치는 이번 달 합계 아래 카드 면(바탕, 그림자, 안쪽 여백) 없이 입력 줄 하나로 얇게 두고
+ * (시안 D D-1, #526), 넓은 화면은 화면 이름 아래 전체 폭의 흰 카드다. 결과 확인(D-05)을 넓은 화면에서 펼치면 이 카드 안에서
+ * 아래로 늘어난다. 카드(Card)는 폭이 바뀌어도 그대로 두고 휴대폰 배치에서 면만 지운다(입력칸을 다시 그리지 않는다)
  */
-.oneLine {
-  grid-column: 1 / -1;
+@media (width < 1024px) {
+  .oneLine > div {
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
 }
 
 /* 입력칸 오른쪽의 "입력"(보조 버튼). 입력칸과 같은 높이로 선다 */
@@ -215,25 +254,3 @@
   font: var(--text-body);
 }
 
-/* 구역을 불러오지 못함: 문구와 "다시 시도"를 왼쪽 정렬로 작게 둔다 */
-.failure {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.failureTitle {
-  margin: 0;
-  font: var(--text-body);
-}
-
-.failureDescription {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font: var(--text-secondary);
-}
-
-/* 글자 버튼의 안쪽 여백만큼 당겨 글자를 문구와 같은 선에서 시작한다 */
-.retry {
-  margin-inline-start: calc(-1 * var(--space-8));
-}

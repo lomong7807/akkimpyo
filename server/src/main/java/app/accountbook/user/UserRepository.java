@@ -1,5 +1,7 @@
 package app.accountbook.user;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,6 +24,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "select password_hash from users where id = :id for no key update", nativeQuery = true)
     Optional<String> lockPasswordHashForChange(@Param("id") UUID id);
 
+    /**
+     * 비밀번호 재설정 요청(#503): 맞춘 이메일의 사용자 행을 FOR NO KEY UPDATE로 잠그고 id를 읽는다. 같은 사용자의 요청끼리
+     * 서로 기다린다. 이메일은 UNIQUE라 행은 많아야 하나다.
+     */
+    @Query(value = "select id from users where email = :email for no key update", nativeQuery = true)
+    Optional<UUID> lockIdByEmail(@Param("email") String email);
+
     @Modifying
     @Query(value = "update users set password_hash = :hash where id = :id", nativeQuery = true)
     void updatePasswordHash(@Param("id") UUID id, @Param("hash") String hash);
@@ -37,4 +46,28 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     /** 장부의 구성원인 사용자를 한 번에 읽는다. */
     @Query("select u from User u join LedgerMember m on m.userId = u.id where m.ledgerId = :ledgerId")
     List<User> findMembersOf(UUID ledgerId);
+
+    /** 있고 탈퇴 유예 중이 아닌 사용자인가(#502). 칸이 엔터티에 없어 값으로 본다. */
+    @Query(value = "select exists (select 1 from users where id = :id and withdrawal_last_day is null)",
+            nativeQuery = true)
+    boolean isActive(@Param("id") UUID id);
+
+    /** 탈퇴를 접수한다(#502). 고친 행의 수다. 없는 사용자이거나 이미 유예 중이면 0이고 아무것도 바꾸지 않는다. */
+    @Modifying
+    @Query(value = """
+            update users set withdrawal_requested_at = :requestedAt, withdrawal_last_day = :lastDay
+             where id = :id and withdrawal_last_day is null
+            """, nativeQuery = true)
+    int requestWithdrawal(@Param("id") UUID id, @Param("requestedAt") Instant requestedAt,
+                          @Param("lastDay") LocalDate lastDay);
+
+    /** 사용자가 속한 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다). */
+    @Query("""
+            select new app.accountbook.user.WithdrawalLedger(l.id, l.name, m.role, count(o))
+              from LedgerMember m join Ledger l on l.id = m.ledgerId join LedgerMember o on o.ledgerId = m.ledgerId
+             where m.userId = :userId
+             group by l.id, l.name, m.role, m.createdAt
+             order by m.createdAt, l.id
+            """)
+    List<WithdrawalLedger> findLedgersForWithdrawal(@Param("userId") UUID userId);
 }

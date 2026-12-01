@@ -81,6 +81,21 @@ describe('컴포넌트 카탈로그 (#449)', () => {
     expect(getComputedStyle(hero.querySelector('p[class*="hero"]')!).font).toBe('var(--text-hero)')
   })
 
+  it('이름·금액 줄(AmountRow) 견본: 기본, 묶음 머리, 합계 굵기, 이름 보조색, 좁을 때 줄바꿈 (#496)', async () => {
+    installMatchMedia(390)
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const values = within(screen.getByTestId('catalog-values'))
+    const rowOf = (id: string) => values.getByTestId(`sample-amount-row-${id}`).querySelector('p[class*="amountRow"]')!
+    expect(rowOf('item').textContent).toBe('급여통장3,210,000원')
+    expect(getComputedStyle(rowOf('item').children[1]).font).toBe('var(--text-body-strong)')
+    expect(getComputedStyle(rowOf('group').children[0]).font).toBe('var(--text-label)')
+    expect(getComputedStyle(rowOf('total').children[1]).font).toBe('var(--text-title)')
+    expect(getComputedStyle(rowOf('secondary').children[0]).color).toBe('var(--color-text-secondary)')
+    expect(getComputedStyle(rowOf('wrap').children[0]).flex).toBe('1 1 50%')
+  })
+
   it('운영 빌드에서는 카탈로그 주소가 라우트에 없다', async () => {
     vi.stubEnv('DEV', false)
     vi.resetModules()
