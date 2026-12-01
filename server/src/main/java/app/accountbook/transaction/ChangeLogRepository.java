@@ -23,9 +23,18 @@ public interface ChangeLogRepository extends Repository<ChangeLog, UUID> {
     /** 그 장부의 그 거래 이력, 오래된 것부터. 장부 조건은 거래 id와 함께 건다(이력 조회 API, #47). */
     List<ChangeLog> findByTransactionIdAndLedgerIdOrderByVersionAsc(UUID transactionId, UUID ledgerId);
 
-    /** 그 version까지의 마지막 이력. 전체 복원으로 version에 구멍이 있어도 된다(ADR 006 결정 5). */
-    Optional<ChangeLog> findFirstByTransactionIdAndVersionLessThanEqualOrderByVersionDesc(UUID transactionId,
-                                                                                         long version);
+    /**
+     * 그 version까지의 마지막 이력을 남긴 사람. 전체 복원으로 version에 구멍이 있어도 된다(ADR 006 결정 5). 사람 id만 꺼내고
+     * action은 읽지 않는다: 뒤 판의 앱이 남긴 모르는 action 값이 있어도 상세가 실패하지 않는다(#385). 이력이 없거나 탈퇴로
+     * 비워졌으면 비어 있다.
+     */
+    @Query("""
+            select c.actorId from ChangeLog c
+             where c.transactionId = :transactionId and c.version <= :version
+             order by c.version desc
+             limit 1
+            """)
+    Optional<UUID> findLastActorIdUpToVersion(UUID transactionId, long version);
 
     /** 장부를 가리지 않는다. 거래 id는 모든 장부에서 하나다. */
     boolean existsByTransactionIdAndActionIn(UUID transactionId, Collection<ChangeAction> actions);
