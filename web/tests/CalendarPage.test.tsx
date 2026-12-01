@@ -365,6 +365,10 @@ describe('한 달 달력', () => {
     expect(readCssRule(CSS, '.day')).toContain('height: var(--size-touch)')
   })
 
+  it('날짜 칸(고른 날 면 색, 마우스 올림 바탕)의 모서리는 12px이다(시안 C, guide 5, #467)', () => {
+    expect(readCssRule(CSS, '.day')).toContain('border-radius: var(--radius-12)')
+  })
+
   it('고른 날 칸은 면 색, 오늘의 날짜 숫자는 1px 강조색 테두리 원이다', () => {
     expect(readCssRule(CSS, ".day[aria-selected='true']")).toContain('background-color: var(--color-surface)')
     const today = readCssRule(CSS, ".day[aria-current='date'] .number")

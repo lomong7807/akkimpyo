@@ -17,6 +17,7 @@
 | [tokens.md](tokens.md), [components.md](components.md), [plan-b.md](plan-b.md) | guide.md로 옮겼다. 옛 절 번호 → guide.md 절 번호 표만 남았다 |
 | [layout-decisions.md](layout-decisions.md) | 배치 결정(owner 결정 10~12, designer 결정 13~17)의 수치, 버린 안과 이유, 확인 필요 |
 | [drafts/](drafts/) | 홈 시안 그림 2장(PNG, 390x844와 1280x800). designer가 2026-11-24에 화면설계서에 맞게 바로잡은 것이다. 참고이고 기준은 layout-decisions.md의 수치다 |
+| [component-inventory.md](component-inventory.md) | 화면이 공통 컴포넌트 대신 직접 만든 모양 목록과 옮길 후보(#451) |
 | [mockup-differences.md](mockup-differences.md) | 목업이 화면설계서와 다른 곳 14건과 따를 값 |
 | [plan-b/](plan-b/) | B안 기준 그림 20장(PNG, `화면-폭-모드.png`). 5개 화면 × 390·1280 × 밝음·어두움. 왼쪽이 B안 전, 오른쪽이 B안. guide.md 9.3에서 잇는다 |
 

@@ -1,14 +1,20 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import Amount from '../../components/Amount'
+import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
+import Card from '../../components/Card'
+import CategoryGaugeList from '../../components/CategoryGaugeList'
 import EmptyState from '../../components/EmptyState'
+import HeroAmount from '../../components/HeroAmount'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
+import StackedBar from '../../components/StackedBar'
 import SwitchRow, { type SwitchItem } from '../../components/SwitchRow'
 import { formatMonth, isSelectableMonth, monthOf, moveMonth, selectableMonths, today } from '../../lib/calendarDate'
 import { parseCategories, type Category } from '../categories/categories'
+import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
 import { categoriesKey, useCategories } from '../categories/useCategories'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
@@ -121,29 +127,43 @@ interface MonthFiguresProps {
 function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresProps) {
   const monthName = formatMonth(month, today)
   const noTransactions = stats.income === 0 && stats.expense === 0 && stats.topExpenses.length === 0
+  const top = useTopLooks(stats.topExpenses, categories)
+  const topSum = top.reduce((sum, { amount }) => sum + amount, 0)
   return (
-    <>
+    <div className={styles.figures}>
       {basis !== undefined && (
         <p className={styles.basis}>
           <BasisTime at={basis} />
         </p>
       )}
-      <Totals stats={stats} />
+      <Card title={`${monthName} 지출`} tone="accent">
+        <HeroAmount kind={totalKind('expense', stats.expense)} value={stats.expense} />
+        <div className={styles.spendingBar}>
+          {/* 지출 합계가 0원 이하면 몫을 나눌 것이 없어 트랙만 둔다(designer 2026-12-01) */}
+          <StackedBar segments={stats.expense > 0 ? top : []} rest={stats.expense - topSum} />
+        </div>
+      </Card>
+      <Card>
+        <Totals stats={stats} />
+      </Card>
       {noTransactions ? (
         <NoTransactions monthName={monthName} />
-      ) : stats.topExpenses.length === 0 ? (
+      ) : top.length === 0 ? (
         // 수입만 있거나 환불이 더 커 지출이 0원 이하인 달(planner #242)
         <EmptyState description={`${monthName}에는 지출이 없어요`} />
       ) : (
-        <TopExpenses items={stats.topExpenses} categories={categories} />
+        // 몫의 기준은 지출 합계다. 상위 밖의 카테고리가 순환불이라 상위 합이 더 크면 상위 합이다(designer 2026-12-01)
+        <Card title="지출이 큰 카테고리">
+          <CategoryGaugeList items={top} total={Math.max(stats.expense, topSum)} />
+        </Card>
       )}
-    </>
+    </div>
   )
 }
 
 /**
- * (5) 수입, 지출, 차액(0.2의 색 규칙). 수입이 0원이면 부호와 강조색 없이 "0원"이다(홈, 내역과 같다). 값 자체가 음수인 합계
- * (환불이 더 큰 달의 지출, 차액)는 본문 글자색과 "-"다. 차액은 서버가 준 값이고 부호를 늘 붙인다.
+ * 수입과 차액(0.2의 색 규칙). 지출은 맨 위 카드의 큰 숫자라 여기에 두지 않는다(owner 2026-12-01). 수입이 0원이면 부호와
+ * 강조색 없이 "0원"이다(홈, 내역과 같다). 차액은 서버가 준 값이고 부호를 늘 붙인다.
  */
 function Totals({ stats }: { stats: MonthlyStats }) {
   return (
@@ -151,13 +171,7 @@ function Totals({ stats }: { stats: MonthlyStats }) {
       <div className={styles.total}>
         <dt className={styles.totalName}>수입</dt>
         <dd className={styles.totalAmount}>
-          <Amount kind={stats.income > 0 ? 'income' : 'balance'} value={stats.income} />
-        </dd>
-      </div>
-      <div className={styles.total}>
-        <dt className={styles.totalName}>지출</dt>
-        <dd className={styles.totalAmount}>
-          <Amount kind={stats.expense < 0 ? 'balance' : 'expense'} value={stats.expense} />
+          <Amount kind={totalKind('income', stats.income)} value={stats.income} />
         </dd>
       </div>
       <div className={styles.total}>
@@ -185,41 +199,17 @@ function NoTransactions({ monthName }: { monthName: string }) {
 }
 
 /**
- * (6)(7) 지출이 큰 카테고리(F-301). 서버가 준 순서(금액이 큰 순) 그대로다. 이름은 카테고리 목록(#34)의 최상위 이름이고, 목록에
- * 없는 id면 이름 자리를 비운다(내역과 같다, planner #242). 막대는 장식이라 화면 읽기에서 숨기고 금액 글자로 읽힌다.
+ * (6)(7) 지출이 큰 카테고리(F-301)에 이름, 색, 아이콘을 붙인다. 서버가 준 순서(금액이 큰 순) 그대로다. 이름은 카테고리
+ * 목록(#34)의 최상위 이름이고, 목록에 없는 id면 이름 자리를 비우고 회색 원이다(내역과 같다, planner #242).
+ * "그 밖"(지출 합계 − 상위 합)은 같은 응답의 두 값을 빼므로 화면이 계산한다(#465).
  */
-function TopExpenses({ items, categories }: { items: TopExpense[]; categories: Category[] }) {
-  const headingId = useId()
-  const names = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories])
-  // 0원 이하는 서버가 빼므로 가장 큰 값은 양수다
-  const largest = Math.max(...items.map(({ amount }) => amount))
-  return (
-    <section aria-labelledby={headingId} className={styles.top}>
-      <h2 id={headingId} className={styles.topHead}>
-        지출이 큰 카테고리
-      </h2>
-      <ul className={styles.topList}>
-        {items.map(({ categoryId, amount }) => (
-          <li key={categoryId} className={styles.topRow}>
-            <span className={styles.topName}>{names.get(categoryId)}</span>
-            <span className={styles.topAmount}>
-              <Amount kind="expense" value={amount} />
-            </span>
-            <span className={styles.bar} aria-hidden="true">
-              <span className={styles.barFill} style={shareOf(amount, largest)} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-/**
- * 막대 폭. 계산한 비율만 CSS 변수로 넘긴다(docs/design/guide.md 10.5). 금액이 아니라 폭의 비율이라 소수이고, 소수 둘째 자리까지
- * 반올림한다.
- */
-function shareOf(amount: number, largest: number): CSSProperties {
-  const percent = Math.round((amount / largest) * 10_000) / 100
-  return { '--share': `${percent}%` } as CSSProperties
+function useTopLooks(items: TopExpense[], categories: Category[]) {
+  return useMemo(() => {
+    const byId = new Map(categories.map((category) => [category.id, category]))
+    return items.map(({ categoryId, amount }) => {
+      const category = byId.get(categoryId)
+      const look = category && !category.system ? categoryLookOf(category.kind, category.name) : uncategorizedLook
+      return { name: category?.name ?? '', ...look, amount }
+    })
+  }, [items, categories])
 }
