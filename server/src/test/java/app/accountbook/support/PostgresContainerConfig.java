@@ -19,7 +19,9 @@ import org.testcontainers.utility.DockerImageName;
 class PostgresContainerConfig {
 
     private static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(DockerImageName.parse("postgres:17"));
+            new PostgreSQLContainer(DockerImageName.parse("postgres:17"))
+                    // 진단(합치지 않는다): autovacuum이 계획 테스트의 준비와 겹치게 1초마다 돈다.
+                    .withCommand("postgres", "-c", "fsync=off", "-c", "autovacuum_naptime=1");
 
     static {
         POSTGRES.start();
