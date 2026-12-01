@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -29,7 +30,7 @@ class DisplayNameTextTest {
 
     @Test
     void decomposedDisplayNameIsStoredComposed() {
-        User user = userService.createUser("nfd@example.com", PASSWORD, nfd("아낌이"));
+        User user = userService.createUser("nfd@example.com", PASSWORD, nfd("아낌이"), AGREED);
 
         assertThat(storedDisplayName(user)).isEqualTo("아낌이").hasSize(3);
     }
@@ -38,14 +39,14 @@ class DisplayNameTextTest {
     void twentyDecomposedHangulCharactersAreStored() {
         String decomposedTwenty = nfd("가각간갇갈감갑갓강갖갗같갚갛개객갠갤갬갭");
 
-        assertThat(storedDisplayName(userService.createUser("twenty@example.com", PASSWORD, decomposedTwenty)))
+        assertThat(storedDisplayName(userService.createUser("twenty@example.com", PASSWORD, decomposedTwenty, AGREED)))
                 .hasSize(20);
         assertRejected("twentyone@example.com", nfd("가".repeat(21)), FieldErrorCode.TOO_LONG);
     }
 
     @Test
     void spacesAroundAreTrimmed() {
-        User user = userService.createUser("trim@example.com", PASSWORD, "\u3000\u00A0아낌 표\u2003");
+        User user = userService.createUser("trim@example.com", PASSWORD, "\u3000\u00A0아낌 표\u2003", AGREED);
 
         assertThat(storedDisplayName(user)).isEqualTo("아낌 표");
     }
@@ -67,7 +68,7 @@ class DisplayNameTextTest {
     void emojiIsKept() {
         String family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
 
-        assertThat(storedDisplayName(userService.createUser("emoji@example.com", PASSWORD, "아낌 " + family)))
+        assertThat(storedDisplayName(userService.createUser("emoji@example.com", PASSWORD, "아낌 " + family, AGREED)))
                 .isEqualTo("아낌 " + family);
     }
 
@@ -76,7 +77,7 @@ class DisplayNameTextTest {
         long usersBefore = userRepository.count();
 
         InvalidRequestException e = catchThrowableOfType(InvalidRequestException.class,
-                () -> userService.createUser(email, PASSWORD, displayName));
+                () -> userService.createUser(email, PASSWORD, displayName, AGREED));
 
         assertThat(e).isNotNull();
         assertThat(e.field()).isEqualTo("displayName");

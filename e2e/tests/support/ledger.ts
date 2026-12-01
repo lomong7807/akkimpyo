@@ -34,6 +34,15 @@ function mainMenu(page: Page): Locator {
 
 /** A-03 가입. 가입하면 계좌가 없으므로 첫 실행 안내(C-02) 첫 장이 열린다(F-118) */
 export async function signUp(page: Page, user: TestUser) {
+  // 서버(#504)는 가입 요청에 약관 동의 네 칸을 요구하는데 웹은 아직 보내지 않는다. 나가는 요청에 더해 보낸다.
+  // 버전은 server의 application-local.yml(accountbook.consent)과 같다. e2e 서버는 local 프로파일로 뜬다.
+  // #511에서 웹이 직접 보내면 지운다.
+  await page.route('**/api/v1/auth/signup', async (route) => {
+    const request = route.request()
+    if (request.method() !== 'POST') return route.continue()
+    const consent = { termsAgreed: true, privacyAgreed: true, termsVersion: '2026-12-01', privacyVersion: '2026-12-01' }
+    await route.continue({ postData: JSON.stringify({ ...request.postDataJSON(), ...consent }) })
+  })
   await page.goto('/signup')
   await page.getByRole('textbox', { name: '이메일', exact: true }).fill(user.email)
   await page.getByRole('textbox', { name: '비밀번호', exact: true }).fill(user.password)

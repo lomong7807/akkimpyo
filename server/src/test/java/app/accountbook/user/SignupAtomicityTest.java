@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SignupAtomicityTest {
 
-    private static final List<String> TABLES = List.of("users", "ledger", "ledger_member", "category");
+    private static final List<String> TABLES = List.of("users", "user_consent", "ledger", "ledger_member", "category");
 
     @Autowired UserService userService;
     @Autowired UserRepository userRepository;
@@ -30,7 +31,7 @@ class SignupAtomicityTest {
     void createUser_leavesNothingWhenDefaultCategoryInsertFailsMidway() {
         List<Long> before = rowCounts();
         // 지출의 열 번째 기본 카테고리("교육")를 넣는 순간 DB가 실패하게 한다.
-        // 그 앞의 사용자, 장부, 구성원, 카테고리 아홉 개는 이미 같은 트랜잭션에서 INSERT된 뒤다.
+        // 그 앞의 사용자, 약관 동의 두 개, 장부, 구성원, 카테고리 아홉 개는 이미 같은 트랜잭션에서 INSERT된 뒤다.
         jdbc.execute("""
                 CREATE FUNCTION fail_signup_category() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
@@ -43,7 +44,7 @@ class SignupAtomicityTest {
                     FOR EACH ROW WHEN (NEW.name = '교육') EXECUTE FUNCTION fail_signup_category()
                     """);
 
-            assertThatThrownBy(() -> userService.createUser("atomic@example.com", "password1", "주인"))
+            assertThatThrownBy(() -> userService.createUser("atomic@example.com", "password1", "주인", AGREED))
                     .hasStackTraceContaining("default category insert fails midway");
         } finally {
             jdbc.execute("DROP FUNCTION fail_signup_category() CASCADE");

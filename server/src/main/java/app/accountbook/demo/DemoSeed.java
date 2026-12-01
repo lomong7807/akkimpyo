@@ -13,6 +13,8 @@ import app.accountbook.ledger.LedgerService;
 import app.accountbook.transaction.TransactionCommand;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
+import app.accountbook.user.ConsentProperties;
+import app.accountbook.user.SignupConsent;
 import app.accountbook.user.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -72,11 +74,14 @@ class DemoSeed implements ApplicationRunner {
             "delete from ledger where id in (:ledgers)",
             "delete from refresh_token where family_id in (select id from refresh_token_family where user_id = :user)",
             "delete from refresh_token_family where user_id = :user",
+            "delete from password_reset_token where user_id = :user",
+            "delete from user_consent where user_id = :user",
             "delete from users where id = :user");
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeed.class);
 
     private final UserService userService;
+    private final ConsentProperties consent;
     private final LedgerService ledgerService;
     private final AccountService accountService;
     private final CategoryService categoryService;
@@ -86,10 +91,12 @@ class DemoSeed implements ApplicationRunner {
     private final ApplicationContext context;
     private final Clock clock;
 
-    DemoSeed(UserService userService, LedgerService ledgerService, AccountService accountService,
-             CategoryService categoryService, TransactionService transactionService, JdbcTemplate jdbcTemplate,
-             TransactionTemplate transactionTemplate, ApplicationContext context, Clock clock) {
+    DemoSeed(UserService userService, ConsentProperties consent, LedgerService ledgerService,
+             AccountService accountService, CategoryService categoryService, TransactionService transactionService,
+             JdbcTemplate jdbcTemplate, TransactionTemplate transactionTemplate, ApplicationContext context,
+             Clock clock) {
         this.userService = userService;
+        this.consent = consent;
         this.ledgerService = ledgerService;
         this.accountService = accountService;
         this.categoryService = categoryService;
@@ -146,7 +153,9 @@ class DemoSeed implements ApplicationRunner {
         requireLocalTarget();
         UUID actorId;
         try {
-            actorId = userService.createUser(EMAIL, PASSWORD, "데모").getId();
+            // 데모 계정도 웹 가입처럼 두 문서의 지금 버전에 동의한 것으로 남긴다(#504).
+            SignupConsent agreed = SignupConsent.agreed(consent.termsVersion(), consent.privacyVersion());
+            actorId = userService.createUser(EMAIL, PASSWORD, "데모", agreed).getId();
         } catch (DuplicateEmailException e) {
             log.info("데모 계정 {}이 이미 있어 넣지 않는다. 다시 넣으려면 먼저 지운다.", EMAIL);
             return false;

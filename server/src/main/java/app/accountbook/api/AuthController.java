@@ -2,7 +2,9 @@ package app.accountbook.api;
 
 import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordChangeService;
+import app.accountbook.auth.PasswordResetService;
 import app.accountbook.auth.WithdrawalService;
+import app.accountbook.user.SignupConsent;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,13 +31,16 @@ class AuthController {
 
     private final LoginService loginService;
     private final PasswordChangeService passwordChangeService;
+    private final PasswordResetService passwordResetService;
     private final WithdrawalService withdrawalService;
     private final RefreshCookie refreshCookie;
 
     AuthController(LoginService loginService, PasswordChangeService passwordChangeService,
-                   WithdrawalService withdrawalService, RefreshCookie refreshCookie) {
+                   PasswordResetService passwordResetService, WithdrawalService withdrawalService,
+                   RefreshCookie refreshCookie) {
         this.loginService = loginService;
         this.passwordChangeService = passwordChangeService;
+        this.passwordResetService = passwordResetService;
         this.withdrawalService = withdrawalService;
         this.refreshCookie = refreshCookie;
     }
@@ -62,8 +67,10 @@ class AuthController {
     @PostMapping(path = "/signup", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<AccessTokenResponse> signup(@RequestBody SignupRequest request, HttpServletRequest http) {
+        SignupConsent consent = new SignupConsent(request.termsAgreed(), request.privacyAgreed(),
+                request.termsVersion(), request.privacyVersion());
         return refreshCookie.respond(HttpStatus.CREATED, loginService.signup(request.email(), request.password(),
-                request.displayName(), refreshCookie.read(http)));
+                request.displayName(), consent, refreshCookie.read(http)));
     }
 
     /**
@@ -91,6 +98,17 @@ class AuthController {
     ResponseEntity<Void> logout(@RequestBody(required = false) Map<String, Object> ignored, HttpServletRequest http) {
         loginService.logout(refreshCookie.readAll(http));
         return refreshCookie.clear();
+    }
+
+    /**
+     * 비밀번호 재설정 요청(#503, F-012, A-05): 로그인 없이 부른다. 가입된 이메일이면 재설정 링크를 메일로 보낸다. 잘 만든 이메일이면
+     * 가입 여부, 1분 안의 다시 요청과 무관하게 본문 없는 202다(가입 여부를 숨긴다). 이메일이 비었거나 형식이 틀리면 400이다.
+     */
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PostMapping(path = "/password-reset", consumes = MediaType.APPLICATION_JSON_VALUE)
+    void requestPasswordReset(@RequestBody PasswordResetRequest request) {
+        passwordResetService.request(request.email());
     }
 
     /**

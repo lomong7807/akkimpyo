@@ -303,10 +303,14 @@ describe('배치와 모양', () => {
     expect(readCssRule(CSS, '.summary')).toContain('padding: var(--space-24) var(--space-16)')
   })
 
-  it('금액이 줄에 안 들어가면(글자 200%) 다음 줄 오른쪽으로 내려간다', () => {
-    const rule = readCssRule(CSS, '.amount')
-    expect(rule).toContain('margin-inline-start: auto')
-    expect(rule).toContain('text-align: end')
+  it('금액이 줄에 안 들어가면(글자 200%) 다음 줄 오른쪽으로 내려간다', async () => {
+    const item = lunch()
+    put(item)
+    await openDetail(item)
+    // 금액 자리는 이름·금액 줄(AmountRow, #514)이 정한다
+    const amount = within(main()).getByText(byAmount('25,000원')).parentElement!
+    expect(styleOf(amount).getPropertyValue('margin-inline-start')).toBe('auto')
+    expect(styleOf(amount).textAlign).toBe('end')
   })
 
   it('가맹점/내용은 본문 글자색 본문이고 8px 아래이며, 그 아래 24px에 1px 선을 긋는다', async () => {

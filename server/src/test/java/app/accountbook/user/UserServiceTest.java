@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -66,7 +67,7 @@ class UserServiceTest {
 
     @Test
     void createUser_createsPersonalLedgerWithOwnerAndDefaultCategories() {
-        User user = userService.createUser("owner@example.com", PASSWORD, "주인");
+        User user = userService.createUser("owner@example.com", PASSWORD, "주인", AGREED);
 
         List<LedgerMember> memberships = memberRepository.findByUserId(user.getId());
         assertThat(memberships).hasSize(1);
@@ -86,8 +87,8 @@ class UserServiceTest {
 
     @Test
     void isActive_tellsWhetherTheUserIsThereAndNotWithdrawing() {
-        User user = userService.createUser("owner@example.com", PASSWORD, "주인");
-        User withdrawing = userService.createUser("withdrawing@example.com", PASSWORD, "탈퇴");
+        User user = userService.createUser("owner@example.com", PASSWORD, "주인", AGREED);
+        User withdrawing = userService.createUser("withdrawing@example.com", PASSWORD, "탈퇴", AGREED);
         jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = DATE '2027-01-01'"
                 + " where id = ?", withdrawing.getId());
 
@@ -100,7 +101,7 @@ class UserServiceTest {
 
     @Test
     void createUser_createsDefaultCategoriesWithSpecNamesInSpecOrder() {
-        User user = userService.createUser("defaults@example.com", PASSWORD, "주인");
+        User user = userService.createUser("defaults@example.com", PASSWORD, "주인", AGREED);
         UUID ledgerId = memberRepository.findByUserId(user.getId()).get(0).getLedgerId();
 
         // 화면이 쓰는 목록(CategoryService.list)의 순서다. 미분류는 구분마다 맨 뒤에 온다(F-509).
@@ -118,7 +119,7 @@ class UserServiceTest {
 
     @Test
     void createUser_givesDefaultCategoriesStrictlyIncreasingCreatedAtSoListOrderCannotTie() {
-        User user = userService.createUser("order@example.com", PASSWORD, "주인");
+        User user = userService.createUser("order@example.com", PASSWORD, "주인", AGREED);
         UUID ledgerId = memberRepository.findByUserId(user.getId()).get(0).getLedgerId();
         categoryRepository.flush();
 
@@ -132,7 +133,7 @@ class UserServiceTest {
 
     @Test
     void createUser_defaultCategoryNamesFollowCategoryNameRule() {
-        User user = userService.createUser("rule@example.com", PASSWORD, "주인");
+        User user = userService.createUser("rule@example.com", PASSWORD, "주인", AGREED);
         UUID ledgerId = memberRepository.findByUserId(user.getId()).get(0).getLedgerId();
 
         // 기본 카테고리는 CategoryService.create의 검증을 거치지 않고 들어간다. 같은 규칙(P-221)에 맞는지 본다.
@@ -142,7 +143,7 @@ class UserServiceTest {
 
     @Test
     void createUser_defaultCategoriesBlockSameNameInSameKindOnly() {
-        User user = userService.createUser("unique@example.com", PASSWORD, "주인");
+        User user = userService.createUser("unique@example.com", PASSWORD, "주인", AGREED);
         UUID ledgerId = memberRepository.findByUserId(user.getId()).get(0).getLedgerId();
 
         // 지출의 "기타"와 수입의 "기타"는 구분이 달라 함께 있다. 같은 구분에 다시 만들면 거부된다.
@@ -158,8 +159,8 @@ class UserServiceTest {
 
     @Test
     void createUser_givesEachUserTheirOwnDefaultCategories() {
-        User first = userService.createUser("first-ledger@example.com", PASSWORD, "처음");
-        User second = userService.createUser("second-ledger@example.com", PASSWORD, "두번째");
+        User first = userService.createUser("first-ledger@example.com", PASSWORD, "처음", AGREED);
+        User second = userService.createUser("second-ledger@example.com", PASSWORD, "두번째", AGREED);
         UUID firstLedger = memberRepository.findByUserId(first.getId()).get(0).getLedgerId();
         UUID secondLedger = memberRepository.findByUserId(second.getId()).get(0).getLedgerId();
 
@@ -170,9 +171,9 @@ class UserServiceTest {
 
     @Test
     void createUser_rejectsDuplicateEmail() {
-        userService.createUser("dup@example.com", PASSWORD, "처음");
+        userService.createUser("dup@example.com", PASSWORD, "처음", AGREED);
 
-        assertThatThrownBy(() -> userService.createUser("dup@example.com", "password2", "두번째"))
+        assertThatThrownBy(() -> userService.createUser("dup@example.com", "password2", "두번째", AGREED))
                 .isInstanceOf(DuplicateEmailException.class);
         assertThat(userRepository.findAll()).extracting(User::getEmail).containsOnlyOnce("dup@example.com");
     }
@@ -181,9 +182,9 @@ class UserServiceTest {
     void createUser_doesNotTranslateOtherUniqueViolationToDuplicateEmail() {
         // 유일 위반이라도 이메일 제약이 아니면 그대로 올린다. 제약은 테스트 트랜잭션과 함께 롤백된다.
         jdbc.execute("ALTER TABLE users ADD CONSTRAINT uq_test_users_display_name UNIQUE (display_name)");
-        userService.createUser("other1@example.com", PASSWORD, "같은이름");
+        userService.createUser("other1@example.com", PASSWORD, "같은이름", AGREED);
 
-        assertThatThrownBy(() -> userService.createUser("other2@example.com", PASSWORD, "같은이름"))
+        assertThatThrownBy(() -> userService.createUser("other2@example.com", PASSWORD, "같은이름", AGREED))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("uq_test_users_display_name");
     }
@@ -192,7 +193,7 @@ class UserServiceTest {
 
     @Test
     void createUser_storesEmailTrimmedAndLowercased() {
-        User user = userService.createUser("  Owner@Example.COM ", PASSWORD, "주인");
+        User user = userService.createUser("  Owner@Example.COM ", PASSWORD, "주인", AGREED);
         userRepository.flush();
 
         assertThat(user.getEmail()).isEqualTo("owner@example.com");
@@ -201,9 +202,9 @@ class UserServiceTest {
 
     @Test
     void createUser_rejectsEmailDifferingOnlyByCaseAndSurroundingSpace() {
-        userService.createUser("A@example.com", PASSWORD, "처음");
+        userService.createUser("A@example.com", PASSWORD, "처음", AGREED);
 
-        assertThatThrownBy(() -> userService.createUser(" a@EXAMPLE.com ", "password2", "두번째"))
+        assertThatThrownBy(() -> userService.createUser(" a@EXAMPLE.com ", "password2", "두번째", AGREED))
                 .isInstanceOf(DuplicateEmailException.class);
         assertThat(userRepository.findAll()).extracting(User::getEmail).containsOnlyOnce("a@example.com");
     }
@@ -214,7 +215,7 @@ class UserServiceTest {
         // 터키어 로캘에서는 "I".toLowerCase()가 점 없는 ı(U+0131)가 된다.
         Locale.setDefault(Locale.forLanguageTag("tr-TR"));
         try {
-            User user = userService.createUser("INFO@EXAMPLE.COM", PASSWORD, "주인");
+            User user = userService.createUser("INFO@EXAMPLE.COM", PASSWORD, "주인", AGREED);
 
             assertThat(user.getEmail()).isEqualTo("info@example.com");
         } finally {
@@ -230,7 +231,7 @@ class UserServiceTest {
         long usersBefore = userRepository.count();
         long ledgersBefore = ledgerRepository.count();
 
-        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인"))
+        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인", AGREED))
                 .isInstanceOf(InvalidRequestException.class);
         assertThat(userRepository.count()).isEqualTo(usersBefore);
         assertThat(ledgerRepository.count()).isEqualTo(ledgersBefore);
@@ -240,7 +241,7 @@ class UserServiceTest {
     void createUser_storesEmailOfMaxLength() {
         String email = "a".repeat(254 - "@example.com".length()) + "@example.com";
 
-        User user = userService.createUser("  " + email.toUpperCase(Locale.ROOT) + "  ", PASSWORD, "주인");
+        User user = userService.createUser("  " + email.toUpperCase(Locale.ROOT) + "  ", PASSWORD, "주인", AGREED);
         userRepository.flush();
 
         assertThat(user.getEmail()).hasSize(254).isEqualTo(email);
@@ -252,7 +253,7 @@ class UserServiceTest {
         long usersBefore = userRepository.count();
         long ledgersBefore = ledgerRepository.count();
 
-        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인"))
+        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인", AGREED))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessage("이메일은 254자 이하여야 합니다.");
         assertThat(userRepository.count()).isEqualTo(usersBefore);
@@ -269,7 +270,7 @@ class UserServiceTest {
                 .mapToObj(Character::toString)
                 .collect(Collectors.joining());
 
-        User user = userService.createUser(local + "@example.com", PASSWORD, "주인");
+        User user = userService.createUser(local + "@example.com", PASSWORD, "주인", AGREED);
         userRepository.flush();
 
         assertThat(jdbc.queryForObject("select email from users where id = ?", String.class, user.getId()))
@@ -306,7 +307,7 @@ class UserServiceTest {
     void createUser_trimsSurroundingAsciiSpaceBeforeJudgingEmail(String codePoint) {
         String space = character(codePoint);
 
-        User user = userService.createUser(space + "Owner@example.com" + space, PASSWORD, "주인");
+        User user = userService.createUser(space + "Owner@example.com" + space, PASSWORD, "주인", AGREED);
         userRepository.flush();
 
         assertThat(user.getEmail()).isEqualTo("owner@example.com");
@@ -316,7 +317,7 @@ class UserServiceTest {
 
     @Test
     void createUser_storesDisplayNameTrimmed() {
-        User user = userService.createUser("trim@example.com", PASSWORD, "  아낌 표  ");
+        User user = userService.createUser("trim@example.com", PASSWORD, "  아낌 표  ", AGREED);
         userRepository.flush();
 
         assertThat(user.getDisplayName()).isEqualTo("아낌 표");
@@ -324,7 +325,7 @@ class UserServiceTest {
 
     @Test
     void createUser_storesTwentyCharacterDisplayName() {
-        User user = userService.createUser("twenty@example.com", PASSWORD, "가".repeat(20));
+        User user = userService.createUser("twenty@example.com", PASSWORD, "가".repeat(20), AGREED);
         userRepository.flush();
 
         assertThat(user.getDisplayName()).isEqualTo("가".repeat(20));
@@ -335,11 +336,11 @@ class UserServiceTest {
         // 😀는 UTF-16으로 2단위다. 글자 수로는 20자이므로 앱과 DB 제약 모두 받아야 한다.
         String twentyEmoji = "😀".repeat(20);
 
-        User user = userService.createUser("emoji@example.com", PASSWORD, twentyEmoji);
+        User user = userService.createUser("emoji@example.com", PASSWORD, twentyEmoji, AGREED);
         userRepository.flush();
 
         assertThat(user.getDisplayName()).isEqualTo(twentyEmoji);
-        assertThatThrownBy(() -> userService.createUser("emoji21@example.com", PASSWORD, "😀".repeat(21)))
+        assertThatThrownBy(() -> userService.createUser("emoji21@example.com", PASSWORD, "😀".repeat(21), AGREED))
                 .isInstanceOf(InvalidRequestException.class);
     }
 
@@ -350,7 +351,7 @@ class UserServiceTest {
         long usersBefore = userRepository.count();
         long ledgersBefore = ledgerRepository.count();
 
-        assertThatThrownBy(() -> userService.createUser("name@example.com", PASSWORD, displayName))
+        assertThatThrownBy(() -> userService.createUser("name@example.com", PASSWORD, displayName, AGREED))
                 .isInstanceOf(InvalidRequestException.class);
         assertThat(userRepository.count()).isEqualTo(usersBefore);
         assertThat(ledgerRepository.count()).isEqualTo(ledgersBefore);
@@ -358,8 +359,8 @@ class UserServiceTest {
 
     @Test
     void createUser_allowsSameDisplayNameForDifferentUsers() {
-        User first = userService.createUser("first@example.com", PASSWORD, "같은이름");
-        User second = userService.createUser("second@example.com", PASSWORD, "같은이름");
+        User first = userService.createUser("first@example.com", PASSWORD, "같은이름", AGREED);
+        User second = userService.createUser("second@example.com", PASSWORD, "같은이름", AGREED);
         userRepository.flush();
 
         assertThat(first.getDisplayName()).isEqualTo(second.getDisplayName());
@@ -425,7 +426,7 @@ class UserServiceTest {
     @ParameterizedTest
     @MethodSource("acceptedPasswords")
     void createUser_acceptsPasswordWithinRule(String password) {
-        User user = userService.createUser("accepted@example.com", password, "주인");
+        User user = userService.createUser("accepted@example.com", password, "주인", AGREED);
 
         assertThat(passwordEncoder.matches(password, user.getPasswordHash())).isTrue();
     }
@@ -433,7 +434,7 @@ class UserServiceTest {
     @ParameterizedTest
     @MethodSource("passwordsAcceptedAfterNormalization")
     void createUser_appliesRuleAndHashToNormalizedPassword(String raw, String normalized) {
-        User user = userService.createUser("normalized@example.com", raw, "주인");
+        User user = userService.createUser("normalized@example.com", raw, "주인", AGREED);
 
         assertThat(passwordEncoder.matches(normalized, user.getPasswordHash())).isTrue();
         assertThat(passwordEncoder.matches(raw, user.getPasswordHash())).isFalse();
@@ -443,8 +444,8 @@ class UserServiceTest {
     @MethodSource("samePasswordInTwoForms")
     void createUser_treatsTwoUnicodeFormsAsSamePassword(String normalizedForm, String otherForm) {
         assertThat(otherForm).isNotEqualTo(normalizedForm);
-        User first = userService.createUser("form1@example.com", normalizedForm, "처음");
-        User second = userService.createUser("form2@example.com", otherForm, "두번째");
+        User first = userService.createUser("form1@example.com", normalizedForm, "처음", AGREED);
+        User second = userService.createUser("form2@example.com", otherForm, "두번째", AGREED);
 
         // 다른 형태로 가입했어도 저장된 것은 같은 비밀번호의 해시다.
         assertThat(passwordEncoder.matches(normalizedForm, second.getPasswordHash())).isTrue();
@@ -458,7 +459,7 @@ class UserServiceTest {
         // UTF-8로 212바이트다. 뒤를 자르는 방식이면 마지막 글자만 다른 비밀번호가 같아진다.
         String common = "a1" + "가".repeat(69);
 
-        User user = userService.createUser("long@example.com", common + "나", "주인");
+        User user = userService.createUser("long@example.com", common + "나", "주인", AGREED);
 
         assertThat(passwordEncoder.matches(common + "나", user.getPasswordHash())).isTrue();
         assertThat(passwordEncoder.matches(common + "다", user.getPasswordHash())).isFalse();
@@ -472,7 +473,7 @@ class UserServiceTest {
         long usersBefore = userRepository.count();
         long ledgersBefore = ledgerRepository.count();
 
-        assertThatThrownBy(() -> userService.createUser("rejected@example.com", password, "주인"))
+        assertThatThrownBy(() -> userService.createUser("rejected@example.com", password, "주인", AGREED))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessage("비밀번호는 8~72자이고 영문과 숫자를 모두 포함해야 합니다.");
         assertThat(userRepository.count()).isEqualTo(usersBefore);
@@ -481,7 +482,7 @@ class UserServiceTest {
 
     @Test
     void createUser_storesOnlyArgon2idHashOfPassword() {
-        User user = userService.createUser("stored@example.com", "plain-Secret-42", "주인");
+        User user = userService.createUser("stored@example.com", "plain-Secret-42", "주인", AGREED);
         userRepository.flush();
 
         String stored = jdbc.queryForObject("select password_hash from users where id = ?", String.class,
@@ -494,8 +495,8 @@ class UserServiceTest {
 
     @Test
     void createUser_hashesSamePasswordDifferentlyForEachUser() {
-        User first = userService.createUser("salt1@example.com", PASSWORD, "처음");
-        User second = userService.createUser("salt2@example.com", PASSWORD, "두번째");
+        User first = userService.createUser("salt1@example.com", PASSWORD, "처음", AGREED);
+        User second = userService.createUser("salt2@example.com", PASSWORD, "두번째", AGREED);
 
         assertThat(first.getPasswordHash()).isNotEqualTo(second.getPasswordHash());
         assertThat(passwordEncoder.matches(PASSWORD, first.getPasswordHash())).isTrue();
@@ -519,7 +520,7 @@ class UserServiceTest {
 
     @Test
     void createUser_doesNotTrimPassword() {
-        User user = userService.createUser("untrimmed@example.com", " abc1234 ", "주인");
+        User user = userService.createUser("untrimmed@example.com", " abc1234 ", "주인", AGREED);
 
         assertThat(passwordEncoder.matches(" abc1234 ", user.getPasswordHash())).isTrue();
         assertThat(passwordEncoder.matches("abc1234", user.getPasswordHash())).isFalse();
@@ -530,7 +531,7 @@ class UserServiceTest {
         long ledgersBefore = ledgerRepository.count();
 
         // 문구를 글자 그대로 고정한다. 입력값이 들어가면 실패한다.
-        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인"))
+        assertThatThrownBy(() -> userService.createUser(email, PASSWORD, "주인", AGREED))
                 .isInstanceOf(InvalidRequestException.class)
                 .hasMessage("이메일 형식이 올바르지 않습니다.");
         assertThat(userRepository.count()).isEqualTo(usersBefore);

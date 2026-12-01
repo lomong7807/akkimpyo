@@ -19,6 +19,7 @@ import ch.qos.logback.classic.Logger;
 import com.nimbusds.jwt.SignedJWT;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +35,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** 가입 API(#29, F-002, F-003, P-101, P-102). 입력 규칙의 갈래는 user의 테스트가 보고, 여기서는 HTTP의 약속을 본다. */
+/**
+ * 가입 API(#29, F-002, F-003, F-004, P-101, P-102, P-112). 입력 규칙의 갈래는 user의 테스트가 보고, 여기서는 HTTP의 약속을 본다.
+ * 약관 동의(#504)는 여기서 본다: 두 문서에 모두 동의하고 지금 버전을 보내야 가입하고, 가입 트랜잭션에서 동의 기록 두 행을 남긴다.
+ */
 @AccessTest
 class SignupTest {
 
@@ -47,6 +51,10 @@ class SignupTest {
     private static final String COOKIE = "__Secure-akkimpyo_refresh";
     private static final String PASSWORD = "password1";
     private static final String NAME = "아낌이";
+    private static final String TERMS = HttpServerTest.TERMS_VERSION;
+    private static final String PRIVACY = HttpServerTest.PRIVACY_VERSION;
+    /** 두 문서의 지금 버전에 동의한 칸. */
+    private static final String AGREED = consent("true", "true", quoted(TERMS), quoted(PRIVACY));
     private static final Logger OURS = (Logger) LoggerFactory.getLogger("app.accountbook");
     private static final Logger SPRING_WEB = (Logger) LoggerFactory.getLogger("org.springframework.web");
 
@@ -98,12 +106,28 @@ class SignupTest {
         assertThat(refresh(mine).status()).isEqualTo(200);
     }
 
+    @Test
+    void 가입하면_두_문서의_지금_버전에_동의한_기록을_가입과_같은_시각으로_남긴다() throws Exception {
+        assertThat(signup(EMAIL, PASSWORD, NAME).status()).isEqualTo(201);
+
+        assertThat(jdbc.queryForList("""
+                        select c.kind, c.version, c.agreed_at = u.created_at as same_time
+                        from user_consent c join users u on u.id = c.user_id
+                        where u.email = ?
+                        order by c.kind""", EMAIL))
+                .containsExactly(
+                        Map.of("kind", "PRIVACY", "version", PRIVACY, "same_time", true),
+                        Map.of("kind", "TERMS", "version", TERMS, "same_time", true));
+    }
+
     static Stream<Arguments> invalidInputs() {
         String longEmail = "a".repeat(255 - "@example.com".length()) + "@example.com";
-        List<String> allRequired = List.of("email:REQUIRED", "password:REQUIRED", "displayName:REQUIRED");
+        List<String> allRequired = List.of("email:REQUIRED", "password:REQUIRED", "displayName:REQUIRED",
+                "termsAgreed:REQUIRED", "privacyAgreed:REQUIRED", "termsVersion:REQUIRED", "privacyVersion:REQUIRED");
         return Stream.of(
                 argumentSet("모두 없다", "{}", allRequired),
-                argumentSet("null과 빈 글자", "{\"email\":null,\"password\":\"\",\"displayName\":\"\"}", allRequired),
+                argumentSet("null과 빈 글자", "{\"email\":null,\"password\":\"\",\"displayName\":\"\","
+                        + consent("null", "null", "null", "\"\"") + "}", allRequired),
                 argumentSet("공백류뿐", body(" \\t", PASSWORD, "\\u3000 "), List.of("email:REQUIRED", "displayName:REQUIRED")),
                 argumentSet("형식", body("marker-signup", "password", "아낌\\u0007"),
                         List.of("email:INVALID_FORMAT", "password:INVALID_FORMAT", "displayName:INVALID_FORMAT")),
@@ -114,8 +138,31 @@ class SignupTest {
                 argumentSet("짝 없는 서로게이트", body(EMAIL, PASSWORD + "\\uD800", NAME), List.of("password:INVALID_FORMAT")),
                 argumentSet("형식이 틀리면 허용 목록 밖이어도 형식 오류만", body(OUTSIDER, "abc1234", NAME),
                         List.of("password:INVALID_FORMAT")),
-                argumentSet("다른 형의 값", "{\"email\":true,\"password\":\"password1\",\"displayName\":\"아낌이\"}",
-                        List.of("email:INVALID_FORMAT")),
+                argumentSet("다른 형의 값", "{\"email\":true,\"password\":\"password1\",\"displayName\":\"아낌이\","
+                        + AGREED + "}", List.of("email:INVALID_FORMAT")),
+                argumentSet("동의 칸이 모두 없다", body(EMAIL, PASSWORD, NAME, ""),
+                        List.of("termsAgreed:REQUIRED", "privacyAgreed:REQUIRED", "termsVersion:REQUIRED",
+                                "privacyVersion:REQUIRED")),
+                argumentSet("동의하지 않았다", body(EMAIL, PASSWORD, NAME, consent("false", "false", quoted(TERMS), quoted(PRIVACY))),
+                        List.of("termsAgreed:REQUIRED", "privacyAgreed:REQUIRED")),
+                argumentSet("한쪽만 동의했다", body(EMAIL, PASSWORD, NAME, consent("true", "null", quoted(TERMS), quoted(PRIVACY))),
+                        List.of("privacyAgreed:REQUIRED")),
+                argumentSet("지금 버전이 아니다", body(EMAIL, PASSWORD, NAME, consent("true", "true", "\"2026-11-30\"", "\"\"")),
+                        List.of("termsVersion:NOT_ALLOWED", "privacyVersion:REQUIRED")),
+                argumentSet("두 버전을 바꿔 보냈다", body(EMAIL, PASSWORD, NAME, consent("true", "true", quoted(PRIVACY), quoted(TERMS))),
+                        List.of("termsVersion:NOT_ALLOWED", "privacyVersion:NOT_ALLOWED")),
+                argumentSet("버전의 공백은 다듬지 않는다", body(EMAIL, PASSWORD, NAME,
+                                consent("true", "true", quoted(" " + TERMS), quoted(PRIVACY + "\\t"))),
+                        List.of("termsVersion:NOT_ALLOWED", "privacyVersion:NOT_ALLOWED")),
+                argumentSet("동의 오류는 다른 입력란 오류와 함께", body("marker-signup", PASSWORD, " ",
+                                consent("false", "true", quoted(TERMS), "\"x\"")),
+                        List.of("email:INVALID_FORMAT", "displayName:REQUIRED", "termsAgreed:REQUIRED",
+                                "privacyVersion:NOT_ALLOWED")),
+                argumentSet("동의 오류가 있으면 허용 목록 밖이어도 형식 오류만", body(OUTSIDER, PASSWORD, NAME,
+                                consent("true", "false", quoted(TERMS), quoted(PRIVACY))),
+                        List.of("privacyAgreed:REQUIRED")),
+                argumentSet("동의가 글자", body(EMAIL, PASSWORD, NAME, consent("\"true\"", "true", quoted(TERMS), quoted(PRIVACY))),
+                        List.of("termsAgreed:INVALID_FORMAT")),
                 argumentSet("본문이 배열", "[]", List.of(":INVALID_FORMAT")));
     }
 
@@ -123,10 +170,12 @@ class SignupTest {
     @MethodSource("invalidInputs")
     void 형식_오류는_입력란마다_이유를_모두_돌려주고_아무것도_만들지_않는다(String json, List<String> expected) throws Exception {
         long usersBefore = users();
+        long consentsBefore = consents();
 
         post(json).assertFieldErrors(expected.toArray(String[]::new));
 
         assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
     }
 
     /** 허용 목록을 가입 여부보다 먼저 본다. 목록 밖의 이미 가입된 이메일(OUTSIDER)도 NOT_ALLOWED다. */
@@ -136,10 +185,12 @@ class SignupTest {
         jdbc.update("insert into users (id, email, password_hash, display_name, created_at) values (?, ?, 'x', '먼저', now())",
                 UUID.randomUUID(), OUTSIDER);
         long usersBefore = users();
+        long consentsBefore = consents();
 
         signup(email, PASSWORD, NAME).assertFieldErrors("email:NOT_ALLOWED");
 
         assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
     }
 
     @Test
@@ -150,6 +201,10 @@ class SignupTest {
         // 형식이 하나라도 틀리면 가입 여부를 알리지 않는다.
         signup(EMAIL, "abc1234", " ").assertFieldErrors("password:INVALID_FORMAT", "displayName:REQUIRED");
         assertThat(jdbc.queryForObject("select count(*) from users where email = ?", Long.class, EMAIL)).isOne();
+        // 진 가입은 동의 기록도 남기지 않는다. 먼저 가입한 사람의 두 행뿐이다.
+        assertThat(jdbc.queryForObject("""
+                select count(*) from user_consent where user_id = (select id from users where email = ?)""",
+                Long.class, EMAIL)).isEqualTo(2);
     }
 
     /** 동시 가입: 중복 확인을 지난 뒤 저장 직전에 트리거가 같은 이메일을 넣는다(#20의 유일 제약 경로). 앞의 중복 확인과 같은 응답이다. */
@@ -162,6 +217,7 @@ class SignupTest {
                     VALUES (gen_random_uuid(), NEW.email, NEW.password_hash, '먼저', now());
                     RETURN NEW;
                 END $$""");
+        long consentsBefore = consents();
         Reply raced;
         try {
             jdbc.execute("CREATE TRIGGER signup_race BEFORE INSERT ON users FOR EACH ROW WHEN (NEW.display_name = '겹친 가입') "
@@ -173,6 +229,7 @@ class SignupTest {
         raced.assertFieldErrors("email:DUPLICATE");
         // 진 가입과 함께 트리거가 넣은 행도 롤백됐다.
         assertThat(jdbc.queryForObject("select count(*) from users where email = ?", Long.class, EMAIL)).isZero();
+        assertThat(consents()).isEqualTo(consentsBefore);
 
         assertThat(signup(EMAIL, PASSWORD, NAME).status()).isEqualTo(201);
         assertThat(withoutRequestId(raced)).isEqualTo(withoutRequestId(signup(EMAIL, PASSWORD, "겹친 가입")));
@@ -194,13 +251,14 @@ class SignupTest {
             post(malformed).assertProblem(400, "Bad Request", "MALFORMED_REQUEST");
         }
 
-        verify(userService, never()).createUser(any(), any(), any());
+        verify(userService, never()).createUser(any(), any(), any(), any());
         assertThat(signup(EMAIL, PASSWORD, NAME, "Origin", HttpServerTest.ORIGIN).status()).isEqualTo(201);
     }
 
     @Test
     void 해시_자리가_없으면_429이고_1초_뒤에_다시_보내라고_알린다() throws Exception {
-        doThrow(BeanUtils.instantiateClass(PasswordHashBusyException.class)).when(userService).createUser(any(), any(), any());
+        doThrow(BeanUtils.instantiateClass(PasswordHashBusyException.class)).when(userService)
+                .createUser(any(), any(), any(), any());
 
         assertThat(signup(EMAIL, PASSWORD, NAME).assertProblem(429, "Too Many Requests", "TOO_MANY_REQUESTS")
                 .header("Retry-After")).isEqualTo("1");
@@ -235,7 +293,7 @@ class SignupTest {
             OURS.setLevel(null);
             SPRING_WEB.setLevel(null);
         }
-        assertThat(new SignupRequest(EMAIL, PASSWORD, NAME)).hasToString("SignupRequest[]");
+        assertThat(new SignupRequest(EMAIL, PASSWORD, NAME, true, true, TERMS, PRIVACY)).hasToString("SignupRequest[]");
     }
 
     private Reply signup(String email, String password, String displayName, String... headers) throws Exception {
@@ -257,13 +315,33 @@ class SignupTest {
                 Stream.of(headers)).toArray(String[]::new));
     }
 
-    /** 값을 그대로 끼워 넣는다. JSON의 이스케이프는 부르는 쪽이 적는다. */
+    /** 두 문서의 지금 버전에 동의한 본문. */
     private static String body(String email, String password, String displayName) {
-        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"displayName\":\"" + displayName + "\"}";
+        return body(email, password, displayName, AGREED);
+    }
+
+    /** 값을 그대로 끼워 넣는다. JSON의 이스케이프는 부르는 쪽이 적는다. 동의 칸({@link #consent})이 빈 글자면 넣지 않는다. */
+    private static String body(String email, String password, String displayName, String consent) {
+        return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"displayName\":\"" + displayName + "\""
+                + (consent.isEmpty() ? "" : "," + consent) + "}";
+    }
+
+    /** 동의 칸 넷. 값은 JSON 그대로(글자는 따옴표까지) 적는다. */
+    private static String consent(String termsAgreed, String privacyAgreed, String termsVersion, String privacyVersion) {
+        return "\"termsAgreed\":" + termsAgreed + ",\"privacyAgreed\":" + privacyAgreed
+                + ",\"termsVersion\":" + termsVersion + ",\"privacyVersion\":" + privacyVersion;
+    }
+
+    private static String quoted(String value) {
+        return "\"" + value + "\"";
     }
 
     private long users() {
         return jdbc.queryForObject("select count(*) from users", Long.class);
+    }
+
+    private long consents() {
+        return jdbc.queryForObject("select count(*) from user_consent", Long.class);
     }
 
     private static String withoutRequestId(Reply reply) {

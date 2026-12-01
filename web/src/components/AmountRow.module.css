@@ -23,6 +23,20 @@
   flex: 1 1 50%;
 }
 
+/* 금액을 내리지 않는다. 이름이 남은 폭을 다 쓰고, 금액은 줄의 절반까지만 차지해 넘치면 금액 안에서 줄을 바꾼다 */
+.wrapNone {
+  flex-wrap: nowrap;
+}
+
+.wrapNone .rowName {
+  flex: 1 1 0%;
+}
+
+.wrapNone .rowAmount {
+  flex: none;
+  max-width: 50%;
+}
+
 .toneSecondary .rowName {
   color: var(--color-text-secondary);
 }

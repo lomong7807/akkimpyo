@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.argumentSet;
@@ -65,7 +66,7 @@ class SignupPasswordLeakTest {
 
     @Test
     void successfulSignupDoesNotLogPassword() {
-        userService.createUser("leak@example.com", VALID_PASSWORD, "주인");
+        userService.createUser("leak@example.com", VALID_PASSWORD, "주인", AGREED);
 
         assertNoPasswordIn(collectedLogs());
     }
@@ -81,7 +82,7 @@ class SignupPasswordLeakTest {
     @ParameterizedTest
     @MethodSource("rejectedPasswords")
     void rejectedPasswordIsNotInExceptionOrLog(String password) {
-        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", password, "주인"));
+        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", password, "주인", AGREED));
 
         assertThat(thrown).isInstanceOf(InvalidRequestException.class);
         assertNoPasswordIn(stackTrace(thrown));
@@ -90,9 +91,9 @@ class SignupPasswordLeakTest {
 
     @Test
     void duplicateEmailDoesNotLeakPassword() {
-        userService.createUser("leak@example.com", "password1", "처음");
+        userService.createUser("leak@example.com", "password1", "처음", AGREED);
 
-        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", VALID_PASSWORD, "두번째"));
+        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", VALID_PASSWORD, "두번째", AGREED));
 
         assertThat(thrown).isInstanceOf(DuplicateEmailException.class);
         assertNoPasswordIn(stackTrace(thrown));
@@ -104,7 +105,7 @@ class SignupPasswordLeakTest {
         // DB가 거부하면 드라이버의 상세가 예외와 로그에 실린다. 거기에도 평문은 없다. 제약은 테스트와 함께 롤백된다.
         jdbc.execute("ALTER TABLE users ADD CONSTRAINT ck_test_users_leak CHECK (display_name <> '막힌이름')");
 
-        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", VALID_PASSWORD, "막힌이름"));
+        Throwable thrown = catchThrowable(() -> userService.createUser("leak@example.com", VALID_PASSWORD, "막힌이름", AGREED));
 
         assertThat(thrown).isInstanceOf(DataIntegrityViolationException.class);
         assertNoPasswordIn(stackTrace(thrown));

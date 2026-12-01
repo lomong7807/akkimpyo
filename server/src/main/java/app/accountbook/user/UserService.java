@@ -59,6 +59,7 @@ public class UserService {
     private final PasswordHasher passwordHasher;
     private final TransactionTemplate transactionTemplate;
     private final SignupAllowlist allowlist;
+    private final UserConsents consents;
     private final Clock clock;
     /** 비교할 저장값이 없을 때 대신 비교하는 값. 저장하는 값과 같은 방식으로 만들고, 맞다고 나와도 쓰지 않는다. */
     private final String decoyHash;
@@ -66,7 +67,7 @@ public class UserService {
     UserService(UserRepository userRepository, LedgerRepository ledgerRepository,
                 LedgerMemberRepository memberRepository, LedgerAccess ledgerAccess, CategoryService categoryService,
                 PasswordHasher passwordHasher, TransactionTemplate transactionTemplate, SignupAllowlist allowlist,
-                Clock clock) {
+                UserConsents consents, Clock clock) {
         this.userRepository = userRepository;
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
@@ -75,28 +76,32 @@ public class UserService {
         this.passwordHasher = passwordHasher;
         this.transactionTemplate = transactionTemplate;
         this.allowlist = allowlist;
+        this.consents = consents;
         this.clock = clock;
         this.decoyHash = passwordHasher.hash("decoy1" + UUID.randomUUID());
     }
 
     /**
      * 사용자와 개인 장부({@code 내 가계부}, Asia/Seoul), OWNER 구성원,
-     * 기본 카테고리(P-223: 지출 11개, 수입 4개, 지출과 수입의 {@code 미분류})를 한 트랜잭션으로 만든다.
+     * 기본 카테고리(P-223: 지출 11개, 수입 4개, 지출과 수입의 {@code 미분류}), 이용약관과 개인정보 처리방침의 동의 기록
+     * (P-112, #504)을 한 트랜잭션으로 만든다. 동의 일시는 사용자의 created_at과 같은 트랜잭션 시각이다.
      * 중간에 실패하면 아무것도 남지 않는다(F-002).
      * 이메일은 맞춘 값({@link EmailNormalizer})으로 저장하고 중복을 검사한다(P-101).
      * 같은 이메일로 동시에 가입하면 한 건만 성공하고 나머지는 {@link DuplicateEmailException}이다.
      * 표시 이름은 P-214의 글자 규칙({@link Names})으로 맞춘 1~{@value User#DISPLAY_NAME_MAX_LENGTH}자다(P-101).
      * 비밀번호는 NFKC로 맞춘 값으로 규칙({@link PasswordPolicy})을 보고 Argon2id 해시로만 저장한다.
+     * 두 문서에 모두 동의하고 지금 버전({@link ConsentProperties})에 동의했어야 한다. 동의 오류도 형식 오류와 함께 알린다.
      * 형식 오류는 모두 모아 알리고(#29), 형식이 모두 맞을 때만 허용 목록({@link SignupAllowlist}, P-102)과 중복을 차례로 본다.
      * 해시는 비싸므로 입력 검사와 중복 확인이 끝난 뒤에 한다(ADR 001 결정 7).
      * 해시와 그 자리를 기다리는 동안 DB 연결을 잡지 않도록 저장만 트랜잭션으로 한다. 이 메서드를 트랜잭션 안에서 부르지 않는다.
      */
-    public User createUser(String rawEmail, String rawPassword, String rawDisplayName) {
+    public User createUser(String rawEmail, String rawPassword, String rawDisplayName, SignupConsent consent) {
         List<InvalidRequestException> errors = new ArrayList<>();
         String email = checked(errors, () -> EmailNormalizer.normalize(rawEmail));
         // 해시할 때도 같은 규칙을 본다. 여기서는 DB 조회와 해시보다 먼저 떨어뜨리려고 부른다.
         checked(errors, () -> PasswordPolicy.normalizeAndValidate(rawPassword));
         String displayName = checked(errors, () -> normalizeDisplayName(rawDisplayName));
+        consents.check(consent, errors);
         if (!errors.isEmpty()) {
             throw InvalidRequestException.ofAll(errors);
         }
@@ -200,6 +205,18 @@ public class UserService {
     /** 문구에 입력값을 넣지 않는다. */
     private static InvalidRequestException incorrectCurrentPassword() {
         return new InvalidRequestException(CURRENT_PASSWORD, FieldErrorCode.INCORRECT, "현재 비밀번호가 맞지 않습니다.");
+    }
+
+    /**
+     * 비밀번호 재설정 요청(#503, F-012)의 받는 사람. 이메일은 가입·로그인과 같이 맞춘다(P-101). 비었으면 REQUIRED,
+     * 형식이 틀리면 INVALID_FORMAT(254자를 넘으면 TOO_LONG)인 입력 오류이고 문구에 입력값을 넣지 않는다. 가입된 이메일이면
+     * 그 사용자 행을 {@code FOR NO KEY UPDATE}로 잠그고 id와 맞춘 이메일을 준다. 가입되지 않았으면 비어 있다. auth가 재설정
+     * 토큰을 만드는 트랜잭션 안에서 부른다. 잠금은 그 트랜잭션이 끝날 때까지 남아 같은 사용자의 요청을 차례로 세운다.
+     * 로그는 남기지 않는다(부르는 쪽이 사용자 id만 남긴다).
+     */
+    public Optional<PasswordResetRecipient> lockPasswordResetRecipient(String rawEmail) {
+        String email = EmailNormalizer.normalize(rawEmail);
+        return userRepository.lockIdByEmail(email).map(id -> new PasswordResetRecipient(id, email));
     }
 
     /**
@@ -344,6 +361,7 @@ public class UserService {
 
     private User saveWithPersonalLedger(User newUser) {
         User user = saveUnlessDuplicate(newUser);
+        consents.record(user.getId(), user.getCreatedAt());
         Ledger ledger = ledgerRepository.save(Ledger.personal());
         memberRepository.save(LedgerMember.of(ledger.getId(), user.getId(), LedgerRole.OWNER));
         categoryService.createDefaults(user.getId(), ledger.getId());

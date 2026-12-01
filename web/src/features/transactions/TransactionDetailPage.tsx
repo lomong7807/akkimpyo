@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { sessionUserId } from '../../api/session'
 import Amount from '../../components/Amount'
+import AmountRow from '../../components/AmountRow'
 import { Button, ButtonLink } from '../../components/Button'
 import { ConfirmQuestion, type ConfirmFailure } from '../../components/ConfirmDialog'
 import { openedFromList } from '../../components/openedFromList'
@@ -217,12 +218,13 @@ function Summary({ transaction, names }: { transaction: ListedTransaction; names
   const { amount, status } = transaction
   return (
     <div className={styles.summary}>
-      <p className={styles.head}>
-        <span className={styles.type}>{typeTextOf(transaction)}</span>
-        <span className={styles.amount}>
-          <Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />
-        </span>
-      </p>
+      <AmountRow
+        weight="total"
+        wrap="fit"
+        nameTone="secondary"
+        name={typeTextOf(transaction)}
+        amount={<Amount kind={amountKindOf(transaction)} value={amount} canceled={status === 'CANCELED'} />}
+      />
       {transaction.type !== 'TRANSFER' && (
         <p className={styles.payee}>{names ? titleOf(transaction, names) : (transaction.payee ?? '')}</p>
       )}
