@@ -5,6 +5,7 @@ import { itemOf, listOf, listScreen, startList, type List } from './support/list
 import { startMockServer } from './support/mockServer'
 import { addScreens, openApp } from './support/openApp'
 import { recordDom } from './support/recordDom'
+import { installMatchMedia } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
 
@@ -15,6 +16,8 @@ let list: List
 beforeEach(() => {
   backend = startBackend(server)
   list = startList(server, backend)
+  // 홈은 폭에 따라 구역 순서를 바꾼다(useWideScreen, #526). jsdom에는 matchMedia가 없어 휴대폰 폭으로 흉내 낸다
+  installMatchMedia(390)
   sessionStorage.clear()
   localStorage.clear()
 })

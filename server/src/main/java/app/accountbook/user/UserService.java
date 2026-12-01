@@ -4,6 +4,7 @@ import app.accountbook.category.CategoryService;
 import app.accountbook.common.DuplicateEmailException;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
+import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.ledger.Ledger;
@@ -16,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,8 @@ public class UserService {
     private static final String UNKNOWN_ACCOUNT = "알 수 없는 계정";
     private static final String CHANGE_FAILED = "비밀번호 바꾸기 실패: 사용자 {}, {}";
     private static final String CURRENT_PASSWORD = "currentPassword";
+    private static final String WITHDRAWAL_FAILED = "탈퇴 신청 실패: 사용자 {}, {}";
+    private static final String PASSWORD = "password";
     /** 마지막 취소 가능일을 정하는 날짜의 시간대와 유예 기간(P-110). */
     private static final ZoneId WITHDRAWAL_ZONE = ZoneId.of("Asia/Seoul");
     private static final int WITHDRAWAL_GRACE_DAYS = 30;
@@ -198,9 +202,24 @@ public class UserService {
         return new InvalidRequestException(CURRENT_PASSWORD, FieldErrorCode.INCORRECT, "현재 비밀번호가 맞지 않습니다.");
     }
 
-    /** 이 id의 사용자가 있는가. 토큰의 사용자가 탈퇴로 지워졌는지 요청마다 본다(ADR 001 결정 1). 사용자의 값은 내주지 않는다. */
-    public boolean exists(UUID userId) {
-        return userRepository.existsById(userId);
+    /**
+     * 비밀번호 재설정 요청(#503, F-012)의 받는 사람. 이메일은 가입·로그인과 같이 맞춘다(P-101). 비었으면 REQUIRED,
+     * 형식이 틀리면 INVALID_FORMAT(254자를 넘으면 TOO_LONG)인 입력 오류이고 문구에 입력값을 넣지 않는다. 가입된 이메일이면
+     * 그 사용자 행을 {@code FOR NO KEY UPDATE}로 잠그고 id와 맞춘 이메일을 준다. 가입되지 않았으면 비어 있다. auth가 재설정
+     * 토큰을 만드는 트랜잭션 안에서 부른다. 잠금은 그 트랜잭션이 끝날 때까지 남아 같은 사용자의 요청을 차례로 세운다.
+     * 로그는 남기지 않는다(부르는 쪽이 사용자 id만 남긴다).
+     */
+    public Optional<PasswordResetRecipient> lockPasswordResetRecipient(String rawEmail) {
+        String email = EmailNormalizer.normalize(rawEmail);
+        return userRepository.lockIdByEmail(email).map(id -> new PasswordResetRecipient(id, email));
+    }
+
+    /**
+     * 이 id의 사용자가 있고 탈퇴 유예 중이 아닌가. 토큰의 사용자가 탈퇴를 신청했거나 지워졌는지 요청마다 본다(ADR 001 결정 1,
+     * #502). 사용자의 값은 내주지 않는다.
+     */
+    public boolean isActive(UUID userId) {
+        return userRepository.isActive(userId);
     }
 
     /**
@@ -211,6 +230,59 @@ public class UserService {
         List<WithdrawalLedger> ledgers = userRepository.findLedgersForWithdrawal(actorId);
         return new WithdrawalPreview(ledgers.stream().filter(WithdrawalLedger::blocks).toList(),
                 ledgers.stream().filter(WithdrawalLedger::solo).toList(), lastDayOf(clock.instant()));
+    }
+
+    /**
+     * 탈퇴 신청의 확인(#502, F-018). 비밀번호가 없으면 {@code password} REQUIRED, 다른 구성원이 있는 내 장부가 있으면
+     * {@link InvalidStateException}이고, 그다음에 비밀번호를 로그인처럼 NFKC로 맞춰 비교한다. 틀리거나 비교할 수 없는
+     * 입력(512자 초과 등)이면 {@code password} INCORRECT다. 맞으면 확인할 때 본 저장값과 함께 준다. 트랜잭션 안에서 부르지 않는다.
+     */
+    public PasswordCheck checkWithdrawal(UUID actorId, String rawPassword) {
+        if (rawPassword == null || rawPassword.isEmpty()) {
+            throw new InvalidRequestException(PASSWORD, FieldErrorCode.REQUIRED, "비밀번호가 있어야 합니다.");
+        }
+        requireNoBlockingLedger(actorId);
+        String stored = userRepository.findById(actorId).map(User::getPasswordHash).orElseThrow(NotFoundException::new);
+        if (!PasswordPolicy.isComparable(rawPassword) || !passwordHasher.matches(rawPassword, stored)) {
+            log.info(WITHDRAWAL_FAILED, actorId, "비밀번호가 틀림");
+            throw incorrectPassword();
+        }
+        return new PasswordCheck(actorId, stored);
+    }
+
+    /**
+     * 탈퇴 신청의 기록. auth가 모든 계열의 폐기와 함께 연 트랜잭션 안에서 부른다(ADR 004). 사용자 행을 {@code FOR NO KEY UPDATE}로
+     * 잠그고 확인할 때 본 저장값이 그대로일 때만 기록한다. 그 사이에 비밀번호가 바뀌었거나 사용자가 지워졌으면 {@code password}
+     * INCORRECT, 다른 구성원이 있는 내 장부가 생겼거나 이미 유예 중이면 {@link InvalidStateException}이다. 접수 시각과
+     * 마지막 취소 가능일을 적고 마지막 취소 가능일을 준다. 장부와 구성원 자격은 그대로 둔다(P-110).
+     */
+    public LocalDate recordWithdrawal(PasswordCheck check) {
+        UUID userId = check.userId();
+        if (userRepository.lockPasswordHashForChange(userId).filter(check.storedHash()::equals).isEmpty()) {
+            log.info(WITHDRAWAL_FAILED, userId, "확인한 뒤 비밀번호가 바뀜");
+            throw incorrectPassword();
+        }
+        requireNoBlockingLedger(userId);
+        Instant requestedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        LocalDate lastDay = lastDayOf(requestedAt);
+        if (userRepository.requestWithdrawal(userId, requestedAt, lastDay) == 0) {
+            log.info(WITHDRAWAL_FAILED, userId, "이미 신청함");
+            throw new InvalidStateException("이미 탈퇴를 신청했습니다.");
+        }
+        log.info("탈퇴 신청: 사용자 {}, 마지막 취소 가능일 {}", userId, lastDay);
+        return lastDay;
+    }
+
+    /** 문구에 입력값을 넣지 않는다. */
+    private static InvalidRequestException incorrectPassword() {
+        return new InvalidRequestException(PASSWORD, FieldErrorCode.INCORRECT, "비밀번호가 맞지 않습니다.");
+    }
+
+    private void requireNoBlockingLedger(UUID userId) {
+        if (userRepository.findLedgersForWithdrawal(userId).stream().anyMatch(WithdrawalLedger::blocks)) {
+            log.info(WITHDRAWAL_FAILED, userId, "다른 구성원이 있는 내 장부가 있음");
+            throw new InvalidStateException("다른 구성원이 있는 내 장부가 있어 탈퇴할 수 없습니다.");
+        }
     }
 
     /** 마지막 취소 가능일: 접수한 서울 날짜 + 30일(P-110). */

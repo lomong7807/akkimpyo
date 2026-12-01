@@ -1,12 +1,12 @@
 import Card from '../../components/Card'
 import { MonthNavigationSpace } from '../../components/MonthNavigationSpace'
-import Skeleton, { SkeletonBar } from '../../components/Skeleton'
+import Skeleton, { SkeletonBar, SkeletonShape } from '../../components/Skeleton'
 import styles from './MonthlyStats.module.css'
 
 /*
  * 월별 통계(E-01)의 뼈대. 화면 코드를 받는 동안의 틀(screens.tsx)이 쓰므로 첫 화면 JS에 든다. 첫 묶음에 이미 있는 것
  * (Skeleton, MonthNavigationSpace, 홈이 쓰는 Card)만 쓰고, 화면 코드(MonthlyStatsPage)와 막대 컴포넌트(StackedBar,
- * CategoryGaugeList)는 부르지 않는다. 막대 자리는 이 화면의 CSS로 놓는다.
+ * CategoryGaugeList)는 부르지 않는다. 막대 자리는 같은 토큰으로 그리는 SkeletonShape로 놓는다(#497).
  */
 
 /**
@@ -24,7 +24,9 @@ export default function MonthlyStatsSkeleton() {
           <div className={styles.skeletonLine}>
             <SkeletonBar kind="name" text="hero" />
           </div>
-          <div className={styles.skeletonTrack} />
+          <div className={styles.spendingBar}>
+            <SkeletonShape shape="stacked-bar" />
+          </div>
         </Card>
         <Card>
           <div className={styles.totals}>
@@ -44,7 +46,7 @@ export default function MonthlyStatsSkeleton() {
             <div key={index} className={styles.skeletonRow}>
               <SkeletonBar kind="name" text="body" />
               <SkeletonBar kind="amount" text="body" />
-              <div className={styles.skeletonGauge} />
+              <SkeletonShape shape="gauge" />
             </div>
           ))}
         </Card>

@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
         properties = {"spring.datasource.hikari.maximum-pool-size=2", "WEB_ORIGIN=" + HttpServerTest.ORIGIN,
                 HttpServerTest.SIGNUP_ALLOWLIST, HttpServerTest.NO_SCHEDULED_JOBS,
-                HttpServerTest.NO_REFRESH_TOKEN_CLEANUP})
+                HttpServerTest.NO_REFRESH_TOKEN_CLEANUP, HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         SignedInUser.class})
 public @interface HttpServerTest {
@@ -37,4 +37,7 @@ public @interface HttpServerTest {
 
     /** 매일 도는 refresh token 정리를 끈다. 테스트는 작업 메서드를 직접 부른다(RefreshTokenCleanupTest). */
     String NO_REFRESH_TOKEN_CLEANUP = "accountbook.refresh-token-cleanup.cron=-";
+
+    /** 매일 도는 비밀번호 재설정 토큰 정리를 끈다. 테스트는 작업 메서드를 직접 부른다(PasswordResetTokenCleanupTest). */
+    String NO_PASSWORD_RESET_TOKEN_CLEANUP = "accountbook.password-reset-token-cleanup.cron=-";
 }

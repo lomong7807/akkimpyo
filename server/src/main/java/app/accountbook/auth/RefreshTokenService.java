@@ -146,6 +146,7 @@ final class RefreshTokenService {
     /**
      * 비밀번호 바꾸기(P-108, #31): 이 사용자의 계열 중 keepValue의 계열(지금 기기)을 뺀 모두를 폐기한다. keepValue가 없거나,
      * 이 사용자의 것이 아니거나, 갱신이 받아 주지 않을 값(만료, 폐기, 재사용)이면 지금 기기의 계열도 폐기한다(ADR 001 결정 3).
+     * 탈퇴 신청(#502)은 keepValue 없이 불러 모두 폐기한다.
      */
     void revokeOthers(UUID userId, String keepValue) {
         transactionTemplate.executeWithoutResult(status -> {

@@ -78,7 +78,8 @@ describe('유형 고르기', () => {
     const form = document.createElement('form')
     form.addEventListener('submit', onSubmit)
     document.body.append(form)
-    form.append(group().parentElement!)
+    // 고르기는 쌓일지를 정하는 틀 안에 있다(#500). 그리는 자리째 옮긴다
+    form.append(group().parentElement!.parentElement!)
     await user.click(option('수입'))
     expect(onSubmit).not.toHaveBeenCalled()
     form.remove()
@@ -221,6 +222,25 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     expect(styleOf(group()).display).toBe('grid')
     expect(styleOf(group()).gridAutoFlow).toBe('column')
     expect(styleOf(group()).gridAutoColumns).toBe('minmax(0, 1fr)')
+  })
+
+  it('칸 글자는 낱말 단위로만 줄을 바꾼다. "지출"이 "지/출"로 끊기지 않는다(#500)', () => {
+    renderChoice()
+    const option = readCssRule(CSS, '.option')
+    expect(option).toContain('word-break: keep-all')
+    expect(option).toContain('overflow-wrap: normal')
+    expect(option).not.toContain('anywhere')
+  })
+
+  it('상자를 감싼 틀의 폭이 18em보다 좁으면 칸을 세로로 쌓는다. 칸은 44px 이상, 상자는 입력칸 둥글기다(#500)', () => {
+    renderChoice()
+    const frame = group().parentElement!
+    expect(frame.className).toMatch(/frame/)
+    expect(frame.children).toHaveLength(1)
+    expect(readCssRule(CSS, '.frame')).toContain('container: segmented-choice / inline-size')
+    expect(readWebFile(CSS)).toMatch(
+      /@container segmented-choice \(width < 18em\) \{\s*\.box \{\s*grid-auto-flow: row;\s*grid-auto-rows: minmax\(var\(--size-touch\), auto\);\s*border-radius: var\(--radius-12\);\s*\}\s*\}/,
+    )
   })
 
   it('칸 사이 선은 없고, 칸은 상자 안쪽 4px에 그린 알약이다. 투명 테두리라 누르는 영역은 칸 전체 그대로다(시안 C)', () => {
