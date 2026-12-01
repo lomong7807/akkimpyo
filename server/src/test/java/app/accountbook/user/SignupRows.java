@@ -7,19 +7,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** 실제로 커밋하는 가입 테스트의 행 세기와 뒷정리. */
 public final class SignupRows {
 
-    private static final List<String> TABLES = List.of("users", "ledger", "ledger_member", "category");
+    private static final List<String> TABLES = List.of("users", "user_consent", "ledger", "ledger_member", "category");
 
     private SignupRows() {
     }
 
-    /** users, ledger, ledger_member, category의 행 수. */
+    /** users, user_consent, ledger, ledger_member, category의 행 수. */
     static List<Long> counts(JdbcTemplate jdbc) {
         return TABLES.stream()
                 .map(table -> jdbc.queryForObject("select count(*) from " + table, Long.class))
                 .toList();
     }
 
-    /** 커밋된 가입 하나(사용자, 장부, 구성원, 카테고리, refresh token)를 지운다. 없으면 아무것도 하지 않는다. */
+    /** 커밋된 가입 하나(사용자, 약관 동의, 장부, 구성원, 카테고리, refresh token)를 지운다. 없으면 아무것도 하지 않는다. */
     public static void delete(JdbcTemplate jdbc, String email) {
         jdbc.update("""
                 delete from refresh_token where family_id in
@@ -34,6 +34,7 @@ public final class SignupRows {
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
         });
+        jdbc.update("delete from user_consent where user_id in (select id from users where email = ?)", email);
         jdbc.update("delete from users where email = ?", email);
     }
 }

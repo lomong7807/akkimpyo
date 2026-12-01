@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -96,7 +97,7 @@ class SignupHashOutsideTransactionTest {
         RunningTask<User> hashing = startSignup(email, "held-pass-1", "먼저 확인");
         ENCODER.awaitEntered(1);
 
-        userService.createUser(" OUTSIDE1@Example.com ", "password1", "먼저 저장");
+        userService.createUser(" OUTSIDE1@Example.com ", "password1", "먼저 저장", AGREED);
         ENCODER.open(1);
 
         assertThatThrownBy(hashing::result).isExactlyInstanceOf(DuplicateEmailException.class);
@@ -108,7 +109,7 @@ class SignupHashOutsideTransactionTest {
 
     @Test
     void comparingAndWaitingForSlotHoldNoConnection() throws Exception {
-        UUID userId = userService.createUser(EMAILS.get(0), "password1", "하나").getId();
+        UUID userId = userService.createUser(EMAILS.get(0), "password1", "하나", AGREED).getId();
 
         RunningTask<Optional<UUID>> known = startLogin(EMAILS.get(0), "held-pass-1");
         RunningTask<Optional<UUID>> unknown = startLogin("nobody@example.com", "held-pass-2");
@@ -134,7 +135,7 @@ class SignupHashOutsideTransactionTest {
     }
 
     private RunningTask<User> startSignup(String email, String password, String displayName) {
-        RunningTask<User> signup = RunningTask.start(() -> userService.createUser(email, password, displayName));
+        RunningTask<User> signup = RunningTask.start(() -> userService.createUser(email, password, displayName, AGREED));
         started.add(signup);
         return signup;
     }

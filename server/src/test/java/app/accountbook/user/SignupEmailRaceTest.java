@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import static app.accountbook.support.Fixtures.AGREED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -49,9 +50,9 @@ class SignupEmailRaceTest {
         String logged;
         try (CapturedLogs logs = CapturedLogs.start(); ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<User> second = transactionTemplate.execute(status -> {
-                userService.createUser(EMAIL, "password1", "먼저");
+                userService.createUser(EMAIL, "password1", "먼저", AGREED);
                 Future<User> overlapping = executor.submit(
-                        () -> userService.createUser(" RACE@Example.com ", "password2", "나중"));
+                        () -> userService.createUser(" RACE@Example.com ", "password2", "나중", AGREED));
                 awaitAnotherConnectionBlockedByThisTransaction();
                 return overlapping;
             });
