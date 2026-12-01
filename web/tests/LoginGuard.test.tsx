@@ -7,7 +7,7 @@ import { startMockServer } from './support/mockServer'
 import { addScreens, openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { recordDom } from './support/recordDom'
-import { resetViewport, setViewportWidth } from './support/viewport'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
 
@@ -16,6 +16,8 @@ let backend: Backend
 
 beforeEach(() => {
   backend = startBackend(server)
+  // 홈은 폭에 따라 구역 순서를 바꾼다(useWideScreen, #526). jsdom에는 matchMedia가 없어 휴대폰 폭으로 흉내 낸다
+  installMatchMedia(390)
   sessionStorage.clear()
   localStorage.clear()
 })

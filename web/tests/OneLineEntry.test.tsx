@@ -135,7 +135,7 @@ function listSaved() {
 }
 
 describe('홈의 한 줄 입력(C-01 (1))', () => {
-  it('맨 위 구역에 이름 "한 줄 입력", 입력칸, 오른쪽 보조 버튼 "입력", 도움말 "예: 점심 12000"이 있다', async () => {
+  it('이번 달 합계 바로 아래 구역에 이름 "한 줄 입력", 입력칸, 오른쪽 보조 버튼 "입력", 도움말 "예: 점심 12000"이 있다(휴대폰 배치, 시안 D D-1)', async () => {
     await openHome()
     const input = oneLine()
     expect(input.getAttribute('aria-describedby')).toBeTruthy()
@@ -144,9 +144,11 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
     expect(input.placeholder).toBe('')
     expect(input.getAttribute('enterkeyhint')).toBe('done')
     expect(enterButton().className).toMatch(/secondary/)
-    // 이번 달 합계보다 앞이다
-    const first = screen.getByRole('heading', { level: 2, name: /월 합계$/ })
-    expect(input.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // 이번 달 합계 뒤, 계좌 잔액 앞이다
+    const totals = screen.getByRole('heading', { level: 2, name: /월 합계$/ })
+    const accounts = screen.getByRole('heading', { level: 2, name: '계좌 잔액' })
+    expect(totals.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(input.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('화면을 열 때 초점을 주지 않는다(휴대폰 키보드가 저절로 올라오지 않는다)', async () => {
@@ -216,6 +218,22 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
       expect(transactions.sent).toEqual([])
     },
   )
+
+  it('휴대폰 배치에서 "금액을 찾지 못했어요"와 "자세히 입력"은 입력 줄(도움말) 바로 아래, 계좌 잔액 앞이다(시안 D D-1, #526)', async () => {
+    const { user } = await openHome()
+    await submitLine(user, '점심')
+    const error = screen.getByText(NOT_FOUND)
+    const link = screen.getByRole('link', { name: '자세히 입력' })
+    const accounts = screen.getByRole('heading', { level: 2, name: '계좌 잔액' })
+    const order = [enterButton(), screen.getByText('예: 점심 12000'), error, link, accounts]
+    order.slice(1).forEach((each, index) => {
+      expect(order[index].compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+    // 입력 줄과 같은 구역 안이다(사이에 다른 구역이 끼지 않는다)
+    const section = enterButton().closest('form')!
+    expect(section.contains(error)).toBe(true)
+    expect(section.contains(link)).toBe(true)
+  })
 
   it('보인 문구는 그 까닭을 고치면 바로 지운다. 쓰는 동안 새 문구를 띄우지 않는다(00-common 4.4)', async () => {
     const { user } = await openHome()
