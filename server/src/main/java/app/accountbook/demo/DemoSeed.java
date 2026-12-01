@@ -72,6 +72,7 @@ class DemoSeed implements ApplicationRunner {
             "delete from ledger where id in (:ledgers)",
             "delete from refresh_token where family_id in (select id from refresh_token_family where user_id = :user)",
             "delete from refresh_token_family where user_id = :user",
+            "delete from password_reset_token where user_id = :user",
             "delete from users where id = :user");
 
     private static final Logger log = LoggerFactory.getLogger(DemoSeed.class);

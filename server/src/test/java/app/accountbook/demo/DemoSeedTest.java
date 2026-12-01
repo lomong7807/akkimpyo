@@ -7,6 +7,7 @@ import app.accountbook.account.Account;
 import app.accountbook.account.AccountService;
 import app.accountbook.account.AccountType;
 import app.accountbook.auth.LoginService;
+import app.accountbook.auth.PasswordResetService;
 import app.accountbook.category.CategoryService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
@@ -51,6 +52,9 @@ class DemoSeedTest {
 
     @Autowired
     LoginService loginService;
+
+    @Autowired
+    PasswordResetService passwordResetService;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -99,10 +103,12 @@ class DemoSeedTest {
                 LocalDate.of(2026, 2, 1));
         fixtures.expense(other, otherLedger, otherAccount.getId(), null, LocalDate.of(2026, 2, 27), 5_000);
         loginService.login(OTHER_EMAIL, "password1", null);
+        passwordResetService.request(OTHER_EMAIL);
         Map<String, Integer> before = rowCounts();
 
         seed.insert();
         loginService.login(DemoSeed.EMAIL, DemoSeed.PASSWORD, null); // 웹에서 로그인한 것처럼 refresh token 행을 만든다
+        passwordResetService.request(DemoSeed.EMAIL); // 비밀번호 재설정 토큰 행(#503). 롤백되므로 메일은 나가지 않는다
         entityManager.flush();
         assertThat(seed.remove()).isTrue();
 

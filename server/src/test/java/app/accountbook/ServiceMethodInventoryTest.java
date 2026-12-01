@@ -64,7 +64,13 @@ class ServiceMethodInventoryTest {
                     + "뒤에 부른다",
             "DemoSeed.run",
             "local 프로파일에서만 생겨 기동 때 스프링이 부르는 ApplicationRunner(#349). demo.seed가 있을 때만 활성 프로파일을 "
-                    + "다시 보고 데모 계정만 넣거나 지운다. api는 demo 모듈을 참조할 수 없다(ModuleBoundaryTest)"),
+                    + "다시 보고 데모 계정만 넣거나 지운다. api는 demo 모듈을 참조할 수 없다(ModuleBoundaryTest)",
+            "UserService.lockPasswordResetRecipient",
+            "비밀번호 재설정 요청(#503)이 auth의 트랜잭션에서 부른다. 이메일만 받아 그 이메일로 가입한 한 사용자의 id와 맞춘 "
+                    + "이메일을 주고 그 사용자 행을 잠근다. 다른 사용자를 고를 인자가 없다",
+            "PasswordResetService.request",
+            "비밀번호 재설정 요청(#503). 호출자가 없다(로그인 전이다). 이메일만 받아 아무것도 돌려주지 않고, 가입 여부와 무관하게 "
+                    + "결과가 같으며, 메일은 가입된 그 주소로만 보낸다"),
             Map.of(
             "CategoryService.uncategorized",
             "TransactionService가 구성원 확인 뒤에 부르는 내부용 조회. 다른 패키지에서 불러 공개 범위를 좁힐 수 없다",

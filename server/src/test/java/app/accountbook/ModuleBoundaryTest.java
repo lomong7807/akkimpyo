@@ -59,8 +59,9 @@ class ModuleBoundaryTest {
      * {@link ServiceMethodInventoryTest#NO_ACTOR_ALLOWED}의 나머지는 api가 호출자를 정하기 전에 부르는 것이다(토큰 확인, 로그인).
      */
     static final Set<String> NOT_FOR_API = Set.of("CategoryService.uncategorized", "UserService.createUser",
-            "UserService.changePassword", "UserService.recordWithdrawal", "LedgerPurge.purge", "WithdrawnUsers.due",
-            "WithdrawnUsers.lockDue", "WithdrawnUsers.deleteLedgers", "WithdrawnUsers.delete");
+            "UserService.changePassword", "UserService.lockPasswordResetRecipient",
+            "UserService.recordWithdrawal", "LedgerPurge.purge", "WithdrawnUsers.due", "WithdrawnUsers.lockDue",
+            "WithdrawnUsers.deleteLedgers", "WithdrawnUsers.delete");
 
     /**
      * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge와 그 구현), {@link #NOT_FOR_API}를

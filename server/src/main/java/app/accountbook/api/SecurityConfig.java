@@ -41,6 +41,8 @@ class SecurityConfig {
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/refresh"),
             // refresh 쿠키로만 처리한다(ADR 001 결정 3). 만료되거나 틀린 access token이 같이 와도 열린다(#28).
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/logout"),
+            // 비밀번호를 잊은 사람이 로그인 전에 부른다(#503). 가입 여부와 무관하게 같은 202라 무엇이 있는지 알려 주지 않는다.
+            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset"),
     };
 
     @Bean
