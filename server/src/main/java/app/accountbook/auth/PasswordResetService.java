@@ -39,7 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 남긴다(요청은 이미 끝났다).
  *
  * <p>로그에는 이메일, 토큰, 그 해시를 남기지 않는다. 메일 실패는 예외 객체 대신 그 종류만 남긴다. 실제 메일의 오류 문구는 받는
- * 주소를 담을 수 있기 때문이다. 링크 확인과 새 비밀번호 저장은 #507이다.
+ * 주소를 담을 수 있기 때문이다. 링크 확인과 새 비밀번호 저장은
+ * {@link PasswordResetConfirmService}(#507)다.
  */
 @Service
 public class PasswordResetService {
@@ -154,7 +155,8 @@ public class PasswordResetService {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    private static byte[] hash(String token) {
+    /** 토큰 원문의 SHA-256. 표에는 이것만 저장한다. 링크 확인과 저장({@link PasswordResetConfirmService})도 이것으로 찾는다. */
+    static byte[] hash(String token) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
         } catch (NoSuchAlgorithmException e) {

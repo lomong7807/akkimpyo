@@ -202,6 +202,44 @@ public class UserService {
         log.info("비밀번호 바꿈: 사용자 {}", change.userId());
     }
 
+    /**
+     * 비밀번호 재설정(#507, F-013)의 새 비밀번호를 규칙({@link PasswordPolicy})으로 본다. 틀리면 {@code newPassword}의 입력
+     * 오류(REQUIRED, TOO_LONG, INVALID_FORMAT)이고 문구에 입력값을 넣지 않는다. 해시하지 않는다.
+     */
+    public void checkNewPassword(String rawNewPassword) {
+        try {
+            PasswordPolicy.normalizeAndValidate(rawNewPassword);
+        } catch (InvalidRequestException e) {
+            throw new InvalidRequestException("newPassword", e.code(), e.getMessage());
+        }
+    }
+
+    /**
+     * 비밀번호 재설정(#507)의 새 해시를 만든다. 규칙은 {@link #checkNewPassword}와 같다. 해시는 오래 걸리므로 트랜잭션 안에서
+     * 부르지 않는다. 자리가 나지 않거나 기다리는 요청이 이미 많으면 {@link PasswordHashBusyException}.
+     */
+    public PasswordReset hashNewPassword(String rawNewPassword) {
+        checkNewPassword(rawNewPassword);
+        return new PasswordReset(passwordHasher.hash(rawNewPassword));
+    }
+
+    /**
+     * 비밀번호 재설정(#507): 사용자 행을 {@code FOR NO KEY UPDATE}로 잠근다. 사용자가 없으면 false다. auth가 재설정 토큰을 쓰는
+     * 트랜잭션에서 토큰보다 먼저 부른다. 재설정 요청(#503)도 사용자 행을 먼저 잠그고 토큰을 지우므로 둘이 서로 기다리지 않는다.
+     * 탈퇴 유예 중인 사용자도 잠근다(유예 중에도 재설정할 수 있다).
+     */
+    public boolean lockForPasswordReset(UUID userId) {
+        return userRepository.lockPasswordHashForChange(userId).isPresent();
+    }
+
+    /**
+     * 비밀번호 재설정(#507)의 저장. {@link #lockForPasswordReset}으로 잠근 그 트랜잭션 안에서 부른다. 비밀번호 해시만 바꾸고
+     * 탈퇴 신청은 그대로 둔다(재설정만으로 탈퇴가 취소되지 않는다).
+     */
+    public void resetPassword(UUID userId, PasswordReset reset) {
+        userRepository.updatePasswordHash(userId, reset.newHash());
+    }
+
     /** 문구에 입력값을 넣지 않는다. */
     private static InvalidRequestException incorrectCurrentPassword() {
         return new InvalidRequestException(CURRENT_PASSWORD, FieldErrorCode.INCORRECT, "현재 비밀번호가 맞지 않습니다.");

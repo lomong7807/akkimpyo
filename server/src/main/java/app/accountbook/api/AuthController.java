@@ -2,6 +2,7 @@ package app.accountbook.api;
 
 import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordChangeService;
+import app.accountbook.auth.PasswordResetConfirmService;
 import app.accountbook.auth.PasswordResetService;
 import app.accountbook.auth.WithdrawalService;
 import app.accountbook.user.SignupConsent;
@@ -32,15 +33,18 @@ class AuthController {
     private final LoginService loginService;
     private final PasswordChangeService passwordChangeService;
     private final PasswordResetService passwordResetService;
+    private final PasswordResetConfirmService passwordResetConfirmService;
     private final WithdrawalService withdrawalService;
     private final RefreshCookie refreshCookie;
 
     AuthController(LoginService loginService, PasswordChangeService passwordChangeService,
-                   PasswordResetService passwordResetService, WithdrawalService withdrawalService,
+                   PasswordResetService passwordResetService,
+                   PasswordResetConfirmService passwordResetConfirmService, WithdrawalService withdrawalService,
                    RefreshCookie refreshCookie) {
         this.loginService = loginService;
         this.passwordChangeService = passwordChangeService;
         this.passwordResetService = passwordResetService;
+        this.passwordResetConfirmService = passwordResetConfirmService;
         this.withdrawalService = withdrawalService;
         this.refreshCookie = refreshCookie;
     }
@@ -109,6 +113,31 @@ class AuthController {
     @PostMapping(path = "/password-reset", consumes = MediaType.APPLICATION_JSON_VALUE)
     void requestPasswordReset(@RequestBody PasswordResetRequest request) {
         passwordResetService.request(request.email());
+    }
+
+    /**
+     * 비밀번호 재설정 링크의 확인(#507, F-013, A-06): 로그인 없이 부른다. 토큰을 쓸 수 있으면 본문 없는 204이고 토큰을 쓰지
+     * 않는다. 모르는, 만료된, 쓴, 무효가 된 토큰은 모두 같은 409다.
+     */
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    @PostMapping(path = "/password-reset/check", consumes = MediaType.APPLICATION_JSON_VALUE)
+    void checkPasswordReset(@RequestBody PasswordResetCheckRequest request) {
+        passwordResetConfirmService.check(request.token());
+    }
+
+    /**
+     * 비밀번호 재설정(#507, F-013, A-06): 로그인 없이 부른다. 토큰을 한 번 쓰고 새 비밀번호를 저장하고, 모든 기기의 refresh 계열을
+     * 폐기한다. 발급한 access token은 만료까지 그대로다(ADR 001). 쓸 수 없는 토큰은 확인과 같은 409다. 쿠키를 굽지 않는다.
+     */
+    @SecurityRequirements
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    @ApiResponse(responseCode = "429", ref = "#/components/responses/Error429")
+    @PostMapping(path = "/password-reset/confirm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    void confirmPasswordReset(@RequestBody PasswordResetConfirmRequest request) {
+        passwordResetConfirmService.confirm(request.token(), request.newPassword());
     }
 
     /**
