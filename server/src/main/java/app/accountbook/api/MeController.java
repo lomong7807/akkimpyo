@@ -44,4 +44,13 @@ class MeController {
         return MeResponse.of(userId, userService.changeDisplayName(userId, request.displayName()),
                 ledgerService.memberships(userId));
     }
+
+    /**
+     * 탈퇴 사전 검사(#502, F-018, M-05). 다른 구성원이 있는 내 장부(있으면 탈퇴할 수 없다), 함께 지워질 나만 있는 장부, 지금 신청하면
+     * 받을 마지막 취소 가능일을 준다. 아무것도 바꾸지 않는다.
+     */
+    @GetMapping(path = "/withdrawal", produces = MediaType.APPLICATION_JSON_VALUE)
+    WithdrawalPreviewResponse getWithdrawalPreview(@AuthenticationPrincipal UUID userId) {
+        return WithdrawalPreviewResponse.of(userService.withdrawalPreview(userId));
+    }
 }

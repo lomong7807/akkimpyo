@@ -194,6 +194,36 @@ class OpenApiDocTest {
         assertThat(documented).isNotEmpty().containsExactlyInAnyOrderElementsOf(permitted).hasSize((int) apiMatchers);
     }
 
+    /** type이 null을 허용하는 enum은 목록에 null이 있고, 허용하지 않는 enum은 없다. 엄격한 JSON Schema 검사기가 null을 거절하지 않게 한다. */
+    @Test
+    void null을_허용하는_enum만_목록에_null이_있다() throws Exception {
+        List<String> nullable = new ArrayList<>();
+        List<String> wrong = new ArrayList<>();
+        walk(root(), "", (pointer, node) -> {
+            JsonNode values = node.get("enum");
+            if (values == null || !values.isArray()) {
+                return;
+            }
+            boolean allowsNull = false;
+            for (JsonNode type : node.path("type").isArray() ? node.path("type") : List.of(node.path("type"))) {
+                allowsNull |= type.asString().equals("null");
+            }
+            boolean listsNull = false;
+            for (JsonNode value : values) {
+                listsNull |= value.isNull();
+            }
+            if (allowsNull) {
+                nullable.add(pointer);
+            }
+            if (allowsNull != listsNull) {
+                wrong.add(pointer);
+            }
+        });
+        assertThat(nullable).contains("/components/schemas/TransactionResponse/properties/refundKind",
+                "/components/schemas/TransactionUpdateRequest/properties/refundKind");
+        assertThat(wrong).isEmpty();
+    }
+
     private Map<RequestMappingInfo, HandlerMethod> apiOperations() {
         return mappings.getHandlerMethods().entrySet().stream()
                 .filter(entry -> entry.getKey().getPathPatternsCondition().getPatternValues().stream()

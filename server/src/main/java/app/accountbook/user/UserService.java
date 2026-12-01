@@ -12,6 +12,10 @@ import app.accountbook.ledger.LedgerMember;
 import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.ledger.LedgerRepository;
 import app.accountbook.ledger.LedgerRole;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +41,9 @@ public class UserService {
     private static final String UNKNOWN_ACCOUNT = "알 수 없는 계정";
     private static final String CHANGE_FAILED = "비밀번호 바꾸기 실패: 사용자 {}, {}";
     private static final String CURRENT_PASSWORD = "currentPassword";
+    /** 마지막 취소 가능일을 정하는 날짜의 시간대와 유예 기간(P-110). */
+    private static final ZoneId WITHDRAWAL_ZONE = ZoneId.of("Asia/Seoul");
+    private static final int WITHDRAWAL_GRACE_DAYS = 30;
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
@@ -48,12 +55,14 @@ public class UserService {
     private final PasswordHasher passwordHasher;
     private final TransactionTemplate transactionTemplate;
     private final SignupAllowlist allowlist;
+    private final Clock clock;
     /** 비교할 저장값이 없을 때 대신 비교하는 값. 저장하는 값과 같은 방식으로 만들고, 맞다고 나와도 쓰지 않는다. */
     private final String decoyHash;
 
     UserService(UserRepository userRepository, LedgerRepository ledgerRepository,
                 LedgerMemberRepository memberRepository, LedgerAccess ledgerAccess, CategoryService categoryService,
-                PasswordHasher passwordHasher, TransactionTemplate transactionTemplate, SignupAllowlist allowlist) {
+                PasswordHasher passwordHasher, TransactionTemplate transactionTemplate, SignupAllowlist allowlist,
+                Clock clock) {
         this.userRepository = userRepository;
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
@@ -62,6 +71,7 @@ public class UserService {
         this.passwordHasher = passwordHasher;
         this.transactionTemplate = transactionTemplate;
         this.allowlist = allowlist;
+        this.clock = clock;
         this.decoyHash = passwordHasher.hash("decoy1" + UUID.randomUUID());
     }
 
@@ -191,6 +201,21 @@ public class UserService {
     /** 이 id의 사용자가 있는가. 토큰의 사용자가 탈퇴로 지워졌는지 요청마다 본다(ADR 001 결정 1). 사용자의 값은 내주지 않는다. */
     public boolean exists(UUID userId) {
         return userRepository.existsById(userId);
+    }
+
+    /**
+     * 탈퇴 사전 검사(#502, F-018, M-05). 호출자가 속한 장부를 다른 구성원이 있는 내 장부(있으면 탈퇴할 수 없다)와 나만 있는
+     * 장부(영구 삭제 때 함께 지워진다)로 나누고, 지금 신청하면 받을 마지막 취소 가능일을 준다. 다른 사용자를 고를 인자는 없다.
+     */
+    public WithdrawalPreview withdrawalPreview(UUID actorId) {
+        List<WithdrawalLedger> ledgers = userRepository.findLedgersForWithdrawal(actorId);
+        return new WithdrawalPreview(ledgers.stream().filter(WithdrawalLedger::blocks).toList(),
+                ledgers.stream().filter(WithdrawalLedger::solo).toList(), lastDayOf(clock.instant()));
+    }
+
+    /** 마지막 취소 가능일: 접수한 서울 날짜 + 30일(P-110). */
+    static LocalDate lastDayOf(Instant requestedAt) {
+        return LocalDate.ofInstant(requestedAt, WITHDRAWAL_ZONE).plusDays(WITHDRAWAL_GRACE_DAYS);
     }
 
     /**
