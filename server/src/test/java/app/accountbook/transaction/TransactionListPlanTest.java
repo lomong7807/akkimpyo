@@ -14,6 +14,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryUsage;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -23,10 +28,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
@@ -84,38 +95,155 @@ class TransactionListPlanTest {
     @Autowired YearlyStatsQuery yearlyStatsQuery;
     @Autowired StoppedClock clock;
     @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
+
+    // ---- 진단용(임시, 합치지 않는다): 테스트마다 어디서 시간이 드는지 본다 ----
+    private static final AtomicInteger TEST_NO = new AtomicInteger();
+    private static long lastEnd;
+    private static long seedEnd;
+    private static ScheduledExecutorService sampler;
+
+    private static void diag(String text) {
+        System.out.println("[plan] 진단 " + LocalTime.now() + " " + text);
+    }
+
+    private static long ms(long since) {
+        return (System.nanoTime() - since) / 1_000_000;
+    }
+
+    private void timed(String what, Runnable step) {
+        long t = System.nanoTime();
+        step.run();
+        diag(what + " " + ms(t) + "ms");
+    }
+
+    private void startSampler() {
+        if (sampler != null) {
+            return;
+        }
+        sampler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread thread = new Thread(r, "plan-sampler");
+            thread.setDaemon(true);
+            return thread;
+        });
+        sampler.scheduleAtFixedRate(this::sample, 0, 5, TimeUnit.SECONDS);
+    }
+
+    private void sample() {
+        StringBuilder out = new StringBuilder();
+        MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+        long gcCount = 0;
+        long gcMs = 0;
+        for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
+            gcCount += gc.getCollectionCount();
+            gcMs += gc.getCollectionTime();
+        }
+        out.append("heap=").append(heap.getUsed() >> 20).append('/').append(heap.getMax() >> 20).append("MB gc=")
+                .append(gcCount).append("회/").append(gcMs).append("ms");
+        try (Connection c = dataSource.getConnection(); var st = c.createStatement(); ResultSet rs = st.executeQuery("""
+                select pid, backend_type, coalesce(state, '-'),
+                       coalesce(wait_event_type, '-') || ':' || coalesce(wait_event, '-'),
+                       coalesce(round(extract(epoch from clock_timestamp() - query_start) * 1000)::bigint, -1),
+                       left(regexp_replace(coalesce(query, ''), '\\s+', ' ', 'g'), 120)
+                from pg_stat_activity
+                where pid <> pg_backend_pid()
+                  and backend_type in ('client backend', 'autovacuum worker')
+                  and (state is distinct from 'idle' or backend_type = 'autovacuum worker')
+                """)) {
+            while (rs.next()) {
+                out.append(" | ").append(rs.getInt(1)).append(' ').append(rs.getString(2)).append(' ')
+                        .append(rs.getString(3)).append(' ').append(rs.getString(4)).append(' ')
+                        .append(rs.getLong(5)).append("ms ").append(rs.getString(6));
+            }
+        } catch (Exception e) {
+            out.append(" | 표본 실패 ").append(e);
+        }
+        diag("표본 " + out);
+    }
+
+    private void tableStats(String when) {
+        try (Connection c = dataSource.getConnection(); var st = c.createStatement(); ResultSet rs = st.executeQuery("""
+                select c.relname, c.relpages, c.reltuples::bigint, pg_relation_size(c.oid) / 8192, s.n_live_tup,
+                       s.n_dead_tup, s.autovacuum_count, s.vacuum_count, s.autoanalyze_count, s.analyze_count,
+                       coalesce(to_char(s.last_autovacuum, 'HH24:MI:SS'), '-'),
+                       (select count(*) from pg_statistic where starelid = c.oid)
+                from pg_class c join pg_stat_user_tables s on s.relid = c.oid
+                where c.relname in ('users', 'ledger', 'account', 'category', 'transaction', 'transaction_line')
+                order by c.relname
+                """)) {
+            while (rs.next()) {
+                diag("표 " + when + " " + rs.getString(1) + " relpages=" + rs.getLong(2) + " reltuples=" + rs.getLong(3)
+                        + " pages_now=" + rs.getLong(4) + " live=" + rs.getLong(5) + " dead=" + rs.getLong(6)
+                        + " autovac=" + rs.getLong(7) + " vac=" + rs.getLong(8) + " autoanalyze=" + rs.getLong(9)
+                        + " analyze=" + rs.getLong(10) + " last_autovac=" + rs.getString(11)
+                        + " pg_statistic=" + rs.getLong(12));
+            }
+        } catch (Exception e) {
+            diag("표 실패 " + e);
+        }
+    }
+
+    @AfterEach
+    void diagEnd() {
+        diag("끝 " + TEST_NO.get() + " 본문 " + ms(seedEnd) + "ms");
+        lastEnd = System.nanoTime();
+    }
+
+    @AfterAll
+    static void stopSampler() {
+        if (sampler != null) {
+            sampler.shutdownNow();
+        }
+    }
 
     @BeforeEach
-    void seedManyLedgersAndAnalyze() {
+    void seedManyLedgersAndAnalyze() throws Exception {
+        int no = TEST_NO.incrementAndGet();
+        long start = System.nanoTime();
+        diag("시작 " + no + " 앞 테스트 끝에서 " + (lastEnd == 0 ? -1 : (start - lastEnd) / 1_000_000) + "ms");
+        startSampler();
+        tableStats("전");
+        if (no % 2 == 1 && no > 1) {
+            long t = System.nanoTime();
+            try (Connection c = dataSource.getConnection(); var st = c.createStatement()) {
+                c.setAutoCommit(true);
+                st.execute("vacuum users, ledger, ledger_member, account, category, transaction, transaction_line");
+            }
+            diag("강제 vacuum " + ms(t) + "ms");
+            tableStats("vacuum 뒤");
+        }
         clock.stopAt(Instant.parse("2026-11-27T03:00:00Z"));
-        jdbc.update("""
+        timed("users", () -> jdbc.update("""
                 insert into users (id, email, password_hash, display_name, created_at)
                 select %s, 'list-plan-' || g || '@example.com', 'hash', 'u' || g, now() from generate_series(1, %d) g
-                """.formatted(idSql(USER, "g"), LEDGERS));
-        jdbc.update("insert into ledger (id, name, created_at) select %s, 'l' || g, now() from generate_series(1, %d) g"
-                .formatted(idSql(LEDGER, "g"), LEDGERS));
-        jdbc.update("""
+                """.formatted(idSql(USER, "g"), LEDGERS)));
+        timed("ledger", () -> jdbc.update("insert into ledger (id, name, created_at) select %s, 'l' || g, now() from generate_series(1, %d) g"
+                .formatted(idSql(LEDGER, "g"), LEDGERS)));
+        timed("ledger_member", () -> jdbc.update("""
                 insert into ledger_member (id, ledger_id, user_id, role, created_at)
                 select %s, %s, %s, 'OWNER', now() from generate_series(1, %d) g
-                """.formatted(idSql(MEMBER, "g"), idSql(LEDGER, "g"), idSql(USER, "g"), LEDGERS));
-        jdbc.update("""
+                """.formatted(idSql(MEMBER, "g"), idSql(LEDGER, "g"), idSql(USER, "g"), LEDGERS)));
+        timed("account", () -> jdbc.update("""
                 insert into account (id, ledger_id, name, type, opening_balance, opening_date, created_at)
                 select %s, %s, 'a', 'BANK', 0, date '2016-01-01', now() from generate_series(1, %d) g
-                """.formatted(idSql(ACCOUNT, "g"), idSql(LEDGER, "g"), LEDGERS));
-        jdbc.update("""
+                """.formatted(idSql(ACCOUNT, "g"), idSql(LEDGER, "g"), LEDGERS)));
+        timed("category", () -> jdbc.update("""
                 insert into category (id, ledger_id, kind, name, parent_id, system, created_at)
                 select %s, %s, 'EXPENSE', 'c', null, false, now() from generate_series(1, %d) g
-                """.formatted(idSql(CATEGORY, "g"), idSql(LEDGER, "g"), LEDGERS));
+                """.formatted(idSql(CATEGORY, "g"), idSql(LEDGER, "g"), LEDGERS)));
         // 거래 번호 n: 큰 장부는 1..BIG, 나머지 장부 l(2..)은 BIG + (l - 2) * SMALL + t.
         insertTransactions("1", "generate_series(1, %d) t".formatted(BIG), "t",
                 "date '2026-11-27' - mod(t, 3650)");
         insertTransactions("l", "generate_series(2, %d) l, generate_series(1, %d) t".formatted(LEDGERS, SMALL),
                 "%d + (l - 2) * %d + t".formatted(BIG, SMALL), "date '2026-11-27' - mod(l * 37 + t * 365, 3650)");
-        jdbc.execute("analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+        timed("analyze", () -> jdbc.execute(
+                "analyze users, ledger, ledger_member, account, category, transaction, transaction_line"));
+        diag("준비 " + no + " 합계 " + ms(start) + "ms");
+        seedEnd = System.nanoTime();
     }
 
     private void insertTransactions(String ledger, String rows, String n, String date) {
-        jdbc.update("""
+        timed("transaction " + ledger, () -> jdbc.update("""
                 insert into transaction (id, ledger_id, type, occurred_on, occurred_time, status, created_by, paid_by,
                                          version, created_at, updated_at)
                 select %s, %s, 'EXPENSE', %s,
@@ -123,12 +251,12 @@ class TransactionListPlanTest {
                        'POSTED', %s, %s, 1, now(), now()
                 from %s
                 """.formatted(idSql(TRANSACTION, n), idSql(LEDGER, ledger), date, n, n, idSql(USER, ledger),
-                idSql(USER, ledger), rows));
-        jdbc.update("""
+                idSql(USER, ledger), rows)));
+        timed("transaction_line " + ledger, () -> jdbc.update("""
                 insert into transaction_line (id, transaction_id, ledger_id, account_id, category_id, amount, created_at)
                 select %s, %s, %s, %s, %s, -1000, now() from %s
                 """.formatted(idSql(LINE, n), idSql(TRANSACTION, n), idSql(LEDGER, ledger), idSql(ACCOUNT, ledger),
-                idSql(CATEGORY, ledger), rows));
+                idSql(CATEGORY, ledger), rows)));
     }
 
     /** 홈의 최근 거래와 오프라인 사본(#238)이 쓰는 장부 전체 모드: 첫 쪽과, 시각 있는 키 뒤의 쪽, 그 쪽의 날마다 합계. */
@@ -340,9 +468,11 @@ class TransactionListPlanTest {
         bindLog.addAppender(appender);
         sqlLog.setLevel(Level.DEBUG);
         bindLog.setLevel(Level.TRACE);
+        long called = System.nanoTime();
         try {
             call.run();
         } finally {
+            diag("앱 호출 " + label + " " + ms(called) + "ms");
             sqlLog.setLevel(sqlLevel);
             bindLog.setLevel(bindLevel);
             sqlLog.detachAppender(appender);
