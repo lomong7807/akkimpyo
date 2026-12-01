@@ -30,6 +30,7 @@ const sections = [
   ['choices', '고르기와 이동'],
   ['lists', '목록과 카드'],
   ['values', '금액과 표시'],
+  ['bars', '막대'],
   ['messages', '안내와 오류'],
   ['loading', '불러오는 중'],
   ['dialogs', '창'],

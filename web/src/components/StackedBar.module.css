@@ -1,0 +1,63 @@
+/* 누적 막대(guide 8.1): 높이 12, 양 끝 둥글게. 조각 사이 2px 틈으로 카드 바탕이 보인다 */
+.bar {
+  display: flex;
+  gap: var(--size-stacked-bar-gap);
+  height: var(--size-stacked-bar);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+}
+
+/* 지출 0원: 조각 없이 트랙만 */
+.empty {
+  background-color: var(--color-press);
+}
+
+/* 폭은 금액의 몫. 아주 작은 몫도 보이도록 최소 4px */
+.segment {
+  flex: var(--grow) 1 0;
+  min-width: var(--space-4);
+  background-color: var(--category-fg);
+}
+
+/* "그 밖" 조각과 범례 점 */
+.rest {
+  --category-fg: var(--color-text-secondary);
+}
+
+.legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-16);
+  margin: var(--space-12) 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-caption);
+}
+
+@media (width >= 768px) {
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-24);
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.dot {
+  flex: none;
+  width: var(--size-legend-dot);
+  height: var(--size-legend-dot);
+  margin-inline-end: var(--space-4);
+  border-radius: var(--radius-full);
+  background-color: var(--category-fg);
+}
+
+.share {
+  color: var(--color-text-secondary);
+}

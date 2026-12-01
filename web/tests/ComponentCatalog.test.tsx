@@ -17,7 +17,7 @@ describe('컴포넌트 카탈로그 (#449)', () => {
     renderRoutes(routes, '/dev/components?theme=dark')
 
     expect(await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })).toBeTruthy()
-    for (const section of ['buttons', 'fields', 'choices', 'lists', 'values', 'messages', 'loading', 'dialogs']) {
+    for (const section of ['buttons', 'fields', 'choices', 'lists', 'values', 'bars', 'messages', 'loading', 'dialogs']) {
       expect(screen.getByTestId(`catalog-${section}`)).toBeTruthy()
     }
     expect(document.documentElement.dataset.theme).toBe('dark')
@@ -54,6 +54,20 @@ describe('컴포넌트 카탈로그 (#449)', () => {
     expect(pressed.getByRole('link', { name: '목록' }).getAttribute('aria-current')).toBe('page')
     expect(pressed.getByRole('link', { name: '목록' }).closest('[data-catalog-pressed]')).toBeNull()
     expect(pressed.getByRole('link', { name: '달력' }).hasAttribute('data-catalog-pressed')).toBe(true)
+  })
+
+  it('시안 C 견본: 누적 막대(기본·하나뿐·비어 있음), 카테고리 게이지(기본·하나뿐), 16px 아이콘 줄 (#464)', async () => {
+    installMatchMedia(390)
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const bars = within(screen.getByTestId('catalog-bars'))
+    for (const id of ['stacked-bar-default', 'stacked-bar-single', 'stacked-bar-empty', 'category-gauge-default', 'category-gauge-single']) {
+      expect(bars.getByTestId(`sample-${id}`)).toBeTruthy()
+    }
+    expect(within(screen.getByTestId('sample-stacked-bar-empty')).queryByRole('list')).toBeNull()
+    const icon16 = screen.getByTestId('sample-icon-16').querySelector('svg')!
+    expect(getComputedStyle(icon16).width).toBe('var(--size-icon-16)')
   })
 
   it('운영 빌드에서는 카탈로그 주소가 라우트에 없다', async () => {
