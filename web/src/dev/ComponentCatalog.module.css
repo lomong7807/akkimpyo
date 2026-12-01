@@ -67,6 +67,13 @@
   gap: var(--space-12);
 }
 
+/* 칩 모양 뼈대는 놓인 칸의 폭을 쓰므로 시작 화면처럼 64px 칸에 둔다 */
+.chipShapes {
+  display: grid;
+  grid-template-columns: repeat(3, calc(2 * var(--space-32)));
+  gap: var(--space-8);
+}
+
 .row,
 .barRow {
   display: flex;
