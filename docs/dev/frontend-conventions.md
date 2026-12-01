@@ -41,7 +41,7 @@
 | 검사 | 언제 | 보는 파일 | 보는 것 |
 |---|---|---|---|
 | stylelint ([`web/stylelint.config.js`](../../web/stylelint.config.js)) | `npm run lint`(CI의 web lint 단계) | `web/src/**/*.module.css` | hex 색, 색 이름, 색 함수(`rgb()`, `hsl()`, `oklch()`, `color-mix()` 등), 0과 1px 밖의 px 값 |
-| vitest ([`web/tests/css-token-rules.test.ts`](../../web/tests/css-token-rules.test.ts)) | `npm test` | `tokens.css`를 뺀 `web/src/**/*.css`(전역 스타일 포함) | 위와 같고, 더해 rem 값과 미디어 조건의 화면 폭도 본다 |
+| vitest ([`web/tests/css-token-rules.test.ts`](../../web/tests/css-token-rules.test.ts)) | `npm test` | `tokens.css`를 뺀 `web/src/**/*.css`(전역 스타일 포함) | 색은 위와 같다. px는 간격 척도 값(4, 8, 12, 16, 24, 32, 40)을 직접 써도 허용한다(stylelint는 0과 1px 밖을 모두 막는다). 더해 rem 값과 미디어 조건의 화면 폭도 본다 |
 
 stylelint는 화면 CSS를 고치는 사람이 테스트를 돌리기 전에 lint에서 바로 알도록 둔 것이다. 더 넓은 기준은 vitest 검사가 본다.
 
