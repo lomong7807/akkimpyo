@@ -59,11 +59,11 @@
   padding: 0;
 }
 
-/* 날짜 칸 전체가 누름 영역이다(44px 이상). 위에 날짜 숫자, 아래에 금액 두 줄 자리 */
+/* 날짜 칸 전체가 누름 영역이다(44px 이상). 위에 날짜 숫자, 아래에 금액 두 줄 자리. 모서리는 버튼과 같은 12px(시안 C, guide 5) */
 .day {
   height: var(--size-touch);
   padding: var(--space-4) 0;
-  border-radius: var(--radius-10);
+  border-radius: var(--radius-12);
   text-align: center;
   vertical-align: top;
   cursor: pointer;
