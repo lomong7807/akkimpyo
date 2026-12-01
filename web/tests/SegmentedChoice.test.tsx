@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SegmentedChoice from '../src/components/SegmentedChoice'
+import { SegmentedChoiceSpace } from '../src/components/SegmentedChoiceSpace'
 import { readCssRule } from './support/cssRule'
 import { readWebFile } from './support/webFile'
 
@@ -299,5 +300,39 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     const css = readWebFile(CSS)
     expect(css.match(/:(active|hover)/g)).toHaveLength(2)
     expect(css).not.toMatch(/transform|transition|disabled/)
+  })
+})
+
+describe('그리기 전의 자리(SegmentedChoiceSpace)', () => {
+  /** 자리의 틀, 상자, 칸 */
+  function renderSpace(count: number) {
+    const { container } = render(<SegmentedChoiceSpace count={count} />)
+    const frame = container.firstElementChild as HTMLElement
+    const box = frame.firstElementChild as HTMLElement
+    return { frame, box, cells: [...box.children] as HTMLElement[] }
+  }
+
+  it('칸 수를 받으면 그 수만큼 칸 자리를 그린다(#531)', () => {
+    expect(renderSpace(2).cells).toHaveLength(2)
+    cleanup()
+    expect(renderSpace(3).cells).toHaveLength(3)
+  })
+
+  it('고르기와 같은 틀, 상자, 칸의 CSS를 써서 틀이 18em보다 좁으면 고르기처럼 세로로 쌓인다(#531)', () => {
+    renderChoice(three)
+    const { frame, box, cells } = renderSpace(3)
+    expect(frame.className).toBe(group().parentElement!.className)
+    expect(box.className.split(' ')).toContain(group().className)
+    expect(cells.map((cell) => cell.className)).toEqual(screen.getAllByRole('radio').map((radio) => radio.className))
+  })
+
+  it('보이지 않고 화면 읽기에도 없다. 칸에는 글자도 누를 것도 없다', () => {
+    const { frame, box, cells } = renderSpace(2)
+    expect(frame.getAttribute('aria-hidden')).toBe('true')
+    expect(getComputedStyle(box).visibility).toBe('hidden')
+    expect(cells.map((cell) => [cell.tagName, cell.textContent])).toEqual([
+      ['SPAN', ''],
+      ['SPAN', ''],
+    ])
   })
 })
