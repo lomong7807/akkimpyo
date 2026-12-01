@@ -1,0 +1,11 @@
+-- 장부 전체 잔액(BalanceQuery)이 라인 테이블을 통째로 읽지 않게 장부·계좌 인덱스를 더한다(이슈 #501, #113 결정 A).
+-- 라인에 장부로 찾는 인덱스가 없어, 큰 장부의 잔액이 모든 사용자의 라인을 Seq Scan했다(docs/db/schema-standards.md 4절).
+-- INCLUDE (transaction_id, amount)로 거래와 잇고 합치는 값을 인덱스에서 바로 읽는다(Index Only Scan).
+-- INCLUDE가 없으면 라인마다 힙을 다시 읽는다(#113의 A').
+-- 비용(#113 측정, 300만 건 기준): 인덱스 247MB(DB 전체 +14.2%), 라인 한 건마다 WAL 레코드 하나,
+-- 넣기 1,000건에 약 +30ms.
+-- 공개 전이라 CONCURRENTLY 없이 Flyway 트랜잭션 안에서 만든다(migration-standards 2절).
+-- 테이블을 다시 쓰지 않고, 바로 전 버전 앱과 맞는다.
+-- 기존 ix_transaction_line_account (account_id)와 다른 인덱스는 그대로 둔다(#501 범위).
+-- 되돌리기는 이 파일을 고치지 않고 DROP INDEX를 담은 새 마이그레이션으로 한다.
+CREATE INDEX ix_transaction_line_ledger_account ON transaction_line (ledger_id, account_id) INCLUDE (transaction_id, amount);
