@@ -263,17 +263,25 @@ class WithdrawalPurgeTest {
     }
 
     /**
-     * 대상을 읽은 뒤 취소(#505)처럼 사용자 행을 잠그고 유예를 비운 트랜잭션이 있으면, 그 커밋을 기다린 뒤 잠근 행을 다시 보고
-     * 건너뛴다. 테스트가 그 트랜잭션을 쥔 채 삭제가 사용자 행 잠금에서 기다리는 것을 확인하고 커밋한다.
+     * 대상을 읽은 뒤 다른 트랜잭션이 사용자 행을 바꾸면, 삭제는 그 커밋을 기다린 뒤 잠근 행에서 아직 유예 중인지와 마지막 취소
+     * 가능일이 오늘(서울 날짜)보다 앞인지를 다시 보고, 하나라도 아니면 건너뛴다. 첫째는 취소다: 마지막 취소 가능일이 지났어도 영구
+     * 삭제 전 로그인(#505)은 탈퇴를 취소하고 유예를 비운다. 둘째는 유예 중이지만 마지막 취소 가능일이 오늘인 경우다(다시 신청한
+     * 모양). 테스트가 그 트랜잭션을 쥔 채 삭제가 사용자 행 잠금에서 기다리는 것을 확인하고 커밋한다.
      */
-    @Test
-    void 사용자_행을_잠근_뒤_다시_보고_그사이_취소됐으면_건너뛴다() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 사용자_행을_잠근_뒤_유예_중인지와_마지막_취소_가능일을_다시_보고_아니면_건너뛴다(boolean cancelled) {
         User user = signUp("cancel");
         withdraw(user, LAST_DAY);
+        LocalDate today = LocalDate.ofInstant(NEXT_DAY, SEOUL);
 
         transactionTemplate.executeWithoutResult(status -> {
-            jdbc.update("update users set withdrawal_requested_at = null, withdrawal_last_day = null where id = ?",
-                    user.getId());
+            if (cancelled) {
+                jdbc.update("update users set withdrawal_requested_at = null, withdrawal_last_day = null where id = ?",
+                        user.getId());
+            } else {
+                withdraw(user, today);
+            }
             purge = CompletableFuture.supplyAsync(() -> purgeAt(NEXT_DAY).purgeDue());
             awaitTrue(BLOCKED_BY_THIS);
         });
@@ -282,6 +290,8 @@ class WithdrawalPurgeTest {
                 .isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
         assertThat(exists("users", user.getId())).isTrue();
         assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
+        assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
+                user.getId())).as("다른 트랜잭션이 남긴 값 그대로다").isEqualTo(cancelled ? null : today);
     }
 
     private static boolean from(ILoggingEvent event, Class<?> type) {

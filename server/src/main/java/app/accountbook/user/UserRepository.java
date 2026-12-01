@@ -77,8 +77,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<UUID> findWithdrawalsDue(@Param("today") LocalDate today);
 
     /**
-     * 탈퇴 영구 삭제(#506): 사용자 행을 FOR UPDATE로 잠그고, 아직 마지막 취소 가능일이 {@code today}보다 앞일 때만 id를 준다.
-     * 다른 트랜잭션이 잠근 행이면 그 커밋을 기다린 뒤 조건을 다시 보므로, 그사이 취소됐으면 빈 값이다.
+     * 탈퇴 영구 삭제(#506): 사용자 행을 FOR UPDATE로 잠그고, 아직 유예 중이고 마지막 취소 가능일이 {@code today}보다 앞일 때만
+     * id를 준다. 유예 중이 아니면 마지막 취소 가능일이 null이라(ck_users_withdrawal_pair) 비교가 참이 아니다. 다른 트랜잭션이
+     * 잠근 행이면 그 커밋을 기다린 뒤 바뀐 행으로 조건을 다시 보므로, 그사이 취소(#505)됐거나 마지막 취소 가능일이 오늘 이후로
+     * 바뀌었으면 빈 값이다.
      */
     @Query(value = "select id from users where id = :id and withdrawal_last_day < :today for update",
             nativeQuery = true)
