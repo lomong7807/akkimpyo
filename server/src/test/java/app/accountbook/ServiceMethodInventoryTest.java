@@ -44,7 +44,8 @@ class ServiceMethodInventoryTest {
      */
     static final Map<String, String> NO_ACTOR_ALLOWED = Stream.of(Map.of(
             "UserService.checkPassword",
-            "authenticate와 같은 로그인의 확인이고, 확인할 때 본 저장값을 user 밖에서 꺼낼 수 없는 채로 함께 준다(ADR 001 결정 7)",
+            "로그인에서 호출자를 알아내는 확인 자체다(ADR 001 결정 7). 사용자 id를 받지 않고, 이메일과 비밀번호가 맞을 때만 그 "
+                    + "사용자의 id와 확인할 때 본 저장값을 user 밖에서 꺼낼 수 없는 채로 준다",
             "UserService.lockUnchanged",
             "로그인이 계열을 만드는 트랜잭션에서 checkPassword가 준 결과를 돌려주는 것뿐이다. 사용자 행을 잠그고 참거짓만 답한다",
             "UserService.changePassword",
@@ -66,8 +67,6 @@ class ServiceMethodInventoryTest {
             "TransactionService가 구성원 확인 뒤에 부르는 내부용 조회. 다른 패키지에서 불러 공개 범위를 좁힐 수 없다",
             "UserService.createUser",
             "가입. 아직 호출자가 없다",
-            "UserService.authenticate",
-            "로그인에서 호출자를 알아내는 메서드 자체다(ADR 001 결정 7). 사용자 id를 받지 않고, 이메일과 비밀번호가 맞을 때만 그 사용자의 id를 준다",
             "UserService.exists",
             "토큰의 사용자가 아직 있는지 요청마다 보는 조회(ADR 001 결정 1). 호출자를 정하기 전이고 있다/없다만 답한다",
             "LoginService.login",

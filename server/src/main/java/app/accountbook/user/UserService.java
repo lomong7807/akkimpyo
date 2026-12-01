@@ -100,7 +100,7 @@ public class UserService {
     }
 
     /**
-     * 로그인의 확인(F-009). 이메일과 비밀번호가 맞으면 사용자 id이고, 아니면 이유를 나누지 않고 빈 값이다(P-105).
+     * 로그인의 확인(F-009). 이메일과 비밀번호가 맞으면 사용자 id와 확인할 때 본 저장값이고, 아니면 이유를 나누지 않고 빈 값이다(P-105).
      * 이메일은 가입과 같은 방식({@link EmailNormalizer})으로, 비밀번호는 NFKC로 맞춰 비교한다.
      * 걸린 시간으로 가입 여부가 드러나지 않게, 맞는 사용자가 없거나 저장값이 비교할 수 없는 모양이어도 가짜 저장값과 비교한다(ADR 001 결정 7).
      * 비교할 수 없는 비밀번호({@link PasswordPolicy#isComparable})는 비교하지 않으므로, 가려 줄 비교가 없는 조회도 하지 않는다.
@@ -108,14 +108,8 @@ public class UserService {
      * 자리가 나지 않으면 {@link PasswordHashBusyException}이다.
      *
      * <p>실패는 사용자 id로 남긴다. 찾은 사용자가 없으면 알 수 없는 계정이고 입력한 값은 남기지 않는다(ADR 001 결정 10).
-     */
-    public Optional<UUID> authenticate(String rawEmail, String rawPassword) {
-        return checkPassword(rawEmail, rawPassword).map(PasswordCheck::userId);
-    }
-
-    /**
-     * {@link #authenticate}와 같은 확인이고, 맞으면 사용자 id와 함께 확인할 때 본 저장값을 준다. 로그인은 계열을 만드는
-     * 트랜잭션에서 그것을 {@link #lockUnchanged}에 돌려준다(ADR 001 결정 7). 트랜잭션 안에서 부르지 않는다.
+     *
+     * <p>로그인은 계열을 만드는 트랜잭션에서 받은 결과를 {@link #lockUnchanged}에 돌려준다(ADR 001 결정 7).
      */
     public Optional<PasswordCheck> checkPassword(String rawEmail, String rawPassword) {
         if (!PasswordPolicy.isComparable(rawPassword)) {

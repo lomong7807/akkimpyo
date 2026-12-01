@@ -127,7 +127,8 @@ class SignupHashOutsideTransactionTest {
     }
 
     private RunningTask<Optional<UUID>> startLogin(String email, String password) {
-        RunningTask<Optional<UUID>> login = RunningTask.start(() -> userService.authenticate(email, password));
+        RunningTask<Optional<UUID>> login = RunningTask.start(
+                () -> userService.checkPassword(email, password).map(PasswordCheck::userId));
         logins.add(login);
         return login;
     }

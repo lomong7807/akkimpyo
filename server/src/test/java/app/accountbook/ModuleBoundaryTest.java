@@ -57,7 +57,8 @@ class ModuleBoundaryTest {
      * 호출자(actorId)를 받지 않아 권한을 확인하지 않는 메서드 가운데 api가 부르면 안 되는 것(#13 구현 메모 3).
      * {@link ServiceMethodInventoryTest#NO_ACTOR_ALLOWED}의 나머지는 api가 호출자를 정하기 전에 부르는 것이다(토큰 확인, 로그인).
      */
-    static final Set<String> NOT_FOR_API = Set.of("CategoryService.uncategorized", "UserService.createUser");
+    static final Set<String> NOT_FOR_API = Set.of("CategoryService.uncategorized", "UserService.createUser",
+            "UserService.changePassword");
 
     /**
      * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage와 그 구현), {@link #NOT_FOR_API}를 직접 쓰지 않는다.
