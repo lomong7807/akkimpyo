@@ -15,13 +15,16 @@ interface CardProps {
   to?: To
   /** 링크 카드의 링크 이름. 없으면 카드 안의 글 전체가 이름이 된다 */
   label?: string
+  /** 바탕 색. 'accent'는 강조 바탕(--color-accent-weak)으로, 홈 이번 달 합계 카드와 통계 맨 위 카드에만 쓴다(guide 2.2). 없으면 흰 카드다 */
+  tone?: 'accent'
   children?: ReactNode
 }
 
 /** 흰 카드(guide 10.2). 구역 하나를 묶는다. 링크 카드는 마우스를 올렸을 때와 누를 때만 바탕이 바뀐다. */
-export default function Card({ title, action, to, label, children }: CardProps) {
+export default function Card({ title, action, to, label, tone, children }: CardProps) {
   const headingId = useId()
-  if (title === undefined) return <div className={styles.card}>{children}</div>
+  const cardClass = tone === 'accent' ? `${styles.card} ${styles.accent}` : styles.card
+  if (title === undefined) return <div className={cardClass}>{children}</div>
 
   const content = (
     <>
@@ -37,14 +40,14 @@ export default function Card({ title, action, to, label, children }: CardProps) 
 
   if (to === undefined) {
     return (
-      <section aria-labelledby={headingId} className={styles.card}>
+      <section aria-labelledby={headingId} className={cardClass}>
         {content}
       </section>
     )
   }
 
   return (
-    <section aria-labelledby={headingId} className={`${styles.card} ${styles.linkCard}`}>
+    <section aria-labelledby={headingId} className={`${cardClass} ${styles.linkCard}`}>
       <Link to={to} aria-label={label} className={styles.link}>
         {content}
       </Link>
