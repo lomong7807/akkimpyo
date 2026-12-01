@@ -82,6 +82,21 @@ describe('카테고리 게이지 줄(guide 8.1, #464)', () => {
     expect(css).toMatch(/@media \(width >= 1024px\) \{[^@]*\.row \{\s*grid-template-areas: "icon name gauge share amount";/)
   })
 
+  it('휴대폰 배치에서 목록 폭이 글자 18자보다 좁으면(글자 125% 이상) [아이콘 | 이름] 아래 [% … 금액], 그 아래 게이지로 내린다(designer 2026-12-01, #465)', () => {
+    expect(readCssRule(CSS, '.list')).toContain('container-type: inline-size')
+    const narrow = readWebFile(CSS).match(/@media \(width < 1024px\) \{\s*@container \(width < 18em\) \{([\s\S]*?)\n  \}\n\}/)
+    expect(narrow).not.toBeNull()
+    const rules = narrow![1].replace(/\s+/g, ' ')
+    expect(rules).toContain('.row { display: flex; flex-wrap: wrap;')
+    // 이름과 게이지는 아이콘 옆 나머지 폭을 다 써서 줄을 나누고, %·게이지는 이름 시작선에, 금액은 오른쪽 끝에 둔다
+    const besideIcon = 'calc(100% - var(--size-category-icon-small) - var(--space-12))'
+    const nameStart = 'margin-inline-start: calc(var(--size-category-icon-small) + var(--space-12))'
+    expect(rules).toContain(`.name { flex: 1 0 ${besideIcon}; }`)
+    expect(rules).toContain(`.share { ${nameStart}; }`)
+    expect(rules).toContain('.amount { margin-inline-start: auto; }')
+    expect(rules).toContain(`.gauge { flex: 1 0 ${besideIcon}; ${nameStart}; }`)
+  })
+
   it('하나뿐이면 게이지가 다 차고 몫은 합계에 대한 것이다', () => {
     render(<CategoryGaugeList items={top5.slice(0, 1)} total={66_500} />)
     expect(rows().map((row) => row.textContent)).toEqual(['식비 100.0% 66,500원'])
