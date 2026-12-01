@@ -33,6 +33,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 라인 수에 비례한다. {@code ix_transaction_line_ledger_account}(V29)가 그 장부의 라인만 읽게 한다. 같은 데이터에서 인덱스를
  * 지운 계획도 보아, 이 데이터가 그 차이를 잡는지 확인한다. {@code account}는 장부 조건이 없어 통째로 읽는다(받아들인 것,
  * schema-standards 4절, PR #170).
+ *
+ * <p>seed 뒤에 라인·거래 테이블을 {@code REINDEX}한다. 테스트들은 DB 하나를 같이 쓰고 저마다 넣은 행을 롤백한다. 롤백된 행의
+ * 인덱스 항목은 인덱스에 남고, VACUUM이 치워도 인덱스 파일은 줄지 않는다. 플래너는 인덱스 경로의 비용을 인덱스의 실제 페이지
+ * 수로 내므로, 앞서 돈 테스트에 따라 같은 데이터에서도 계획이 바뀐다(CI run 46601423176에서 이 테스트가 Seq Scan으로
+ * 실패했다). {@code REINDEX}는 지금 보이는 행만으로 인덱스를 다시 만들어 계획이 이 테스트의 데이터로만 정해지게 한다.
+ * 다시 만든 인덱스도 테스트의 롤백으로 원래대로 돌아간다. 전후 페이지 수를 "[plan] " 줄로 남긴다.
  */
 @IntegrationTest
 class BalancePlanTest {
@@ -98,7 +104,24 @@ class BalancePlanTest {
                 select %s, %s, %s, %s, %s, -1000, now() from %s
                 """.formatted(idSql(LINE, "l * 10000 + t"), idSql(TRANSACTION, "l * 10000 + t"), idSql(LEDGER, "l"),
                 idSql(ACCOUNT, "(l - 1) * 2 + mod(t, 2) + 1"), idSql(CATEGORY, "l"), rows));
+        // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다. REINDEX도 테스트의 롤백으로 되돌아간다.
+        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 전", pages());
+        jdbc.execute("reindex table transaction_line");
+        jdbc.execute("reindex table transaction");
+        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 뒤", pages());
         jdbc.execute("analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+    }
+
+    /** 라인·거래 테이블과 그 인덱스가 디스크에서 차지하는 페이지 수. 플래너는 인덱스 비용을 이 실제 크기로 낸다. */
+    private List<String> pages() {
+        return jdbc.queryForList("""
+                select c.relname || ' ' || pg_relation_size(c.oid) / current_setting('block_size')::int
+                from pg_class c
+                where c.oid in ('transaction_line'::regclass, 'transaction'::regclass)
+                   or c.oid in (select indexrelid from pg_index
+                                where indrelid in ('transaction_line'::regclass, 'transaction'::regclass))
+                order by c.relname
+                """, String.class);
     }
 
     @Test
