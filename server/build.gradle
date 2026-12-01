@@ -55,6 +55,11 @@ tasks.named('test') {
             logger.lifecycle(event.message.stripTrailing())
         }
     }
+    // 실패한 단정의 메시지를 빌드 로그에 남긴다. 기본 형식(short)은 예외 종류와 줄만 남겨, 흔들린 실패가 무엇과 어긋났는지
+    // 알 수 없었다(#481).
+    testLogging {
+        exceptionFormat = 'full'
+    }
     // 테스트 수를 빌드 로그에 남긴다.
     afterSuite { descriptor, result ->
         if (descriptor.parent == null) {
