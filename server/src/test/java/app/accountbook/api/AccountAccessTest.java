@@ -10,6 +10,7 @@ import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
+import app.accountbook.support.TableRows;
 import app.accountbook.user.User;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -232,7 +233,9 @@ class AccountAccessTest {
                 .isEqualTo(missing.body().replace(missing.header("X-Request-Id"), ""));
         assertThat(endToEndHeaders(denied)).isEqualTo(endToEndHeaders(missing));
         assertThat(String.join("\n", denied.body(), denied.headers().toString())).doesNotContain(secretsOfB);
-        assertThat(snapshot()).as("DB가 그대로다").isEqualTo(before);
+        Map<String, List<Map<String, Object>>> after = snapshot();
+        assertThat(TableRows.differences(before, after)).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
+        assertThat(after).as("DB가 그대로다").isEqualTo(before);
     }
 
     /**

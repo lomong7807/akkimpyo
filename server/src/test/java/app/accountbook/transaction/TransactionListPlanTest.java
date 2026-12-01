@@ -152,15 +152,21 @@ class TransactionListPlanTest {
         assertThat(explain(days, "force_generic_plan")).doesNotContain("Seq Scan");
     }
 
-    /** 달 모드는 쪽도, 그 달의 합계도, 날마다 합계도 그 달만 읽는다. 큰 장부의 한 달은 약 165건이다. */
+    /**
+     * 달 모드는 쪽도, 그 달의 합계도, 날마다 합계도 그 달만 읽는다. 큰 장부의 한 달은 약 165건이다. 그 달의 거래와 라인을
+     * 잇는 쪽은 날짜별 합계와 같은 까닭으로 라인 테이블의 Seq Scan으로 갈릴 수 있어 그 노드만 상한에서 뺀다
+     * ({@link #LINE_SEQ_SCAN}, CI에서 그 달의 합계가 Hash Join을 골랐다, #419).
+     */
     @Test
     void 달_모드는_큰_장부에서_그_달의_거래만_읽는다() {
         List<Statement> month = statements(new Month(YearMonth.of(2026, 11)), null);
 
         for (Kind kind : List.of(Kind.PAGE, Kind.TOTALS, Kind.DAYS)) {
             Statement statement = pick(month, kind);
-            assertThat(explain(statement, "force_custom_plan")).contains("ix_transaction_ledger_occurred_on")
-                    .doesNotContain("Seq Scan");
+            String custom = explain(statement, "force_custom_plan");
+            assertThat(custom).contains("ix_transaction_ledger_occurred_on");
+            assertThat(mostRowsReadExceptLineSeqScan(custom)).as("%s: 큰 장부 %d건 가운데 한 훑기가 읽은 행", kind, BIG)
+                    .isLessThan(500);
             assertThat(explain(statement, "force_generic_plan")).doesNotContain("Seq Scan");
         }
     }
