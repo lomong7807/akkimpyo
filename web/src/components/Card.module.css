@@ -16,6 +16,14 @@
   margin-top: var(--space-12);
 }
 
+/*
+ * 강조 바탕 카드(tone="accent", guide 2.2). 바탕만 accent-weak이고 모서리·그림자·글자색은 흰 카드와 같다.
+ * 링크 카드의 눌림·마우스 올림 바탕(--color-press)은 링크(.link)가 덮으므로 그대로 보인다.
+ */
+.accent {
+  background-color: var(--color-accent-weak);
+}
+
 /* 머리와 그 오른쪽의 이동 화살표나 "모두 보기". 한 줄에 안 들어가면(글자 200% 등) 오른쪽 것이 다음 줄로 간다 */
 .head {
   display: flex;
