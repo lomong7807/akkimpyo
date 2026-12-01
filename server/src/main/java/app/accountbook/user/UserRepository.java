@@ -63,4 +63,31 @@ public interface UserRepository extends JpaRepository<User, UUID> {
              order by m.createdAt, l.id
             """)
     List<WithdrawalLedger> findLedgersForWithdrawal(@Param("userId") UUID userId);
+
+    /** 탈퇴 영구 삭제(#506)의 대상. 마지막 취소 가능일이 {@code today}보다 앞인 사용자를 오래된 순으로 읽는다. */
+    @Query(value = "select id from users where withdrawal_last_day < :today order by withdrawal_last_day, id",
+            nativeQuery = true)
+    List<UUID> findWithdrawalsDue(@Param("today") LocalDate today);
+
+    /**
+     * 탈퇴 영구 삭제(#506): 사용자 행을 FOR UPDATE로 잠그고, 아직 마지막 취소 가능일이 {@code today}보다 앞일 때만 id를 준다.
+     * 다른 트랜잭션이 잠근 행이면 그 커밋을 기다린 뒤 조건을 다시 보므로, 그사이 취소됐으면 빈 값이다.
+     */
+    @Query(value = "select id from users where id = :id and withdrawal_last_day < :today for update",
+            nativeQuery = true)
+    Optional<UUID> lockDueWithdrawal(@Param("id") UUID id, @Param("today") LocalDate today);
+
+    /** 탈퇴 영구 삭제(#506): 사용자가 속한 장부 행을 id 순으로 FOR UPDATE로 잠그고 그 id를 준다. 구성원 수를 세기 전에 부른다. */
+    @Query(value = """
+            select l.id from ledger l join ledger_member m on m.ledger_id = l.id
+             where m.user_id = :userId
+             order by l.id
+               for update of l
+            """, nativeQuery = true)
+    List<UUID> lockLedgersOf(@Param("userId") UUID userId);
+
+    /** 탈퇴 영구 삭제(#506): 유예 중인 사용자 행을 지운다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from users where id = :id and withdrawal_last_day is not null", nativeQuery = true)
+    int deleteWithdrawn(@Param("id") UUID id);
 }

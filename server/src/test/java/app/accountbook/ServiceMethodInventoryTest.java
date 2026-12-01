@@ -40,7 +40,7 @@ class ServiceMethodInventoryTest {
     /**
      * 호출자를 받지 않아도 되는 공개 메서드와 그 이유. 여기 있는 메서드는 권한을 확인하지 않으므로
      * 컨트롤러가 요청에서 받은 id를 그대로 넘겨 부르면 안 된다. 줄을 더할 때는 security 검토를 받는다.
-     * {@code Map.of}가 10쌍까지라 둘로 나눠 합친다.
+     * {@code Map.of}가 10쌍까지라 나눠 합친다.
      */
     static final Map<String, String> NO_ACTOR_ALLOWED = Stream.of(Map.of(
             "UserService.checkPassword",
@@ -85,7 +85,27 @@ class ServiceMethodInventoryTest {
             "TransactionCategoryUsage.countTransactions",
             "카테고리 삭제용 포트(CategoryUsage) 구현. CategoryService가 구성원과 장부의 카테고리인지 확인한 뒤에 부른다",
             "RequiredDbSettings.postProcessAfterInitialization",
-            "기동할 때 스프링이 부르는 BeanPostProcessor. DB 접속 변수가 있는지만 보고 장부 데이터를 다루지 않는다"))
+            "기동할 때 스프링이 부르는 BeanPostProcessor. DB 접속 변수가 있는지만 보고 장부 데이터를 다루지 않는다"),
+            Map.of(
+            "LedgerPurge.purge",
+            "탈퇴 영구 삭제(#506)가 장부 한 개를 통째로 지운다. 호출자(WithdrawnUsers)가 같은 트랜잭션에서 사용자 행과 장부 "
+                    + "행을 잠그고 그 사용자 혼자 쓰는 장부인지 확인한 뒤에 부른다",
+            "TransactionLedgerPurge.purge",
+            "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "AccountLedgerPurge.purge",
+            "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "CategoryLedgerPurge.purge",
+            "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "WithdrawnUsers.due",
+            "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
+            "WithdrawnUsers.lockDue",
+            "탈퇴 영구 삭제(#506)가 계정마다 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본다. 혼자 쓰는 장부만 있을 때만 "
+                    + "user 밖에서 만들 수 없는 결과를 준다",
+            "WithdrawnUsers.deleteLedgers",
+            "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
+                    + "없다",
+            "WithdrawnUsers.delete",
+            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
