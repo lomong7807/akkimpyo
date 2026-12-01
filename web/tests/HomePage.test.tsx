@@ -33,6 +33,7 @@ import { readWebFile } from './support/webFile'
 
 const CSS = 'src/features/home/Home.module.css'
 const CARD_CSS = 'src/components/Card.module.css'
+const HERO_CSS = 'src/components/HeroAmount.module.css'
 const LIST_CSS = 'src/features/transactions/TransactionList.module.css'
 const failed = '불러오지 못했어요.'
 const later = '잠시 후 다시 시도해 주세요.'
@@ -336,6 +337,17 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(styleOf(difference).color).toBe('var(--color-text)')
   })
 
+  it('지출의 값 칸(dd)이 곧 큰 숫자 칸이고 그 사이에 문단(p)이 끼지 않는다(화면 읽기에 정의 값이 금액 하나로 들린다)', async () => {
+    putTransactions()
+    list.totals.set('2026-11', { income: 3245000, expense: 1052500 })
+    await openHome()
+    const spending = valueOf(totalsRegion(), '지출')
+    expect(spending.tagName).toBe('DD')
+    expect(spending.querySelector('p')).toBeNull()
+    expect(styleOf(spending).font).toBe('var(--text-hero)')
+    expect(shownText(spending)).toBe('1,052,500원')
+  })
+
   it('지출이 수입보다 크면 차액에 "-"가 붙고, 수입이 0원이면 부호와 강조색 없이 "0원"이다', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 0, expense: 120000 })
@@ -416,18 +428,20 @@ describe('이번 달 합계(F-111, P-205)', () => {
   })
 
   it('큰 숫자를 재지 않고 CSS로 내린다: 한 줄에 들어가면 큰 숫자, 넘치면 작은 짝이 첫 줄을 차지한다', () => {
-    const box = readCssRule(CSS, '.hero')
+    // 규칙은 공통 HeroAmount로 옮겨졌다(#483). 홈 CSS에는 같은 규칙을 두지 않는다
+    expect(readWebFile(CSS)).not.toMatch(/\.hero(Fallback|Strut|Amount)?\b|@container/)
+    const box = readCssRule(HERO_CSS, '.hero')
     expect(box).toContain('display: flex;')
     expect(box).toContain('flex-wrap: wrap;')
     expect(box).toContain('overflow: hidden;')
-    expect(readCssRule(CSS, '.heroAmount')).toContain('height: 0;')
-    expect(readCssRule(CSS, '.heroAmount')).toContain('white-space: nowrap;')
-    expect(readCssRule(CSS, '.heroFallback')).toContain('flex: 1 0 0;')
-    expect(readCssRule(CSS, '.heroFallback')).toContain('container-type: inline-size;')
-    expect(readCssRule(CSS, '.heroFallbackAmount')).toContain('display: none;')
+    expect(readCssRule(HERO_CSS, '.heroAmount')).toContain('height: 0;')
+    expect(readCssRule(HERO_CSS, '.heroAmount')).toContain('white-space: nowrap;')
+    expect(readCssRule(HERO_CSS, '.heroFallback')).toContain('flex: 1 0 0;')
+    expect(readCssRule(HERO_CSS, '.heroFallback')).toContain('container-type: inline-size;')
+    expect(readCssRule(HERO_CSS, '.heroFallbackAmount')).toContain('display: none;')
     // 큰 숫자가 들어간 때의 높이는 받침이 만들고, 작은 숫자로 내리면 받침을 뺀다
-    expect(readCssRule(CSS, '.heroStrut')).toContain('height: 1lh;')
-    expect(readWebFile(CSS)).toMatch(
+    expect(readCssRule(HERO_CSS, '.heroStrut')).toContain('height: 1lh;')
+    expect(readWebFile(HERO_CSS)).toMatch(
       /@container \(width >= 1em\) \{\s*\.heroStrut \{\s*display: none;\s*\}\s*\.heroFallbackAmount \{\s*display: block;/,
     )
   })
@@ -798,19 +812,24 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     recentRegion(),
   ]
 
-  it('한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래가 각각 흰 카드이고 선이 없다', async () => {
+  it('한 줄 입력, 계좌 잔액, 최근 거래는 흰 카드, 이번 달 합계는 강조 바탕 카드(시안 C, guide 2.2, #466)이고 선이 없다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
     for (const card of cards()) {
       expect(card.className).toContain('card')
-      expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
+      expect(styleOf(card).backgroundColor).toBe(
+        card === totalsRegion() ? 'var(--color-accent-weak)' : 'var(--color-surface)',
+      )
       expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
+      expect(styleOf(card).boxShadow).toBe('var(--shadow-card)')
     }
     // 한 줄 입력 카드는 머리가 없다(입력칸 이름이 머리를 대신한다)
     expect(cards()[0].tagName).toBe('DIV')
     expect(cards()[0].querySelector('h2')).toBeNull()
     expect(readWebFile(CSS)).not.toMatch(/border(-top|-bottom)?:/)
+    // 강조 바탕 카드 안에는 --color-border-strong 선을 두지 않는다(대비 3.06 / 2.65, guide 2.2)
+    expect(readWebFile(CSS)).not.toContain('--color-border-strong')
   })
 
   it('휴대폰 배치는 네 카드가 한 줄로 이어지고 카드 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
@@ -936,6 +955,13 @@ describe('불러오는 중', () => {
     expect(bones(recentRegion()).querySelectorAll('[class*="row"]')).toHaveLength(3)
   })
 
+  it('불러오는 중에도 이번 달 합계는 강조 바탕 카드다(다 받았을 때 바탕이 바뀌지 않게, #466)', async () => {
+    await enterHomeWaiting()
+    await screen.findByText('불러오고 있어요.')
+    expect(styleOf(totalsRegion()).backgroundColor).toBe('var(--color-accent-weak)')
+    expect(styleOf(accountsRegion()).backgroundColor).toBe('var(--color-surface)')
+  })
+
   it('최근 거래 뼈대의 날짜 머리도 카드 면 색이다(plan-b 4절)', async () => {
     await enterHomeWaiting()
     await screen.findByText('불러오고 있어요.')
@@ -967,6 +993,8 @@ describe('구역 하나가 실패해도 다른 구역은 보인다', () => {
     expect(within(totalsRegion()).getByText(failed)).toBeTruthy()
     expect(within(totalsRegion()).getByText(later)).toBeTruthy()
     expect(within(totalsRegion()).getByRole('heading', { level: 2 }).textContent).toBe('11월 합계')
+    // 실패해도 강조 바탕 카드는 그대로다(#466)
+    expect(styleOf(totalsRegion()).backgroundColor).toBe('var(--color-accent-weak)')
     expect(within(accountsRegion()).getByRole('link')).toBeTruthy()
     expect(recentRows()).toHaveLength(10)
     list.response = undefined

@@ -4,6 +4,7 @@ import { totalKind } from '../../components/amountDisplay'
 import { Button, ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
+import HeroAmount from '../../components/HeroAmount'
 import Icon from '../../components/Icon'
 import { CaretRight } from '../../components/icons'
 import { holdKeyboard } from '../../components/keyboardBridge'
@@ -223,6 +224,7 @@ interface MonthTotalsProps extends SectionProps {
  * 화면의 그날 합계(보이는 보내지 않음 줄을 더함)와 다른 까닭을 그 자리에서 알린다(designer #234 B). 그 알림만 누를 곳은 없다(#236).
  * 합계가 보이면 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(planner 2026-11-25, #242). 모양은 계좌 잔액과 같고
  * 링크 이름에 머리 줄, 세 값, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
+ * 바탕은 강조 바탕(tone="accent", 시안 C, guide 2.2)이다. 불러오는 중과 실패도 같은 바탕이라 다 받았을 때 바탕이 바뀌지 않는다(designer #466).
  */
 function MonthTotals({ month, label, totals, basis, state, queries, skeletonShown }: MonthTotalsProps) {
   const pending = usePendingTransactions()
@@ -242,6 +244,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     return (
       <Card
         title={label}
+        tone="accent"
         to={monthlyStatsAddressOf(month)}
         label={name}
         action={<HeadAction basis={basis} caret />}
@@ -252,7 +255,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     )
   }
   return (
-    <Card title={label} action={<HeadAction basis={basis} />}>
+    <Card title={label} tone="accent" action={<HeadAction basis={basis} />}>
       {state === 'failed' && <SectionFailure queries={queries} />}
       {state === 'loading' && (
         <SkeletonSpace shown={skeletonShown}>
@@ -266,24 +269,14 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
 /**
  * 지출(큰 숫자), 수입, 차액. 수입이 0원이면 부호와 강조색 없이 "0원"이다(내역의 합계와 같다). 음수인 합계(환불이 더 큰 달)는
  * 본문 글자색과 "-"다(totalKind, #390). 차액은 부호를 늘 붙인다.
- * 큰 숫자는 칸 폭을 넘으면 text-title로 내린다(L-12). 재지 않고 CSS로 고르도록 두 벌을 두고, 작은 짝은 화면 읽기에 숨긴다.
+ * 큰 숫자는 공통 HeroAmount가 지출의 값 칸(dd) 자체로 그린다. 칸 폭을 넘으면 text-title로 내리고(L-12), 작은 짝은 화면 읽기에 숨긴다.
  */
 function Figures({ totals }: { totals: IncomeAndExpense }) {
   return (
     <dl className={styles.summary}>
       <div className={styles.spending}>
         <dt className={styles.figureName}>지출</dt>
-        <dd className={styles.hero}>
-          <span className={styles.heroFallback} aria-hidden="true">
-            <span className={styles.heroStrut} />
-            <span className={styles.heroFallbackAmount}>
-              <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-            </span>
-          </span>
-          <span className={styles.heroAmount}>
-            <Amount kind={totalKind('expense', totals.expense)} value={totals.expense} />
-          </span>
-        </dd>
+        <HeroAmount as="dd" kind={totalKind('expense', totals.expense)} value={totals.expense} />
       </div>
       <div className={styles.figure}>
         <dt className={styles.figureName}>수입</dt>
@@ -309,7 +302,7 @@ function FiguresSkeleton() {
         <div className={styles.skeletonLine}>
           <SkeletonBar kind="name" text="label" />
         </div>
-        <div className={styles.hero}>
+        <div className={`${styles.skeletonLine} ${styles.heroLine}`}>
           <SkeletonBar kind="name" text="hero" />
         </div>
       </div>
