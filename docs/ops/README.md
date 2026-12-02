@@ -29,6 +29,7 @@
 
 - 배포: [`deploy/deploy.md`](../../deploy/deploy.md), [`deploy/bin/deploy`](../../deploy/bin/deploy)(서버의 `akkimpyo-deploy` 명령), [`deploy/systemd/akkimpyo-deploy.service`](../../deploy/systemd/akkimpyo-deploy.service)
 - 메타데이터 차단: [`deploy/bin/block-metadata`](../../deploy/bin/block-metadata), [`deploy/systemd/akkimpyo-block-metadata.service`](../../deploy/systemd/akkimpyo-block-metadata.service)
+- 컨테이너 로그 정리: [`deploy/bin/trim-container-logs`](../../deploy/bin/trim-container-logs), [`deploy/systemd/akkimpyo-trim-logs.timer`](../../deploy/systemd/akkimpyo-trim-logs.timer)
 - 백업: [`deploy/backup.md`](../../deploy/backup.md), [`docs/db/backup-restore.md`](../db/backup-restore.md), [`docs/db/restore-runbook.md`](../db/restore-runbook.md)
 - 결정: [ADR 005](../adr/005-deployment-topology.md)(배포 구성), [ADR 008](../adr/008-backup-restore.md)(백업·복원), [`docs/db/migration-standards.md`](../db/migration-standards.md)
 

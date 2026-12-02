@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 배포 스크립트(deploy/bin/deploy)와 systemd 단위를 로컬 Docker로 시험한다(#52). Docker만 있으면 된다.
+# 컨테이너 로그 정리 스크립트(deploy/bin/trim-container-logs)도 여기서 시험한다.
 # 운영 compose(deploy/compose.yaml), 운영 서버, GitHub, ghcr.io에 접속하지 않는다. 레포는 시험 안의 git 저장소로,
 # 레지스트리는 시험 안에서 띄운 것(호스트 네트워크의 127.0.0.1만)으로, 텔레그램과 백업은 가짜로 대신한다.
 # 이 실행이 만든 컨테이너, 볼륨, 네트워크, 이미지만 지운다(이름이나 라벨에 akkimpyo-test-deploy-<번호>가 붙는다).
@@ -19,11 +20,13 @@ cleanup() {
 trap cleanup EXIT
 
 docker build --quiet --tag "$runner" --file "$repo/deploy/tests/deploy-Dockerfile" "$repo/deploy/tests" >/dev/null
+# 컨테이너 로그 정리(trim-container-logs) 시험이 Docker의 로그 파일을 직접 덮어쓴다. 데몬과 같은 경로로 붙인다.
+logs=$(docker info --format '{{.DockerRootDir}}')/containers
 
 # 레포를 붙이지(bind mount) 않고 deploy 폴더만 표준 입력으로 넘긴다. 시험이 만드는 compose와 컨테이너는 호스트 경로를 쓰지 않는다.
 COPYFILE_DISABLE=1 tar -C "$repo" -cf - deploy |
   docker run --rm -i --init --name "$id-suite" \
-    --volume /var/run/docker.sock:/var/run/docker.sock \
+    --volume /var/run/docker.sock:/var/run/docker.sock --volume "$logs:$logs" \
     --env "TEST_ID=$id" --env REPO=/repo \
     "$runner" bash -c 'mkdir /repo && tar --no-same-owner --warning=no-unknown-keyword -xf - -C /repo &&
       exec /repo/deploy/tests/deploy-suite </dev/null'
