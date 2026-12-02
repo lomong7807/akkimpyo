@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>쓰기는 장부 행을 잠근 뒤에 한다({@link LedgerRepository#lockById}). 그래서 같은 장부의 이벤트 쓰기는 한 번에 하나이고,
  * 겹침 확인과 저장 사이에 다른 이벤트가 끼어들지 않는다. 고치기·지우기가 서로의 대상 행을 그사이 지우는 일도 없다.
  *
- * <p>목록은 구성원 전체, 쓰기는 편집 이상이다(ADR 009). 보기 전용(#11)은 아직 없어 지금은 둘 다 구성원 확인이다.
+ * <p>목록은 구성원 전체, 쓰기는 편집 이상이다(ADR 009 결정 2). 역할은 장부 경로의 인터셉터가 기본 규칙으로 보고(#11),
+ * 여기서는 다른 서비스와 같이 구성원만 다시 확인한다.
  */
 @Service
 public class EventService {
