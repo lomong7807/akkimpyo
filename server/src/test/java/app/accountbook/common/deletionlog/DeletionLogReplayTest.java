@@ -115,8 +115,7 @@ class DeletionLogReplayTest {
         assertThat(requestedAt(cancelled)).isNull();
         assertThat(requestedAt(again)).isEqualTo(Timestamp.from(at(3)));
         assertThat(output()).contains("WITHDRAWAL_CANCEL 2건", cancelled.getId().toString(),
-                "deletion-log-2026-11-01.log 6번째 줄: 앞에 나온 줄과 같음",
-                "deletion-log-2026-11-03.log 1번째 줄: 파일 날짜와 줄의 시각이 맞지 않음");
+                "2026-11-01.log 6번째 줄: 앞에 나온 줄과 같음", "2026-11-03.log 1번째 줄: 파일 날짜와 줄의 시각이 맞지 않음");
     }
 
     @ParameterizedTest
@@ -173,7 +172,7 @@ class DeletionLogReplayTest {
             assertThat(command.run(List.of(), null, out)).as("백업 시각이 없으면 시작하지 않는다").isEqualTo(2);
             assertThat(command.run(List.of("--since=" + SINCE), null, out)).as("적용할 줄이 없으면 묻지 않는다").isZero();
         }
-        assertThat(output()).contains("쓰는 법", "삭제 기록 0줄");
+        assertThat(output()).contains("쓰는 법", "백업 시작 1시간 전", "삭제 기록 0줄");
         assertThat(server.containsBean(SCHEDULER)).as("웹 서버로 뜨면 정리 작업을 예약한다").isTrue();
     }
 

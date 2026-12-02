@@ -54,6 +54,7 @@ public class DeletionLogReplay {
         if (since == null || !settings.enabled()) {
             out.println("쓰는 법: " + COMMAND + " " + SINCE + "<백업 시작 시각, 예: 2026-12-01T03:00:00+09:00>. 서버와 같은 "
                     + DeletionLogSettings.ENABLED + ", " + DeletionLogSettings.KEY + ", " + DeletionLogSettings.DIR + "를 준다");
+            out.println("줄의 시각은 커밋 전에 잡혀 백업 시작 즈음의 삭제가 빠질 수 있다. " + SINCE + "는 백업 시작 1시간 전으로 준다(#657)");
             return 2;
         }
         List<String> problems = new ArrayList<>();
