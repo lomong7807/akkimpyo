@@ -106,6 +106,8 @@ describe('로그인·가입 뒤', () => {
 
     await opened.user.click(screen.getByRole('button', { name: '다음' }))
     await opened.user.click(await screen.findByRole('button', { name: '건너뛰기' }))
+    // 소유자라 셋째 장(초대)을 거쳐 마친다(C-02 (13), #714)
+    await opened.user.click(await screen.findByRole('link', { name: '나중에' }))
     await home()
     expect(address(opened)).toBe('/home')
     expect(dom.sawText(secret)).toBe(false)

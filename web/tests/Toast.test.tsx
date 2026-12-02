@@ -91,9 +91,10 @@ describe('토스트의 자리', () => {
     expect(own).toBeGreaterThan(zIndexOf('src/app/TabBar.module.css', '.tabBar'))
   })
 
-  it('휴대폰 배치는 하단 탭이나 아래 안전 영역의 16px 위이고 좌우 16px을 뺀 폭이다', () => {
+  it('휴대폰 배치는 맨 아래 고정 영역이나 하단 탭이나 아래 안전 영역의 16px 위이고 좌우 16px을 뺀 폭이다', () => {
+    // 맨 아래 고정 영역(버튼, 글자 링크)의 윗선은 그 화면이 알린다(components/toastAbove, designer 결정 2026-12-02 #714)
     expect(readCssRule(CSS, '.region')).toContain(
-      'bottom: calc(var(--toast-offset, env(safe-area-inset-bottom)) + var(--space-16))',
+      'bottom: calc(var(--toast-above, var(--toast-offset, env(safe-area-inset-bottom))) + var(--space-16))',
     )
     expect(readCssRule(CSS, '.region')).toContain(
       'padding-inline: max(var(--space-16), env(safe-area-inset-left)) max(var(--space-16), env(safe-area-inset-right))',
@@ -116,10 +117,12 @@ describe('토스트의 자리', () => {
     expect(getComputedStyle(region()).justifyContent).toBe('center')
   })
 
-  it('넓은 화면은 사이드바 옆 내용 영역의 가운데이고 아래에서 24px이다', () => {
+  it('넓은 화면은 사이드바 옆 내용 영역의 가운데이고 아래에서 24px이다. 맨 아래 고정 영역이 알린 윗선은 쓰지 않는다', () => {
     renderToasts()
     setViewportWidth(1280)
+    document.documentElement.style.setProperty('--toast-above', '124px')
     expect(getComputedStyle(region()).bottom).toBe('calc(var(--space-24) + env(safe-area-inset-bottom))')
+    document.documentElement.style.removeProperty('--toast-above')
     expect(readCssRule(CSS, '.region')).toContain('inset-inline: var(--toast-start, 0) 0')
     expect(readWebFile(LAYOUT_CSS)).toContain('--toast-start: var(--width-sidebar)')
   })
@@ -776,7 +779,7 @@ describe('되돌리기가 있는 토스트', () => {
       const router = open()
       await act(() => router.navigate('/new'))
       setViewportWidth(width)
-      expect(getComputedStyle(region()).bottom).toBe('calc(var(--toast-above-form, 0px) + var(--space-16))')
+      expect(getComputedStyle(region()).bottom).toBe('calc(var(--toast-above, 0px) + var(--space-16))')
     })
 
     it('되돌리기가 없는 토스트는 그대로 바로 걷는다', async () => {

@@ -18,6 +18,7 @@ const firstAccountTexts: AccountFieldTexts = {
 }
 
 interface FirstAccountStepProps {
+  steps: 2 | 3
   heading: Ref<HTMLHeadingElement>
   account: FirstAccount
 }
@@ -27,7 +28,7 @@ interface FirstAccountStepProps {
  * 있어요"를 보인다(띠가 없는 화면, 00-common 4.3). 칸에는 계속 쓸 수 있다. 요청 중에 끊기면 그 줄 대신 "연결이 끊겨 계좌를
  * 만들지 못했어요."와 "다시 시도"(연결이 없는 동안 비활성)다.
  */
-export default function FirstAccountStep({ heading, account }: FirstAccountStepProps) {
+export default function FirstAccountStep({ steps, heading, account }: FirstAccountStepProps) {
   const { form, busy, online, sender, failure, create, skip, retry } = account
   const skipNoteId = useId()
   // 로그인이 풀리면 쓰던 값을 이 기기에 남기고, 같은 계정으로 이 장에 돌아오면 채운다(00-common 4.1, #234 C2)
@@ -39,6 +40,7 @@ export default function FirstAccountStep({ heading, account }: FirstAccountStepP
   return (
     <WelcomeStep
       step={2}
+      steps={steps}
       title="첫 계좌를 만들어 주세요"
       heading={heading}
       onSubmit={create}

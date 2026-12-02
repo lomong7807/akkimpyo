@@ -578,7 +578,7 @@ describe('남은 토스트의 자리', () => {
     }
   }
 
-  const offset = () => document.documentElement.style.getPropertyValue('--toast-above-form')
+  const offset = () => document.documentElement.style.getPropertyValue('--toast-above')
   const bottomArea = () => screen.getByRole('button', { name: '저장' }).parentElement!
 
   it('저장 자리의 높이를 알린다. 화면이 올라오는 움직임과 상관없다', () => {
