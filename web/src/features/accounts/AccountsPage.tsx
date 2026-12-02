@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import Amount from '../../components/Amount'
-import AmountRow, { AmountRowButton, AmountRowLink } from '../../components/AmountRow'
+import AmountRow from '../../components/AmountRow'
+import { AmountRowButton, AmountRowLink } from '../../components/AmountRowPress'
 import { amountText } from '../../components/amountDisplay'
 import EmptyState from '../../components/EmptyState'
 import { CaretDown, CaretUp } from '../../components/icons'
@@ -10,6 +11,7 @@ import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
+import { canEdit } from '../me/me'
 import { useKeptCopy } from '../me/ledgerCopy'
 import { parseAccounts, type Account } from './accounts'
 import { accountSumsOf, type AccountGroupSum } from './accountSums'
@@ -50,6 +52,9 @@ function Accounts() {
  */
 function AccountList({ accounts, basis }: { accounts: Account[]; basis: number | undefined }) {
   const sums = accountSumsOf(accounts)
+  const editable = canEdit(useCurrentLedger())
+  // 보기 전용에게는 버튼 없이 글만 보인다(G-01 데이터 없음)
+  if (accounts.length === 0 && !editable) return <EmptyState description="아직 계좌가 없어요" />
   if (accounts.length === 0) {
     return (
       <EmptyState description="계좌가 없어요. 계좌를 추가하면 잔액을 한눈에 볼 수 있어요.">
@@ -129,10 +134,22 @@ function AccountRows({ accounts, labelledBy, ...list }: { accounts: Account[]; l
     <ul role="list" aria-labelledby={labelledBy} className={styles.list} {...list}>
       {accounts.map((account) => (
         <li key={account.id}>
-          <AccountLink account={account} />
+          <AccountRow account={account} />
         </li>
       ))}
     </ul>
+  )
+}
+
+/** 계좌 줄(4). 보기 전용은 수정할 수 없으므로 누를 수 없는 줄이다. 계좌 상세(G-03)가 들어오면 상세로 가는 줄이 된다 */
+function AccountRow({ account }: { account: Account }) {
+  if (canEdit(useCurrentLedger())) return <AccountLink account={account} />
+  return (
+    <AmountRow
+      className={`${styles.row} ${styles.account}`}
+      name={account.name}
+      amount={<Balance value={account.balance} />}
+    />
   )
 }
 

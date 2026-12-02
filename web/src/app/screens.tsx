@@ -4,6 +4,7 @@ import { MainScreen, mainScreen, SubScreen } from '../components/Screen'
 import AccountFieldsSkeleton from '../features/accounts/AccountFieldsSkeleton'
 import AccountsSkeleton from '../features/accounts/AccountsSkeleton'
 import AddAccountLink from '../features/accounts/AddAccountLink'
+import EventsSkeleton from '../features/events/EventsSkeleton'
 import { CategoriesScreenSkeleton } from '../features/categories/CategoriesSkeleton'
 import { MonthlyStatsShell } from '../features/stats/MonthlyStatsSkeleton'
 import CalendarSkeleton from '../features/transactions/CalendarSkeleton'
@@ -143,6 +144,20 @@ export const monthlyStatsScreen = lazyScreen(() => import('../features/stats/Mon
   Placeholder: MonthlyStatsShell,
 })
 
+/** F-01 이벤트 목록(#629) */
+export const eventsScreen = lazyScreen(() => import('../features/events/EventsPage'), {
+  Frame: mainScreen('이벤트'),
+  Placeholder: EventsSkeleton,
+  headingLevel: 2,
+})
+
+/** F-03 이벤트 상세. 제목은 이벤트 이름이라 받는 동안의 틀은 "이벤트"다 */
+export const eventDetailScreen = lazyScreen(() => import('../features/events/EventDetailPage'), {
+  Frame: subScreen('이벤트', '/events'),
+  Placeholder: EventsSkeleton,
+  headingLevel: 2,
+})
+
 export const moreScreen = lazyScreen(() => import('./MoreRoute'), { Frame: mainScreen('더보기'), Placeholder: Loading })
 
 export const notFoundScreen = lazyScreen(() => import('../features/not-found/NotFoundPage'), {
@@ -188,3 +203,10 @@ export const newPasswordScreen = lazyScreen(() => import('./NewPasswordRoute'), 
  * 갱신의 답을 기다리지 않고 미리 받는다.
  */
 export const loginScreen = lazyScreen(() => import('./LoginRoute'), { Frame: NoFrame, Placeholder: Loading })
+
+/** F-02 이벤트 만들기(#629). 닫으면 이벤트 목록으로 간다 */
+export const eventNewScreen = lazyScreen(() => import('../features/events/EventAddPage'), {
+  Frame: fullScreenForm('이벤트 만들기', '/events'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})

@@ -1,0 +1,53 @@
+/*
+ * 시작·종료 일시(F-02 (3)(4)). 이름 하나 아래 날짜와 시각을 3:2로 나란히 둔다. 기준 폭은 칸 높이의 3배와 2배라 글자를 키우면
+ * 함께 커지고, 한 줄에 안 들어가면(글자 200%) 시각이 다음 줄로 간다
+ */
+.dateTime {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.groupLabel {
+  font: var(--text-label);
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.date {
+  flex: 3 1 calc(3 * var(--size-field));
+  min-width: 0;
+}
+
+.time {
+  flex: 2 1 calc(2 * var(--size-field));
+  min-width: 0;
+}
+
+/* 시작과 종료가 모두 맞을 때의 일수 `6일`(P-408) */
+.days {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}
+
+/* 겹침 안내(F-02 (11)). 저장 버튼 바로 위의 위험색 글자 */
+.overlap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-8);
+  color: var(--color-danger);
+  font: var(--text-caption);
+}
+
+.overlap p,
+.overlap ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -1,5 +1,6 @@
 package app.accountbook.user;
 
+import app.accountbook.ledger.LedgerInviteRepository;
 import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.ledger.LedgerPurge;
 import app.accountbook.ledger.WithdrawnMemberTraces;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
 /**
  * 탈퇴 유예가 끝난 계정의 영구 삭제(#506, F-020, P-110)에서 user가 맡는 부분. 예약 작업(auth의 WithdrawalPurge)이 계정마다
  * 트랜잭션 하나를 열고 {@link #lockDue}, {@link #deleteLedgers}, {@link #leaveSharedLedgers}(#109), refresh·재설정 토큰 행
- * 삭제, {@link #delete}(동의 기록, 지난 구성원 기록과 사용자 행) 순으로 부른다.
+ * 삭제, {@link #delete}(동의 기록, 지난 구성원 기록, 만든 초대와 사용자 행) 순으로 부른다.
  * 트랜잭션을 열지 않고 부른 쪽의 트랜잭션에 참여한다.
  */
 @Component
@@ -31,14 +32,17 @@ public class WithdrawnUsers {
     private final UserConsents consents;
     private final WithdrawnMembers withdrawnMembers;
     private final LedgerMemberRepository memberRepository;
+    private final LedgerInviteRepository inviteRepository;
 
     WithdrawnUsers(UserRepository userRepository, LedgerPurge ledgerPurge, UserConsents consents,
-                   WithdrawnMembers withdrawnMembers, LedgerMemberRepository memberRepository) {
+                   WithdrawnMembers withdrawnMembers, LedgerMemberRepository memberRepository,
+                   LedgerInviteRepository inviteRepository) {
         this.userRepository = userRepository;
         this.ledgerPurge = ledgerPurge;
         this.consents = consents;
         this.withdrawnMembers = withdrawnMembers;
         this.memberRepository = memberRepository;
+        this.inviteRepository = inviteRepository;
     }
 
     public boolean exists(UUID userId) {
@@ -104,13 +108,15 @@ public class WithdrawnUsers {
     }
 
     /**
-     * 사용자의 동의 기록(#504)과 다른 장부에 남은 그 사람의 지난 구성원 기록(#612, 계약 6절 2번)을 지우고 사용자 행을 지운다.
-     * 처리방침상 동의 기록은 탈퇴 때 지운다. 그 사용자를 가리키는 다른 행(장부 구성원, refresh 계열, 재설정 토큰)을 먼저 지운
-     * 뒤에 부른다. 지난 구성원 기록은 {@link #leaveSharedLedgers}가 값을 비운 뒤에 지운다(ADR 007 결정 5).
+     * 사용자의 동의 기록(#504), 다른 장부에 남은 그 사람의 지난 구성원 기록(#612, 계약 6절 2번)과 그 사람이 만든 초대(#616,
+     * 소유권을 넘긴 장부에 끝난 채 남은 것)를 지우고 사용자 행을 지운다. 처리방침상 동의 기록은 탈퇴 때 지운다. 그 사용자를
+     * 가리키는 다른 행(장부 구성원, refresh 계열, 재설정 토큰)을 먼저 지운 뒤에 부른다. 지난 구성원 기록은
+     * {@link #leaveSharedLedgers}가 값을 비운 뒤에 지운다(ADR 007 결정 5).
      */
     public void delete(DueWithdrawal due) {
         consents.deleteOf(due.userId());
         memberRepository.deletePastOfUser(due.userId());
+        inviteRepository.deleteCreatedBy(due.userId());
         if (userRepository.deleteWithdrawn(due.userId()) != 1) {
             throw new IllegalStateException("withdrawn user not found: " + due.userId());
         }

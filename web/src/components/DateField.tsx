@@ -1,5 +1,5 @@
 import { useId, type Ref } from 'react'
-import { formatDate, today } from '../lib/calendarDate'
+import { formatDate, today, type DateRange } from '../lib/calendarDate'
 import Calendar from './Calendar'
 import Field, { type FieldLabels } from './Field'
 import FieldPopup from './FieldPopup'
@@ -15,10 +15,12 @@ interface DateFieldProps extends FieldLabels {
   /** 눌러도 열리지 않는다. */
   readOnly?: boolean
   ref?: Ref<HTMLButtonElement>
+  /** 달력에서 고를 수 있는 날짜. 없으면 달력의 기본 범위다 */
+  range?: (today: string) => DateRange
 }
 
 /** 날짜 칸(화면설계서 00-common 5.8). 휴대폰 배치는 바닥 시트, 넓은 화면은 칸 아래 판에 달력을 연다. */
-export default function DateField({ value, onChange, readOnly = false, ref, ...labels }: DateFieldProps) {
+export default function DateField({ value, onChange, readOnly = false, ref, range, ...labels }: DateFieldProps) {
   const valueId = useId()
   const popup = useFieldPopup()
 
@@ -51,7 +53,7 @@ export default function DateField({ value, onChange, readOnly = false, ref, ...l
         )}
       </Field>
       <FieldPopup popup={popup} title={labels.label} kind="calendar">
-        <Calendar value={value} focusVisible={popup.opened?.focusVisible ?? false} onSelect={select} />
+        <Calendar value={value} focusVisible={popup.opened?.focusVisible ?? false} onSelect={select} range={range} />
       </FieldPopup>
     </>
   )

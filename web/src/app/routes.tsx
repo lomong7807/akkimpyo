@@ -1,19 +1,31 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { MainScreen } from '../components/Screen'
 import HomePage from '../features/home/HomePage'
+import AccountsLayout from './AccountsLayout'
 import ClearStaleCaret from './ClearStaleCaret'
 import LedgerLayout from './LedgerLayout'
 import LegalArea, { LegalLayout } from './LegalArea'
 import ListDetailLayout from './ListDetailLayout'
-import { accountsItem, categoriesItem, exportItem, homeItem, moreItem, statsItem, transactionsItem } from './navigation'
+import {
+  accountsItem,
+  categoriesItem,
+  eventsItem,
+  exportItem,
+  homeItem,
+  moreItem,
+  statsItem,
+  transactionsItem,
+} from './navigation'
 import PlainLayout from './PlainLayout'
 import ResetLinkAddress from './ResetLinkAddress'
 import ScreenError from './ScreenError'
 import {
   accountAddScreen,
   accountEditScreen,
-  accountsScreen,
   categoriesScreen,
+  eventDetailScreen,
+  eventNewScreen,
+  eventsScreen,
   exportScreen,
   loginScreen,
   monthlyStatsScreen,
@@ -124,19 +136,19 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: '/home', element: <HomePage />, handle: { navigationItem: homeItem } },
                   { path: '/more', element: <moreScreen.Screen />, handle: { navigationItem: moreItem } },
-                  // 넓은 화면은 오른쪽 칸이 있는 두 칸이다(G-01 넓은 화면, #244). 1B 동안 계좌 줄은 누를 수 없어 안내만 보인다(#82)
+                  // 넓은 화면은 오른쪽 칸이 있는 두 칸이다(G-01 넓은 화면, #244). 보기 전용은 목록 한 칸이다(AccountsLayout)
                   // 목록에서 연 계좌 추가(G-02)는 넓은 화면에서 오른쪽 칸이다(G-02 넓은 화면, #244)
                   {
                     path: '/accounts',
-                    element: <ListDetailLayout list={<accountsScreen.Screen />} empty="계좌를 고르면 여기에 자세히 보여요" />,
+                    element: <AccountsLayout />,
                     handle: { navigationItem: accountsItem },
-                    children: [{ path: 'new', element: <accountAddScreen.Screen />, handle: { fullScreen: true } }],
+                    children: [{ path: 'new', element: <accountAddScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
                   },
                   // 1B 임시: 넓은 화면에서도 G-01 오른쪽 칸이 아닌 한 칸이다(#244)
                   {
                     path: '/accounts/:id/edit',
                     element: <accountEditScreen.Screen />,
-                    handle: { navigationItem: accountsItem, fullScreen: true },
+                    handle: { navigationItem: accountsItem, fullScreen: true, editOnly: true },
                   },
                   { path: '/categories', element: <categoriesScreen.Screen />, handle: { navigationItem: categoriesItem } },
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
@@ -147,7 +159,7 @@ export const routes: RouteObject[] = [
                   {
                     path: '/pending',
                     element: <ListDetailLayout list={<pendingScreen.Screen />} />,
-                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } }],
+                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
                   },
                   // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
                   { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
@@ -163,11 +175,15 @@ export const routes: RouteObject[] = [
                     // 입력·수정 동안 사이드바는 그것을 연 화면을 고른 것으로 보인다(#415)
                     children: [
                       { path: ':id', element: <transactionDetailScreen.Screen /> },
-                      { path: 'new', element: <transactionNewScreen.Screen />, handle: { fullScreen: true, followsOpener: true } },
+                      {
+                        path: 'new',
+                        element: <transactionNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
                       {
                         path: ':id/edit',
                         element: <transactionEditScreen.Screen />,
-                        handle: { fullScreen: true, followsOpener: true },
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
                       },
                     ],
                   },
@@ -182,6 +198,16 @@ export const routes: RouteObject[] = [
                     path: '/stats/monthly',
                     element: <monthlyStatsScreen.Screen />,
                     handle: { navigationItem: statsItem },
+                  },
+                  // F-01(#629). 넓은 화면은 왼쪽 목록, 오른쪽 상세(F-03)의 두 칸이고 주소로 상세에 들어와도 두 칸이다(2026-11-20 설계자 결정)
+                  {
+                    path: '/events',
+                    element: <ListDetailLayout list={<eventsScreen.Screen />} empty="이벤트를 고르면 여기에 자세히 보여요" />,
+                    handle: { navigationItem: eventsItem },
+                    children: [
+          { path: 'new', element: <eventNewScreen.Screen />, handle: { fullScreen: true, followsOpener: true } },
+          { path: ':id', element: <eventDetailScreen.Screen /> },
+        ],
                   },
                   { path: '*', element: <notFoundScreen.Screen /> },
                 ],

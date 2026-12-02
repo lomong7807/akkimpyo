@@ -13,7 +13,8 @@ import styles from './Sidebar.module.css'
 interface SidebarProps {
   items: Navigation['sidebar']
   current?: NavigationItem
-  ledgerName?: string
+  /** 장부 전환기(B-02). 맨 위에 둔다 */
+  ledger?: ReactNode
   /** "거래 입력" 버튼이 여는 곳. 없으면(보기 전용) 버튼을 두지 않는다. */
   quickEntry?: NavigationItem
   /** 넓은 화면 두 칸 화면의 목록에서 누른 "거래 입력"이라 목록 옆 오른쪽 칸에 연다(00-common 5.5, #244) */
@@ -30,7 +31,7 @@ const WITHDRAWAL = '/settings/withdrawal'
 export default function Sidebar({
   items,
   current,
-  ledgerName,
+  ledger,
   quickEntry,
   quickEntryInPane = false,
   onLogout,
@@ -39,7 +40,7 @@ export default function Sidebar({
   const { pathname } = useLocation()
   return (
     <div className={styles.sidebar}>
-      {ledgerName && <p className={styles.ledgerName}>{ledgerName}</p>}
+      {ledger && <div className={styles.ledger}>{ledger}</div>}
       {/* 장부 이름 아래 전체 폭의 주 버튼(B-03 (4-1), owner 결정 10). 화면이 아니라 여는 버튼이라 강조하지 않는다 */}
       {quickEntry && (
         <div className={styles.quickEntry}>

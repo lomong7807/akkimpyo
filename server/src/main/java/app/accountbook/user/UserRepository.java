@@ -50,6 +50,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u from User u join LedgerMember m on m.userId = u.id where m.ledgerId = :ledgerId")
     List<User> findMembersOf(UUID ledgerId);
 
+    /**
+     * 장부 구성원 목록(#613). {@code actorId}가 그 장부의 구성원일 때만 행이 있다(아니면 빈 목록). 이메일은 {@code actorId}가
+     * 소유자일 때만 채운다. 소유자가 맨 위, 나머지는 들어온 순서이고 같은 시각이면 사용자 id 순이다(F-809). 조회 한 번이다.
+     */
+    @Query("""
+            select new app.accountbook.user.LedgerMemberProfile(u.id, u.displayName, m.role,
+                   case when me.role = app.accountbook.ledger.LedgerRole.OWNER then u.email else null end, m.createdAt)
+              from LedgerMember me join LedgerMember m on m.ledgerId = me.ledgerId join User u on u.id = m.userId
+             where me.ledgerId = :ledgerId and me.userId = :actorId
+             order by case when m.role = app.accountbook.ledger.LedgerRole.OWNER then 0 else 1 end, m.createdAt, m.userId
+            """)
+    List<LedgerMemberProfile> findMemberProfiles(@Param("actorId") UUID actorId, @Param("ledgerId") UUID ledgerId);
+
     /** 있고 탈퇴 유예 중이 아닌 사용자인가(#502). 칸이 엔터티에 없어 값으로 본다. */
     @Query(value = "select exists (select 1 from users where id = :id and withdrawal_last_day is null)",
             nativeQuery = true)

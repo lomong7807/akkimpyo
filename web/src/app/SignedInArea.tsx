@@ -7,9 +7,11 @@ import { forgetLedgerCopies } from '../device/copies'
 import { onPendingChanged } from '../device/pendingQueue'
 import { onSyncedChanged } from '../device/syncedAt'
 import { useToast } from '../components/ToastContext'
+import { createDenialStore, DenialContext } from '../features/access/denial'
 import { parseAccounts } from '../features/accounts/accounts'
 import { parseCategories } from '../features/categories/categories'
 import LoadFailureHere from '../features/connection/LoadFailureHere'
+import { pickLedger, useChosenLedgers } from '../features/me/chosenLedger'
 import { CurrentLedgerContext } from '../features/me/CurrentLedgerContext'
 import { deviceKey } from '../features/me/deviceKey'
 import { useLedgerCopy } from '../features/me/ledgerCopy'
@@ -49,7 +51,7 @@ export default function SignedInArea() {
  */
 function SessionData({ children }: { children: ReactNode }) {
   const { resumed, status } = useSession().session
-  const [queryClient] = useState(createSessionQueryClient)
+  const [{ queryClient, denials }] = useState(createSessionQueryClient)
   // 비우면 진행 중인 요청의 결과도 버린다. 한 줄 입력이 거래 입력에 넘기던 글과 값도 버린다(security #233)
   useEffect(
     () => () => {
@@ -83,7 +85,11 @@ function SessionData({ children }: { children: ReactNode }) {
       void queryClient.refetchQueries({ type: 'active' }, { cancelRefetch: false })
     }
   }, [status, queryClient])
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  return (
+    <QueryClientProvider client={queryClient}>
+      <DenialContext value={denials}>{children}</DenialContext>
+    </QueryClientProvider>
+  )
 }
 
 function Gate() {
@@ -93,8 +99,11 @@ function Gate() {
   const me = useMe({ enabled: signedIn })
   // 확인하지 못한 로그인은 그 사용자의 내 정보 사본으로 공통 틀을 그린다. 확인된 뒤에도 서버의 값이 올 때까지 이어 쓴다(#234)
   const meCopy = useMeCopy(session.deviceUser)
-  // 1단계에는 장부가 하나다
-  const ledger = (me.data ?? meCopy.data ?? undefined)?.ledgers[0]
+  // 이 기기에서 고른 장부를 읽은 뒤에 현재 장부를 정한다. 다른 장부의 화면을 먼저 받지 않는다
+  const user = sessionUserId()
+  const chosen = useChosenLedgers(user).data ?? (user === undefined ? [] : undefined)
+  const ledgers = (me.data ?? meCopy.data ?? undefined)?.ledgers
+  const ledger = ledgers && chosen && pickLedger(ledgers, chosen)
   const copyMissing = session.status === 'unconfirmed' && (meCopy.isError || meCopy.data === null)
   // 새 거래 입력이 쓸 계좌·카테고리 사본을 미리 읽는다. 확인하지 못한 로그인은 읽을 때까지 기다려 입력이 뼈대 없이 열린다
   const accountsCopy = useLedgerCopy(ledger?.id, 'accounts', parseAccounts)
@@ -198,10 +207,21 @@ function WithdrawalCancelledNotice() {
   return null
 }
 
-/** 로그인 한 번 동안의 캐시. 장부를 볼 수 없게 된 조회가 오면 그 장부의 사본을 지운다. */
-function createSessionQueryClient(): QueryClient {
-  const client = createQueryClient({ onLedgerGone: (ledgerId) => forgetLedger(client, ledgerId) })
-  return client
+/**
+ * 로그인 한 번 동안의 캐시. 장부를 볼 수 없게 된 조회가 오면 그 장부의 사본을 지운다.
+ * 접근 권한 없음(N-02)으로 거부되면 공통 틀이 화면 대신 N-02를 보이게 적어 둔다. 권한이 모자란 동작이면 바뀐 역할로
+ * 버튼을 다시 그리도록 내 정보를 다시 받는다(N-02 (4)). 장부를 볼 수 없으면 "다른 장부로 가기"를 누를 때 다시 받는다.
+ */
+function createSessionQueryClient() {
+  const denials = createDenialStore()
+  const queryClient: QueryClient = createQueryClient({
+    onLedgerGone: (ledgerId) => forgetLedger(queryClient, ledgerId),
+    onDenied(denial) {
+      denials.set(denial)
+      if (denial === 'action') void queryClient.invalidateQueries({ queryKey: ['me'] })
+    },
+  })
+  return { queryClient, denials }
 }
 
 /** 장부를 볼 수 없게 됐으면 그 장부의 기기 사본을 지운다(security Q4). 읽은 사본도 캐시에서 버린다. */

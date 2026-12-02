@@ -55,9 +55,12 @@ export function wallTimeNow(): WallTime {
   return wallTimeOf(clock.now())
 }
 
-/** 시각(밀리초)을 기기의 시간대로 본 날짜와 시각. 서버가 기록한 시각(UTC)을 화면에 보일 때 쓴다(ADR 002 2절). */
-export function wallTimeOf(instant: number): WallTime {
-  const parts = new Map(formatIn(clock.timeZone).formatToParts(instant).map(({ type, value }) => [type, value]))
+/**
+ * 시각(밀리초)을 기기의 시간대로 본 날짜와 시각. 서버가 기록한 시각(UTC)을 화면에 보일 때 쓴다(ADR 002 2절).
+ * 장부의 시간대로 정한 값(이벤트 기간)과 견줄 때는 그 시간대를 준다.
+ */
+export function wallTimeOf(instant: number, timeZone = clock.timeZone): WallTime {
+  const parts = new Map(formatIn(timeZone).formatToParts(instant).map(({ type, value }) => [type, value]))
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.get(type) ?? ''
   return {
     date: `${part('year').padStart(4, '0')}-${part('month')}-${part('day')}`,

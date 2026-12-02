@@ -1,5 +1,6 @@
 package app.accountbook.ledger;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -61,6 +62,27 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
     List<LedgerSummary> findSummaries(UUID userId);
 
     long countByLedgerId(UUID ledgerId);
+
+    /**
+     * 사용자의 구성원 행을 FOR UPDATE로 잠그고 그 id를 준다(#615). 나가기·내보내기가 "그 사람의 마지막 장부인가"(P-307, F-831)를
+     * 정하기 전에 부른다. 서로 다른 두 장부에서 같은 사람을 동시에 빼면 장부 행 잠금만으로는 둘 다 "다른 장부가 남았다"고 보기
+     * 때문이다. 뒤에 온 쪽은 앞의 커밋을 기다리고, 그사이 지워진 행은 결과에서 빠지므로 목록의 크기가 지금 속한 장부 수다.
+     * 장부 행을 먼저 잠근 뒤에 부르고 id 순으로 잠가, 같은 순서로 잡는 두 트랜잭션이 교착하지 않는다.
+     */
+    @Query(value = "select id from ledger_member where user_id = :userId order by id for update", nativeQuery = true)
+    List<UUID> lockMembershipsOf(UUID userId);
+
+    /**
+     * 지난 구성원 기록을 쓴다(#615, ADR 009 결정 3). 구성원 행을 지우는 트랜잭션에서 부른다. 이미 있으면(다시 들어왔다가 또
+     * 나갔으면) 시각과 사유만 고친다. 고친 행의 수(1)다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            insert into ledger_past_member (ledger_id, user_id, ended_at, reason)
+            values (:ledgerId, :userId, :endedAt, :reason)
+            on conflict (ledger_id, user_id) do update set ended_at = excluded.ended_at, reason = excluded.reason
+            """, nativeQuery = true)
+    int upsertPast(UUID ledgerId, UUID userId, Instant endedAt, String reason);
 
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수다. */
     @Modifying(flushAutomatically = true)
