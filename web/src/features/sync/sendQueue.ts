@@ -147,8 +147,9 @@ async function sendOne(seen: PendingTransaction): Promise<Step> {
 
 /**
  * ADR 006 결정 6의 표. problem+json이고 code가 있는 4xx(401, 429 빼고)만 보낼 수 없음이다. 그 밖은 모두 대기로 남는다.
- * 연결 오류와 429는 남은 줄도 이번에 보내지 않는다. 401은 요청 계층이 갱신해 한 번 다시 보낸 뒤의 결과다. 갱신이 401이면
- * 로그인이 끝나 다음 줄 앞에서 멈춘다.
+ * 연결 오류, 지연, 429는 남은 줄도 이번에 보내지 않는다. 지연에서 멈추지 않으면 줄마다 15초씩 기다려 문구가 늦게 나온다
+ * (planner 2026-12-02, #650). 401은 요청 계층이 갱신해 한 번 다시 보낸 뒤의 결과다. 갱신이 401이면 로그인이 끝나 다음 줄
+ * 앞에서 멈춘다.
  */
 async function failed(seen: PendingTransaction, error: unknown): Promise<Step> {
   if (!(error instanceof ApiError)) return { kept: 'trouble', stop: true }
@@ -160,7 +161,8 @@ async function failed(seen: PendingTransaction, error: unknown): Promise<Step> {
     pausedUntil = now() + Math.min(error.retryAfterMs ?? RETRY_AFTER_DEFAULT_MS, RETRY_AFTER_MAX_MS)
     return { kept: 'trouble', stop: true }
   }
-  return error.kind === 'connection' ? { kept: 'connection', stop: true } : { kept: 'trouble' }
+  if (error.kind === 'connection') return { kept: 'connection', stop: true }
+  return error.kind === 'timeout' ? { kept: 'trouble', stop: true } : { kept: 'trouble' }
 }
 
 /**
