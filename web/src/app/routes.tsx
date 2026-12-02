@@ -130,13 +130,13 @@ export const routes: RouteObject[] = [
                     path: '/accounts',
                     element: <ListDetailLayout list={<accountsScreen.Screen />} empty="계좌를 고르면 여기에 자세히 보여요" />,
                     handle: { navigationItem: accountsItem },
-                    children: [{ path: 'new', element: <accountAddScreen.Screen />, handle: { fullScreen: true } }],
+                    children: [{ path: 'new', element: <accountAddScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
                   },
                   // 1B 임시: 넓은 화면에서도 G-01 오른쪽 칸이 아닌 한 칸이다(#244)
                   {
                     path: '/accounts/:id/edit',
                     element: <accountEditScreen.Screen />,
-                    handle: { navigationItem: accountsItem, fullScreen: true },
+                    handle: { navigationItem: accountsItem, fullScreen: true, editOnly: true },
                   },
                   { path: '/categories', element: <categoriesScreen.Screen />, handle: { navigationItem: categoriesItem } },
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
@@ -146,7 +146,7 @@ export const routes: RouteObject[] = [
                   // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
                   { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
                   // 고쳐서 보내기(planner #237 P1). 1B 임시: 넓은 화면에서도 B-05 오른쪽 칸이 아닌 한 칸이다(#244)
-                  { path: '/pending/:id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } },
+                  { path: '/pending/:id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true, editOnly: true } },
                   // 넓은 화면은 목록 옆 오른쪽 칸에 거래 상세(D-01 (13), D-06 넓은 화면)를 두는 두 칸이다. 상세는 자식 라우트다(#244)
                   {
                     path: '/transactions',
@@ -159,11 +159,15 @@ export const routes: RouteObject[] = [
                     // 입력·수정 동안 사이드바는 그것을 연 화면을 고른 것으로 보인다(#415)
                     children: [
                       { path: ':id', element: <transactionDetailScreen.Screen /> },
-                      { path: 'new', element: <transactionNewScreen.Screen />, handle: { fullScreen: true, followsOpener: true } },
+                      {
+                        path: 'new',
+                        element: <transactionNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
                       {
                         path: ':id/edit',
                         element: <transactionEditScreen.Screen />,
-                        handle: { fullScreen: true, followsOpener: true },
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
                       },
                     ],
                   },
