@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { ButtonLink } from '../components/Button'
 import Icon from '../components/Icon'
 import { Plus } from '../components/icons'
 import { holdKeyboard } from '../components/keyboardBridge'
+import { Link } from '../components/Link'
 import { openedFromList } from '../components/openedFromList'
 import type { Navigation, NavigationItem } from './navigation'
 import NavigationLink from './NavigationLink'
@@ -21,6 +23,9 @@ interface SidebarProps {
   bottom?: ReactNode
 }
 
+/** 회원 탈퇴(M-05)의 주소 */
+const WITHDRAWAL = '/settings/withdrawal'
+
 /** 로그아웃은 1A 동안 여기에 둔다. 프로필(M-02)이 들어오면 그 화면으로 옮긴다. */
 export default function Sidebar({
   items,
@@ -31,6 +36,7 @@ export default function Sidebar({
   onLogout,
   bottom,
 }: SidebarProps) {
+  const { pathname } = useLocation()
   return (
     <div className={styles.sidebar}>
       {ledgerName && <p className={styles.ledgerName}>{ledgerName}</p>}
@@ -79,6 +85,14 @@ export default function Sidebar({
           <button type="button" className={styles.row} onClick={onLogout}>
             로그아웃
           </button>
+          {/* M-05. 설정(M-02, #557)이 들어오기 전까지 로그아웃 바로 아래에 둔다(designer #509) */}
+          <Link
+            to={WITHDRAWAL}
+            className={styles.row}
+            aria-current={pathname === WITHDRAWAL ? 'page' : undefined}
+          >
+            회원 탈퇴
+          </Link>
         </div>
       </nav>
       {bottom && <div className={styles.bottom}>{bottom}</div>}

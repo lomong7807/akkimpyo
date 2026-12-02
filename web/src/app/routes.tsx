@@ -29,6 +29,7 @@ import {
   transactionListScreen,
   transactionNewScreen,
   welcomeScreen,
+  withdrawalScreen,
 } from './screens'
 import ScrollPosition from './ScrollPosition'
 import SessionProvider from './SessionProvider'
@@ -126,6 +127,8 @@ export const routes: RouteObject[] = [
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   { path: '/pending', element: <pendingScreen.Screen /> },
+                  // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
+                  { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
                   // 고쳐서 보내기(planner #237 P1). 1B 임시: 넓은 화면에서도 B-05 오른쪽 칸이 아닌 한 칸이다(#244)
                   { path: '/pending/:id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } },
                   // 넓은 화면은 목록 옆 오른쪽 칸에 거래 상세(D-01 (13), D-06 넓은 화면)를 두는 두 칸이다. 상세는 자식 라우트다(#244)
