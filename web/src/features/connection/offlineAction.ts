@@ -25,6 +25,8 @@ export const CHANGE_PASSWORD: ActionWords = { failed: '비밀번호를 바꾸지
 export const CHANGE_ROLE: ActionWords = { failed: '권한을 바꾸지', able: '권한을 바꿀' }
 export const TRANSFER_OWNERSHIP: ActionWords = { failed: '소유권을 넘기지', able: '소유권을 넘길' }
 export const REMOVE_MEMBER: ActionWords = { failed: '내보내지', able: '내보낼' }
+export const LEAVE_LEDGER: ActionWords = { failed: '나가지', able: '나갈' }
+export const DOWNLOAD: ActionWords = { failed: '내려받지', able: '내려받을' }
 
 /** 연결이 없어 누를 수 없는 까닭("연결되면 저장할 수 있어요"). 마침표가 없다(한 문장, designer) */
 export function offlineReasonOf({ able }: ActionWords): string {

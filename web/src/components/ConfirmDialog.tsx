@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from './Button'
 import DialogFrame from './DialogFrame'
 import DisabledReason from './DisabledReason'
@@ -19,6 +19,8 @@ interface ConfirmDialogProps {
   title: string
   /** 실행하면 어떻게 되는지 */
   description: string
+  /** 설명 아래, 실패 문구와 버튼 위에 덧붙이는 것(L-04 나가기 창의 보내지 않은 입력 줄과 엑셀 내보내기) */
+  children?: ReactNode
   /** 왼쪽의 물러나는 버튼 */
   closeLabel: string
   /** 오른쪽의 실행 버튼. 동작 이름을 그대로 쓴다. 실패한 뒤의 글자("다시 시도" 등)도 화면이 준다. */
@@ -68,6 +70,7 @@ function useOpenings(open: boolean): number {
  */
 export function ConfirmQuestion({
   description,
+  children,
   closeLabel,
   actionLabel,
   actionKind = 'danger',
@@ -93,6 +96,7 @@ export function ConfirmQuestion({
   return (
     <>
       <p className={styles.description}>{description}</p>
+      {children}
       {failure && (
         <div key={failures} className={styles.failure}>
           <ErrorMessage role="alert">{failure.message}</ErrorMessage>
