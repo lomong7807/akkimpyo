@@ -12,8 +12,10 @@ import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
@@ -53,7 +55,8 @@ class UserLedgerMembersTest {
         joined(ledgerId, early, EARLY);
         joined(ledgerId, tieA, OWNER_JOINED);
         joined(ledgerId, tieB, OWNER_JOINED);
-        List<UUID> ties = List.of(tieA.getId(), tieB.getId()).stream().sorted().toList();
+        // PostgreSQL은 uuid를 부호 없는 바이트로 비교한다. UUID.compareTo는 부호 있는 long 비교라 다를 수 있어 글자로 정렬한다.
+        List<UUID> ties = Stream.of(tieA.getId(), tieB.getId()).sorted(Comparator.comparing(UUID::toString)).toList();
 
         List<LedgerMemberProfile> members = userService.members(owner.getId(), ledgerId);
 
