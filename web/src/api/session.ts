@@ -46,6 +46,13 @@ let unconfirmed: { userId: string; seen: SeenMarks } | undefined
 /** 화면이 브라우저에 보관돼 있거나 되살아나 아직 확인하지 않았다. */
 let suspended = false
 
+/**
+ * 이 탭이 갱신 응답으로 토큰을 받아 둔 횟수와, 지금 토큰을 준 갱신의 차례(로그인이나 가입으로 받았으면 없다).
+ * 갱신 뒤 다시 보낸 요청도 401일 때의 재현 기록(#649)에만 쓴다. 토큰 값은 accessToken 말고 따로 두지 않는다.
+ */
+let renewals = 0
+let accessTokenRenewal: number | undefined
+
 /** 진행 중인 갱신. 한 탭 안에서 같은 토큰의 갱신을 하나로 묶는다. */
 let renewal: { stale: string | undefined; token: Promise<string | undefined> } | undefined
 
@@ -102,6 +109,7 @@ async function startSession(requestToken: (lost: AbortSignal) => Promise<string>
     settleLogout(seen.logout)
     if (loggedOutSince(seen)) return
     accessToken = token
+    accessTokenRenewal = undefined
     seenMarks = seen
     unconfirmed = undefined
     accepted = true
@@ -330,6 +338,7 @@ export interface SenderCheck {
  * 다른 탭에서 로그아웃했으면 보내지 않고 로그인이 필요하다는 오류로 끝낸다.
  * 확인하지 못한 로그인이면 다른 요청보다 먼저 기록을 다시 보고 갱신한다. 같은 사용자로 확인돼야 보낸다.
  * `sender`가 있으면 보낼 때마다(다시 보낼 때 포함) 토큰의 sub가 `startedBy`와 같아야 보낸다. 아니면 지연 오류로 끝낸다.
+ * 다시 보낸 요청도 401이면 그 오류로 끝내고, 재현 기록을 남긴다(recordRetryRejected).
  */
 export async function withAccessToken<T>(
   sendWith: (accessToken: string | undefined) => Promise<T>,
@@ -339,6 +348,7 @@ export async function withAccessToken<T>(
   if (accessToken === undefined && unconfirmed !== undefined) await confirmBeforeRequest()
   const used = accessToken
   checkSender(used, sender)
+  const renewalsBefore = renewals
   try {
     return await sendWith(used)
   } catch (error) {
@@ -346,8 +356,30 @@ export async function withAccessToken<T>(
     const renewed = await renew(used)
     if (endIfOver() || renewed === undefined || !isSameUser(used, renewed)) throw error
     checkSender(renewed, sender)
-    return sendWith(renewed)
+    const renewal = renewed === accessToken ? accessTokenRenewal : undefined
+    const renewedSince = renewal !== undefined && renewal > renewalsBefore
+    return sendWith(renewed).catch((retryError: unknown) => {
+      if (retryError instanceof ApiError && retryError.status === 401) recordRetryRejected(retryError, renewedSince)
+      throw retryError
+    })
   }
+}
+
+/** 서버가 만드는 요청 id의 모양(ADR 002 4절). 이 모양이 아니면 적지 않는다 */
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * 갱신 뒤 다시 보낸 요청도 401이면 재현 기록을 console에 한 줄 남긴다(#649, qa 2026-12-02). 그 401의 요청 id와, 보낸 토큰이
+ * 원래 요청을 보낸 뒤 이 탭이 갱신 응답으로 받은 것인지(`renewedSince`)만 적는다. 예인데도 401이면 방금 받은 토큰이 거절된
+ * 것이고, 아니오면 이 탭이 그보다 앞의 토큰이나 로그인으로 받은 토큰을 실은 것이다. 요청 id로 서버 로그와 맞춰 본다.
+ * 토큰, 사용자, 이메일, 경로, 본문은 적지 않는다. 앱에 오류 수집이 없어 브라우저 console이 남길 수 있는 곳이다.
+ */
+function recordRetryRejected(error: ApiError, renewedSince: boolean) {
+  const requestId = error.requestId !== undefined && REQUEST_ID.test(error.requestId) ? error.requestId : '없음'
+  console.warn(
+    `갱신 뒤 다시 보낸 요청도 401이다(#649). 요청 id: ${requestId}, ` +
+      `보낸 토큰이 원래 요청 뒤 갱신으로 받은 토큰: ${renewedSince ? '예' : '아니오'}`,
+  )
 }
 
 /**
@@ -487,6 +519,8 @@ function acceptRenewed(renewed: string, seen: SeenMarks) {
   }
   const confirming = accessToken === undefined ? unconfirmed : undefined
   accessToken = renewed
+  renewals += 1
+  accessTokenRenewal = renewals
   seenMarks = seen
   unconfirmed = undefined
   keepConfirmedLogin(renewed, seen, false)
@@ -549,6 +583,7 @@ function endSession(end: SessionEnd) {
   const userId = sessionUserId()
   if (end === 'ended' && userId !== undefined) endingListeners.forEach((notify) => notify(userId))
   accessToken = undefined
+  accessTokenRenewal = undefined
   unconfirmed = undefined
   if (wasSignedIn) endedListeners.forEach((notify) => notify(end))
 }
