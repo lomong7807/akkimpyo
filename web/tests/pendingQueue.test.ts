@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 async function openQueue() {
   vi.resetModules()
   return {
-    queue: await import('../src/device/pendingQueue'),
+    // 읽기(pendingQueue)와 쓰기(pendingWrites, #692)를 한 대기열로 본다
+    queue: { ...(await import('../src/device/pendingQueue')), ...(await import('../src/device/pendingWrites')) },
     db: await import('../src/device/deviceDb'),
   }
 }
@@ -206,6 +207,15 @@ describe('고쳐서 보내기의 줄 바꾸기(F-108, #237)', () => {
       [id(2), id(2), AT + 1, 'waiting'],
     ])
     expect(await queue.readPending('user-1', id(1))).toBeUndefined()
+  })
+
+  it('다른 장부로 바꿔 보내면(F-108) 새 id의 줄이 그 장부이고 쌓은 시각은 그대로다', async () => {
+    const { queue } = await openQueue()
+    const seen = await rejected(queue, 1, AT)
+    const other = '0193b000-0000-7000-8000-000000000002'
+    expect(await queue.refilePending(seen, { ...expense(1), id: id(9) }, undefined, other)).toBe(true)
+    const rows = await queue.pendingOf('user-1')
+    expect(rows.map((row) => [row.id, row.ledgerId, row.queuedAt, row.state.kind])).toEqual([[id(9), other, AT, 'waiting']])
   })
 
   it('그사이 다른 탭이 버렸으면 되살리지 않고 false다', async () => {

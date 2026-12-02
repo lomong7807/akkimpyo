@@ -2,6 +2,7 @@ package app.accountbook.api;
 
 import app.accountbook.api.Problem.InvalidField;
 import app.accountbook.auth.InvalidCredentialsException;
+import app.accountbook.auth.InviteGuessBlockedException;
 import app.accountbook.auth.RefreshRejectedException;
 import app.accountbook.common.AccountHasTransactionsException;
 import app.accountbook.common.DuplicateAccountNameException;
@@ -10,6 +11,7 @@ import app.accountbook.common.DuplicateEmailException;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.InviteNotUsableException;
 import app.accountbook.common.LastLedgerException;
 import app.accountbook.common.MemberLimitReachedException;
 import app.accountbook.common.NotFoundException;
@@ -142,6 +144,30 @@ class ApiExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Problem> memberLimitReached(MemberLimitReachedException e, HttpServletRequest request) {
         return respond(ErrorCode.MEMBER_LIMIT_REACHED, e, request);
+    }
+
+    /** 입력란이 없다. 초대 참여(#617)에서 찾은 초대를 쓸 수 없을 때만 나간다. 문구와 응답에 토큰과 코드가 없다. */
+    @ExceptionHandler
+    ResponseEntity<Problem> inviteNotUsable(InviteNotUsableException e, HttpServletRequest request) {
+        ErrorCode code = switch (e.reason()) {
+            case EXPIRED -> ErrorCode.INVITE_EXPIRED;
+            case CANCELED -> ErrorCode.INVITE_CANCELED;
+            case UNUSABLE -> ErrorCode.INVITE_UNUSABLE;
+        };
+        return respond(code, e, request);
+    }
+
+    /** 초대 추측이 막힌 동안(#617). 막힘이 끝날 때까지의 초를 {@code Retry-After}로 준다. 계정과 IP 가운데 무엇인지 알리지 않는다. */
+    @ExceptionHandler
+    ResponseEntity<Problem> inviteGuessBlocked(InviteGuessBlockedException e, HttpServletRequest request) {
+        return respond(ErrorCode.TOO_MANY_REQUESTS, HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()), e,
+                request);
+    }
+
+    /** 로그인 없이 열린 경로에서 로그인이 필요한 값을 보냈다(코드로 초대 보기, #617). 다른 401과 같다. */
+    @ExceptionHandler
+    ResponseEntity<Problem> signInRequired(SignInRequiredException e, HttpServletRequest request) {
+        return respond(ErrorCode.UNAUTHENTICATED, HttpHeaders.WWW_AUTHENTICATE, SecurityConfig.CHALLENGE, e, request);
     }
 
     @ExceptionHandler

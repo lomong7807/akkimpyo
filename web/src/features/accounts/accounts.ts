@@ -2,7 +2,7 @@ import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
 import { ledgerPath } from '../me/ledgerPath'
 
-/* 계좌의 경로와 필드 이름(#13, #33의 응답 계약)은 이 파일에만 있다. */
+/* 계좌의 경로와 필드 이름(#13, #33의 응답 계약)은 이 파일과 같은 폴더의 accountAdd.ts(추가), accountEdit.ts(수정)에만 있다. */
 
 /** 화면에 묶음을 놓는 순서이기도 하다. */
 export const accountTypes = ['BANK', 'CARD', 'CASH'] as const
@@ -55,16 +55,6 @@ export interface NewAccount {
   openingBalance: number
   /** `YYYY-MM-DD` */
   openingDate: string
-}
-
-/** 만들어진 계좌를 준다. 실패하면 ApiError를 던진다. */
-export async function createAccount(ledgerId: string, account: NewAccount): Promise<Account> {
-  const body = await request<Partial<Account> | null | undefined>(ledgerPath(ledgerId, 'accounts'), {
-    method: 'POST',
-    body: account,
-  })
-  if (!isAccount(body)) throw ApiError.unreadable()
-  return body
 }
 
 /** 약속(#13)대로인 계좌 하나. 시작 잔액과 기준일은 보지 않는다(Account). 숨김은 빠져도 되지만 있으면 참거짓이다. */

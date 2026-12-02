@@ -24,6 +24,7 @@ import {
   accountEditScreen,
   categoriesScreen,
   eventDetailScreen,
+  eventEditScreen,
   eventNewScreen,
   eventsScreen,
   exportScreen,
@@ -155,11 +156,12 @@ export const routes: RouteObject[] = [
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   // 목록에서 연 고쳐서 보내기(planner #237 P1)는 넓은 화면에서 목록 옆 오른쪽 칸이고, 고르기 전에는 목록 한 칸이다
-                  // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다
+                  // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다.
+                  // 보기 전용도 다른 장부로 바꿔 보낼 수 있어(F-108, #623) editOnly 대신 화면이 열고 나서 막는다
                   {
                     path: '/pending',
                     element: <ListDetailLayout list={<pendingScreen.Screen />} />,
-                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
+                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } }],
                   },
                   // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
                   { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
@@ -205,9 +207,24 @@ export const routes: RouteObject[] = [
                     element: <ListDetailLayout list={<eventsScreen.Screen />} empty="이벤트를 고르면 여기에 자세히 보여요" />,
                     handle: { navigationItem: eventsItem },
                     children: [
-          { path: 'new', element: <eventNewScreen.Screen />, handle: { fullScreen: true, followsOpener: true } },
-          { path: ':id', element: <eventDetailScreen.Screen /> },
-        ],
+                      {
+                        path: 'new',
+                        element: <eventNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                      { path: ':id', element: <eventDetailScreen.Screen /> },
+                      {
+                        path: ':id/edit',
+                        element: <eventEditScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                      // 복제(F-412)는 만들기 화면이 원본을 채워 연다
+                      {
+                        path: ':id/copy',
+                        element: <eventNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                    ],
                   },
                   { path: '*', element: <notFoundScreen.Screen /> },
                 ],

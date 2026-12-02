@@ -37,6 +37,30 @@ export function newEventValues(now: WallTime): EventValues {
   return { name: '', startDate: now.date, startTime: now.time, endDate: '', endTime: '', excludeRecurring: true }
 }
 
+/** 복제(F-412)의 처음 값. 이름과 반복 거래 제외만 원본을 따르고 시작·종료는 비어 있다(F-02 (3)). */
+export function copiedValues({ name, excludeRecurring }: LedgerEvent): EventValues {
+  return { name, startDate: '', startTime: '', endDate: '', endTime: '', excludeRecurring }
+}
+
+/** 기간의 길이(분). 장부 시간대(Asia/Seoul)는 서머타임이 없어 벽시계의 차이가 곧 길이다. */
+export function periodMinutes(period: Period): number {
+  return wallMinutes(period.endDate, period.endTime) - wallMinutes(period.startDate, period.startTime)
+}
+
+/** 복제에서 시작 일시가 모두 맞으면 종료를 원본 길이(`minutes`)만큼 뒤로 채운다(F-02 (4)). 아니면 종료를 건드리지 않는다. */
+export function followedEnd(values: EventValues, minutes: number): Partial<EventValues> {
+  if (!isDate(values.startDate) || !isValidTime(values.startTime)) return {}
+  const end = new Date((wallMinutes(values.startDate, values.startTime) + minutes) * MINUTE).toISOString()
+  return { endDate: end.slice(0, 10), endTime: end.slice(11, 16) }
+}
+
+const MINUTE = 60_000
+
+/** 날짜와 시각을 UTC로 읽은 분. 두 벽시계 값의 차이를 셀 때만 쓴다 */
+function wallMinutes(date: string, time: string): number {
+  return Date.parse(`${date}T${time}:00Z`) / MINUTE
+}
+
 /** 이 기기에 남긴 쓰던 값(00-common 4.1). 기기 저장소의 값은 믿지 않고 모양을 다시 본다. 글자는 채운 뒤 검사가 본다. */
 export function eventValuesOf(saved: unknown): EventValues | undefined {
   if (typeof saved !== 'object' || saved === null) return undefined

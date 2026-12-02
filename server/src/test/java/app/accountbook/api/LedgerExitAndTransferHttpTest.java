@@ -357,7 +357,8 @@ class LedgerExitAndTransferHttpTest {
                 "select reason, ended_at from ledger_past_member where ledger_id = ? and user_id = ?",
                 ledgerId, user.getId());
         assertThat(row.get("reason")).isEqualTo(reason);
-        assertThat(((Timestamp) row.get("ended_at")).toInstant()).as("끝난 시각은 요청을 처리한 때다").isBetween(from, to);
+        assertThat(((Timestamp) row.get("ended_at")).toInstant()).as("끝난 시각은 요청을 처리한 때의 서버 시계다")
+                .isBetween(from, to);
     }
 
     private Reply leave(ServerClient as) throws Exception {
@@ -444,7 +445,8 @@ class LedgerExitAndTransferHttpTest {
         return fixtures.user(UUID.randomUUID().toString().substring(0, 18) + "@example.com");
     }
 
-    private static Instant now() {
-        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    /** 서버의 시계(멈춘 시계)의 지금. 지난 구성원 기록의 끝난 시각도 이 시계로 적는다(#617, 초대의 만든 시각과 견준다). */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 }

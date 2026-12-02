@@ -14,6 +14,20 @@ public interface LedgerInviteRepository extends JpaRepository<LedgerInvite, UUID
     /** 경로의 장부 안에서만 찾는다(ADR 009 결정 2). 다른 장부의 초대는 없는 것과 같다. */
     Optional<LedgerInvite> findByIdAndLedgerId(UUID id, UUID ledgerId);
 
+    /** 링크 토큰으로 찾는다(#617, {@code uq_ledger_invite_token}). 끝난 초대도 찾는다(상태는 서비스가 판정한다). */
+    Optional<LedgerInvite> findByToken(String token);
+
+    /** 8자리 코드로 찾는다(#617, {@code uq_ledger_invite_code}). 끝난 초대도 찾는다. */
+    Optional<LedgerInvite> findByCode(String code);
+
+    /** 참여(#617)가 장부 행을 잠그기 전에 그 초대의 장부만 읽는다. 초대 행은 잠근 뒤에 {@link #findByToken}으로 읽는다. */
+    @Query("select i.ledgerId from LedgerInvite i where i.token = :token")
+    Optional<UUID> findLedgerIdByToken(String token);
+
+    /** {@link #findLedgerIdByToken}의 코드 쪽이다. */
+    @Query("select i.ledgerId from LedgerInvite i where i.code = :code")
+    Optional<UUID> findLedgerIdByCode(String code);
+
     /** 만들 때 코드가 겹치는지 본다. 끝난 초대의 코드도 겹침이다(고유는 전체 행). */
     boolean existsByCode(String code);
 

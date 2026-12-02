@@ -120,6 +120,16 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
             """, nativeQuery = true)
     int upsertPast(UUID ledgerId, UUID userId, Instant endedAt, String reason);
 
+    /**
+     * 그 사람이 그 장부에서 내보내진 시각(지난 구성원 기록의 사유가 {@code REMOVED}일 때만, ADR 009 결정 3·7, #617). 스스로
+     * 나갔거나({@code LEFT}) 기록이 없으면 비어 있다. 초대 참여는 장부 행을 잠근 뒤 새 문장으로 부른다(잠금 전 스냅숏이 아니다).
+     */
+    @Query(value = """
+            select ended_at from ledger_past_member
+             where ledger_id = :ledgerId and user_id = :userId and reason = 'REMOVED'
+            """, nativeQuery = true)
+    Optional<Instant> findRemovedAt(UUID ledgerId, UUID userId);
+
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수다. */
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from ledger_member where ledger_id = :ledgerId", nativeQuery = true)

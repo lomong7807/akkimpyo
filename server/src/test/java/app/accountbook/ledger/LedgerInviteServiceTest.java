@@ -44,6 +44,7 @@ class LedgerInviteServiceTest {
     @Autowired Fixtures fixtures;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager entityManager;
+    @Autowired InviterNames inviterNames;
 
     private final ScriptedRandom random = new ScriptedRandom();
     private LedgerInviteService service;
@@ -52,7 +53,7 @@ class LedgerInviteServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new LedgerInviteService(ledgerRepository, memberRepository, inviteRepository,
+        service = new LedgerInviteService(ledgerRepository, memberRepository, inviteRepository, inviterNames,
                 Clock.fixed(NOW, ZoneOffset.UTC), random);
         owner = fixtures.user("owner@example.com");
         ledgerId = fixtures.personalLedgerId(owner);

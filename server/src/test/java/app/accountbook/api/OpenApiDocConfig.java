@@ -14,6 +14,7 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -137,7 +138,10 @@ class OpenApiDocConfig {
         }
         if (schema.getEnum() != null && schema.getTypes() != null && schema.getTypes().contains("null")
                 && !schema.getEnum().contains(null)) {
-            schema.addEnumItemObject(null);
+            // allowableValues로 고른 목록은 크기를 바꿀 수 없어 새 목록으로 바꾼다(InvitePreview.role, #617).
+            List<Object> values = new ArrayList<>(schema.getEnum());
+            values.add(null);
+            schema.setEnum(values);
         }
         if (schema.getProperties() != null) {
             ((Map<String, Schema>) schema.getProperties()).values().forEach(OpenApiDocConfig::listNull);

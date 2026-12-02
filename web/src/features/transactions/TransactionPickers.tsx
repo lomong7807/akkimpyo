@@ -24,18 +24,20 @@ interface PickerProps {
   /** 칸 아래의 도움말(카테고리 제안, 숨긴 계좌) */
   help?: string
   ref?: Ref<HTMLButtonElement>
+  /** 다른 장부로 바꿔 보내기에서 장부를 고르기 전이다. 목록을 읽지 않고 빈 칸을 막는다(D-04 (32), designer #102) */
+  locked?: boolean
 }
 
 /**
  * 카테고리(D-04 (5)). 그 유형의 구분만 나오고 상위와 하위 모두 고를 수 있다. 미분류는 맨 아래이고 빈 값이다.
  * 새 지출은 칸 아래에 카테고리 제안의 도움말을 둔다(D-04 (4), D-05 (6)).
  */
-export function CategoryField({ kind, value, onChange, ...field }: PickerProps & { kind: CategoryKind }) {
-  const categories = useEntryCategories()
+export function CategoryField({ kind, value, onChange, locked = false, ...field }: PickerProps & { kind: CategoryKind }) {
+  const categories = useEntryCategories(undefined, !locked)
   const chosen = value === '' ? undefined : chosenCategory(categories.data ?? [], value)
-  const valueText = value === '' ? UNCATEGORIZED : (chosen?.name ?? '')
+  const valueText = locked ? '' : value === '' ? UNCATEGORIZED : (chosen?.name ?? '')
   // 값 앞의 28px 아이콘(guide 10.5). 목록을 받기 전이거나 목록에 없는 값이면 이름처럼 비워 둔다
-  const look = value === '' ? uncategorizedLook : chosen && categoryLookOf(chosen.top.kind, chosen.top.name)
+  const look = locked ? undefined : value === '' ? uncategorizedLook : chosen && categoryLookOf(chosen.top.kind, chosen.top.name)
   return (
     <PickerField
       label="카테고리"
@@ -43,6 +45,7 @@ export function CategoryField({ kind, value, onChange, ...field }: PickerProps &
       valueText={valueText}
       leading={look && <CategoryIcon {...look} size="small" />}
       {...field}
+      readOnly={field.readOnly || locked}
     >
       {({ close, focusVisible }) => (
         <PickerState query={categories}>
@@ -80,12 +83,18 @@ const KEPT_HIDDEN = '숨긴 계좌예요. 다른 계좌로 바꾸면 다시 고�
  * 수정에서 저장된 계좌가 숨긴 계좌이면 칸에는 그 이름을 그대로 보이고 도움말을 붙인다. 판에 없으니 다른 계좌로 바꾸면 다시 고를 수 없다.
  * 이체의 두 칸((17), (18))도 같다(명세는 (6)에만 적었다, #590). 받는 계좌의 카드대금 안내는 그동안 이 도움말에 자리를 내준다.
  */
-export function AccountField({ label, value, onChange, editing = false, help, ...field }: AccountFieldProps) {
-  const accounts = useEntryAccounts()
-  const chosen = accounts.data?.find((account) => account.id === value)
+export function AccountField({ label, value, onChange, editing = false, help, locked = false, ...field }: AccountFieldProps) {
+  const accounts = useEntryAccounts(undefined, !locked)
+  const chosen = locked ? undefined : accounts.data?.find((account) => account.id === value)
   const keptHidden = editing && chosen !== undefined && isHidden(chosen)
   return (
-    <PickerField label={label} valueText={chosen?.name ?? ''} help={keptHidden ? KEPT_HIDDEN : help} {...field}>
+    <PickerField
+      label={label}
+      valueText={chosen?.name ?? ''}
+      help={keptHidden ? KEPT_HIDDEN : help}
+      {...field}
+      readOnly={field.readOnly || locked}
+    >
       {({ close, focusVisible }) => (
         <PickerState query={accounts}>
           {(all) => {
