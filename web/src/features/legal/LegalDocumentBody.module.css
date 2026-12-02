@@ -1,0 +1,33 @@
+/*
+ * 고정 문서(A-08, A-09)의 글. 글 폭은 읽기 좋게 640px까지다(화면설계서는 680px, 가까운 토큰을 쓴다).
+ * 조 제목은 16px 굵게, 본문은 16px이다. 줄 간격은 본문 토큰의 24px이다(화면설계서의 1.7은 토큰에 없다).
+ */
+.document {
+  max-width: var(--width-content-narrow);
+  padding-top: var(--space-16);
+}
+
+.date {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-secondary);
+}
+
+.section {
+  margin-top: var(--space-24);
+}
+
+.heading {
+  font: var(--text-body-strong);
+}
+
+.text {
+  margin: var(--space-8) 0 0;
+  font: var(--text-body);
+}
+
+.list {
+  display: grid;
+  row-gap: var(--space-8);
+  padding-inline-start: var(--space-24);
+}

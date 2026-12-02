@@ -3,9 +3,11 @@ import { MainScreen } from '../components/Screen'
 import HomePage from '../features/home/HomePage'
 import ClearStaleCaret from './ClearStaleCaret'
 import LedgerLayout from './LedgerLayout'
+import LegalArea, { LegalLayout } from './LegalArea'
 import ListDetailLayout from './ListDetailLayout'
 import { accountsItem, categoriesItem, exportItem, homeItem, moreItem, statsItem, transactionsItem } from './navigation'
 import PlainLayout from './PlainLayout'
+import ResetLinkAddress from './ResetLinkAddress'
 import ScreenError from './ScreenError'
 import {
   accountAddScreen,
@@ -16,16 +18,21 @@ import {
   loginScreen,
   monthlyStatsScreen,
   moreScreen,
+  newPasswordScreen,
   notFoundScreen,
+  passwordResetRequestScreen,
   pendingFixScreen,
   pendingScreen,
+  privacyScreen,
   signupScreen,
+  termsScreen,
   transactionCalendarScreen,
   transactionDetailScreen,
   transactionEditScreen,
   transactionListScreen,
   transactionNewScreen,
   welcomeScreen,
+  withdrawalScreen,
 } from './screens'
 import ScrollPosition from './ScrollPosition'
 import SessionProvider from './SessionProvider'
@@ -75,6 +82,29 @@ export const routes: RouteObject[] = [
           { path: '/signup', element: <signupScreen.Screen /> },
         ],
       },
+      // 로그인 여부와 상관없이 연다(A-05, A-06)
+      { path: '/password-reset', element: <passwordResetRequestScreen.Screen /> },
+      {
+        path: '/password-reset/new',
+        element: (
+          <ResetLinkAddress>
+            <newPasswordScreen.Screen />
+          </ResetLinkAddress>
+        ),
+      },
+      // 로그인 여부와 관계없이 연다(A-08, A-09, P-111). 로그인했으면 공통 틀 안에, 아니면 공통 틀 없이 보인다
+      {
+        element: <LegalArea />,
+        children: [
+          {
+            element: <LegalLayout />,
+            children: [
+              { path: '/terms', element: <termsScreen.Screen /> },
+              { path: '/privacy', element: <privacyScreen.Screen /> },
+            ],
+          },
+        ],
+      },
       {
         element: <SignedInArea />,
         children: [
@@ -113,6 +143,8 @@ export const routes: RouteObject[] = [
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   { path: '/pending', element: <pendingScreen.Screen /> },
+                  // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
+                  { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
                   // 고쳐서 보내기(planner #237 P1). 1B 임시: 넓은 화면에서도 B-05 오른쪽 칸이 아닌 한 칸이다(#244)
                   { path: '/pending/:id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } },
                   // 넓은 화면은 목록 옆 오른쪽 칸에 거래 상세(D-01 (13), D-06 넓은 화면)를 두는 두 칸이다. 상세는 자식 라우트다(#244)

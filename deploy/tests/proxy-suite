@@ -15,7 +15,8 @@ B=$WORK/b
 LOG=$WORK/log
 UUID='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 # 배포 스크립트(B, deploy/bin/deploy)가 env 파일에 꼭 있어야 한다고 보는 이름.
-B_REQUIRED=(DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY WEB_ORIGIN)
+B_REQUIRED=(DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY WEB_ORIGIN
+  ACCOUNTBOOK_CONSENT_TERMS_VERSION ACCOUNTBOOK_CONSENT_PRIVACY_VERSION)
 WEB=$TEST_WEB_IMAGE
 SW=no
 : >"$LOG"
@@ -148,6 +149,13 @@ assert '허용 목록은 이름만 한 줄에 하나다' not grep -qvE '^[A-Z][A
 assert 'env.example의 이름은 허용 목록과 같다' equal "$(sort "$REPO/deploy/env.allowlist")" \
   "$(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$REPO/deploy/env.example" | sort)"
 assert 'env.example에 값이 없다' not grep -qE '^[A-Z][A-Z0-9_]*=.+' "$REPO/deploy/env.example"
+# compose가 ${이름:?}로 요구하는 이름에서 배포 스크립트가 직접 넘기는 셋을 뺀 것 = 배포 스크립트가 env 파일에서 요구하는 이름.
+# shellcheck disable=SC2016 # 작은따옴표 안의 ${는 grep과 sed의 패턴이다
+compose_required=$(grep -o '\${[A-Z][A-Z0-9_]*:?' "$REPO/deploy/compose.yaml" | sed 's/^\${//; s/:?$//' | sort -u | grep -vxE 'SERVER_IMAGE|WEB_IMAGE|SW_DISABLE')
+assert 'compose가 :?로 요구하는 이름과 배포 스크립트(REQUIRED_ENV)가 요구하는 이름이 같다' equal "$compose_required" \
+  "$(printf '%s\n' "${B_REQUIRED[@]}" | sort -u)"
+assert 'B_REQUIRED가 배포 스크립트의 REQUIRED_ENV와 같다' equal "$(printf '%s\n' "${B_REQUIRED[@]}" | sort -u)" \
+  "$(bash -c 'source <(sed -n "/^REQUIRED_ENV=(/,/)\$/p" "$1"); printf "%s\n" "${REQUIRED_ENV[@]}" | sort -u' _ "$REPO/deploy/bin/deploy")"
 for name in "${B_REQUIRED[@]}"; do
   assert "배포 스크립트가 요구하는 $name 이 허용 목록에 있다" grep -qx "$name" "$REPO/deploy/env.allowlist"
 done

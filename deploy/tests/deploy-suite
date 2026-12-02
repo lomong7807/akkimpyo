@@ -162,7 +162,7 @@ write_app_env() {
   install -m 600 /dev/null "$APP_ENV"
   printf '%s\n' '# 시험용' "DB_URL=jdbc:postgresql://db:5432/accountbook" DB_USERNAME=accountbook \
     "DB_PASSWORD=$DB_PASSWORD_VALUE" "ACCESS_TOKEN_SIGNING_KEY=\"$SIGNING_KEY_VALUE\"" \
-    'WEB_ORIGIN=https://akkimpyo.test' "$@" >"$APP_ENV"
+    'WEB_ORIGIN=https://akkimpyo.test' ACCOUNTBOOK_CONSENT_TERMS_VERSION=test ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=test "$@" >"$APP_ENV"
 }
 write_app_env
 install -m 600 /dev/null /etc/akkimpyo/deploy-key
@@ -667,6 +667,12 @@ rejected '같은 이름이 두 번' '두 번 이상 나온 이름: DB_USERNAME'
 write_app_env
 sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=/' "$APP_ENV"
 rejected '빈 값' '없거나 빈 값: DB_PASSWORD'
+write_app_env
+sed -i 's/^ACCOUNTBOOK_CONSENT_TERMS_VERSION=.*/ACCOUNTBOOK_CONSENT_TERMS_VERSION=/' "$APP_ENV"
+rejected '빈 약관 버전' '없거나 빈 값: ACCOUNTBOOK_CONSENT_TERMS_VERSION'
+write_app_env
+grep -v '^ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=' "$APP_ENV" >"$APP_ENV.new" && cat "$APP_ENV.new" >"$APP_ENV" && rm -f "$APP_ENV.new"
+rejected '없는 처리방침 버전' '없거나 빈 값: ACCOUNTBOOK_CONSENT_PRIVACY_VERSION'
 write_app_env
 sed -i "s|^DB_URL=.*|DB_URL=jdbc:postgresql://db:5432/accountbook?logServerErrorDetail=true\&password=$SECRET_MARK|" "$APP_ENV"
 rejected 'DB_URL에 금지한 항목' 'DB_URL에 logServerErrorDetail이 있다'

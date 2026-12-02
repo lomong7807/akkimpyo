@@ -1,5 +1,7 @@
 import { useState, type SubmitEvent } from 'react'
-import { Button } from '../../components/Button'
+import { Button, ButtonLink } from '../../components/Button'
+import Icon from '../../components/Icon'
+import { CaretRight } from '../../components/icons'
 import DisabledReason from '../../components/DisabledReason'
 import ErrorMessage from '../../components/ErrorMessage'
 import Notice from '../../components/Notice'
@@ -7,6 +9,7 @@ import { keepFocusInField } from '../../components/keepFocusInField'
 import RetryMessage from '../../components/RetryMessage'
 import { PasswordField, TextField } from '../../components/TextField'
 import { useFormFields } from '../../components/useFormFields'
+import { formatDate, today } from '../../lib/calendarDate'
 import { failureTextOf, isConnectionLost, LOG_IN, offlineReasonOf } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import AuthLink from './AuthLink'
@@ -24,13 +27,22 @@ interface LoginPageProps {
   draftKept: boolean
   /** 가입 화면에서 넘어온 이메일. 없으면 빈 글자다. */
   initialEmail: string
+  /** 탈퇴를 신청하고 이 화면에 왔다(M-05). 계정이 지워지기 전 마지막 날이다 */
+  withdrawalLastDay?: string
 }
 
 /**
  * A-02 로그인. 연결이 없으면 로그인 버튼을 비활성으로 두고 바로 위에 "연결되면 로그인할 수 있어요"를 보인다(공통 틀이 없어 띠가
  * 없는 화면, 00-common 4.3). 요청 중에 끊기면 그 줄 대신 "연결이 끊겨 로그인하지 못했어요."와 "다시 시도"(연결이 없는 동안 비활성)다.
  */
-export default function LoginPage({ signIn, onSignedIn, sessionEnded, draftKept, initialEmail }: LoginPageProps) {
+export default function LoginPage({
+  signIn,
+  onSignedIn,
+  sessionEnded,
+  draftKept,
+  initialEmail,
+  withdrawalLastDay,
+}: LoginPageProps) {
   const login = useLogin(signIn)
   const online = useConnection() === 'online'
   const { values, fieldProps, checkAll } = useFormFields({
@@ -78,6 +90,11 @@ export default function LoginPage({ signIn, onSignedIn, sessionEnded, draftKept,
           <Notice detail={draftKept ? '쓰던 내용은 이 기기에 남아 있어요.' : undefined}>
             로그인이 풀렸어요. 다시 로그인해 주세요.
           </Notice>
+        </div>
+      )}
+      {withdrawalLastDay !== undefined && (
+        <div className={styles.notice}>
+          <Notice>{`탈퇴를 신청했어요. ${formatDate(withdrawalLastDay, today())}까지 로그인하면 취소돼요.`}</Notice>
         </div>
       )}
       <h1>로그인</h1>
@@ -128,6 +145,14 @@ export default function LoginPage({ signIn, onSignedIn, sessionEnded, draftKept,
           로그인
         </Button>
       </form>
+      <div className={styles.forgot}>
+        <ButtonLink kind="text" to="/password-reset" state={{ email: values.email }}>
+          <span className={styles.forgotText}>
+            비밀번호를 잊었어요
+            <Icon icon={CaretRight} size={16} />
+          </span>
+        </ButtonLink>
+      </div>
       <AuthLink question="계정이 없나요?" to="/signup" email={values.email}>
         가입
       </AuthLink>
