@@ -89,6 +89,7 @@
   /* 글자 한 성질만 담는 값. --text-*처럼 font:에 넣지 않고 그 속성에 쓴다 */
   --font-size-unit: 0.8em; /* 금액 뒤의 "원". 색은 --color-text-secondary, 굵기는 400 */
   --letter-spacing-amount: -0.03em; /* --text-hero, --text-amount-input의 숫자 */
+  --letter-spacing-code: 0.15em; /* 초대 코드(L-06 (7), L-07 (2))의 여덟 자 */
 
   /* 간격. 이름의 숫자는 px 값이다 */
   --space-4: 0.25rem;

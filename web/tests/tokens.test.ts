@@ -225,6 +225,10 @@ describe('글자', () => {
     expect(token('--letter-spacing-amount')).toBe('-0.03em')
   })
 
+  it('초대 코드의 글자 사이는 0.15em이다(guide.md 숫자 표, designer 결정 2026-12-02)', () => {
+    expect(tokensIn()('--letter-spacing-code')).toBe('0.15em')
+  })
+
   it('글꼴은 Pretendard Variable이고 대체 글꼴 순서는 설계서 2.3과 같다', () => {
     expect(tokensIn()('--font-family')).toBe(
       compact('"Pretendard Variable", -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif'),

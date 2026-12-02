@@ -21,6 +21,8 @@ export type DraftForm =
   | 'ledger-new'
   /** 장부 이름 바꾸기(L-04 (2), #623). 주소에 장부 id가 있어 그 장부의 화면에만 채운다 */
   | 'ledger-settings'
+  /** 초대 만들기(L-06, #625). 고른 권한과 만료만 남긴다. 토큰과 코드는 남기지 않는다 */
+  | 'invite-new'
   | 'pending-fix'
   /** 홈의 한 줄 입력칸 글과 열려 있거나 보내는 중인 결과 확인(D-05, #233) */
   | 'one-line'
