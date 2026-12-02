@@ -9,7 +9,7 @@ import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { deviceKey } from '../me/deviceKey'
 import type { Ledger, Me } from '../me/me'
-import { useLedgerList } from './ledgers'
+import { roleText, useLedgerList } from './ledgers'
 import { switchLedger } from './switchLedger'
 import styles from './LedgerPanel.module.css'
 
@@ -91,11 +91,4 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
       </Overlay>
     </>
   )
-}
-
-const roleTexts: Record<string, string> = { OWNER: '소유자', MEMBER: '편집 가능' }
-
-/** 내 권한의 글자. 모르는 값은 보기 전용처럼 다룬다(canEdit) */
-function roleText(role: string): string {
-  return roleTexts[role] ?? '보기 전용'
 }

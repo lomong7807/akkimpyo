@@ -12,6 +12,7 @@ import {
   eventsItem,
   exportItem,
   homeItem,
+  ledgersItem,
   moreItem,
   statsItem,
   transactionsItem,
@@ -28,6 +29,7 @@ import {
   eventNewScreen,
   eventsScreen,
   exportScreen,
+  ledgersScreen,
   loginScreen,
   monthlyStatsScreen,
   moreScreen,
@@ -154,6 +156,8 @@ export const routes: RouteObject[] = [
                   { path: '/categories', element: <categoriesScreen.Screen />, handle: { navigationItem: categoriesItem } },
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
+                  // L-01(#623). 넓은 화면은 고르기 전에는 목록 한 칸이다
+                  { path: '/ledgers', element: <ListDetailLayout list={<ledgersScreen.Screen />} />, handle: { navigationItem: ledgersItem } },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   // 목록에서 연 고쳐서 보내기(planner #237 P1)는 넓은 화면에서 목록 옆 오른쪽 칸이고, 고르기 전에는 목록 한 칸이다
                   // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다.

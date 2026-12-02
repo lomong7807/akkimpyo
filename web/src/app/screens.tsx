@@ -117,6 +117,13 @@ export const exportScreen = lazyScreen(() => import('../features/export/ExportPa
   headingLevel: 2,
 })
 
+/** L-01 장부 목록(#623). 뼈대는 화면이 그린다 */
+export const ledgersScreen = lazyScreen(() => import('../features/ledgers/LedgersPage'), {
+  Frame: subScreen('장부 목록', '/more'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 /** M-05 회원 탈퇴(#509) */
 export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
   Frame: subScreen('회원 탈퇴', '/more'),
