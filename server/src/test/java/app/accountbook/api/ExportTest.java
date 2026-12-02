@@ -1,7 +1,10 @@
 package app.accountbook.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 
+import app.accountbook.account.AccountService;
 import app.accountbook.account.AccountType;
 import app.accountbook.api.ServerClient.Reply;
 import app.accountbook.category.CategoryCommand;
@@ -16,6 +19,8 @@ import app.accountbook.transaction.TransactionCommand.Transfer;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
 import app.accountbook.user.User;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +30,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +42,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * {@code GET .../exports}(#57 요청 계약)의 HTTP 쪽: CSV 본문과 헤더, 204, 쿼리 오류, 404와 401. 기간 경계와 휴지통·취소는
+ * {@code GET .../exports}(#57 요청 계약)의 HTTP 쪽: CSV 본문과 헤더, 204, 쿼리 오류, 404와 401, 본문 중의 실패와 동시 상한(#354). 기간 경계와 휴지통·취소는
  * {@code TransactionExportQueryTest}가, BOM의 바이트와 따옴표는 {@code CsvExportTest}가 본다.
  */
 @LedgerApiTest
@@ -49,6 +57,8 @@ class ExportTest {
     @Autowired Fixtures fixtures;
     @Autowired TransactionService transactionService;
     @Autowired CategoryService categoryService;
+    @Autowired AccountService accountService;
+    @Autowired ExportLimit limit;
     @Autowired JdbcTemplate jdbc;
 
     private User owner;
@@ -226,6 +236,61 @@ class ExportTest {
         client.get(stranger + "?format=csv").assertProblem(404, "Not Found", "NOT_FOUND");
         ServerClient.anonymous(port).get(path() + OCTOBER).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
         ServerClient.anonymous(port).get(path() + "?format=csv").assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
+    }
+
+    /**
+     * 헤더를 보낸 뒤의 실패(#354)는 오류 응답을 덧붙이지 않고 연결을 끊는다. 받는 쪽은 200을 받았어도 본문을 끝까지 읽지 못해
+     * 실패로 안다. 여기서는 행으로 바꿀 수 없는 거래(라인이 하나뿐인 이체)를 DB에 직접 만들어 둘째 거래에서 실패하게 한다.
+     */
+    @Test
+    void 본문을_쓰는_중에_실패하면_응답을_정상으로_끝내지_않는다() throws Exception {
+        fixtures.expense(owner, ledgerId, cash, null, OCT_1, 1_000);
+        UUID broken = fixtures.expense(owner, ledgerId, cash, null, OCT_1.withDayOfMonth(2), 2_000).id();
+        jdbc.update("update transaction set type = 'TRANSFER' where id = ?", broken);
+
+        HttpResponse<InputStream> response = HttpClient.newHttpClient().send(request(OCTOBER),
+                HttpResponse.BodyHandlers.ofInputStream());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Disposition")).isPresent();
+        try (InputStream body = response.body()) {
+            assertThatThrownBy(body::readAllBytes).isInstanceOf(IOException.class);
+        }
+    }
+
+    /**
+     * 서버 전체에서 동시에 도는 내보내기는 둘까지다(#354). 셋째는 기다리지 않고 Retry-After를 붙인 429이고, 앞의 둘이 끝나면
+     * 자리가 돌아온다. 앞의 하나는 첫 거래 앞에 이름을 읽는 곳에서 세워 두고 하나는 자리만 잡는다.
+     */
+    @Test
+    void 동시에_도는_내보내기가_둘이면_셋째는_Retry_After를_붙인_429다() throws Exception {
+        // 이 테스트 서버의 연결 풀은 2개이고 내보내기는 도는 동안 연결 하나를 쥔다. 둘 다 실제 요청이면 셋째는 상한 앞에서
+        // 연결을 기다린다.
+        fixtures.expense(owner, ledgerId, cash, null, OCT_1, 1_000);
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            started.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return invocation.callRealMethod();
+        }).when(accountService).list(owner.getId(), ledgerId);
+        CompletableFuture<HttpResponse<byte[]>> running = HttpClient.newHttpClient()
+                .sendAsync(request(OCTOBER), HttpResponse.BodyHandlers.ofByteArray());
+        try (ExportLimit.Permit ignored = limit.acquire()) {
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            Reply busy = client.get(path() + OCTOBER).assertProblem(429, "Too Many Requests", "TOO_MANY_REQUESTS");
+            assertThat(busy.header("Retry-After")).isEqualTo("5");
+        } finally {
+            release.countDown();
+        }
+
+        assertThat(running.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(200);
+        assertThat(client.get(path() + OCTOBER).status()).isEqualTo(200);
+    }
+
+    private HttpRequest request(String query) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path() + query))
+                .header("Authorization", "Bearer " + TestAccessTokens.valid(owner.getId(), NOW)).build();
     }
 
     private void entry(TransactionType type, int october, LocalTime at, UUID account, UUID category, long amount,
