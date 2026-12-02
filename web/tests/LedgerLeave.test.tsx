@@ -172,6 +172,34 @@ describe('L-04 (11)(12)(14) 나가기 확인 창', () => {
     expect(within(dialog()).getByRole('button', { name: '다시 시도' })).toBeTruthy()
   })
 
+  it('지금 장부가 아닌 장부에서 그사이 내보내졌으면(403 NO_LONGER_MEMBER) 창을 닫고 그 자리에 "이 장부를 볼 수 없어요."와 "장부 목록으로"다(#711)', async () => {
+    ledgers.leaveResponse = () => {
+      ledgers.items = ledgers.items.filter(({ id }) => id !== WORK)
+      return problem(403, 'NO_LONGER_MEMBER')
+    }
+    const { user, router } = await openDialog()
+    await user.click(within(dialog()).getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.textContent).not.toContain('나가지 못했어요')
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '장부 목록으로' }))
+    expect(await screen.findByRole('button', { name: /우리 장부/ })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/ledgers')
+    expect(screen.queryByRole('button', { name: /회사 동기/ })).toBeNull()
+  })
+
+  it('지금 장부에서 그사이 내보내졌으면 창을 닫고 다른 화면처럼 앱 전체의 N-02다(#711)', async () => {
+    ledgers.items = [ledgers.items[2], ledgers.items[0], ledgers.items[1]]
+    ledgers.leaveResponse = () => problem(403, 'NO_LONGER_MEMBER')
+    const { user } = await openDialog()
+    await user.click(within(dialog()).getByRole('button', { name: '나가기' }))
+    expect(await screen.findByRole('button', { name: '다른 장부로 가기' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.textContent).not.toContain('나가지 못했어요')
+  })
+
   it('창이 열린 채 연결이 끊기면 "나가기"와 (13)이 비활성이고 각각 그 위에 이유를 보인다', async () => {
     await openDialog()
     act(() => goOffline())

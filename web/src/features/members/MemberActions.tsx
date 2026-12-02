@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ApiError } from '../../api/apiError'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
 import { useToast } from '../../components/ToastContext'
-import { denialOf } from '../access/denial'
+import { DeniedHere, denialOf, goneHere } from '../access/denial'
 import {
   CHANGE_ROLE,
   failureTextOf,
@@ -71,10 +71,19 @@ function questionOf({ kind, member }: Ask): Question {
   }
 }
 
-function run(ledgerId: string, { kind, member }: Ask): Promise<void> {
+function send(ledgerId: string, { kind, member }: Ask): Promise<void> {
   if (kind === 'role') return changeRole(ledgerId, member.id, otherRole(member))
   if (kind === 'transfer') return transferOwnership(ledgerId, member.id)
   return removeMember(ledgerId, member.id)
+}
+
+/** 동작을 보낸다. 지금 장부가 아닌 이 장부를 그사이 볼 수 없게 됐으면 화면이 그 자리에 알리도록 바꿔 던진다 */
+async function run(ledgerId: string, ask: Ask, current: boolean): Promise<void> {
+  try {
+    await send(ledgerId, ask)
+  } catch (error) {
+    throw goneHere(error, current)
+  }
 }
 
 /** 그사이 바뀌어 더 할 수 없는 경우의 문구(L-05 그사이 바뀐 경우). 없으면 다시 해 볼 수 있는 실패다 */
@@ -91,9 +100,10 @@ function changedMeanwhile(error: unknown, kind: Kind): string | undefined {
 
 /**
  * 구성원 줄의 버튼이 여는 확인 창과 그 처리. 성공하면 목록 사본을 고쳐 바로 보이고 다시 받는다. 내가 그사이 소유자가 아니게
- * 됐으면(403) 창을 닫고 목록을 다시 받는다. N-02는 공통 틀이 보인다.
+ * 됐으면(403) 창을 닫고 목록을 다시 받는다. N-02는 공통 틀이 보인다. 다만 지금 장부가 아닌 이 장부에서 그사이 빠졌으면
+ * 창을 닫고 `gone`으로 화면이 그 자리에 알린다(#711).
  */
-export function useMemberActions(ledgerId: string) {
+export function useMemberActions(ledgerId: string, current: boolean) {
   const queryClient = useQueryClient()
   const showToast = useToast()
   const online = useConnection() === 'online'
@@ -101,7 +111,8 @@ export function useMemberActions(ledgerId: string) {
   const [open, setOpen] = useState(false)
   const [failure, setFailure] = useState<ConfirmFailure>()
   const [ended, setEnded] = useState(false)
-  const mutation = useMutation({ mutationFn: (next: Ask) => run(ledgerId, next) })
+  const [gone, setGone] = useState(false)
+  const mutation = useMutation({ mutationFn: (next: Ask) => run(ledgerId, next, current) })
   const queryKey = membersKey(ledgerId)
 
   function refetch() {
@@ -145,6 +156,14 @@ export function useMemberActions(ledgerId: string) {
         showToast(done)
       },
       onError(error) {
+        if (error instanceof DeniedHere) {
+          setOpen(false)
+          setGone(true)
+          refetch()
+          void queryClient.invalidateQueries({ queryKey: LEDGERS_KEY, exact: true })
+          void queryClient.invalidateQueries({ queryKey: ['me'] })
+          return
+        }
         if (denialOf(error)) {
           setOpen(false)
           refetch()
@@ -175,5 +194,5 @@ export function useMemberActions(ledgerId: string) {
       onAction={act}
     />
   )
-  return { start, dialog, busyId: mutation.isPending ? ask?.member.id : undefined, online }
+  return { start, dialog, busyId: mutation.isPending ? ask?.member.id : undefined, online, gone }
 }

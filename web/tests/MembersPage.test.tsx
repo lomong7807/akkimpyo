@@ -2,6 +2,7 @@ import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
+import { otherLedgerId, startLedgers } from './support/ledgers'
 import { memberId, memberOf, startMembers, type Members } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
@@ -116,10 +117,31 @@ describe('구성원 목록(L-05)', () => {
     expect(await screen.findByText('찾을 수 없어요.')).toBeTruthy()
   })
 
-  it('그 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER) N-02 "이 장부를 볼 수 없어요."다', async () => {
+  it('지금 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER) 다른 화면처럼 앱 전체의 N-02 "이 장부를 볼 수 없어요."다', async () => {
     members.response = () => problem(403, 'NO_LONGER_MEMBER')
     await openApp(path())
     expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '다른 장부로 가기' })).toBeTruthy()
+  })
+
+  it('지금 장부가 아닌 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER) 화면 안에 N-02 문구와 "장부 목록으로"다(#711)', async () => {
+    const ledgers = startLedgers(server, backend)
+    const other = otherLedgerId(1)
+    ledgers.items.push({ id: other, name: '데이트 장부', role: 'OWNER', memberCount: 2 })
+    members.response = () => {
+      ledgers.items = ledgers.items.filter(({ id }) => id !== other)
+      return problem(403, 'NO_LONGER_MEMBER')
+    }
+    const { user, router } = await openMembers(other)
+    expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+    expect(screen.getByText('장부에서 나갔거나 내보내졌거나, 장부가 삭제됐어요.')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: '구성원' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
+    expect(screen.queryByText('불러오지 못했어요.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: '장부 목록으로' }))
+    expect(await screen.findByRole('button', { name: /user-1의 장부/ })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/ledgers')
+    expect(screen.queryByRole('button', { name: /데이트 장부/ })).toBeNull()
   })
 
   it('주소의 장부 id가 UUID 모양이 아니면 요청 없이 찾을 수 없음이다', async () => {
@@ -148,5 +170,13 @@ describe('구성원 목록 넓은 화면(L-05)', () => {
     await openMembers()
     const table = await screen.findByRole('table', { name: '구성원' })
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['이름', '권한'])
+  })
+
+  it('지금 장부가 아닌 장부에서 내가 빠졌으면 오른쪽 칸 없이 화면 안의 안내만이다(#711)', async () => {
+    members.response = () => problem(403, 'NO_LONGER_MEMBER')
+    await openMembers(otherLedgerId(1))
+    expect(await screen.findByRole('button', { name: '장부 목록으로' })).toBeTruthy()
+    expect(screen.queryByText('구성원을 고르면 여기에서 권한을 바꿀 수 있어요')).toBeNull()
+    expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
   })
 })

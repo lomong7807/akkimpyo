@@ -11,9 +11,12 @@ import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import StatusChip from '../../components/StatusChip'
 import { useWideScreen } from '../../components/wideScreen'
 import { isUuid } from '../../lib/uuid'
+import { denialOf } from '../access/denial'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
+import LedgerGone from '../ledgers/LedgerGone'
+import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { useMemberActions, type Ask, type Kind } from './MemberActions'
 import { memberRoleText, membersKey, membersQuery, type Member } from './members'
@@ -32,22 +35,25 @@ export default function MembersPage() {
 }
 
 function Members({ ledgerId }: { ledgerId: string }) {
-  const query = useQuery(membersQuery(ledgerId))
+  const current = useCurrentLedger().id === ledgerId
+  const query = useQuery(membersQuery(ledgerId, current))
   const shown = useShown(query, membersKey(ledgerId), null)
-  const actions = useMemberActions(ledgerId)
+  const actions = useMemberActions(ledgerId, current)
   const [selectedId, setSelectedId] = useState<string>()
   const wide = useWideScreen()
   const me = sessionUserId()
   const members = shown.state === 'ready' ? shown.data : undefined
   // 이메일(3)과 버튼(4)~(7)은 소유자에게만 있다. 서버도 막지만 화면도 내 권한으로 가린다(F-809)
   const owner = members?.some(({ id, role }) => id === me && role === 'OWNER') ?? false
-  const gone = query.error instanceof ApiError && query.error.status === 404
-  if (gone && shown.state !== 'ready') return <NotFoundPage />
+  const missing = query.error instanceof ApiError && query.error.status === 404
+  if (missing && shown.state !== 'ready') return <NotFoundPage />
+  // 지금 장부가 아닌 이 장부를 그사이 볼 수 없게 됐다. 앱 전체 N-02 대신 화면 안에 알린다(L-04와 같다, #711)
+  const gone = !current && (actions.gone || denialOf(query.error) === 'ledger')
   const selected = members?.find(({ id }) => id === selectedId)
   const manage: Manage = { me, owner, onAsk: actions.start, disabledFor: ({ id }) => !actions.online || actions.busyId === id }
   // 넓은 화면의 오른쪽 칸은 소유자에게만 있다. 고른 사람이 목록에서 빠지면 다시 안내다
   const pane =
-    wide && owner ? (
+    wide && owner && !gone ? (
       selected ? (
         <MemberPane key={selected.id} member={selected} manage={manage} />
       ) : (
@@ -58,7 +64,9 @@ function Members({ ledgerId }: { ledgerId: string }) {
     <>
       <SidePaneContext value={pane}>
         <SubScreen title="구성원" parent={`/ledgers/${ledgerId}`}>
-          {members ? (
+          {gone ? (
+            <LedgerGone />
+          ) : members ? (
             <MemberList members={members} basis={shown.state === 'ready' ? shown.basis : undefined}>
               {wide ? (
                 <MemberTable members={members} manage={manage} selectedId={selected?.id} onSelect={setSelectedId} />
