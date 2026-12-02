@@ -12,11 +12,14 @@
 | 매일 백업 | `akkimpyo-backup.timer`, 매일 03:30 KST | `pg_dump -Fc`, `globals.sql`, `manifest.txt`, `meta.txt`, `integrity-checks.sql`, `SHA256SUMS`를 tar로 묶고 age 공개키로 암호화한 `akkimpyo-<시각>KST.tar.age`와 그 sha256 | Object Storage `daily/`. 주의 첫 성공은 `weekly/`에도 |
 | 배포 직전 백업 | 배포 때 교체 직전 | 매일 백업과 같다 | 같다. 객체 이름은 "배포가 끝났다" 알림에 있다 |
 | 훈련 사본 | 복원 훈련 때 | 내려받은 암호화 파일 하나 | owner 맥(OCI 계정 밖) |
+| 기본 백업(시점 복구, 켰을 때만) | `akkimpyo-basebackup.timer`, 매일 04:00 KST | `pg_basebackup` tar를 gzip·age로 암호화한 `akkimpyo-base-<시각>KST.tar.gz.age`와 그 sha256 | `base/` |
+| WAL(시점 복구, 켰을 때만) | `akkimpyo-wal-ship.timer`, 1분마다 | 다 쓴 WAL 파일 하나씩 gzip·age로 암호화 | `wal/<클러스터 식별자>/` |
 
 - 올리는 쪽은 VM의 instance principal이고, 정책은 객체 만들기만 준다. 서버는 백업을 읽거나 지울 수 없다(`deploy/backup.md`).
 - 복호화할 age 개인키는 owner 기기에만 오프라인으로 있다. 서버가 통째로 뚫려도 백업 내용은 읽히지 않는다.
 - **한계**
-  - 시점 복구(WAL)는 없다. 마지막 백업 뒤의 변경은 잃는다(최대 약 하루, 배포가 있었으면 그 뒤).
+  - 시점 복구(WAL)는 기본으로 꺼져 있다(#141, 켜는 것은 2단계 전에 owner가 `server-setup.md` 6.2의 4로). 켜기 전에는 마지막 백업 뒤의 변경은 잃는다(최대 약 하루, 배포가 있었으면 그 뒤).
+  - 켠 뒤에는 지난 7일쯤 안의 정한 시각으로 되돌릴 수 있다(`deploy/backup.md` '시점 복구'). 서버를 통째로 잃으면 아직 올리지 못한 WAL(정상이면 2분 안쪽)만 잃는다. 목표(유실 5분, 복구 1시간)는 owner 확인 전(미결)이다.
   - 계정 안의 저장소와 맥 사본 하나뿐이다. OCI 계정을 잃으면 맥 사본(최대 35일 전)만 남는다.
   - 성공한 백업에는 알림이 없다. 26시간 넘게 성공이 없을 때만 알린다([monitoring.md](monitoring.md)).
 
@@ -24,7 +27,7 @@
 
 | 규칙 | 값 |
 |---|---|
-| 수명 규칙 | `daily/` 7일, `weekly/` 33일 뒤 지운다. 가장 오래된 백업은 약 35일 |
+| 수명 규칙 | `daily/` 7일, `weekly/` 33일 뒤 지운다. 가장 오래된 백업은 약 35일. 시점 복구를 켜면 `base/` 7일, `wal/` 8일(늦어도 10일 안에 지워진다) |
 | 보존 규칙(retention) | 7일, 잠그지 않음. 서버 자격으로 7일 안의 백업을 지울 수 없다 |
 | 버전 관리 | 켜지 않는다 |
 | 할당량 | 걸어 두기를 권한다. 건 값은 미확인 |
@@ -49,6 +52,7 @@ docker stop akkimpyo-server-1
 
 - 배포 타이머는 없다(#52). `--cancel`, `flock`, `is-active` 줄은 `deploy/deploy.md` '운영'과 같은 형태다(확인). 백업은 작업 폴더의 `lock`으로 겹치지 않게 돈다(확인, `deploy/bin/backup`). `docker stop`으로 앱을 멈추는 것은 추정이다. 프록시는 그대로 두면 `/api` 요청이 502가 된다(추정).
 - `akkimpyo-backup-check.timer`는 멈추지 않는다(런북 2번).
+- 시점 복구를 켰으면 `systemctl stop akkimpyo-basebackup.timer`도 한다. `akkimpyo-wal-ship.timer`는 멈추지 않는다. 망가지기 직전까지의 WAL을 올려 두어야 그 시각으로 되돌릴 수 있다(추정).
 
 ### 런북 3번: 지금 상태를 남긴다 (추정)
 
@@ -84,6 +88,8 @@ ssh <서버> "sudo docker exec -i akkimpyo-db-1 pg_restore --exit-on-error -U po
 
 `accountbook_restore`를 만드는 것, 이름을 바꿔 원래 DB를 보존하는 것, 점검(6번)과 `restore-step7.sql`(7번)은 런북을 따른다.
 
+시점 복구를 켰으면 `db.dump`는 `scripts/pitr-restore --out`이 남긴 것(정한 시각의 DB)을 쓸 수 있다. 4절 3(서버가 뚫렸을 수 있을 때)에는 쓰지 않는다(`deploy/backup.md` '시점 복구'의 '되돌리기').
+
 ### 런북 10번: 서비스를 연다
 
 순서를 지킨다(런북 10번, 확인). 백업을 먼저 한 번 돌리고, 백업 타이머를 켠다. 배포에는 다시 켤 타이머가 없다(#52). 지금 도는 버전을 보고, 다른 버전이 필요하면 그때 배포 명령을 실행한다.
@@ -94,6 +100,8 @@ cat /var/lib/akkimpyo-backup/last-success
 systemctl start akkimpyo-backup.timer
 akkimpyo-deploy                                  # 인자 없이: 지금 도는 digest와 최근 이력
 ```
+
+시점 복구를 켰으면 기본 백업도 한 번 돌린 뒤 그 타이머를 켠다: `systemctl start akkimpyo-basebackup.service && systemctl start akkimpyo-basebackup.timer`.
 
 `akkimpyo-backup.service`는 `Type=oneshot`이다(확인). 그래서 `systemctl start`는 백업이 끝날 때까지 돌아오지 않는다(추정).
 

@@ -33,7 +33,7 @@ equal() { [[ $1 == "$2" ]] || { printf '    기대 "%s", 실제 "%s"\n' "$1" "$2
 alerted() { grep -q -- "$1" "$ALERTS"; }
 no_alert() { [[ ! -s $ALERTS ]]; }
 logged() { grep -q -- "$1" "$LOG"; }
-clean() { [[ -z $(find "$1" -mindepth 1 ! -name lock 2>/dev/null) ]]; }
+clean() { [[ -z $(find "$1" -mindepth 1 ! -name '*lock' 2>/dev/null) ]]; }
 bundles() { find "$STORE/$1" -name '*.tar.age' 2>/dev/null | wc -l; }
 reset_alerts() { : >"$ALERTS"; }
 
@@ -85,11 +85,12 @@ section 'shellcheck'
 reset_alerts
 assert 'shellcheck' shellcheck --external-sources --source-path="$REPO" \
   "$REPO"/deploy/bin/* "$REPO"/deploy/tests/run "$REPO"/deploy/tests/suite "$REPO"/scripts/restore-drill \
-  "$REPO"/scripts/server-container.sh
+  "$REPO"/scripts/pitr-restore "$REPO"/scripts/server-container.sh
 
 section '설치'
 install -d -m 755 /opt/akkimpyo/share
-install -m 755 "$REPO"/deploy/bin/backup "$REPO"/deploy/bin/backup-check "$BIN/"
+install -m 755 "$REPO"/deploy/bin/backup "$REPO"/deploy/bin/backup-check "$REPO"/deploy/bin/basebackup \
+  "$REPO"/deploy/bin/wal-ship "$BIN/"
 install -m 644 "$REPO"/deploy/bin/backup-lib.sh "$BIN/"
 install -m 644 "$REPO"/docs/db/integrity-checks.sql /opt/akkimpyo/share/
 install -d -m 700 /etc/akkimpyo
@@ -124,6 +125,11 @@ section 'systemd 단위 파일'
 assert '형식이 맞다' systemd-analyze verify /etc/systemd/system/akkimpyo-backup{,-check}.{service,timer}
 next=$(TZ=UTC systemd-analyze calendar --base-time='2026-11-25 00:00:00 UTC' '*-*-* 03:30:00 Asia/Seoul')
 assert '03:30 한국 시각(18:30 UTC)에 돈다' grep -q '2026-11-25 18:30:00 UTC' <<<"$next"
+assert '시점 복구 단위도 형식이 맞다' systemd-analyze verify /etc/systemd/system/akkimpyo-{basebackup,wal-ship}.{service,timer}
+next=$(TZ=UTC systemd-analyze calendar --base-time='2026-11-25 00:00:00 UTC' '*-*-* 04:00:00 Asia/Seoul')
+assert '  기본 백업은 04:00 한국 시각(19:00 UTC)에 돈다' grep -q '2026-11-25 19:00:00 UTC' <<<"$next"
+assert '  기본 백업 타이머가 그 시각이다' grep -qx 'OnCalendar=\*-\*-\* 04:00:00 Asia/Seoul' /etc/systemd/system/akkimpyo-basebackup.timer
+assert '  WAL 올리기는 1분마다 돈다' grep -qx 'OnCalendar=minutely' /etc/systemd/system/akkimpyo-wal-ship.timer
 
 section '판정 함수'
 # shellcheck source=deploy/bin/backup-lib.sh
@@ -744,5 +750,183 @@ assert '내려받기는 읽기 요청만 보냈다' equal '' "$(requests | tail 
 config OCI_NAMESPACE=testns OCI_BUCKET=denied "OCI_CLI_IMAGE=$TEST_ID-oci" "BACKUP_WORK_DIR=$WORK/run"
 expect_failure '올리기'
 assert '평문이 남지 않는다' clean "$WORK/run"
+
+# ---------------------------------------------------------------------------
+section '시점 복구(#141): compose는 기본으로 끄고, 보관 명령과 스크립트가 같은 폴더를 쓴다'
+compose=$REPO/deploy/compose.yaml
+# shellcheck disable=SC2016  # compose의 변수 표기 그대로 찾는다.
+assert '기본값은 archive_mode=off다' grep -qx -- ' *- archive_mode=${PG_ARCHIVE_MODE:-off}' "$compose"
+archive_command=$(sed -n 's/^ *- archive_command=//p' "$compose")
+archive_timeout=$(sed -n 's/^ *- archive_timeout=//p' "$compose")
+assert '보관 명령이 WAL_SPOOL_DIR에 쓴다' grep -qF -- "$WAL_SPOOL_DIR/%f.tmp" <<<"$archive_command"
+assert '보관 볼륨이 같은 자리에 붙는다' grep -qx -- " *- wal-spool:$WAL_SPOOL_DIR" "$compose"
+assert '1분마다 WAL을 닫는다' equal 60 "$archive_timeout"
+
+section '시점 복구: 꺼진 DB에서는 기본 백업을 올리지 않고 알린다'
+start_db
+pstore=$WORK/pitr-store
+mkdir -p "$pstore"
+config "BACKUP_LOCAL_DIR=$pstore"
+reset_alerts
+rc=0
+"$BIN/basebackup" >"$LOG" 2>&1 || rc=$?
+assert '0이 아닌 코드로 끝난다' [ "$rc" -ne 0 ]
+assert "  알린다($(tail -n 1 "$ALERTS"))" alerted '단계: WAL 보관 확인'
+assert '  올린 것이 없다' equal '' "$(find "$pstore" -type f)"
+run_ship() {
+  reset_alerts
+  rc=0
+  "$BIN/wal-ship" >"$LOG" 2>&1 </dev/null || rc=$?
+}
+run_ship
+assert 'WAL 올리기도 1로 끝나고 꺼져 있다고 알린다' alerted 'archive_mode=off'
+assert '  1로 끝난다' equal 1 "$rc"
+rm -f "$STATE/wal-ship-alert"
+
+section '시점 복구: 보관을 켠 DB에서 기본 백업과 WAL을 올린다'
+pdb=$TEST_ID-pitr-db
+docker volume create "$TEST_ID-pitr-spool" >/dev/null
+# 운영에서 켤 때와 같다(docs/ops/server-setup.md 6.2). 새 볼륨은 root 것이라 postgres에게 준다.
+docker run --rm --network none --user 0 --volume "$TEST_ID-pitr-spool:/s" --entrypoint sh postgres:17 \
+  -c 'chown postgres:postgres /s && chmod 700 /s'
+docker run --detach --name "$pdb" --network none \
+  --label "com.docker.compose.project=$TEST_ID-pitr" --label com.docker.compose.service=db \
+  --user postgres --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp --tmpfs /var/run/postgresql --volume "$TEST_ID-pitr-data:/var/lib/postgresql/data" \
+  --volume "$TEST_ID-pitr-spool:$WAL_SPOOL_DIR" \
+  --env POSTGRES_DB=accountbook --env POSTGRES_USER=accountbook --env POSTGRES_PASSWORD=accountbook \
+  postgres:17 postgres -c archive_mode=on -c "archive_timeout=$archive_timeout" -c "archive_command=$archive_command" >/dev/null
+until docker exec "$pdb" pg_isready --quiet --host 127.0.0.1; do sleep 0.3; done
+psql_pitr() { docker exec -i "$pdb" psql -X -q -A -t -v ON_ERROR_STOP=1 -U accountbook -d accountbook "$@"; }
+copy_schema() {
+  db pg_dump --format=custom -U accountbook -d accountbook |
+    docker exec -i "$pdb" pg_restore --exit-on-error --no-owner --no-acl -U accountbook -d accountbook
+}
+assert '점검 쿼리가 돌도록 운영 스키마와 시험 데이터를 옮긴다' copy_schema
+psql_pitr -c 'CREATE TABLE pitr_probe (n int)'
+config "COMPOSE_PROJECT=$TEST_ID-pitr" "BACKUP_LOCAL_DIR=$pstore"
+reset_alerts
+rc=0
+out=$("$BIN/basebackup" 2>"$LOG" </dev/null) || rc=$?
+assert '기본 백업이 0으로 끝난다' equal 0 "$rc"
+assert '  표준 출력은 객체 이름 한 줄이다' grep -qxE 'base/akkimpyo-base-[0-9]{8}T[0-9]{6}KST\.tar\.gz\.age' <<<"$out"
+assert '  그 이름으로 올라갔고 sha256이 맞다' sha256_ok "$pstore/$out"
+assert '  age로 암호화됐다' grep -aq '^age-encryption.org/v1' "$pstore/$out"
+assert '  평문이 남지 않는다' clean "$RUN_DIR"
+assert '  알림이 없다' no_alert
+psql_pitr -c 'INSERT INTO pitr_probe VALUES (1)'
+sleep 1
+target=$(TZ=Asia/Seoul date '+%F %T')
+sleep 1
+psql_pitr -c 'INSERT INTO pitr_probe VALUES (2)'
+# 시험이 1분을 기다리지 않게 WAL을 바로 닫는다. 보관 명령이 볼륨에 복사할 때까지 기다린다.
+archived() {
+  local seg
+  seg=$(psql_pitr -c 'SELECT pg_walfile_name(pg_switch_wal())')
+  for _ in $(seq 100); do
+    [[ $(psql_pitr -c 'SELECT last_archived_wal FROM pg_stat_archiver') < $seg ]] || return 0
+    sleep 0.3
+  done
+  return 1
+}
+assert 'archive_command가 WAL을 볼륨에 넣는다' archived
+run_ship
+assert 'WAL 올리기가 0으로 끝난다' equal 0 "$rc"
+assert '  볼륨이 비었다' equal '' "$(docker exec "$pdb" find "$WAL_SPOOL_DIR" -mindepth 1)"
+system_id=$(psql_pitr -c 'SELECT system_identifier FROM pg_control_system()')
+assert '  클러스터 식별자 아래에 올라갔다' equal "$system_id" "$(ls "$pstore/wal")"
+assert '  기본 백업의 .backup 파일도 올라갔다' [ -n "$(find "$pstore/wal" -name '*.backup.gz.age')" ]
+assert '  올라간 것은 age 파일뿐이다' equal '' "$(find "$pstore/wal" -type f ! -name '*.gz.age')"
+assert '  age로 암호화됐다' grep -aq '^age-encryption.org/v1' "$(find "$pstore/wal" -type f | head -n 1)"
+# 1분마다 일찍 닫은 WAL도 16MB다. 남은 자리가 0이라 압축되는지 크기를 남겨 둔다(버킷 용량, deploy/backup.md).
+last_seg=$(find "$pstore/wal" -name '*[0-9A-F].gz.age' | sort | tail -n 1)
+printf '    (일찍 닫은 WAL %s: %s바이트)\n' "$(basename "$last_seg")" "$(stat -c %s "$last_seg")"
+assert '  평문이 남지 않는다' clean "$RUN_DIR"
+assert '  알림이 없다' no_alert
+
+section '시점 복구: 정한 시점으로 되돌린다'
+run_pitr() {
+  rc=0
+  "$REPO/scripts/pitr-restore" --identity "$KEY" --db-user accountbook "$@" >"$LOG" 2>&1 || rc=$?
+}
+# 덤프에서 pitr_probe의 행을 꺼낸다.
+probe() {
+  docker run --rm -i --network none --entrypoint pg_restore postgres:17 --data-only --table=pitr_probe --file=- <"$1/db.dump" |
+    awk '/^\\\.$/ { on = 0 } on { printf "%s%s", sep, $0; sep = " " } /^COPY / { on = 1 }'
+}
+leftovers() { find /tmp -maxdepth 1 -name 'akkimpyo-pitr.*'; docker volume ls --quiet --filter name=akkimpyo-pitr-; }
+run_pitr --store "$pstore" --target-time "$target" --out "$WORK/pitr-target"
+assert '0으로 끝난다' equal 0 "$rc"
+assert '  정한 시각 앞의 거래만 남는다' equal 1 "$(probe "$WORK/pitr-target")"
+assert '  기본 백업을 확인했다' logged '^- 기본 백업 확인: 통과'
+assert '  점검 쿼리가 통과한다' logged '^- 점검 쿼리: 통과'
+assert '  덤프에 시험 데이터가 있다' [ "$(wc -c <"$WORK/pitr-target/db.dump")" -gt 100000 ]
+assert '  명세표와 역할을 남긴다' [ -s "$WORK/pitr-target/manifest.txt" -a -s "$WORK/pitr-target/globals.sql" ]
+assert '  평문과 볼륨이 남지 않는다' equal '' "$(leftovers)"
+run_pitr --store "$pstore" --latest --out "$WORK/pitr-latest"
+assert '--latest는 받은 WAL의 끝까지 되돌린다' equal '1 2' "$(probe "$WORK/pitr-latest")"
+assert '  0으로 끝난다' equal 0 "$rc"
+run_pitr --store "$pstore" --target-time "$(TZ=Asia/Seoul date -d '+1 hour' '+%F %T')"
+assert 'WAL의 끝보다 뒤의 시각이면 실패한다' equal 1 "$rc"
+assert '  되돌리기에서 실패한다' logged '^- 되돌리기: 실패'
+assert '  평문과 볼륨이 남지 않는다' equal '' "$(leftovers)"
+run_pitr --store "$pstore" --target-time '2020-01-01 00:00:00'
+assert '기본 백업보다 앞선 시각이면 실패한다' logged '^- 기본 백업: 실패'
+assert '  1로 끝난다' equal 1 "$rc"
+run_pitr --store "$pstore" --target-time '2026-12-01T00:00:00'
+assert '시각 형식이 틀리면 실패한다' equal 1 "$rc"
+mkdir "$WORK/pitr-exists"
+run_pitr --store "$pstore" --latest --out "$WORK/pitr-exists"
+assert '덤프 폴더가 이미 있으면 실패한다' logged '이미 있다'
+
+section '시점 복구: Object Storage(대역)에 올리고 거기서 되돌린다'
+config "COMPOSE_PROJECT=$TEST_ID-pitr" OCI_NAMESPACE=testns OCI_BUCKET=testbucket "OCI_CLI_IMAGE=$TEST_ID-oci" "BACKUP_WORK_DIR=$WORK/run"
+rc=0
+out=$("$BIN/basebackup" 2>"$LOG" </dev/null) || rc=$?
+assert '기본 백업이 0으로 끝난다' equal 0 "$rc"
+assert '  base/에 파일과 sha256을 올렸다' equal "PUT testbucket $out 200
+PUT testbucket $out.sha256 200" "$(requests | grep "^PUT testbucket base/")"
+psql_pitr -c 'INSERT INTO pitr_probe VALUES (3)'
+assert 'archive_command가 WAL을 볼륨에 넣는다' archived
+run_ship
+assert 'WAL 올리기가 0으로 끝난다' equal 0 "$rc"
+assert '  wal/에 올렸다' [ "$(requests | grep -c '^PUT testbucket wal/.*\.gz\.age 200$')" -gt 0 ]
+mkdir -p "$WORK/tmp"
+TMPDIR=$WORK/tmp run_pitr --latest --out "$WORK/pitr-oci"
+assert '버킷에서 받아 되돌린다' equal 0 "$rc"
+assert '  가장 새 기본 백업에서 시작한다' logged "^- 기본 백업: $out\$"
+assert '  모든 거래가 있다' equal '1 2 3' "$(probe "$WORK/pitr-oci")"
+assert '  평문이 남지 않는다' equal '' "$(find "$WORK/tmp" -mindepth 1)"
+
+section '시점 복구: 올리지 못하면 알리고 남겨 둔다'
+config "COMPOSE_PROJECT=$TEST_ID-pitr" "BACKUP_LOCAL_DIR=$pstore"
+# 이미 올린 이름(되살아난 서버가 다시 보관한 것)은 덮어쓰지 못한다.
+dup=$(basename "$(find "$pstore/wal" -name '0*[0-9A-F].gz.age' | sort | head -n 1)" .gz.age)
+docker exec "$pdb" sh -c "printf x >$WAL_SPOOL_DIR/$dup"
+run_ship
+assert '1로 끝난다' equal 1 "$rc"
+assert '  알린다' alerted "WAL을 올리지 못했다: wal/$system_id/$dup.gz.age"
+assert '  볼륨에 남겨 둔다' docker exec "$pdb" test -f "$WAL_SPOOL_DIR/$dup"
+run_ship
+assert '  같은 문제는 6시간 안에 다시 알리지 않는다' no_alert
+ago 3600 >"$STATE/last-success"
+docker exec "$pdb" touch -d '11 minutes ago' "$WAL_SPOOL_DIR/$dup"
+run_check
+assert 'backup-check가 10분 넘게 남은 WAL을 알린다' alerted '올리지 못한 WAL 1개가 10분 넘게'
+docker exec "$pdb" rm "$WAL_SPOOL_DIR/$dup"
+run_ship
+assert '지우면 다시 돈다고 알린다' alerted 'WAL 보관이 다시 돈다'
+assert '  0으로 끝난다' equal 0 "$rc"
+run_ship
+assert '볼륨이 비어 있으면 0으로 끝난다' equal 0 "$rc"
+assert '  알리지 않는다' no_alert
+run_check
+assert '  backup-check도 시점 복구를 알리지 않는다' not alerted '시점 복구\|올리지 못한 WAL'
+ago $((27 * 3600)) >"$STATE/base-last-success"
+run_check
+assert '기본 백업이 27시간째 없으면 알린다' alerted '기본 백업(시점 복구)이 27시간째 없다'
+docker rm --force "$pdb" >/dev/null
+docker volume rm "$TEST_ID-pitr-data" "$TEST_ID-pitr-spool" >/dev/null
+rm -f "$STATE"/base-last-success "$STATE"/wal-* "$STATE"/last-base-stale-alert "$STATE"/last-wal-stuck-alert
 
 section '끝'
