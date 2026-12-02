@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_GONE,
+  BECAME_VIEWER,
   CATEGORY_GONE,
   DIFFERENT_CONTENT,
   INVALID_VALUE,
+  NO_LONGER_MEMBER,
   rejectionText,
   TAKEN_ID,
 } from '../src/features/pending/rejectionText'
@@ -29,7 +31,9 @@ describe('거부 이유 문구 표', () => {
     ['VALIDATION_FAILED가 아닌 code의 칸은 보지 않는다', 'MALFORMED_REQUEST', [field('accountId', 'NOT_FOUND')], undefined, INVALID_VALUE],
     ['current가 없는 409 ID_CONFLICT', 'ID_CONFLICT', [], undefined, TAKEN_ID],
     ['current가 있는 409 ID_CONFLICT', 'ID_CONFLICT', [], { id: 'saved', version: 1 }, DIFFERENT_CONTENT],
-    ['그 밖의 code(1단계에 나오지 않는 장부 권한 등)', 'FORBIDDEN', [], undefined, INVALID_VALUE],
+    ['장부에서 나감·내보내짐·장부 삭제(403 NO_LONGER_MEMBER)', 'NO_LONGER_MEMBER', [], undefined, NO_LONGER_MEMBER],
+    ['보기 전용으로 바뀜(403 FORBIDDEN)', 'FORBIDDEN', [], undefined, BECAME_VIEWER],
+    ['그 밖의 code', 'CONFLICT', [], undefined, INVALID_VALUE],
   ])('%s', (_, code, fieldErrors, current, text) => {
     expect(rejectionText({ code, fieldErrors, current })).toBe(text)
   })

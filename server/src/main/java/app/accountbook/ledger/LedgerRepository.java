@@ -5,8 +5,17 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface LedgerRepository extends JpaRepository<Ledger, UUID> {
+
+    /**
+     * 구성원을 바꾸는 동작(권한 바꾸기 #613, ADR 009 결정 6)이 장부 행을 {@code FOR UPDATE}로 커밋까지 잠그고 id를 준다
+     * (없으면 빈 값). 같은 잠금끼리, 이벤트 쓰기의 {@link #lockById}, 탈퇴 영구 삭제의 장부 잠금(UserRepository.lockLedgersOf)과
+     * 서로 기다린다. 거래·계좌 저장의 외래 키 확인({@code FOR KEY SHARE})도 이 트랜잭션이 끝날 때까지 기다린다.
+     */
+    @Query(value = "select id from ledger where id = :id for update", nativeQuery = true)
+    Optional<UUID> lockForMemberChange(@Param("id") UUID id);
 
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수(없으면 0)다. */
     @Modifying(flushAutomatically = true)

@@ -85,7 +85,8 @@ async function seedOtherLedger({ stillMember = true } = {}) {
  * 따로 싣는 화면(#251)의 코드가 와서 그 화면이 그려질 때까지 기다린다. 기기 저장소를 읽는 도구(support/device)는 모듈을 다시
  * 불러오므로, 화면의 코드가 오기 전에 읽으면 화면이 앱과 다른 모듈(로그인하지 않은 api)을 받는다.
  */
-const untilScreen = () => screen.findAllByText(/모든 계좌 합계|불러오지 못했어요|찾을 수 없어요|없는 거래/)
+// 장부 경로의 403 두 코드는 지금 화면 대신 접근 권한 없음(N-02)이다(#622)
+const untilScreen = () => screen.findAllByText(/모든 계좌 합계|불러오지 못했어요|찾을 수 없어요|없는 거래|볼 수 없어요|권한이 없어요/)
 
 /** 연결 없음과 같은 실패로 연다(확인하지 못한 로그인). */
 async function openOffline(path: string) {
@@ -205,7 +206,7 @@ describe('장부 단위로 지우는 때(security Q4)', () => {
     fail()
     await openApp(path)
     // 계좌 목록은 받지 못하면 기기의 사본으로 보인다(#238)
-    await screen.findAllByText(/불러오지 못했어요|찾을 수 없어요|없는 거래|사본의 통장/)
+    await screen.findAllByText(/불러오지 못했어요|찾을 수 없어요|없는 거래|사본의 통장|권한이 없어요/)
     await settle(100)
     expect((await ledgerKinds(LEDGER)).sort()).toEqual(['accounts', 'categories'])
   })
