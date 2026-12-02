@@ -1,5 +1,14 @@
 import { formatDate } from '../../lib/calendarDate'
+import { now, wallTimeOf, type WallTime } from '../../lib/clock'
 import type { LedgerEvent } from './events'
+
+/** 장부의 시간대. 장부 응답에 시간대가 없고 모든 장부가 이 시간대다(CLAUDE.md, 서버 ledger.zoneId) */
+const LEDGER_TIME_ZONE = 'Asia/Seoul'
+
+/** 기기의 지금을 장부의 시간대로 본 날짜와 시각. 이벤트 기간과 견줄 때 쓴다(architect #670) */
+export function ledgerNow(): WallTime {
+  return wallTimeOf(now(), LEDGER_TIME_ZONE)
+}
 
 /** 이벤트의 기간. 날짜와 시각은 장부의 시간대로 본 값이고 종료는 넣지 않는다(끝 미포함) */
 export type Period = Pick<LedgerEvent, 'startDate' | 'startTime' | 'endDate' | 'endTime'>
@@ -20,7 +29,7 @@ export interface EventGroups {
 }
 
 /**
- * 진행 중, 예정, 지난 것(F-401). `now`는 기기의 지금(`YYYY-MM-DDTHH:mm`)이고 시작 이상 종료 미만이면 진행 중이다.
+ * 진행 중, 예정, 지난 것(F-401). `now`는 장부 시간대로 본 지금(`YYYY-MM-DDTHH:mm`, ledgerNow)이고 시작 이상 종료 미만이면 진행 중이다.
  * 시각이 분까지라 지금을 분으로 잘라 견주어도 경계가 같다. 진행 중과 예정은 시작이 빠른 순, 지난 것은 종료가 늦은 순이다.
  */
 export function groupEvents(events: LedgerEvent[], now: string): EventGroups {

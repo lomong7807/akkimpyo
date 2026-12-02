@@ -1,12 +1,11 @@
 import { useParams } from 'react-router'
 import { SubScreen } from '../../components/Screen'
-import { today } from '../../lib/calendarDate'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import NotFoundPage from '../not-found/NotFoundPage'
-import { dayCount, periodText } from './eventPeriod'
+import { dayCount, ledgerNow, periodText } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import EventsSkeleton from './EventsSkeleton'
 import { eventsKey, useEvents } from './useEvents'
@@ -45,7 +44,7 @@ export default function EventDetailPage() {
 function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | undefined }) {
   return (
     <div className={styles.summary}>
-      <p className="tabular-nums">{periodText(event, today())}</p>
+      <p className="tabular-nums">{periodText(event, ledgerNow().date)}</p>
       <p className={`${styles.days} tabular-nums`}>{dayCount(event)}일</p>
       {event.excludeRecurring && <p className={styles.note}>반복 거래는 자동으로 묶지 않아요</p>}
       {basis !== undefined && (

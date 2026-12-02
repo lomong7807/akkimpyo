@@ -6,13 +6,12 @@ import Icon from '../../components/Icon'
 import { CaretRight } from '../../components/icons'
 import { Link } from '../../components/Link'
 import { MainScreen } from '../../components/Screen'
-import { wallTimeNow } from '../../lib/clock'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { canEdit } from '../me/me'
-import { groupEvents, periodText } from './eventPeriod'
+import { groupEvents, ledgerNow, periodText } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import EventsSkeleton from './EventsSkeleton'
 import { eventsKey, useEvents } from './useEvents'
@@ -44,13 +43,13 @@ function Events() {
   return <EventsSkeleton />
 }
 
-/** 묶음(4)과 이벤트 줄(5). 그릴 때마다 기기의 지금으로 다시 나눈다(화면에 돌아올 때마다, F-401) */
+/** 묶음(4)과 이벤트 줄(5). 그릴 때마다 기기의 지금을 장부의 시간대로 바꿔 다시 나눈다(화면에 돌아올 때마다, F-401) */
 function EventList({ events, basis }: { events: LedgerEvent[]; basis: number | undefined }) {
   const editable = canEdit(useCurrentLedger())
   if (events.length === 0) {
     return <EmptyState description={editable ? '여행이나 데이트처럼 기간이 있는 지출을 묶어 보세요' : '아직 만든 이벤트가 없어요'} />
   }
-  const now = wallTimeNow()
+  const now = ledgerNow()
   const groups = groupEvents(events, `${now.date}T${now.time}`)
   return (
     <div className={styles.events}>

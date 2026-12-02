@@ -93,6 +93,17 @@ describe('이벤트 목록(F-01)', () => {
     expect(groupNames()).toEqual([group])
   })
 
+  // 이벤트의 날짜와 시각은 장부의 시간대(Asia/Seoul)다. 기기가 다른 시간대여도 지금을 장부의 시간대로 바꿔 나눈다(architect #670)
+  it.each([
+    ['2026-11-30T14:59:59Z', '예정'],
+    ['2026-11-30T15:00:00Z', '진행 중'],
+  ])('기기가 UTC여도 지금(%s)을 서울 시각으로 바꿔 나눈다: %s', async (now, group) => {
+    setDeviceClock(now, 'UTC')
+    await open([eventOf('12월 여행', '2026-12-01 00:00', '2026-12-03 00:00')])
+    await screen.findByRole('heading', { level: 2, name: group })
+    expect(groupNames()).toEqual([group])
+  })
+
   it('지난 것은 50건씩 보이고 목록 끝에 닿으면 50건을 더 보인다', async () => {
     const intersection = installIntersectionObserver()
     const past = Array.from({ length: 120 }, (_, index) => {
