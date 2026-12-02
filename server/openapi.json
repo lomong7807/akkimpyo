@@ -489,6 +489,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -751,6 +754,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -975,6 +981,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1024,6 +1033,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1062,6 +1074,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -1296,6 +1311,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1345,6 +1363,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1390,6 +1411,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -1437,6 +1461,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1482,6 +1509,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -1599,6 +1629,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -1746,6 +1779,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1859,6 +1895,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1904,6 +1943,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -2016,6 +2058,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -2207,6 +2252,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -2548,7 +2596,7 @@
             }
           }
         },
-        "description" : "code: FORBIDDEN, ORIGIN_NOT_ALLOWED"
+        "description" : "code: FORBIDDEN, ORIGIN_NOT_ALLOWED, NO_LONGER_MEMBER"
       },
       "Error404" : {
         "content" : {
@@ -3194,7 +3242,7 @@
           "code" : {
             "type" : "string",
             "description" : "오류 코드. 늘어날 수 있다. 모르는 code는 status로 처리한다",
-            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
+            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
           },
           "current" : { },
           "detail" : {
