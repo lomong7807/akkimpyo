@@ -5,9 +5,11 @@ import { sessionUserId } from '../../api/session'
 import Icon from '../../components/Icon'
 import { Check } from '../../components/icons'
 import Overlay from '../../components/Overlay'
+import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { deviceKey } from '../me/deviceKey'
 import type { Ledger, Me } from '../me/me'
+import { useLedgerList } from './ledgers'
 import { switchLedger } from './switchLedger'
 import styles from './LedgerPanel.module.css'
 
@@ -33,7 +35,7 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
   const user = sessionUserId()
   const me = queryClient.getQueryData<Me>(['me']) ?? queryClient.getQueryData<Me>(deviceKey(user, 'me'))
   // 볼 수 없게 된 지금 장부는 고를 수 없으므로 빼고 보인다(N-02 (1), 판단 65)
-  const ledgers = (me?.ledgers ?? [current]).filter(({ id }) => !denied || id !== current.id)
+  const ledgers = useLedgerList(me?.ledgers ?? [current])?.filter(({ id }) => !denied || id !== current.id)
 
   function choose(ledger: Ledger) {
     onClose()
@@ -50,24 +52,40 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
       </p>
       <Overlay open={open} onClose={onClose} aria-label="장부 바꾸기">
         <div className={styles.panel}>
-          <ul className={styles.list}>
-            {ledgers.map((ledger) => (
-              <li key={ledger.id}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  aria-current={ledger.id === current.id || undefined}
-                  onClick={() => choose(ledger)}
-                >
+          {ledgers ? (
+            <ul className={styles.list}>
+              {ledgers.map((ledger) => (
+                <li key={ledger.id}>
+                  <button
+                    type="button"
+                    className={styles.row}
+                    aria-current={ledger.id === current.id || undefined}
+                    onClick={() => choose(ledger)}
+                  >
+                    <span className={styles.text}>
+                      <span className={styles.name}>{ledger.name}</span>
+                      <span className={styles.sub}>
+                        {roleText(ledger.role)}
+                        {ledger.memberCount !== undefined && ` · ${ledger.memberCount}명`}
+                      </span>
+                    </span>
+                    {ledger.id === current.id && <Icon icon={Check} size={20} />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Skeleton>
+              {[0, 1, 2].map((index) => (
+                <span key={index} className={styles.row}>
                   <span className={styles.text}>
-                    <span className={styles.name}>{ledger.name}</span>
-                    <span className={styles.sub}>{roleText(ledger.role)}</span>
+                    <SkeletonBar kind="name" text="body" />
+                    <SkeletonBar kind="name" text="caption" />
                   </span>
-                  {ledger.id === current.id && <Icon icon={Check} size={20} />}
-                </button>
-              </li>
-            ))}
-          </ul>
+                </span>
+              ))}
+            </Skeleton>
+          )}
         </div>
         <div className={styles.scrim} aria-hidden="true" />
       </Overlay>

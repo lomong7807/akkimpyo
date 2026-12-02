@@ -203,3 +203,10 @@ export const newPasswordScreen = lazyScreen(() => import('./NewPasswordRoute'), 
  * 갱신의 답을 기다리지 않고 미리 받는다.
  */
 export const loginScreen = lazyScreen(() => import('./LoginRoute'), { Frame: NoFrame, Placeholder: Loading })
+
+/** F-02 이벤트 만들기(#629). 닫으면 이벤트 목록으로 간다 */
+export const eventNewScreen = lazyScreen(() => import('../features/events/EventAddPage'), {
+  Frame: fullScreenForm('이벤트 만들기', '/events'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
