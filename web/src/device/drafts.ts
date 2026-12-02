@@ -17,6 +17,8 @@ export type DraftForm =
   | 'first-account'
   /** 이벤트 만들기(F-02, #629) */
   | 'event-add'
+  /** 장부 만들기(L-02, #623) */
+  | 'ledger-new'
   | 'pending-fix'
   /** 홈의 한 줄 입력칸 글과 열려 있거나 보내는 중인 결과 확인(D-05, #233) */
   | 'one-line'
