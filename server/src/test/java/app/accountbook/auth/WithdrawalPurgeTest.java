@@ -104,7 +104,10 @@ class WithdrawalPurgeTest {
     private final List<UUID> ledgerIds = new ArrayList<>();
     private CompletableFuture<WithdrawalPurge.Result> purge;
 
-    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 재설정 토큰, 동의 기록, 계열과 사용자 순이다. */
+    /**
+     * 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 지난 구성원 기록, 장부, 그다음 재설정 토큰, 동의 기록, 지난 구성원 기록,
+     * 계열과 사용자 순이다.
+     */
     @AfterEach
     void deleteCommittedRows() {
         if (purge != null) {
@@ -117,6 +120,7 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from category where ledger_id = ? and parent_id is not null", ledgerId);
             jdbc.update("delete from category where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
+            jdbc.update("delete from ledger_past_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
         }
         emails.forEach(email -> jdbc.update("delete from security_audit_event"
@@ -124,6 +128,7 @@ class WithdrawalPurgeTest {
         userIds.forEach(userId -> {
             jdbc.update("delete from password_reset_token where user_id = ?", userId);
             jdbc.update("delete from user_consent where user_id = ?", userId);
+            jdbc.update("delete from ledger_past_member where user_id = ?", userId);
             RefreshTokenRows.deleteUser(jdbc, userId);
         });
     }
@@ -189,13 +194,13 @@ class WithdrawalPurgeTest {
 
         List<Reference> toUser = references("users");
         assertThat(toUser).extracting(Reference::table)
-                .contains("ledger_member", "transaction", "refresh_token_family", "password_reset_token",
-                        "user_consent");
+                .contains("ledger_member", "ledger_past_member", "transaction", "refresh_token_family",
+                        "password_reset_token", "user_consent");
         toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
         assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
         List<Reference> toLedger = references("ledger");
         assertThat(toLedger).extracting(Reference::table)
-                .contains("ledger_member", "account", "category", "transaction", "change_log");
+                .contains("ledger_member", "ledger_past_member", "account", "category", "transaction", "change_log");
         for (UUID deleted : List.of(ledgerId, second)) {
             toLedger.forEach(ref -> assertThat(count(ref.table(), ref.column(), deleted)).as(ref.toString()).isZero());
             tablesWithLedgerId().forEach(table -> assertThat(count(table, "ledger_id", deleted)).as(table).isZero());
@@ -204,6 +209,36 @@ class WithdrawalPurgeTest {
         families.forEach(family -> assertThat(count("refresh_token", "family_id", family)).isZero());
         assertThat(count("change_log", "actor_id", user.getId())).isZero();
         assertThat(exists("users", user.getId())).isFalse();
+    }
+
+    /**
+     * 지난 구성원 기록(#612, 계약 6절 2번)도 외래 키가 막지 않게 지운다. 사용자 둘이 서로의 장부(서로 다른 장부)에 지난 기록을
+     * 남겼다: 지울 사람의 장부에 남은 남의 기록은 장부와 함께, 남의 장부에 남은 지울 사람의 기록은 사용자와 함께 지운다. 남의
+     * 장부에 남은 남의 기록은 그대로다. 지난 기록은 구성원이 아니라 혼자 쓰는 장부의 판정(#109)을 바꾸지 않는다.
+     */
+    @Test
+    void 지난_구성원_기록을_장부_쪽과_사용자_쪽에서_지우고_남의_기록은_남긴다() {
+        User user = signUp("past");
+        UUID ledgerId = fixtures.personalLedgerId(user);
+        User other = signUp("other");
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        UUID thirdsLedger = fixtures.personalLedgerId(signUp("third"));
+        fixtures.addMember(othersLedger, user, LedgerRole.MEMBER);
+        fixtures.endMembership(othersLedger, user, "LEFT");
+        fixtures.addMember(ledgerId, other, LedgerRole.VIEWER);
+        fixtures.endMembership(ledgerId, other, "REMOVED");
+        fixtures.endMembership(thirdsLedger, other, "LEFT");
+        withdraw(user, LAST_DAY);
+
+        assertThat(purgeAt(NEXT_DAY).purgeDue()).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+
+        assertThat(exists("users", user.getId())).isFalse();
+        assertThat(exists("ledger", ledgerId)).isFalse();
+        assertThat(count("ledger_past_member", "user_id", user.getId())).as("지울 사람의 기록").isZero();
+        assertThat(count("ledger_past_member", "ledger_id", ledgerId)).as("지운 장부의 기록").isZero();
+        assertThat(jdbc.queryForList("select user_id from ledger_past_member where ledger_id in (?, ?)", UUID.class,
+                othersLedger, thirdsLedger)).as("남의 장부에 남은 남의 기록").containsExactly(other.getId());
+        assertThat(exists("ledger", othersLedger)).isTrue();
     }
 
     /** 지운 뒤에는 이메일이 비어 같은 이메일로 다시 가입할 수 있다(F-020). 새 사용자는 새 id와 새 개인 장부를 받는다. */

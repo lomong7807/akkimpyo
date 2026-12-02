@@ -51,34 +51,55 @@ class LedgerAccessTest {
         assertThatThrownBy(() -> ledgerAccess.requireOwner(member.getId(), ledgerId))
                 .isInstanceOf(NotLedgerOwnerException.class);
     }
-    /** 장부 경로의 인터셉터가 요청마다 부른다(#11). 구성원이 아니거나 장부가 없으면 비어 있고, 어느 쪽이든 문장 하나다. */
+    /**
+     * 장부 경로의 인터셉터가 요청마다 부른다(#11, #612). 지금 구성원이면 역할이고, 아니면 그 장부의 지난 구성원 기록이 있는지다.
+     * 장부가 없으면 둘 다 없다. 어느 쪽이든 문장 하나다(dba 결정, ADR 009 결정 2).
+     */
     @Test
-    void role_readsTheRoleInOneStatement() {
+    void standing_readsRoleOrPastMemberInOneStatement() {
         User owner = fixtures.user("owner@example.com");
         User member = fixtures.user("member@example.com");
         User viewer = fixtures.user("viewer@example.com");
         User outsider = fixtures.user("outsider@example.com");
+        User former = fixtures.user("former@example.com");
+        User rejoined = fixtures.user("rejoined@example.com");
         UUID ledgerId = fixtures.personalLedgerId(owner);
         fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
         fixtures.addMember(ledgerId, viewer, LedgerRole.VIEWER);
+        fixtures.addMember(ledgerId, former, LedgerRole.MEMBER);
+        fixtures.endMembership(ledgerId, former, "LEFT");
+        fixtures.addMember(ledgerId, rejoined, LedgerRole.MEMBER);
+        fixtures.endMembership(ledgerId, rejoined, "REMOVED");
+        fixtures.addMember(ledgerId, rejoined, LedgerRole.VIEWER);
 
-        assertThat(role(owner.getId(), ledgerId)).contains(LedgerRole.OWNER);
-        assertThat(role(member.getId(), ledgerId)).contains(LedgerRole.MEMBER);
-        assertThat(role(viewer.getId(), ledgerId)).contains(LedgerRole.VIEWER);
-        assertThat(role(outsider.getId(), ledgerId)).as("구성원이 아니다").isEmpty();
-        assertThat(role(owner.getId(), UUID.randomUUID())).as("장부가 없다").isEmpty();
-        // 다른 장부의 역할이 섞이지 않는다. outsider는 자기 장부의 OWNER다.
-        assertThat(role(outsider.getId(), fixtures.personalLedgerId(outsider))).contains(LedgerRole.OWNER);
+        assertThat(standing(owner.getId(), ledgerId)).isEqualTo(member(LedgerRole.OWNER));
+        assertThat(standing(member.getId(), ledgerId)).isEqualTo(member(LedgerRole.MEMBER));
+        assertThat(standing(viewer.getId(), ledgerId)).isEqualTo(member(LedgerRole.VIEWER));
+        assertThat(standing(outsider.getId(), ledgerId)).as("구성원이 아니다").isEqualTo(LedgerStanding.NONE);
+        assertThat(standing(former.getId(), ledgerId)).as("지난 구성원")
+                .isEqualTo(new LedgerStanding(Optional.empty(), true));
+        assertThat(standing(rejoined.getId(), ledgerId)).as("다시 참여했으면 지금 역할이 먼저다")
+                .isEqualTo(member(LedgerRole.VIEWER));
+        assertThat(standing(owner.getId(), UUID.randomUUID())).as("장부가 없다").isEqualTo(LedgerStanding.NONE);
+        // 다른 장부의 역할과 지난 기록이 섞이지 않는다(사용자 둘, 서로 다른 장부). outsider는 자기 장부의 OWNER이고,
+        // former는 outsider의 장부와 무관하다.
+        UUID outsiderLedger = fixtures.personalLedgerId(outsider);
+        assertThat(standing(outsider.getId(), outsiderLedger)).isEqualTo(member(LedgerRole.OWNER));
+        assertThat(standing(former.getId(), outsiderLedger)).isEqualTo(LedgerStanding.NONE);
     }
 
-    /** 역할을 읽고, 그 조회가 문장 하나인지 같이 본다. */
-    private Optional<LedgerRole> role(UUID actorId, UUID ledgerId) {
-        assertThat(statements(() -> ledgerAccess.role(actorId, ledgerId))).as("문장 수").isOne();
-        return ledgerAccess.role(actorId, ledgerId);
+    private static LedgerStanding member(LedgerRole role) {
+        return new LedgerStanding(Optional.of(role), false);
+    }
+
+    /** 처지를 읽고, 그 조회가 문장 하나인지 같이 본다. */
+    private LedgerStanding standing(UUID actorId, UUID ledgerId) {
+        assertThat(statements(() -> ledgerAccess.standing(actorId, ledgerId))).as("문장 수").isOne();
+        return ledgerAccess.standing(actorId, ledgerId);
     }
 
     /** 요청 하나가 DB에 보낸 문장 수. 통계는 이 동안만 켠다. */
-    private long statements(Supplier<Optional<LedgerRole>> query) {
+    private long statements(Supplier<LedgerStanding> query) {
         entityManager.flush();
         entityManager.clear();
         Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
