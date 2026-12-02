@@ -255,7 +255,7 @@ describe('신청 전', () => {
   it('확인 창: 제목, lastDay가 든 본문, "닫기"와 위험 버튼 "탈퇴 신청". "닫기"는 보내지 않는다', async () => {
     const opened = await open()
     await ask(opened)
-    expect(within(dialog()!).getByText('12월 26일 (토)에 계정이 영구 삭제돼요. 그 전에 로그인하면 탈퇴가 취소돼요.')).toBeTruthy()
+    expect(within(dialog()!).getByText('12월 26일 (토)까지 로그인하면 탈퇴가 취소되고, 그 뒤 계정이 영구 삭제돼요.')).toBeTruthy()
     expect(inDialog('탈퇴 신청').className).toMatch(/danger/)
     expect(within(dialog()!).queryByText('연결되면 탈퇴를 신청할 수 있어요')).toBeNull()
     await opened.user.click(inDialog('닫기'))
@@ -272,7 +272,7 @@ describe('신청 전', () => {
     withdrawal.preview = { ...canApply, lastDay }
     const opened = await open()
     await ask(opened)
-    expect(within(dialog()!).getByText(new RegExp(`^${shown.replace(/[()]/g, '\\$&')}에 계정이`))).toBeTruthy()
+    expect(within(dialog()!).getByText(new RegExp(`^${shown.replace(/[()]/g, '\\$&')}까지 로그인하면 탈퇴가 취소되고, 그 뒤 계정이 영구 삭제돼요`))).toBeTruthy()
   })
 
   it('연결이 끊기면 띠가 보이고 (4)와 확인 창의 실행 버튼을 누를 수 없으며 창에 까닭이 있다', async () => {
