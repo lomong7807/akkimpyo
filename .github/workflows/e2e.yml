@@ -101,7 +101,7 @@ jobs:
       # 저장은 키가 없을 때 잡이 성공하면 끝에서 한 번 하고, main에서 만든 것을 PR이 읽는다(PR이 만든 것은 그 PR만 읽는다).
       - name: Apt cache key
         id: apt-key
-        run: echo "key=tmpforce-$GITHUB_RUN_ID-apt-debs-${RUNNER_OS}-${ImageOS:-none}-${ImageVersion:-none}-pw${PW_VERSION}" >> "$GITHUB_OUTPUT"
+        run: echo "key=apt-debs-${RUNNER_OS}-${ImageOS:-none}-${ImageVersion:-none}-pw${PW_VERSION}" >> "$GITHUB_OUTPUT"
         env:
           PW_VERSION: ${{ steps.playwright-version.outputs.version }}
 
@@ -170,7 +170,7 @@ jobs:
             if [ "$attempt" = 2 ]; then switch_mirror azure.archive.ubuntu.com; fi
             if [ "$attempt" = 3 ]; then switch_mirror archive.ubuntu.com; fi
             echo "::group::attempt $attempt: $cmd"
-            if { [ "$attempt" = 1 ] && echo FORCED-FAIL && false; } || timeout 300 $cmd; then
+            if timeout 300 $cmd; then
               echo "::endgroup::"
               # 다음 실행이 쓰도록 받은 .deb를 보관소로 복사한다(저장은 cache 액션이 잡 끝에서 한다)
               sudo cp -n /var/cache/apt/archives/*.deb "$HOME/apt-debs/" 2>/dev/null || true
