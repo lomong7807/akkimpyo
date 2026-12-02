@@ -137,8 +137,11 @@ async function openStats(path = '/stats/monthly?month=2026-11') {
   return opened
 }
 
+/** 합계 카드의 남은 돈 이름(음수면 넘은 돈) */
+const remainingName = /^(남은|넘은) 돈$/
+
 async function untilContent() {
-  await waitFor(() => expect(screen.queryAllByText('차액').length + screen.queryAllByText(failed).length).toBeGreaterThan(0))
+  await waitFor(() => expect(screen.queryAllByText(remainingName).length + screen.queryAllByText(failed).length).toBeGreaterThan(0))
 }
 
 describe('주소와 공통 틀', () => {
@@ -326,7 +329,7 @@ describe('달 이동(00-common 5.9)', () => {
     expect(screen.getByText(loading)).toBeTruthy()
     expect(monthHeading().parentElement).toBe(bar)
     expect(monthHeading().textContent).toBe('10월')
-    expect(screen.queryAllByText('차액')).toEqual([])
+    expect(screen.queryAllByText(remainingName)).toEqual([])
     slow.answer(HttpResponse.json(statsOf('2026-10', { income: 1000 })))
     await waitFor(() => expect(totals()[0]).toEqual(['수입', '+1,000원']))
   })
@@ -471,13 +474,13 @@ describe('맨 위 카드: 지출 합계와 누적 막대(guide 8.1, #465)', () =
   })
 })
 
-describe('합계 카드: 수입, 차액', () => {
-  it('머리 없는 카드에 서버가 준 수입, 차액 순서다. 맨 위 카드와 겹치는 "지출" 줄은 없다(owner 2026-12-01)', async () => {
+describe('합계 카드: 수입, 남은 돈', () => {
+  it('머리 없는 카드에 서버가 준 수입, 남은 돈 순서다. 맨 위 카드와 겹치는 "지출" 줄은 없다(owner 2026-12-01)', async () => {
     putNovember()
     await openStats()
     expect(totals()).toEqual([
       ['수입', '+3,200,000원'],
-      ['차액', '+1,954,700원'],
+      ['남은 돈', '+1,954,700원'],
     ])
     const card = main().querySelector('dl')!.parentElement!
     expect(styleOf(card).backgroundColor).toBe('var(--color-surface)')
@@ -486,20 +489,39 @@ describe('합계 카드: 수입, 차액', () => {
     expect(card.previousElementSibling).toBe(spendingCard())
   })
 
-  it('수입은 강조색과 "+", 차액은 본문 글자색이다', async () => {
+  it('수입과 양수인 남은 돈은 강조색과 "+"다(0.2, 시안 D D-6)', async () => {
     putNovember()
     await openStats()
     expect(styleOf(totalOf('수입')).color).toBe('var(--color-accent)')
-    expect(styleOf(totalOf('차액')).color).toBe('var(--color-text)')
+    expect(styleOf(totalOf('남은 돈')).color).toBe('var(--color-accent)')
   })
 
-  it('차액은 서버가 준 값이고 음수면 "-"를 붙인다', async () => {
+  it('남은 돈은 서버가 준 값이고 음수면 이름이 "넘은 돈", 금액은 부호 없는 본문 글자색이다(빨강 아님)', async () => {
     stats.months.set('2026-11', { ...statsOf('2026-11', { income: 100000, expense: 220000 }), net: -120000 })
     await openStats()
     expect(totals()).toEqual([
       ['수입', '+100,000원'],
-      ['차액', '-120,000원'],
+      ['넘은 돈', '120,000원'],
     ])
+    expect(styleOf(totalOf('넘은 돈')).color).toBe('var(--color-text)')
+  })
+
+  it('수입과 지출이 같으면 "남은 돈 0원"이고 본문 글자색이다', async () => {
+    stats.months.set('2026-11', statsOf('2026-11', { income: 50000, expense: 50000, top: [[id.food, 50000]] }))
+    await openStats()
+    expect(totals()[1]).toEqual(['남은 돈', '0원'])
+    expect(styleOf(totalOf('남은 돈')).color).toBe('var(--color-text)')
+  })
+
+  it('지출이 큰 달에서 수입과 지출이 같은 다음 달로 넘어가면 "넘은 돈"이 "남은 돈 0원"으로 바뀐다(월 경계)', async () => {
+    stats.months.set('2026-11', statsOf('2026-11', { income: 100000, expense: 220000, top: [[id.food, 220000]] }))
+    stats.months.set('2026-12', statsOf('2026-12', { income: 50000, expense: 50000, top: [[id.food, 50000]] }))
+    const opened = await openStats()
+    expect(totals()[1]).toEqual(['넘은 돈', '120,000원'])
+    await opened.user.click(monthButton('다음 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('12월'))
+    await waitFor(() => expect(totals()[1]).toEqual(['남은 돈', '0원']))
+    expect(screen.queryByText('넘은 돈')).toBeNull()
   })
 
   it('수입이 0원이면 부호와 강조색 없이 "0원"이다', async () => {
@@ -517,7 +539,7 @@ describe('합계 카드: 수입, 차액', () => {
     expect(styleOf(amounts[0]).color).toBe('var(--color-text)')
     expect(totals()).toEqual([
       ['수입', '0원'],
-      ['차액', '+12,000원'],
+      ['남은 돈', '+12,000원'],
     ])
   })
 
@@ -665,7 +687,7 @@ describe('데이터 없음', () => {
     expectTrackOnly(card)
     expect(totals()).toEqual([
       ['수입', '0원'],
-      ['차액', '0원'],
+      ['남은 돈', '0원'],
     ])
     expect(queryTopRegion()).toBeNull()
     expect(screen.getByText('10월에 입력한 거래가 없어요')).toBeTruthy()

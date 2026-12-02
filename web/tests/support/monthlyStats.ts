@@ -19,7 +19,7 @@ interface StatsValues {
   top?: [categoryId: string, amount: number][]
 }
 
-/** 그 달의 월별 통계. 차액은 서버처럼 수입 − 지출이다. 아무것도 주지 않으면 거래가 없는 달이다. */
+/** 그 달의 월별 통계. 남은 돈(net)은 서버처럼 수입 − 지출이다. 아무것도 주지 않으면 거래가 없는 달이다. */
 export function statsOf(month: string, { income = 0, expense = 0, top = [] }: StatsValues = {}): MonthlyStatsBody {
   return {
     month,

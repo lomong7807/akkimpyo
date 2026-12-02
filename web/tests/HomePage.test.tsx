@@ -328,12 +328,12 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(totalsRegion().firstElementChild).toBe(link)
   })
 
-  it('합계 링크의 이름은 "{달}월 합계, 지출 {금액}, 수입 {금액}, 차액 {금액}"이다(designer #242)', async () => {
+  it('합계 링크의 이름은 "{달}월 합계, 지출 {금액}, 수입 {금액}, 넘은 돈 {금액}"이다. 넘은 돈에는 부호가 없다(designer #242, 시안 D D-6)', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 100000, expense: 220000 })
     await openHome()
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 220,000원, 수입 +100,000원, 차액 -120,000원',
+      '11월 합계, 지출 220,000원, 수입 +100,000원, 넘은 돈 120,000원',
     )
   })
 
@@ -342,7 +342,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     list.totals.set('2026-11', { income: 0, expense: 0 })
     await openHome()
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 0원, 수입 0원, 차액 0원',
+      '11월 합계, 지출 0원, 수입 0원, 남은 돈 0원',
     )
   })
 
@@ -354,19 +354,19 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(within(totalsRegion()).getByRole('button', { name: '다시 시도' })).toBeTruthy()
   })
 
-  it('지출이 큰 숫자이고 그 아래 수입(강조색, +)과 차액(부호)이 한 줄씩이다', async () => {
+  it('지출이 큰 숫자이고 그 아래 수입(강조색, +)과 남은 돈(본문 글자색, +)이 한 줄씩이다(작성자 판단 37)', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 3245000, expense: 1052500 })
     await openHome()
     expect(totals()).toEqual([
       ['지출', '1,052,500원'],
       ['수입', '+3,245,000원'],
-      ['차액', '+2,192,500원'],
+      ['남은 돈', '+2,192,500원'],
     ])
     const income = valueOf(totalsRegion(), '수입').querySelector('span')!
     expect(styleOf(income).color).toBe('var(--color-accent)')
-    const difference = valueOf(totalsRegion(), '차액').querySelector('span')!
-    expect(styleOf(difference).color).toBe('var(--color-text)')
+    const remaining = valueOf(totalsRegion(), '남은 돈').querySelector('span')!
+    expect(styleOf(remaining).color).toBe('var(--color-text)')
   })
 
   it('지출의 값 칸(dd)이 곧 큰 숫자 칸이고 그 사이에 문단(p)이 끼지 않는다(화면 읽기에 정의 값이 금액 하나로 들린다)', async () => {
@@ -380,16 +380,17 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(shownText(spending)).toBe('1,052,500원')
   })
 
-  it('지출이 수입보다 크면 차액에 "-"가 붙고, 수입이 0원이면 부호와 강조색 없이 "0원"이다', async () => {
+  it('지출이 수입보다 크면 이름이 "넘은 돈"이고 금액은 부호 없는 본문 글자색이다(빨강 아님). 수입이 0원이면 부호와 강조색 없이 "0원"이다', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 0, expense: 120000 })
     await openHome()
     expect(totals()).toEqual([
       ['지출', '120,000원'],
       ['수입', '0원'],
-      ['차액', '-120,000원'],
+      ['넘은 돈', '120,000원'],
     ])
     expect(styleOf(valueOf(totalsRegion(), '수입').querySelector('span')!).color).toBe('var(--color-text)')
+    expect(styleOf(valueOf(totalsRegion(), '넘은 돈').querySelector('span')!).color).toBe('var(--color-text)')
   })
 
   it('환불이 지출보다 큰 달(#390)의 음수 지출과 수입은 본문 글자색과 "-"이고(00-common 2.2), 링크 이름도 같다', async () => {
@@ -399,7 +400,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(totals()).toEqual([
       ['지출', '-12,000원'],
       ['수입', '-3,000원'],
-      ['차액', '+9,000원'],
+      ['남은 돈', '+9,000원'],
     ])
     for (const name of ['지출', '수입']) {
       const shown = [...valueOf(totalsRegion(), name).querySelectorAll('.tabular-nums')]
@@ -408,15 +409,15 @@ describe('이번 달 합계(F-111, P-205)', () => {
       )
     }
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 -12,000원, 수입 -3,000원, 차액 +9,000원',
+      '11월 합계, 지출 -12,000원, 수입 -3,000원, 남은 돈 +9,000원',
     )
   })
 
-  it('수입과 지출이 같으면 차액은 부호 없이 "0원"이다', async () => {
+  it('수입과 지출이 같으면 "남은 돈 0원"이다', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 50000, expense: 50000 })
     await openHome()
-    expect(shownText(valueOf(totalsRegion(), '차액'))).toBe('0원')
+    expect(shownText(valueOf(totalsRegion(), '남은 돈'))).toBe('0원')
   })
 
   it('거래가 없으면 모두 0원이다', async () => {
@@ -424,7 +425,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(totals()).toEqual([
       ['지출', '0원'],
       ['수입', '0원'],
-      ['차액', '0원'],
+      ['남은 돈', '0원'],
     ])
   })
 
@@ -456,7 +457,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     list.totals.set('2026-11', { income: 3245000, expense: 1052500 })
     await openHome()
     expect(totalsRegion().textContent).not.toMatch(/지난달|이때보다/)
-    expect(totals().map(([name]) => name)).toEqual(['지출', '수입', '차액'])
+    expect(totals().map(([name]) => name)).toEqual(['지출', '수입', '남은 돈'])
   })
 
   it('큰 숫자를 재지 않고 CSS로 내린다: 한 줄에 들어가면 큰 숫자, 넘치면 작은 짝이 첫 줄을 차지한다', () => {
@@ -478,19 +479,19 @@ describe('이번 달 합계(F-111, P-205)', () => {
     )
   })
 
-  it('지출 이름과 수입·차액 이름은 보조 글자(text-secondary, 보조색), 수입·차액 금액은 text-body-strong이다', async () => {
+  it('지출 이름과 수입·남은 돈 이름은 보조 글자(text-secondary, 보조색), 수입·남은 돈 금액은 text-body-strong이다', async () => {
     putTransactions()
     await openHome()
-    for (const name of ['지출', '수입', '차액']) {
+    for (const name of ['지출', '수입', '남은 돈']) {
       const term = [...totalsRegion().querySelectorAll('dt')].find((each) => each.textContent === name)!
       expect(styleOf(term).font).toBe('var(--text-secondary)')
       expect(styleOf(term).color).toBe('var(--color-text-secondary)')
     }
     expect(styleOf(valueOf(totalsRegion(), '수입')).font).toBe('var(--text-body-strong)')
-    expect(styleOf(valueOf(totalsRegion(), '차액')).font).toBe('var(--text-body-strong)')
+    expect(styleOf(valueOf(totalsRegion(), '남은 돈')).font).toBe('var(--text-body-strong)')
   })
 
-  it('수입은 큰 숫자 아래 16px, 차액은 수입 아래 8px이다', () => {
+  it('수입은 큰 숫자 아래 16px, 남은 돈은 수입 아래 8px이다', () => {
     expect(readCssRule(CSS, '.spending + .figure')).toContain('margin-top: var(--space-16);')
     expect(readCssRule(CSS, '.figure + .figure')).toContain('margin-top: var(--space-8);')
   })
@@ -518,6 +519,19 @@ describe('"이번 달"은 기기의 오늘이 속한 달이다(planner 결정 20
       expect(totalsRequests().map((each) => each.month)).toEqual([month])
       expect(within(totalsRegion()).getByRole('heading', { level: 2 }).textContent).toBe(heading)
     })
+  })
+
+  // 지출이 수입보다 큰 11월과 수입과 지출이 같은 12월(시안 D D-6, #528)
+  it.each([
+    ['2026-11-30T23:59:59+09:00', ['넘은 돈', '120,000원'], '11월 합계, 지출 220,000원, 수입 +100,000원, 넘은 돈 120,000원'],
+    ['2026-12-01T00:00:00+09:00', ['남은 돈', '0원'], '12월 합계, 지출 50,000원, 수입 +50,000원, 남은 돈 0원'],
+  ])('기기의 %s이면 그달 합계로 남은 돈/넘은 돈이 바뀐다', async (now, remaining, name) => {
+    setDeviceClock(now, 'Asia/Seoul')
+    list.totals.set('2026-11', { income: 100000, expense: 220000 })
+    list.totals.set('2026-12', { income: 50000, expense: 50000 })
+    await openHome()
+    expect(totals()[2]).toEqual(remaining)
+    expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(name)
   })
 })
 

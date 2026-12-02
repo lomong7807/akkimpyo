@@ -10,8 +10,8 @@ type AmountProps =
       canceled?: boolean
     }
   | {
-      /** 잔액과 합계, 차액(수입 − 지출) */
-      kind: 'balance' | 'difference'
+      /** 잔액과 합계, 남은 돈(수입 − 지출, 음수면 넘은 돈) */
+      kind: 'balance' | 'remaining'
       value: number
       canceled?: never
     }
@@ -21,7 +21,7 @@ const kindClasses = {
   income: styles.income,
   transfer: styles.transfer,
   balance: styles.balance,
-  difference: styles.balance,
+  remaining: styles.balance,
 }
 
 /**
