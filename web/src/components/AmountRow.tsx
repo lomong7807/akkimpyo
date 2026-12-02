@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import Icon, { type IconSvg } from './Icon'
 import { Link } from './Link'
 import { SkeletonBar } from './Skeleton'
 import styles from './AmountRow.module.css'
@@ -62,6 +63,7 @@ function rowClass({ weight = 'item', wrap = 'half', nameTone = 'default', classN
  * 이름·금액 줄(C-1, #496): [이름 … 금액(오른쪽 끝)]. 금액은 이름의 첫 줄에 맞추고, 좁으면 다음 줄 오른쪽으로 내린다.
  * 내려간 뒤에도 줄 폭보다 길 때만 금액 안에서 줄이 바뀐다. 이름은 줄임표 없이 줄을 바꾼다.
  * 계좌 목록의 모든 계좌 합계·묶음 머리, 내역·통계의 합계, 거래 상세의 유형·금액, 충돌 판의 거래 줄이 쓴다.
+ * 줄 전체가 링크이면 AmountRowLink, 버튼이면 AmountRowButton을 쓴다.
  */
 export default function AmountRow({ as: Root = 'p', nameAs: Name = 'span', nameId, name, amount, ...look }: AmountRowProps) {
   const Value = Name === 'dt' ? 'dd' : Name === 'div' ? 'p' : 'span'
@@ -88,6 +90,52 @@ export function AmountRowLink({ to, state, 'aria-label': label, name, amount, ..
       <span className={styles.rowName}>{name}</span>
       <span className={styles.rowAmount}>{amount}</span>
     </Link>
+  )
+}
+
+interface AmountRowButtonProps extends RowLook, RowContent {
+  onClick: () => void
+  /** 이름 요소의 id. 펼치는 목록의 aria-labelledby가 가리킬 때 쓴다 */
+  nameId?: string
+  /** 금액 바로 뒤에 두는 장식 아이콘(펼침 표시). 화면 읽기에는 없다 */
+  icon?: IconSvg
+  'aria-label'?: string
+  'aria-expanded'?: boolean
+  'aria-controls'?: string
+}
+
+/**
+ * 누르면 그 자리에서 동작하는 이름·금액 줄. 줄 전체가 버튼 하나다(계좌 목록의 숨긴 계좌 묶음 머리, #541).
+ * 버튼의 기본 모양만 지우고, 눌림·초점 모양과 높이는 화면이 className으로 준다.
+ */
+export function AmountRowButton({
+  onClick,
+  nameId,
+  icon,
+  'aria-label': label,
+  'aria-expanded': expanded,
+  'aria-controls': controls,
+  name,
+  amount,
+  ...look
+}: AmountRowButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`${rowClass(look)} ${styles.button}`}
+      aria-label={label}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      onClick={onClick}
+    >
+      <span id={nameId} className={styles.rowName}>
+        {name}
+      </span>
+      <span className={`${styles.rowAmount} ${styles.amountWithIcon}`}>
+        {amount}
+        {icon && <Icon icon={icon} size={20} />}
+      </span>
+    </button>
   )
 }
 

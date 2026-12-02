@@ -21,6 +21,16 @@ export interface Account {
    */
   openingBalance?: unknown
   openingDate?: unknown
+  /**
+   * 숨긴 계좌인가(#43, P-220). 서버는 늘 주지만, 빠져 있으면 보이는 계좌로 읽는다(isHidden). 숨긴 계좌의 잔액은 종류별 합계 대신
+   * "숨긴 계좌" 합계에 들고 모든 계좌 합계에는 든다(accountSums.ts).
+   */
+  hidden?: boolean
+}
+
+/** 숨긴 계좌인가(P-220) */
+export function isHidden(account: Account): boolean {
+  return account.hidden === true
 }
 
 /** 만든 순서대로 준다. 실패하면 ApiError를 던진다. */
@@ -57,12 +67,13 @@ export async function createAccount(ledgerId: string, account: NewAccount): Prom
   return body
 }
 
-/** 약속(#13)대로인 계좌 하나. 시작 잔액과 기준일은 보지 않는다(Account). */
+/** 약속(#13)대로인 계좌 하나. 시작 잔액과 기준일은 보지 않는다(Account). 숨김은 빠져도 되지만 있으면 참거짓이다. */
 export function isAccount(value: Partial<Account> | null | undefined): value is Account {
   return (
     typeof value?.id === 'string' &&
     typeof value.name === 'string' &&
     accountTypes.some((type) => type === value.type) &&
-    Number.isSafeInteger(value.balance)
+    Number.isSafeInteger(value.balance) &&
+    (value.hidden === undefined || typeof value.hidden === 'boolean')
   )
 }

@@ -17,7 +17,8 @@ import { useWideScreen } from '../../components/wideScreen'
 import { formatAmount } from '../../lib/amountText'
 import { formatMonth, monthOf, today } from '../../lib/calendarDate'
 import { basisText } from '../../lib/timeText'
-import { accountTypes, parseAccounts, type Account } from '../accounts/accounts'
+import { parseAccounts, type Account } from '../accounts/accounts'
+import { accountSumsOf, type AccountSums } from '../accounts/accountSums'
 import { accountTypeNames } from '../accounts/accountTypeNames'
 import { accountsKey, useAccounts } from '../accounts/useAccounts'
 import { parseCategories, type Category } from '../categories/categories'
@@ -340,18 +341,18 @@ interface AccountBalancesProps extends SectionProps {
 }
 
 /**
- * (5) 계좌 잔액 요약(F-112, P-220). 맨 위에 모든 계좌 합계(금액 text-title), 그 아래 24px 뒤에 종류별 합계(계좌가 없는
- * 종류는 숨김). 시안 D D-3.
+ * (5) 계좌 잔액 요약(F-112, P-220). 맨 위에 모든 계좌 합계(금액 text-title, 숨긴 계좌 포함), 그 아래 24px 뒤에 종류별 합계(숨긴
+ * 계좌 제외, 보이는 계좌가 없는 종류는 숨김)와 숨긴 계좌가 있으면 "숨긴 계좌" 합계 한 줄. 시안 D D-3.
  * 구역 전체가 계좌 목록(G-01)으로 가는 링크 하나다. 계좌 목록 화면과 같은 캐시를 쓴다.
  */
 function AccountBalances({ accounts, basis, state, queries, skeletonShown }: AccountBalancesProps) {
   if (state === 'ready' && accounts!.length > 0) {
-    const total = sumOf(accounts!)
+    const sums = accountSumsOf(accounts!)
     // 링크의 이름이 안의 글을 대신하므로 기준 시각도 이름에 넣는다
-    const name = `계좌 잔액, 모든 계좌 합계 ${wonOf(total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
+    const name = `계좌 잔액, 모든 계좌 합계 ${wonOf(sums.total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
     return (
       <Card title="계좌 잔액" to="/accounts" label={name} action={<HeadAction basis={basis} caret />}>
-        <Balances accounts={accounts!} total={total} />
+        <Balances sums={sums} />
       </Card>
     )
   }
@@ -369,10 +370,11 @@ function AccountBalances({ accounts, basis, state, queries, skeletonShown }: Acc
 }
 
 /** 이름·금액 줄(AmountRow)을 정의 목록의 한 쌍으로 놓는다. 큰 글자에서 금액이 다음 줄 오른쪽으로 내려간다(guide 10.5) */
-function Balances({ accounts, total }: { accounts: Account[]; total: number }) {
-  const groups = accountTypes
-    .map((type) => accounts.filter((account) => account.type === type))
-    .filter((group) => group.length > 0)
+function Balances({ sums }: { sums: AccountSums }) {
+  const rows = [
+    ...sums.kinds.map(({ type, sum }) => ({ key: type, name: accountTypeNames[type], sum })),
+    ...(sums.hidden.accounts.length > 0 ? [{ key: 'hidden', name: '숨긴 계좌', sum: sums.hidden.sum }] : []),
+  ]
   return (
     <dl className={styles.sums}>
       <AmountRow
@@ -381,17 +383,17 @@ function Balances({ accounts, total }: { accounts: Account[]; total: number }) {
         weight="total"
         className={styles.balanceTotal}
         name="모든 계좌 합계"
-        amount={<Amount kind="balance" value={total} />}
+        amount={<Amount kind="balance" value={sums.total} />}
       />
-      {groups.map((group) => (
+      {rows.map((row) => (
         <AmountRow
-          key={group[0].type}
+          key={row.key}
           as="div"
           nameAs="dt"
           nameTone="secondary"
           className={styles.balanceKind}
-          name={accountTypeNames[group[0].type]}
-          amount={<Amount kind="balance" value={sumOf(group)} />}
+          name={row.name}
+          amount={<Amount kind="balance" value={row.sum} />}
         />
       ))}
     </dl>
@@ -408,10 +410,6 @@ function BalancesSkeleton() {
       ))}
     </div>
   )
-}
-
-function sumOf(accounts: Account[]): number {
-  return accounts.reduce((sum, { balance }) => sum + balance, 0)
 }
 
 /** 링크 이름에 넣는 금액. 화면의 잔액과 같은 글자다("-612,400원"). */

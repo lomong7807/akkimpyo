@@ -57,3 +57,21 @@
 .weightTotal .rowAmount {
   font: var(--text-title);
 }
+
+/* 줄 전체가 버튼인 줄(AmountRowButton). 버튼의 기본 모양을 지우고 줄 폭을 다 쓴다. 안쪽 여백은 화면이 정한다 */
+.button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* 금액 바로 뒤의 펼침 표시. 금액 글자의 가운데에 맞춘다 */
+.amountWithIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}

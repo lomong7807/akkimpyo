@@ -1,8 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Amount from '../src/components/Amount'
-import AmountRow, { AmountRowLink, AmountRowSkeleton } from '../src/components/AmountRow'
+import AmountRow, { AmountRowButton, AmountRowLink, AmountRowSkeleton } from '../src/components/AmountRow'
+import { CaretDown } from '../src/components/icons'
+import { readCssRule } from './support/cssRule'
 
 const styleOf = (element: Element) => getComputedStyle(element)
 
@@ -154,6 +156,56 @@ describe('누르면 다른 화면으로 가는 이름·금액 줄 AmountRowLink'
     expect(name.textContent).toBe('급여통장')
     expect(styleOf(name).flex).toBe('1 1 50%')
     expect(styleOf(amount).font).toBe('var(--text-body-strong)')
+  })
+})
+
+describe('누르면 동작하는 이름·금액 줄 AmountRowButton', () => {
+  function renderButton(onClick = () => {}) {
+    render(
+      <AmountRowButton
+        weight="group"
+        nameId="hidden-name"
+        className="screen-row"
+        aria-label="숨긴 계좌 2개 90,000원"
+        aria-expanded={false}
+        aria-controls="hidden-list"
+        icon={CaretDown}
+        onClick={onClick}
+        name="숨긴 계좌 2개"
+        amount={<Amount kind="balance" value={90000} />}
+      />,
+    )
+    return screen.getByRole('button', { name: '숨긴 계좌 2개 90,000원' })
+  }
+
+  it('줄 전체가 버튼 하나이고 그 안이 [이름 … 금액 아이콘]이다. 이름 id, 펼침 상태, 누름을 받는다(숨긴 계좌 묶음, #541)', () => {
+    const pressed = vi.fn()
+    const button = renderButton(pressed)
+    expect(button.getAttribute('type')).toBe('button')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(button.getAttribute('aria-controls')).toBe('hidden-list')
+    expect(button.classList.contains('screen-row')).toBe(true)
+    expect(styleOf(button).display).toBe('flex')
+    const [name, amount] = button.children
+    expect(name.id).toBe('hidden-name')
+    expect(name.textContent).toBe('숨긴 계좌 2개')
+    expect(styleOf(name).font).toBe('var(--text-label)')
+    expect(styleOf(name).flex).toBe('1 1 50%')
+    expect(amount.textContent).toBe('90,000원')
+    expect(styleOf(amount).font).toBe('var(--text-body-strong)')
+    // 아이콘은 금액 바로 뒤의 장식이다
+    expect(amount.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
+    button.click()
+    expect(pressed).toHaveBeenCalledTimes(1)
+  })
+
+  it('버튼의 기본 모양을 지운다: 줄 폭 전체, 테두리·바탕 없음, 글은 왼쪽부터', () => {
+    const button = renderButton()
+    expect(styleOf(button).width).toBe('100%')
+    const rule = readCssRule('src/components/AmountRow.module.css', '.button')
+    for (const declaration of ['border: 0;', 'background-color: transparent;', 'text-align: start;', 'cursor: pointer;']) {
+      expect(rule).toContain(declaration)
+    }
   })
 })
 
