@@ -15,6 +15,7 @@ import app.accountbook.category.CategoryKind;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.Names;
 import app.accountbook.event.EventService;
+import app.accountbook.ledger.InviteEndReason;
 import app.accountbook.ledger.LedgerDates;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.CheckConstraints;
@@ -58,6 +59,7 @@ class SchemaValueMatchTest {
     static Stream<Arguments> enumColumns() {
         return Stream.of(
                 arguments(LedgerRole.class, "ledger_member", "role", "ck_ledger_member_role_values"),
+                arguments(InviteEndReason.class, "ledger_invite", "end_reason", "ck_ledger_invite_end_reason_values"),
                 arguments(AccountType.class, "account", "type", "ck_account_type_values"),
                 arguments(CategoryKind.class, "category", "kind", "ck_category_kind_values"),
                 arguments(TransactionType.class, "transaction", "type", "ck_transaction_type_values"),
@@ -81,6 +83,14 @@ class SchemaValueMatchTest {
                 .as("%s의 값과 %s.%s의 CHECK %s의 값 목록이 다르다. enum에 값을 더하거나 빼면 이 CHECK도 바꾼다. %s",
                         enumType.getSimpleName(), table, column, constraint, CHANGE_BOTH)
                 .containsExactlyInAnyOrderElementsOf(enumValues);
+    }
+
+    @Test
+    void inviteRoleCheckAllowsEveryRoleButOwner() {
+        assertThat(checks().allowedValues("ledger_invite", "ck_ledger_invite_role_values", "role"))
+                .as("초대의 권한은 소유자를 뺀 LedgerRole이다(#616). %s", CHANGE_BOTH)
+                .containsExactlyInAnyOrderElementsOf(Arrays.stream(LedgerRole.values())
+                        .filter(role -> role != LedgerRole.OWNER).map(Enum::name).toList());
     }
 
     @Test

@@ -26,6 +26,8 @@ import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
+import app.accountbook.ledger.LedgerInvite;
+import app.accountbook.ledger.LedgerInviteService;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.ledger.LedgerStanding;
 import app.accountbook.ledger.LedgerSummary;
@@ -129,6 +131,7 @@ class CrossLedgerAccessTest {
     @Autowired YearlyStatsQuery yearlyStatsQuery;
     @Autowired LedgerAccess ledgerAccess;
     @Autowired LedgerService ledgerService;
+    @Autowired LedgerInviteService inviteService;
     @Autowired UserService userService;
     @Autowired PasswordChangeService passwordChangeService;
     @Autowired WithdrawalService withdrawalService;
@@ -146,6 +149,7 @@ class CrossLedgerAccessTest {
     TransactionView aTransfer;
     TransactionView aDeleted;
     UUID aEvent;
+    UUID aInvite;
 
     UUID b;
     UUID ledgerB;
@@ -161,6 +165,7 @@ class CrossLedgerAccessTest {
     TransactionView bDeleted;
     TransactionView bCanceled;
     UUID bEvent;
+    LedgerInvite bInvite;
 
     /** 실제로 없는 id. 장부, 계좌, 카테고리, 거래, 사용자 어느 자리에 넣어도 없다. */
     final UUID missing = UUID.randomUUID();
@@ -186,6 +191,7 @@ class CrossLedgerAccessTest {
         aTransfer = fixtures.transfer(userA, ledgerA, aBank, aCash, DAY, 2_200);
         aDeleted = fixtures.delete(userA, fixtures.expense(userA, ledgerA, aBank, aFood, DAY, 3_300));
         aEvent = eventService.create(a, ledgerA, eventCommand("A여행", DAY)).getId();
+        aInvite = inviteService.create(a, ledgerA, LedgerRole.MEMBER, 7).getId();
 
         User userB = fixtures.user("b@example.com");
         b = userB.getId();
@@ -203,13 +209,15 @@ class CrossLedgerAccessTest {
         bDeleted = fixtures.delete(userB, fixtures.expense(userB, ledgerB, bBank, bFood, DAY, 58_300));
         bCanceled = fixtures.cancel(userB, fixtures.expense(userB, ledgerB, bBank, bFood, DAY, 66_900));
         bEvent = eventService.create(b, ledgerB, eventCommand("B제주여행", DAY)).getId();
+        bInvite = inviteService.create(b, ledgerB, LedgerRole.VIEWER, 30);
 
         secretsOfB = List.of("B월급통장", "B비상금", "B빈계좌", "B식비", "B점심", "B안쓰는분류", "B단골식당", "B의메모", "B제주여행",
                 "5432100", "5,432,100", "73100", "73,100", "41700", "41,700", "58300", "58,300", "66900", "66,900",
                 "b@example.com", ledgerB.toString(), bBank.toString(), bCash.toString(), bEmptyAccount.toString(),
                 bFood.toString(), bLunch.toString(), bSpare.toString(), bUncategorized.toString(),
                 bExpense.id().toString(), bTransfer.id().toString(), bDeleted.id().toString(),
-                bCanceled.id().toString(), bEvent.toString());
+                bCanceled.id().toString(), bEvent.toString(), bInvite.getId().toString(), bInvite.getToken(),
+                bInvite.getCode());
         baseline = snapshot();
 
         accountService = recorded(accountService);
@@ -226,6 +234,7 @@ class CrossLedgerAccessTest {
         yearlyStatsQuery = recorded(yearlyStatsQuery);
         ledgerAccess = recorded(ledgerAccess);
         ledgerService = recorded(ledgerService);
+        inviteService = recorded(inviteService);
         userService = recorded(userService);
         passwordChangeService = recorded(passwordChangeService);
         withdrawalService = recorded(withdrawalService);
@@ -456,12 +465,16 @@ class CrossLedgerAccessTest {
                 denied("조회: 구성원의 표시 이름", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> userService.memberDisplayNames(actor, ledger)),
                 denied("조회: B의 장부 구성원 목록", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> userService.members(actor, ledger)));
+                        (actor, ledger) -> userService.members(actor, ledger)),
+                denied("조회: B의 장부 초대 목록", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> inviteService.list(actor, ledger)));
     }
 
     /** 생성: B의 장부에 만들기. 요청 내용은 B가 보내면 그대로 통과하는 것이다. */
     Stream<Row> createRows() {
         return Stream.of(
+                denied("생성: B의 장부에 초대", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> inviteService.create(actor, ledger, LedgerRole.MEMBER, 1)),
                 denied("생성: B의 장부에 계좌", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> accountService.create(actor, ledger, accountCommand("새계좌"))),
                 denied("생성: B의 장부에 카테고리", NotLedgerMemberException.class, ledgerB,
@@ -552,6 +565,11 @@ class CrossLedgerAccessTest {
                 new Row("권한 바꾸기(응답 포함): A의 장부로 B", NotFoundException.class, b,
                         (actor, user) -> userService.changeMemberRole(actor, ledgerA, user, LedgerRole.VIEWER), a, a,
                         InvalidStateException.class),
+                denied("초대 취소: B의 초대", NotLedgerMemberException.class, bInvite.getId(),
+                        (actor, invite) -> inviteService.cancel(actor, ledgerB, invite)),
+                // 다른 장부의 초대 id는 경로의 장부 안에서 찾지 못해 없는 초대와 같다(#616). 대조: A는 자기 초대를 취소한다.
+                foreign("초대 취소: A의 장부로 B의 초대", NotFoundException.class, bInvite.getId(), aInvite,
+                        (actor, invite) -> inviteService.cancel(actor, ledgerA, invite)),
                 denied("수정: B의 계좌", NotLedgerMemberException.class, bBank,
                         (actor, account) -> accountService.update(actor, ledgerB, account, accountCommand("바꾼이름"))),
                 foreign("수정: A의 장부로 B의 계좌", NotLedgerMemberException.class, bBank, aCash,

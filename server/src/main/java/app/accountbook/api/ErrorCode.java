@@ -25,6 +25,8 @@ enum ErrorCode {
     INVALID_STATE(HttpStatus.CONFLICT, "대상의 지금 상태로는 할 수 없다"),
     /** 계좌를 쓰는 거래(휴지통·취소 포함)가 있어 지울 수 없다(F-508). 화면은 숨기기를 안내한다. */
     ACCOUNT_HAS_TRANSACTIONS(HttpStatus.CONFLICT, "거래가 있는 계좌는 지울 수 없다"),
+    /** 장부의 구성원이 정원(20명)이라 초대를 만들거나 참여할 수 없다(계약 5절, #616). */
+    MEMBER_LIMIT_REACHED(HttpStatus.CONFLICT, "구성원이 가득 차 초대를 만들거나 참여할 수 없다"),
     PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "요청 본문이 너무 크다"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 Content-Type이다"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 많아 지금은 처리할 수 없다"),

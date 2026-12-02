@@ -10,6 +10,7 @@ import app.accountbook.common.DuplicateEmailException;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.MemberLimitReachedException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
@@ -121,6 +122,12 @@ class ApiExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Problem> invalidState(InvalidStateException e, HttpServletRequest request) {
         return respond(ErrorCode.INVALID_STATE, e, request);
+    }
+
+    /** 입력란이 없다. 구성원 확인과 입력 검증을 지난 요청에만 나간다(#616). */
+    @ExceptionHandler
+    ResponseEntity<Problem> memberLimitReached(MemberLimitReachedException e, HttpServletRequest request) {
+        return respond(ErrorCode.MEMBER_LIMIT_REACHED, e, request);
     }
 
     @ExceptionHandler
