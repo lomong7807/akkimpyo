@@ -115,6 +115,8 @@
   --size-field: 3rem; /* 48 입력칸 */
   --size-touch: 2.75rem; /* 44 누르는 영역의 최솟값 */
   --size-chip: 1.5rem; /* 24 표시 칩 */
+  --size-switch-width: 2.75rem; /* 44 스위치의 폭 */
+  --size-switch-height: 1.5rem; /* 24 스위치의 높이 */
   --size-chip-choice: 2rem; /* 32 고르는 칩 */
   --size-icon-16: 1rem; /* 16 28px 아이콘 원 안(거래 입력의 카테고리 칸, 카테고리 게이지 줄) */
   --size-icon-20: 1.25rem; /* 20 줄 안, 버튼 안 */
