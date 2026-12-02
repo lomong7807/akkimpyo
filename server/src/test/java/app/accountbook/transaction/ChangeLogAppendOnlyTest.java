@@ -47,11 +47,11 @@ class ChangeLogAppendOnlyTest {
                         "TransactionPurgeRepository.deleteLogsOfLedger");
     }
 
-    /** 완전 삭제 저장소는 사람이 한 완전 삭제, 자동 삭제, 탈퇴한 사용자의 장부 삭제만 쓴다. 다른 경로가 이력을 지울 수 없다. */
+    /** 완전 삭제 저장소는 사람이 한 완전 삭제, 자동 삭제, 탈퇴한 사용자의 장부 삭제, 그 삭제 기록의 다시 적용(#140)만 쓴다. 다른 경로가 이력을 지울 수 없다. */
     @Test
     void 완전_삭제_저장소는_완전_삭제와_자동_삭제와_장부_삭제만_쓴다() {
         noClasses().that().doNotBelongToAnyOf(TransactionPurgeRepository.class, TransactionService.class,
-                        TrashAutoPurge.class, TransactionLedgerPurge.class)
+                        TrashAutoPurge.class, TransactionLedgerPurge.class, TransactionDeletionReplay.class)
                 .should().dependOnClassesThat().belongToAnyOf(TransactionPurgeRepository.class)
                 .check(APP);
     }

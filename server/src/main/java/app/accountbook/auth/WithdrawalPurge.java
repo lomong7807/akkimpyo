@@ -110,7 +110,7 @@ final class WithdrawalPurge {
      * 지웠으면 지운 계정의 이메일(감사 기록에 쓴다), 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 빈 값이다. 이메일은 잠근
      * 사용자 행에서 지우기 전에 읽는다.
      */
-    private Optional<String> purge(UUID userId, LocalDate today) {
+    Optional<String> purge(UUID userId, LocalDate today) {
         Optional<DueWithdrawal> locked = withdrawnUsers.lockDue(userId, today);
         if (locked.isEmpty()) {
             return Optional.empty();
