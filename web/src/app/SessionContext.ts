@@ -11,6 +11,8 @@ interface SessionControl {
   signUp: SignUp
   /** 로그인 상태를 다시 확인한다. 진행 중인 확인이 있으면 같이 기다린다. */
   retry: () => void
+  /** 로그인이 탈퇴 유예를 취소했다는 토스트를 보였다(F-019). 다시 보이지 않게 지운다 */
+  withdrawalNoticeShown: () => void
 }
 
 export const SessionContext = createContext<SessionControl | undefined>(undefined)

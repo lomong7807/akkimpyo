@@ -31,6 +31,9 @@ function emailMessage(code: string): string {
       return '이미 가입된 이메일이에요. 로그인해 주세요.'
     case 'NOT_ALLOWED':
       return '지금은 허용된 이메일만 가입할 수 있어요'
+    // 탈퇴 유예 중인 계정의 이메일(P-110, #505). 로그인하면 탈퇴가 취소된다(F-019)
+    case 'WITHDRAWAL_PENDING':
+      return '탈퇴 처리 중인 이메일이에요. 로그인하면 탈퇴가 취소돼요.'
     default:
       return invalidEmail
   }
