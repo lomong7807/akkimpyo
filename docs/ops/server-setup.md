@@ -19,7 +19,7 @@
 | 2 | 주소와 A 레코드 | DuckDNS나 도메인 등록처, 맥 | `dig`가 서버의 공인 IP 하나를 낸다 |
 | 3 | 레포 사본, 메타데이터 차단 | 서버 | 브리지의 컨테이너에서 메타데이터가 `Connection refused` |
 | 4 | 키와 토큰 | 서버, GitHub, 텔레그램 | 4절의 파일이 root 소유, 권한 600 |
-| 5 | `/etc/akkimpyo/app.env` | 서버 | 필수 다섯 이름에 값이 있다 |
+| 5 | `/etc/akkimpyo/app.env` | 서버 | 필수 일곱 이름에 값이 있다 |
 | 6 | 파일 설치 | 서버 | `akkimpyo-deploy`가 상태를 내고 배포 타이머가 없다, 알림 시험이 온다 |
 | 7 | 첫 배포 | 서버(owner가 배포 명령), 텔레그램 | 완료 알림, 관리 역할의 비밀번호가 비어 있다 |
 | 8 | 배포 뒤 확인 | 아이폰, 맥, 서버 | 8절의 목록 |
@@ -416,13 +416,15 @@ rm -r "$tmp"
 | `DB_USERNAME` | 필수 | `accountbook` | 서버가 쓰는 DB 역할. `postgres`가 아닌 이름 |
 | `DB_PASSWORD` | 필수 | `<openssl rand -hex 32의 출력>` | 서버에서 바로 파일로 넣는다 |
 | `ACCESS_TOKEN_SIGNING_KEY` | 필수 | `<openssl rand -base64 32의 출력>` | 서버에서 바로 파일로 넣는다. 로컬과 다른 값이다 |
+| `ACCOUNTBOOK_CONSENT_TERMS_VERSION` | 필수 | `2026-12-01` | 지금 이용약관의 시행 버전. 비밀값이 아니다. 웹의 고정 문서 버전(`web/src/features/legal/legalDocuments.ts`)과 같아야 한다. 가입 요청의 버전이 이 값과 같을 때만 가입된다(`server/src/main/java/app/accountbook/user/ConsentProperties.java`). 없으면 서버가 뜨지 않는다 |
+| `ACCOUNTBOOK_CONSENT_PRIVACY_VERSION` | 필수 | `2026-12-01` | 지금 개인정보 처리방침의 시행 버전. 위와 같다 |
 | `PROXY_HTTP_PORT` | 선택 | 비워 둔다(기본 80) | 다른 서비스와 겹칠 때만 바꾼다 |
 | `PROXY_HTTPS_PORT` | 선택 | 비워 둔다(기본 443) | 위와 같다 |
 | `SIGNUP_ALLOWLIST` | 선택 | `<가입을 허용할 이메일이나 @도메인, 쉼표로 구분>` | 비어 있으면 서버는 뜨지만 아무도 가입할 수 없다. 이메일도 @도메인도 아닌 항목이 있으면 서버가 뜨지 않는다. 레포에 실제 값을 적지 않는다 |
 
 - 넣지 않는 것: `SERVER_IMAGE`, `WEB_IMAGE`, `SW_DISABLE`(배포 명령이 넘긴다), `SPRING_PROFILES_ACTIVE`, `JDK_JAVA_OPTIONS`(compose에 고정돼 있다).
 - 형식: `이름=값` 한 줄에 하나. 값에 따옴표, 공백, `$`를 쓰지 않는다.
-- 선택 이름은 빈 값이어도 배포 스크립트가 거부하지 않는다. 빈 값을 검사하는 것은 필수 다섯 이름뿐이다(#311 스크립트).
+- 선택 이름은 빈 값이어도 배포 스크립트가 거부하지 않는다. 빈 값을 검사하는 것은 필수 일곱 이름뿐이다(#311 스크립트).
 - `ACCESS_LOG_KEEP_DAYS`는 없앴다(2026-12-01). 접근 로그는 14일로 고정이다(`deploy/Caddyfile`). 전에 넣었으면 지운다. 남아 있으면 배포의 env 파일 검사가 모르는 이름이라 교체하지 않는다.
 
 ### 5.2 채우기
@@ -435,6 +437,7 @@ sed -i "s|^DB_PASSWORD=\$|DB_PASSWORD=$(openssl rand -hex 32)|" /etc/akkimpyo/ap
 sed -i "s|^ACCESS_TOKEN_SIGNING_KEY=\$|ACCESS_TOKEN_SIGNING_KEY=$(openssl rand -base64 32)|" /etc/akkimpyo/app.env
 sed -i 's|^DB_URL=$|DB_URL=jdbc:postgresql://db:5432/accountbook|; s|^DB_USERNAME=$|DB_USERNAME=accountbook|' /etc/akkimpyo/app.env
 sed -i 's|^WEB_ORIGIN=$|WEB_ORIGIN=https://<정한 이름>|' /etc/akkimpyo/app.env
+sed -i 's|^ACCOUNTBOOK_CONSENT_TERMS_VERSION=$|ACCOUNTBOOK_CONSENT_TERMS_VERSION=2026-12-01|; s|^ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=$|ACCOUNTBOOK_CONSENT_PRIVACY_VERSION=2026-12-01|' /etc/akkimpyo/app.env
 ```
 
 - 값은 화면에 나오지 않는다. 셸 기록에는 `$(openssl ...)`라는 글자만 남는다.
@@ -450,7 +453,7 @@ grep '^WEB_ORIGIN=' /etc/akkimpyo/app.env      # 비밀값이 아니다. 주소�
 stat -c '%U %a' /etc/akkimpyo/app.env          # root 600
 ```
 
-필수 다섯 이름과 `SIGNUP_ALLOWLIST`가 `(값 있음)`, 나머지 선택 세 이름이 `(비어 있음)`이어야 한다. compose로 하는 검사는 6.4에 있다.
+필수 일곱 이름과 `SIGNUP_ALLOWLIST`가 `(값 있음)`, 나머지 선택 세 이름이 `(비어 있음)`이어야 한다. compose로 하는 검사는 6.4에 있다.
 
 ### 5.4 `SIGNUP_ALLOWLIST`
 
@@ -479,6 +482,7 @@ install -m 755 deploy/db-init.sh /opt/akkimpyo/deploy/
 ```
 
 - #306 본문의 설치 명령 중 `/etc/akkimpyo`와 `app.env`는 4·5절에서 했다.
+- 약관·처리방침의 버전이 바뀌면 `app.env`의 두 `ACCOUNTBOOK_CONSENT_*_VERSION` 값을 바꾸고, 서버의 `/opt/akkimpyo/deploy/compose.yaml`도 레포의 새 판으로 다시 설치한다(위 첫 `install` 줄). 그다음 배포한다.
 - compose는 `Caddyfile`과 `db-init.sh`를 자기와 같은 폴더(`./`)에서 붙인다. 셋을 같은 폴더에 둔다.
 
 ### 6.2 백업(`deploy/backup.md`)
