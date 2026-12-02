@@ -2,11 +2,12 @@ import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
 import { formatDate, today } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
+import { LEDGER_LIST, ledgerKey } from '../me/ledgerKey'
 import { ledgerPath } from '../me/ledgerPath'
 
 /*
  * 장부의 초대(계약 docs/dev/phase2-contract.md 3절, S7). 소유자만 쓴다.
- * 토큰과 코드는 메모리(화면 상태)에만 둔다. 주소(경로, 쿼리, 기록 상태), 기기 저장소, 남겨 두는 쓰던 내용에 넣지 않는다
+ * 토큰과 코드는 메모리(조회 캐시와 화면 상태)에만 둔다. 주소(경로, 쿼리, 기록 상태), 기기 저장소, 남겨 두는 쓰던 내용에 넣지 않는다
  * (ADR 009 결정 7). 링크의 토큰은 `#` 뒤라 서버로 가지 않는다.
  */
 
@@ -21,6 +22,24 @@ export interface Invite {
   /** 만료 시각(ISO 8601) */
   expiresAt: string
   joinedCount: number
+}
+
+/**
+ * 장부의 쓸 수 있는 초대 목록(만료가 가까운 순). 받은 목록은 기기에 남기지 않는다. 404이면 그 장부를 볼 수 없게 된 것이고(LEDGER_LIST),
+ * 거부(403)는 앱 전체 N-02로 넘기지 않고 보는 화면이 다룬다(otherLedger. 지금 장부가 아닌 장부의 설정(L-04)에서도 받는다)
+ */
+export function invitesQuery(ledgerId: string) {
+  return {
+    queryKey: ledgerKey(ledgerId, 'invites'),
+    queryFn: () => fetchInvites(ledgerId),
+    meta: { ...LEDGER_LIST, otherLedger: true },
+  }
+}
+
+async function fetchInvites(ledgerId: string): Promise<Invite[]> {
+  const { items } = await request<{ items?: unknown }>(ledgerPath(ledgerId, 'invites'))
+  if (!Array.isArray(items) || !items.every(isInvite)) throw ApiError.unreadable()
+  return items
 }
 
 /** 초대를 만든다(L-06). 두 번 보내면 초대가 둘 생긴다 */

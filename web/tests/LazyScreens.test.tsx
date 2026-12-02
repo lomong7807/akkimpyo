@@ -2,6 +2,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, meOf } from './support/backend'
 import { seedPending } from './support/device'
+import { inviteOf, startInvites } from './support/invites'
 import { startLedgers } from './support/ledgers'
 import { startMembers } from './support/members'
 import { startMockServer } from './support/mockServer'
@@ -182,6 +183,13 @@ const splits: Split[] = [
     path: `/ledgers/${ledgerIdOf('user-1')}/invites/new`,
     drawn: () => screen.findByRole('radiogroup', { name: '권한' }),
     fullScreen: true,
+  },
+  {
+    name: '대기 중인 초대',
+    module: '../src/features/invites/InvitesPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/invites`,
+    drawn: () => screen.findByRole('list', { name: '대기 중인 초대' }),
+    seed: async () => void startInvites(server, started.backend).byLedger.set(ledgerIdOf('user-1'), [inviteOf(1)]),
   },
   {
     name: '장부 설정',

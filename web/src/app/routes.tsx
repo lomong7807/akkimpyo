@@ -30,6 +30,7 @@ import {
   eventsScreen,
   exportScreen,
   inviteNewScreen,
+  invitesScreen,
   ledgerNewScreen,
   ledgerSettingsScreen,
   ledgersScreen,
@@ -175,6 +176,8 @@ export const routes: RouteObject[] = [
                   },
                   // L-05(#624). 장부 설정(L-04)에서 연다. 지금 장부가 아닌 장부의 구성원도 본다
                   { path: '/ledgers/:ledgerId/members', element: <membersScreen.Screen />, handle: { navigationItem: ledgersItem } },
+                  // L-07(#625). L-04의 "대기 중인 초대"에서 연다. 소유자가 아니면 화면이 열고 나서 막는다
+                  { path: '/ledgers/:ledgerId/invites', element: <invitesScreen.Screen />, handle: { navigationItem: ledgersItem } },
                   // L-06(#625). 소유자가 아니면 화면이 열고 나서 막는다(주소의 장부가 지금 장부가 아닐 수 있다)
                   {
                     path: '/ledgers/:ledgerId/invites/new',
