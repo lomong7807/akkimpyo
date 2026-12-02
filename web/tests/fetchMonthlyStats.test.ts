@@ -39,7 +39,7 @@ function respondWith(body: unknown) {
 }
 
 describe('월별 통계(GET /api/v1/ledgers/{ledgerId}/stats/monthly)', () => {
-  it('그 달 하나만 month로 보내고, 수입·지출·차액과 상위 카테고리를 받은 순서대로 준다', async () => {
+  it('그 달 하나만 month로 보내고, 수입·지출·남은 돈(net)과 상위 카테고리를 받은 순서대로 준다', async () => {
     respondWith(november)
     expect(await fetchMonthlyStats(ledgerId, '2026-11')).toEqual({
       income: 3200000,
@@ -58,7 +58,7 @@ describe('월별 통계(GET /api/v1/ledgers/{ledgerId}/stats/monthly)', () => {
     expect(await fetchMonthlyStats(ledgerId, '2026-10')).toEqual({ income: 0, expense: 0, net: 0, topExpenses: [] })
   })
 
-  it('환불이 더 큰 달의 음수 지출과 음수 차액을 그대로 받는다', async () => {
+  it('환불이 더 큰 달의 음수 지출과 음수 남은 돈(net)을 그대로 받는다', async () => {
     respondWith({ month: '2026-11', income: 0, expense: -12000, net: 12000, topExpenseCategories: [] })
     expect(await fetchMonthlyStats(ledgerId, '2026-11')).toMatchObject({ expense: -12000, net: 12000 })
     respondWith({ month: '2026-11', income: 0, expense: 120000, net: -120000, topExpenseCategories: [] })
@@ -82,7 +82,7 @@ describe('월별 통계(GET /api/v1/ledgers/{ledgerId}/stats/monthly)', () => {
     ['달이 없음', { ...november, month: undefined }],
     ['수입이 없음', { ...november, income: undefined }],
     ['지출이 글자', { ...november, expense: '1245300' }],
-    ['차액이 소수', { ...november, net: 1954700.5 }],
+    ['남은 돈(net)이 소수', { ...november, net: 1954700.5 }],
     ['수입이 안전한 정수 밖', { ...november, income: 2 ** 53 }],
     ['목록이 없음', { ...november, topExpenseCategories: undefined }],
     ['목록이 배열이 아님', { ...november, topExpenseCategories: {} }],

@@ -169,7 +169,7 @@
   font: var(--text-hero);
 }
 
-/* 수입과 차액: 이름이 왼쪽, 금액이 오른쪽 끝이다. 금액이 줄에 안 들어가면 다음 줄 오른쪽으로 내린다(내역의 합계와 같다) */
+/* 수입과 남은 돈: 이름이 왼쪽, 금액이 오른쪽 끝이다. 금액이 줄에 안 들어가면 다음 줄 오른쪽으로 내린다(내역의 합계와 같다) */
 .figure {
   display: flex;
   flex-wrap: wrap;
@@ -192,7 +192,7 @@
   text-align: end;
 }
 
-/* 이번 달의 보내지 않은 입력이 합계에 없음을 알리는 줄. 차액 아래 8px, 왼쪽(designer #234 B) */
+/* 이번 달의 보내지 않은 입력이 합계에 없음을 알리는 줄. 남은 돈 아래 8px, 왼쪽(designer #234 B) */
 .pendingNote {
   margin: var(--space-8) 0 0;
   color: var(--color-text-secondary);

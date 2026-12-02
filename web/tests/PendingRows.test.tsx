@@ -352,7 +352,7 @@ describe('홈 최근 거래(C-01)', () => {
     it('보낼 수 없음만 있으면 줄이 없다', async () => {
       await seedRejected(pendingExpense({ amount: 2000 }))
       await openHome()
-      await within(totalsRegion()).findByText('차액')
+      await within(totalsRegion()).findByText('남은 돈')
       expect(screen.queryByText(/아직 합계에 없어요/)).toBeNull()
     })
 
@@ -361,7 +361,7 @@ describe('홈 최근 거래(C-01)', () => {
       await seedPending(pendingExpense({ occurredOn: '2026-10-31', amount: 1000 }))
       await seedPending(pendingExpense({ amount: 1000 }, 'user-2'))
       await openHome()
-      await within(totalsRegion()).findByText('차액')
+      await within(totalsRegion()).findByText('남은 돈')
       expect(screen.queryByText(/아직 합계에 없어요/)).toBeNull()
     })
 

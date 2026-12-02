@@ -1,5 +1,5 @@
 /** 금액의 종류. 색과 부호는 종류로만 정한다(Amount). */
-export type AmountKind = 'expense' | 'income' | 'transfer' | 'balance' | 'difference'
+export type AmountKind = 'expense' | 'income' | 'transfer' | 'balance' | 'remaining'
 
 const digits = new Intl.NumberFormat('ko-KR')
 
@@ -26,11 +26,19 @@ export function totalKind(type: 'income' | 'expense', value: number): 'income' |
 }
 
 /**
- * 거래의 부호는 유형이 정한다. 값의 부호를 보이는 것은 잔액과 합계, 차액뿐이다.
- * 차액은 양수에도 "+"를 붙인다(화면설계서 01 작성자 판단 37). 0원은 부호가 없다.
+ * 남은 돈(수입 − 지출)의 이름. 음수면 "넘은 돈"이고 금액은 부호 없이 보인다(00-common 3.3, 02 0.2, 시안 D D-6).
+ * 화면 읽기 이름에도 같은 이름을 쓴다.
+ */
+export function remainingName(value: number): '남은 돈' | '넘은 돈' {
+  return value < 0 ? '넘은 돈' : '남은 돈'
+}
+
+/**
+ * 거래의 부호는 유형이 정한다. 값의 부호를 보이는 것은 잔액과 합계, 남은 돈뿐이다.
+ * 남은 돈은 양수에 "+"를 붙이고(화면설계서 01 작성자 판단 37), 음수는 이름이 "넘은 돈"이라 부호가 없다(02 0.2). 0원은 부호가 없다.
  */
 function signOf(kind: AmountKind, value: number): string {
   if (kind === 'income') return '+'
-  if (kind === 'difference' && value > 0) return '+'
-  return (kind === 'balance' || kind === 'difference') && value < 0 ? '-' : ''
+  if (kind === 'remaining') return value > 0 ? '+' : ''
+  return kind === 'balance' && value < 0 ? '-' : ''
 }

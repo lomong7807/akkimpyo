@@ -350,7 +350,8 @@ function ValuesSection() {
         ['amount-canceled', 'Amount', '취소한 지출', <Amount kind="expense" value={12000} canceled />],
         ['amount-balance', 'Amount', '잔액', <Amount kind="balance" value={1234567} />],
         ['amount-balance-negative', 'Amount', '잔액 (음수)', <Amount kind="balance" value={-50000} />],
-        ['amount-difference', 'Amount', '차액', <Amount kind="difference" value={30000} />],
+        ['amount-remaining', 'Amount', '남은 돈', <Amount kind="remaining" value={30000} />],
+        ['amount-remaining-over', 'Amount', '넘은 돈 (음수)', <Amount kind="remaining" value={-30000} />],
       ]} />
       <Group title="HeroAmount" entries={[
         ['hero-amount-default', 'HeroAmount', '기본', <HeroAmount kind="expense" value={1245300} />],

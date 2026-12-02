@@ -43,6 +43,9 @@ class SecurityConfig {
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/logout"),
             // 비밀번호를 잊은 사람이 로그인 전에 부른다(#503). 가입 여부와 무관하게 같은 202라 무엇이 있는지 알려 주지 않는다.
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset"),
+            // 메일의 링크로 연 사람이 로그인 전에 부른다(#507). 링크의 토큰으로만 처리하고, 쓸 수 없는 토큰은 이유와 무관하게 같은 409다.
+            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset/check"),
+            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset/confirm"),
     };
 
     @Bean
