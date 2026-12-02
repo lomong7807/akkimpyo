@@ -7,6 +7,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import app.accountbook.account.AccountType;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionRecord;
+import app.accountbook.common.deletionlog.TestDeletionLog;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
@@ -14,6 +17,7 @@ import app.accountbook.transaction.TransactionCommand.Entry;
 import app.accountbook.transaction.TransactionCommand.Transfer;
 import app.accountbook.user.User;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +77,20 @@ class TransactionPurgeTest {
         assertThat(logs(other.id())).extracting(log -> log.get("action")).containsExactly("CREATE");
     }
 
+    /** 커밋되면 삭제 기록(#140)에 종류, 거래 id, 기록 행과 같은 시각만 쓴다. 지운 사람과 내용 값은 쓰지 않는다. */
+    @Test
+    void 지우면_커밋_뒤에_쓸_삭제_기록에_거래_id와_기록_행의_시각을_둔다() {
+        TransactionView trashed = trash(fixtures.expense(owner, ledgerId, cash, null, DAY, 12_000));
+
+        transactionService.purge(member.getId(), trashed.id(), trashed.version());
+        flushAndClear();
+
+        Timestamp at = jdbc.queryForObject("select created_at from change_log where transaction_id = ?",
+                Timestamp.class, trashed.id());
+        assertThat(TestDeletionLog.pending())
+                .containsExactly(new DeletionRecord(DeletionKind.TRANSACTION_PURGE, trashed.id(), at.toInstant()));
+    }
+
     /** 전체 복원 뒤에는 거래의 version이 이력보다 크다. 기록의 번호는 이력의 마지막 번호 + 1이 아니다. */
     @Test
     void 기록의_version은_이력의_마지막이_아니라_거래_행의_version_더하기_1이다() {
@@ -114,6 +132,7 @@ class TransactionPurgeTest {
 
         assertThat(count("transaction", "id", trashed.id())).isOne();
         assertThat(logs(trashed.id())).hasSize(2);
+        assertThat(TestDeletionLog.pending()).as("지우지 않았으면 삭제 기록도 없다").isEmpty();
     }
 
     @Test
