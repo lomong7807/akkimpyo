@@ -509,6 +509,20 @@ describe('검사하는 때', () => {
     expect(errors()).toEqual([undefined, undefined, undefined, undefined])
     expect(document.activeElement).toBe(email())
   })
+
+  /* 칸을 벗어난 검사로 오류 문구가 나오면 누르는 사이에 확인란이 밀려 눌리지 않는다(e2e: 표시 이름이 20자를 넘을 때) */
+  it.each([
+    ['"모두 동의" 확인란을', () => agreeAll()],
+    ['"모두 동의" 글자를', () => screen.getByText('모두 동의')],
+    ['"이용약관 동의 (필수)" 글자를', () => screen.getByText('이용약관 동의 (필수)')],
+  ])('%s 누르는 동안 오류 문구가 나오지 않고 초점은 칸에 남으며, 떼면 켜진다', async (_, target) => {
+    const { user } = openSignup()
+    await user.pointer({ keys: '[MouseLeft>]', target: target() })
+    expect(errors()).toEqual([undefined, undefined, undefined, undefined])
+    expect(document.activeElement).toBe(email())
+    await user.pointer({ keys: '[/MouseLeft]', target: target() })
+    expect(consents()).toContain(true)
+  })
 })
 
 describe('제출할 때의 검사', () => {
