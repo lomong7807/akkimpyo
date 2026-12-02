@@ -35,6 +35,14 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
             """)
     List<LedgerMembership> findMemberships(UUID userId);
 
+    /** 사용자가 구성원인 장부의 시간대. 구성원이 아니거나 장부가 없으면 비었다. 구성원 행을 찾고 장부를 id로 읽는다. */
+    @Query("""
+            select l.timezone
+              from LedgerMember m join Ledger l on l.id = m.ledgerId
+             where m.ledgerId = :ledgerId and m.userId = :userId
+            """)
+    Optional<String> findTimezoneOfMember(UUID ledgerId, UUID userId);
+
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수다. */
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from ledger_member where ledger_id = :ledgerId", nativeQuery = true)

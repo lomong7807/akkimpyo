@@ -2,6 +2,7 @@
 # 성공한 백업이 26시간 넘게 없으면 알린다. 백업 타이머가 죽은 경우도 잡으려고 백업과 별개의 타이머로 돈다.
 # 백업이 보내지 못하고 남긴 알림도 다시 보낸다. 컨테이너가 인스턴스 메타데이터(백업 자격)에 닿지 못하게 막는 규칙도 본다(#477).
 # 보안 감사 기록의 행 수와 DB 데이터가 있는 디스크의 사용률이 한도를 넘는지도 본다(#598).
+# 시점 복구(#141)를 켠 뒤에는 기본 백업이 26시간 넘게 없거나 올리지 못한 WAL이 10분 넘게 남아 있는 것도 알린다.
 set -euo pipefail
 umask 077
 export LC_ALL=C.UTF-8 TZ=Asia/Seoul
@@ -87,6 +88,32 @@ $(tail -n 3 <<<"$out")"
   fi
 }
 
+# check_pitr: 시점 복구(#141). 기본 백업이 한 번이라도 성공한 뒤(켠 뒤)에만 본다.
+# wal-ship 타이머가 멈춰도 알 수 있게, 올리지 못한 WAL은 wal-ship이 아니라 여기서 센다.
+check_pitr() {
+  local base container out
+  base=$(state_get base-last-success epoch)
+  [[ -n $base ]] || return 0
+  if is_stale "$now" "$base"; then
+    rc=1
+    repeat_alert last-base-stale-alert "성공한 기본 백업(시점 복구)이 $(((now - base) / 3600))시간째 없다. 마지막 성공: $(date -d "@$base" '+%F %T')"
+  else
+    rm -f -- "$BACKUP_STATE_DIR/last-base-stale-alert"
+  fi
+  container=$(find_db_container 2>/dev/null) || return 0
+  [[ $container =~ ^[0-9a-f]+$ ]] || return 0
+  if ! out=$(timeout 30 docker exec "$container" find "$WAL_SPOOL_DIR" -maxdepth 1 -type f ! -name '*.tmp' -mmin +10 -printf . 2>&1); then
+    rc=1
+    repeat_alert last-wal-stuck-alert "올리지 못한 WAL을 세지 못했다.
+$(tail -n 3 <<<"$out")"
+  elif [[ -n $out ]]; then
+    rc=1
+    repeat_alert last-wal-stuck-alert "올리지 못한 WAL ${#out}개가 10분 넘게 남아 있다. 서버를 잃으면 그만큼 잃는다. journalctl -u akkimpyo-wal-ship -n 20 을 본다."
+  else
+    rm -f -- "$BACKUP_STATE_DIR/last-wal-stuck-alert"
+  fi
+}
+
 set_defaults
 load_config
 mkdir -p -- "$BACKUP_STATE_DIR"
@@ -121,6 +148,7 @@ $metadata"
 fi
 
 check_db
+check_pitr
 
 last=$(state_get last-success epoch)
 if [[ -z $last ]]; then

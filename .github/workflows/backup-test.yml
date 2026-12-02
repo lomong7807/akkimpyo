@@ -11,6 +11,7 @@ on:
       - '.github/workflows/backup-test.yml'
       - 'deploy/**'
       - 'scripts/restore-drill'
+      - 'scripts/pitr-restore'
       - 'scripts/server-container.sh'
       - 'docs/db/integrity-checks.sql'
       - 'docs/db/restore-step7.sql'
@@ -28,6 +29,7 @@ on:
       - '.github/workflows/backup-test.yml'
       - 'deploy/**'
       - 'scripts/restore-drill'
+      - 'scripts/pitr-restore'
       - 'scripts/server-container.sh'
       - 'docs/db/integrity-checks.sql'
       - 'docs/db/restore-step7.sql'
@@ -51,7 +53,7 @@ jobs:
   backup:
     name: backup (백업과 복원 로컬 시험)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
