@@ -1,13 +1,21 @@
-import { useParams } from 'react-router'
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { Button } from '../../components/Button'
+import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
 import { SubScreen } from '../../components/Screen'
+import { useToast } from '../../components/ToastContext'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
+import { DELETE, failureTextOf, offlineReasonOf } from '../connection/offlineAction'
+import { useConnection } from '../connection/useConnection'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
+import { canEdit } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { dayCount, ledgerNow, periodText } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import EventsSkeleton from './EventsSkeleton'
+import { isGone, useDeleteEvent } from './useDeleteEvent'
 import { eventsKey, useEvents } from './useEvents'
 import styles from './EventDetail.module.css'
 
@@ -26,6 +34,7 @@ export default function EventDetailPage() {
     return (
       <SubScreen title={event.name} parent="/events">
         <EventSummary event={event} basis={shown.basis} />
+        {canEdit(ledger) && <DeleteEvent key={event.id} event={event} />}
       </SubScreen>
     )
   }
@@ -53,5 +62,59 @@ function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | un
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * 이벤트 삭제(17, F-411). 화면 맨 아래에 떼어 둔 위험색 글자 버튼이고 편집 이상만 본다. 연결이 없으면 누를 수 없다(띠가 알린다).
+ * 지우면 이벤트 목록으로 가고 토스트다. 그사이 지워졌으면(404) 목록에서 빠져 이 화면이 찾을 수 없음(N-01)이 된다.
+ */
+function DeleteEvent({ event }: { event: LedgerEvent }) {
+  const navigate = useNavigate()
+  const showToast = useToast()
+  const deletion = useDeleteEvent(event.id)
+  const online = useConnection() === 'online'
+  const [asking, setAsking] = useState(false)
+  const [failure, setFailure] = useState<ConfirmFailure>()
+
+  function close() {
+    setAsking(false)
+    setFailure(undefined)
+  }
+
+  function send() {
+    deletion.mutate(undefined, {
+      onSuccess: () => {
+        showToast('이벤트를 삭제했어요')
+        navigate('/events', { replace: true })
+      },
+      onError: (error) => {
+        if (!isGone(error)) setFailure({ message: failureTextOf(error, DELETE), focus: 'action' })
+      },
+    })
+  }
+
+  return (
+    <>
+      <div className={styles.deleteSlot}>
+        <Button kind="text-danger" disabled={!online} onClick={() => setAsking(true)}>
+          이벤트 삭제
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={asking}
+        title="이벤트를 삭제할까요?"
+        description="이벤트만 지워지고 거래는 남아요. 묶였던 거래는 자동 상태로 돌아가요."
+        closeLabel="닫기"
+        actionLabel={failure ? '다시 시도' : '삭제'}
+        busy={deletion.isPending || deletion.isSuccess}
+        failure={failure}
+        // 열린 채 연결이 끊기면 실행 버튼을 누를 수 없고 바로 위에 까닭을 보인다(00-common 5.6)
+        actionDisabled={!online}
+        reason={!online ? offlineReasonOf(DELETE) : undefined}
+        onClose={close}
+        onAction={send}
+      />
+    </>
   )
 }
