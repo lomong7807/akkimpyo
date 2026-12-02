@@ -86,6 +86,10 @@
   .rows {
     margin-inline: 0;
   }
+
+  .row {
+    margin-inline: calc(-1 * var(--space-16));
+  }
 }
 
 @media (width >= 1024px) {
