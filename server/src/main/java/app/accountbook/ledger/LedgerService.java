@@ -22,12 +22,14 @@ public class LedgerService {
     private final LedgerRepository ledgerRepository;
     private final LedgerMemberRepository memberRepository;
     private final LedgerContentSeed contentSeed;
+    private final LedgerInviteService inviteService;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
-                  LedgerContentSeed contentSeed) {
+                  LedgerContentSeed contentSeed, LedgerInviteService inviteService) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
+        this.inviteService = inviteService;
     }
 
     /**
@@ -184,7 +186,9 @@ public class LedgerService {
      *       여기 든다.</li>
      * </ol>
      * 나를 편집 가능으로 내린 뒤 받는 사람을 소유자로 올린다. 소유자는 장부마다 하나라는 부분 고유 인덱스가 문장마다 확인되므로
-     * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 열린 초대를 끝내는 일은 초대(#616)가 더한다.
+     * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 그다음 같은 잠금과 트랜잭션 안에서 이 장부의 끝나지 않은 초대를 모두
+     * {@link InviteEndReason#OWNERSHIP_TRANSFERRED}로 끝낸다(ADR 009 결정 7, #686). 앞 소유자가 만든 초대로 새 소유자가 모르는
+     * 사람이 들어오지 않게 하려는 것이다. 끝내기는 앞의 변경을 flush한 뒤 영속성 컨텍스트를 비우므로 마지막에 둔다.
      */
     @Transactional
     public void transferOwnership(UUID actorId, UUID ledgerId, @Nullable UUID userId) {
@@ -204,6 +208,7 @@ public class LedgerService {
         me.changeRole(LedgerRole.MEMBER);
         memberRepository.flush();
         heir.changeRole(LedgerRole.OWNER);
+        inviteService.endOpen(ledgerId, InviteEndReason.OWNERSHIP_TRANSFERRED);
     }
 
     /** 구성원 행을 지우고 지난 구성원 기록을 쓴다(ADR 009 결정 3). 지우기를 먼저 보내 기록과 같은 순서로 남긴다. */
