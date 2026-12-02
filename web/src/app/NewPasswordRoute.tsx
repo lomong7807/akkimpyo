@@ -1,5 +1,6 @@
 import { use } from 'react'
 import { checkPasswordResetLink, confirmPasswordReset } from '../api/passwordResetApi'
+import { logoutAfterPasswordReset } from '../api/session'
 import NewPasswordPage from '../features/auth/NewPasswordPage'
 import { ResetLinkToken } from './resetLinkToken'
 
@@ -9,7 +10,13 @@ export default function NewPasswordRoute() {
     <NewPasswordPage
       token={use(ResetLinkToken)}
       checkLink={checkPasswordResetLink}
-      changePassword={confirmPasswordReset}
+      changePassword={changePassword}
     />
   )
+}
+
+/** 바꾸면 결과를 보이기 전에 이 기기도 로그아웃한다(A-06 성공 뒤 동작, P-107, #563) */
+async function changePassword(token: string, newPassword: string): Promise<void> {
+  await confirmPasswordReset(token, newPassword)
+  logoutAfterPasswordReset()
 }

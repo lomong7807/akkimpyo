@@ -138,7 +138,19 @@ async function revokeBeforeLogin(startedAfter: string | undefined, lost: AbortSi
  * 마지막으로 확인한 로그인 기록을 가장 먼저 지우고, 그 사용자의 기기 데이터(사본, 보내지 않은 입력, 쓰던 값)를 지운다(F-016).
  */
 export function logout(): void {
-  void sendLogout(leaveDevice(), 'pressed')
+  void sendLogout(leaveDevice({ forgetData: true }), 'pressed')
+}
+
+/**
+ * 새 비밀번호를 설정했다(A-06, P-107). 이 기기도 로그아웃과 같은 길로 확인 없이 로그아웃하되 기기 데이터(사본, 보내지 않은 입력,
+ * 쓰던 값)는 지우지 않는다. 서버가 끊은 로그인이라 00-common 4.1(쓰던 중 로그인이 풀린 경우)을 따르고, 기기 데이터를 지우는 것은
+ * 사용자가 직접 로그아웃한 경우뿐이다(#563).
+ * 서버는 바꾼 계정의 refresh 계열을 모두 폐기했지만 쿠키는 지우지 않고, 이 기기는 다른 계정으로 로그인해 있을 수 있다. 그래서
+ * 로그아웃처럼 보내고, 닿지 못하면 로그아웃처럼 대기를 남겨 앱을 열 때, 다시 연결될 때, 로그인하기 전에 또 보낸다(#568).
+ * 이 탭이 로그인 상태를 모르는 때(확인 중, 확인하지 못함)도 있으므로 늘 보낸다. 서버는 쿠키가 없어도 204다.
+ */
+export function logoutAfterPasswordReset(): void {
+  void sendLogout(leaveDevice({ forgetData: false }), 'pressed')
 }
 
 /**
@@ -146,16 +158,18 @@ export function logout(): void {
  * 로그아웃처럼 지운다(F-016). 다른 탭에는 로그아웃으로 알린다.
  */
 export function leaveAfterWithdrawal(): void {
-  settleLogout(leaveDevice())
+  settleLogout(leaveDevice({ forgetData: true }))
 }
 
-/** 로그인 기록과 그 계정의 기기 데이터를 지우고 이 탭과 다른 탭의 로그인을 끝낸다. 로그아웃 표시의 값이다 */
-function leaveDevice(): string {
+/**
+ * 로그인 기록을 지우고 이 탭과 다른 탭의 로그인을 끝낸다. `forgetData`면 그 계정의 기기 데이터도 지운다. 로그아웃 표시의 값이다
+ */
+function leaveDevice({ forgetData }: { forgetData: boolean }): string {
   const user = sessionUserId()
   void forgetLoginRecord().catch(ignore)
   const value = recordLogout()
   endSession('logged-out')
-  if (user !== undefined) void forgetUserData(user).catch(ignore)
+  if (forgetData && user !== undefined) void forgetUserData(user).catch(ignore)
   return value
 }
 
@@ -180,8 +194,8 @@ export function resendLogout(): void {
 const MARKS_ARRIVE_MS = 100
 
 /**
- * - pressed: 사용자가 눌렀다. 앞 탭이 멈춰 있어도 서버에 닿게 잠금을 빼앗는다. 자기 값이 가장 새것이고 탭을 바로 닫을 수
- *   있으므로 기다리지 않고 보내며, 보낸 뒤에 닫아도 나가게 한다(keepalive)
+ * - pressed: 사용자가 눌렀다(로그아웃, 새 비밀번호 설정). 앞 탭이 멈춰 있어도 서버에 닿게 잠금을 빼앗는다. 자기 값이 가장
+ *   새것이고 탭을 바로 닫을 수 있으므로 기다리지 않고 보내며, 보낸 뒤에 닫아도 나가게 한다(keepalive)
  * - resent: 닿지 못한 것을 저절로 다시 보낸다
  */
 async function sendLogout(value: string, how: 'pressed' | 'resent'): Promise<void> {
