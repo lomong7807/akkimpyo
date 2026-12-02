@@ -6,6 +6,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -25,9 +26,10 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * 접근 제한(#12, ADR 001). 공개 주소의 목록에 없는 요청은 있는 주소든 없는 주소든 유효한 access token이 있어야 한다.
- * 장부마다의 권한은 여기서 보지 않는다.
+ * 장부마다의 권한은 여기서 보지 않는다. 웹 서버로 뜰 때만 쓴다. 삭제 기록을 다시 적용하는 명령(#140)은 웹 없이 떠서 요청을 받지 않는다.
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication
 class SecurityConfig {
 
     /** 401에 적는 인증 방식. RFC 6750 3절: Bearer 뒤에 값이 하나는 있어야 한다. */

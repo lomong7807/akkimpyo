@@ -140,9 +140,18 @@ class ServiceMethodInventoryTest {
             "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다",
             "DeletionLog.record",
             "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
-                    + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"))
+                    + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
+            replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
+                    "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
+                    "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",
+                    "WithdrawalDeletionReplay.holds", "WithdrawalDeletionReplay.apply"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
+    private static Map<String, String> replay(String... names) {
+        return Stream.of(names).collect(Collectors.toMap(name -> name, name -> "삭제 기록의 다시 적용(#140). 복원 뒤 웹 없이 "
+                + "띄운 명령이 서명을 확인하고 owner가 yes를 준 줄에 대해서만 부른다. api는 참조할 수 없다"));
+    }
 
     @Test
     void 대상_클래스를_찾는다() {

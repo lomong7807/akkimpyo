@@ -43,6 +43,8 @@ public class DeletionLog {
     private final Clock clock;
     /** 한 서버 안에서 줄이 섞이지 않게 쓰기를 한 줄씩 한다. */
     private final Object writeLock = new Object();
+    /** 다시 적용하는 동안({@link DeletionLogReplay}) 참이다. 다시 적용한 일을 새 줄로 또 쓰지 않는다. */
+    volatile boolean paused;
 
     DeletionLog(DeletionLogSettings settings, Clock clock) {
         this.settings = settings;
@@ -57,7 +59,7 @@ public class DeletionLog {
      */
     public void record(DeletionKind kind, UUID targetId, Instant at) {
         DeletionRecord record = new DeletionRecord(kind, targetId, at);
-        if (!settings.enabled()) {
+        if (!settings.enabled() || paused) {
             return;
         }
         if (!TransactionSynchronizationManager.isActualTransactionActive()
