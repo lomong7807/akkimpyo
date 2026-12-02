@@ -38,7 +38,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command == 'GET':
             prefix = query['prefix'][0]
             names = sorted(n for b, n in objects if b == bucket and n.startswith(prefix))
-            return 200, json.dumps({'objects': [{'name': n} for n in names], 'prefixes': []}).encode()
+            # bulk-download은 크기와 수정 시각도 읽는다.
+            listed = [{'name': n, 'size': len(objects[bucket, n]), 'timeModified': '2026-12-01T00:00:00.000Z'}
+                      for n in names]
+            return 200, json.dumps({'objects': listed, 'prefixes': []}).encode()
         return 404, b''
 
     do_GET = do_PUT = do_HEAD = do_POST = do_DELETE = handle_any

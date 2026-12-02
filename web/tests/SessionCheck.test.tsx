@@ -6,15 +6,17 @@ import { startMockServer } from './support/mockServer'
 import { addScreens, openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { recordDom } from './support/recordDom'
+import { installMatchMedia } from './support/viewport'
 import { holdClock, passTime } from './support/testClock'
 import { createStuckLocks, createFakeLocks, installLocks, removeLocks, SESSION_LOCK } from './support/webLocks'
-
-vi.stubGlobal('scrollTo', vi.fn())
 
 const server = startMockServer()
 let backend: Backend
 
 beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  // 로그인이 확인되면 홈으로 가는 테스트가 있다. 홈은 넓은 화면인지 matchMedia로 본다(#601)
+  installMatchMedia(390)
   backend = startBackend(server)
   sessionStorage.clear()
 })
@@ -22,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   removeLocks()
+  vi.unstubAllGlobals()
 })
 
 const RETURN_ADDRESS = 'akkimpyo-return-address'
@@ -397,9 +400,10 @@ describe('확인이 진행 중인 채로 로그인 화면에 오면', () => {
     await settle()
     expect(addressOf(opened)).toBe('/login')
 
-    // 확인은 되었으므로 그다음에 여는 로그인 앞의 화면에서는 홈으로 간다
+    // 확인은 되었으므로 그다음에 여는 로그인 앞의 화면에서는 홈으로 간다. 홈의 카드로 홈이 그려졌는지 본다(#601)
     await user.click(screen.getByRole('link', { name: '가입' }))
-    await waitFor(() => expect(addressOf(opened)).toBe('/home'))
+    expect(await screen.findByRole('region', { name: '최근 거래' })).toBeTruthy()
+    expect(addressOf(opened)).toBe('/home')
   })
 
   it.each([

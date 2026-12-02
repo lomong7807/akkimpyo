@@ -3,19 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startBackend } from './support/backend'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
-import { resetViewport, setViewportWidth } from './support/viewport'
-
-vi.stubGlobal('scrollTo', vi.fn())
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 const server = startMockServer()
 
 beforeEach(() => {
+  vi.stubGlobal('scrollTo', vi.fn())
+  // "홈으로"는 홈을 그린다. 홈은 넓은 화면인지 matchMedia로 본다(#601)
+  installMatchMedia(390)
   startBackend(server).cookieUser = 'user-1'
 })
 
 afterEach(() => {
   cleanup()
   resetViewport()
+  vi.unstubAllGlobals()
 })
 
 /** 로그인한 채 연다. */
@@ -37,10 +39,13 @@ describe('찾을 수 없음(N-01)', () => {
     },
   )
 
-  it('"홈으로"를 누르면 /home으로 간다', async () => {
+  it('"홈으로"를 누르면 /home으로 가서 홈을 그린다', async () => {
     const router = await open('/없는-주소')
     fireEvent.click(screen.getByRole('link', { name: '홈으로' }))
-    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/home'))
+    // 주소만 보면 오류 화면에서도 맞는다. 홈의 카드로 홈이 그려졌는지 본다(test-strategy 8절 8번, #601)
+    expect(await screen.findByRole('region', { name: '최근 거래' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/home')
+    expect(screen.queryByRole('heading', { level: 1, name: '찾을 수 없어요.' })).toBeNull()
   })
 
   it.each([390, 768, 1280])('폭 %dpx에서 공통 틀 안에 그려 주 메뉴가 함께 보인다', async (width) => {

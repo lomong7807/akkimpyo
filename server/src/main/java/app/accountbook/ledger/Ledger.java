@@ -13,6 +13,8 @@ public class Ledger extends BaseEntity {
 
     public static final String PERSONAL_LEDGER_NAME = "내 가계부";
     public static final String DEFAULT_TIMEZONE = "Asia/Seoul";
+    /** 장부 이름의 상한(계약 2절). 앞뒤 공백을 뗀 1~30자이고 겹쳐도 된다. 글자 규칙은 {@code Names}가 본다. */
+    public static final int NAME_MAX_LENGTH = 30;
 
     @Column(name = "name", nullable = false)
     private String name;
@@ -37,6 +39,11 @@ public class Ledger extends BaseEntity {
     /** 가입 시 자동으로 생기는 개인 장부. */
     public static Ledger personal() {
         return of(PERSONAL_LEDGER_NAME, DEFAULT_TIMEZONE);
+    }
+
+    /** 이름은 {@link LedgerService}가 맞춘 값이다. */
+    void rename(String name) {
+        this.name = name;
     }
 
     public String getName() {

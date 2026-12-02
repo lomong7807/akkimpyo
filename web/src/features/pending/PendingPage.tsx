@@ -17,6 +17,7 @@ import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
 import ErrorMessage from '../../components/ErrorMessage'
+import { openedFromList } from '../../components/openedFromList'
 import { afterModals } from '../../components/openModal'
 import { SubScreen } from '../../components/Screen'
 import { focusScreenTitle } from '../../components/screenTitle'
@@ -354,7 +355,7 @@ function PendingRow({ item, busy, discardRef, chooseRef, onDiscard, onChoose }: 
   function pressRow(event: MouseEvent<HTMLLIElement>) {
     if (busy || (event.target as Element).closest('a, button')) return
     if (target) onChoose(target)
-    else navigate(fixPathOf(item.id))
+    else navigate(fixPathOf(item.id), { state: openedFromList })
   }
 
   const className = [styles.row, pressable && styles.fixable, pressable && !busy && styles.pressable].filter(Boolean).join(' ')
@@ -381,6 +382,7 @@ function PendingRow({ item, busy, discardRef, chooseRef, onDiscard, onChoose }: 
             <ButtonLink
               kind="text"
               to={fixPathOf(item.id)}
+              state={openedFromList}
               aria-describedby={describedBy}
               aria-disabled={busy || undefined}
               onClick={busy ? ignoreWhileBusy : undefined}
