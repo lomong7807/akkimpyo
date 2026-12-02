@@ -1,0 +1,16 @@
+/* 그림 나. 만든 초대의 권한과 만료(L-06 (9)(10)) */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font: var(--text-body);
+}
+
+.summary p {
+  margin: 0;
+}
+
+.help {
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}

@@ -12,7 +12,7 @@ import { useLeaveGuard } from '../../components/useLeaveGuard'
 import type { PendingTransaction } from '../../device/pendingQueue'
 import { refilePending } from '../../device/pendingWrites'
 import { isUuid, uuidV7 } from '../../lib/uuid'
-import { ViewOnlyBlockContext } from '../access/denial'
+import { BlockScreenContext } from '../access/denial'
 import { useKeepDraft } from '../drafts/useKeepDraft'
 import { useRestoredDraft } from '../drafts/restoreDraft'
 import { CurrentLedgerContext, useCurrentLedger } from '../me/CurrentLedgerContext'
@@ -81,11 +81,11 @@ function FixScreen({ id }: { id: string }) {
     setOpened(item && opening && usable ? { item, opening } : 'missing')
   }
   // 보기 전용은 다른 장부로 바꿔 보내기만 연다. 그 밖은 주소로 연 입력 화면처럼 N-02다(F-906, 1.3)
-  const blockViewOnly = use(ViewOnlyBlockContext)
+  const blockViewOnly = use(BlockScreenContext)
   const { key } = useLocation()
   const viewOnly = opened !== undefined && !canEdit(ledger) && (opened === 'missing' || opened.opening.moveLedger !== true)
   useEffect(() => {
-    if (viewOnly) blockViewOnly(key)
+    if (viewOnly) blockViewOnly({ key })
   }, [viewOnly, blockViewOnly, key])
   if (opened === undefined || viewOnly) return null
   if (opened === 'missing') return <NotFoundPage />

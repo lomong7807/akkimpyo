@@ -1,0 +1,70 @@
+import { http, HttpResponse } from 'msw'
+import type { SetupServer } from 'msw/node'
+import type { Backend } from './backend'
+import { nowOnDevice } from './clock'
+import { problem } from './problem'
+
+type Respond = () => Response | Promise<Response>
+
+export interface InviteItem {
+  id: string
+  role: string
+  token: string
+  code: string
+  expiresAt: string
+  createdAt: string
+  joinedCount: number
+}
+
+const DAY = 24 * 60 * 60 * 1000
+
+/** 테스트의 초대. 토큰과 코드는 지어낸 값이고 번호마다 다르다 */
+export function inviteOf(index: number, fields: Partial<InviteItem> = {}): InviteItem {
+  return {
+    id: `0f0f0f0f-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    role: 'MEMBER',
+    token: `TestToken${index}Rk4vN8qT2wXz`,
+    code: `TESTC${String(index).padStart(3, '0')}`,
+    expiresAt: new Date(nowOnDevice() + 7 * DAY).toISOString(),
+    createdAt: new Date(nowOnDevice()).toISOString(),
+    joinedCount: 0,
+    ...fields,
+  }
+}
+
+/**
+ * 장부의 초대 만들기(POST)가 되는 가짜 서버(계약 3절, S7). 장부마다 목록이 따로다.
+ * 만들면 기기 시계의 지금에 고른 일수를 더한 만료로 목록에 더한다.
+ */
+export function startInvites(server: SetupServer, backend: Backend) {
+  const invites = {
+    /** 장부 id별 쓸 수 있는 초대 */
+    byLedger: new Map<string, InviteItem[]>(),
+    /** 받은 만들기 요청: [장부 id, 본문] */
+    created: [] as [string, unknown][],
+    createResponse: undefined as Respond | undefined,
+  }
+  const listOf = (ledgerId: string) => {
+    if (!invites.byLedger.has(ledgerId)) invites.byLedger.set(ledgerId, [])
+    return invites.byLedger.get(ledgerId)!
+  }
+  server.use(
+    http.post('/api/v1/ledgers/:ledgerId/invites', async ({ params, request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const ledgerId = params.ledgerId as string
+      const body = (await request.json()) as { role: string; expiresInDays: number }
+      invites.created.push([ledgerId, body])
+      if (invites.createResponse) return invites.createResponse()
+      const list = listOf(ledgerId)
+      const made = inviteOf(100 + invites.created.length, {
+        role: body.role,
+        expiresAt: new Date(nowOnDevice() + body.expiresInDays * DAY).toISOString(),
+      })
+      list.push(made)
+      return HttpResponse.json(made, { status: 201 })
+    }),
+  )
+  return invites
+}
+
+export type Invites = ReturnType<typeof startInvites>

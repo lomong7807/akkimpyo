@@ -29,6 +29,7 @@ import {
   eventNewScreen,
   eventsScreen,
   exportScreen,
+  inviteNewScreen,
   ledgerNewScreen,
   ledgerSettingsScreen,
   ledgersScreen,
@@ -174,6 +175,12 @@ export const routes: RouteObject[] = [
                   },
                   // L-05(#624). 장부 설정(L-04)에서 연다. 지금 장부가 아닌 장부의 구성원도 본다
                   { path: '/ledgers/:ledgerId/members', element: <membersScreen.Screen />, handle: { navigationItem: ledgersItem } },
+                  // L-06(#625). 소유자가 아니면 화면이 열고 나서 막는다(주소의 장부가 지금 장부가 아닐 수 있다)
+                  {
+                    path: '/ledgers/:ledgerId/invites/new',
+                    element: <inviteNewScreen.Screen />,
+                    handle: { navigationItem: ledgersItem, fullScreen: true, followsOpener: true },
+                  },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   // 목록에서 연 고쳐서 보내기(planner #237 P1)는 넓은 화면에서 목록 옆 오른쪽 칸이고, 고르기 전에는 목록 한 칸이다
                   // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다.
