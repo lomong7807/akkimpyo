@@ -54,19 +54,18 @@ class WithdrawalDeletionReplay implements DeletionReplay {
                 yield Outcome.APPLIED;
             }
             case WITHDRAWAL_CANCEL -> withdrawnUsers.replayCancel(userId) ? Outcome.APPLIED : Outcome.ALREADY;
-            case WITHDRAWAL_PURGE -> withdrawalPurge.purge(userId, today).map(this::auditAfterCommit)
-                    .map(email -> Outcome.APPLIED).orElse(Outcome.REFUSED);
+            case WITHDRAWAL_PURGE -> withdrawalPurge.purge(userId, today).map(this::audited).orElse(Outcome.REFUSED);
             default -> throw new IllegalArgumentException("다시 적용하지 않는 종류: " + record.kind());
         };
     }
 
-    private String auditAfterCommit(String email) {
+    private Outcome audited(String email) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 audit.withdrawalPurged(email);
             }
         });
-        return email;
+        return Outcome.APPLIED;
     }
 }

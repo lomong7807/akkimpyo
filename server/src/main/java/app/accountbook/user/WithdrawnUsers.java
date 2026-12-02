@@ -31,7 +31,6 @@ public class WithdrawnUsers {
         this.consents = consents;
     }
 
-    /** 삭제 기록의 다시 적용(#140): 사용자 행이 있는가. */
     public boolean exists(UUID userId) {
         return userRepository.existsById(userId);
     }

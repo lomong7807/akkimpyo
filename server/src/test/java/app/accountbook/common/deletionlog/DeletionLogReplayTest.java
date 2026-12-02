@@ -96,8 +96,7 @@ class DeletionLogReplayTest {
                 .containsEntry("actor_id", null).containsEntry("created_at", Timestamp.from(at(1)));
         assertThat(jdbc.queryForList("select action from change_log where transaction_id = ?", String.class, auto))
                 .containsExactly("AUTO_PURGE");
-        assertThat(exists("users", withdrawn.getId())).isFalse();
-        assertThat(exists("ledger", ledgerId)).isFalse();
+        assertThat(List.of(exists("users", withdrawn.getId()), exists("ledger", ledgerId))).containsOnly(false);
     }
 
     @Test

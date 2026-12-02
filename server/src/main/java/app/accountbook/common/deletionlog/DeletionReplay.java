@@ -18,7 +18,6 @@ public interface DeletionReplay {
     /** {@link #holds}가 참일 때만 부른다. 이미 그 상태면 바꾸지 않는다. {@code today}(서울)로 탈퇴 유예가 끝났는지 본다. */
     Outcome apply(DeletionRecord record, LocalDate today);
 
-    /** 한 줄의 결과와 명령이 보이는 글. */
     enum Outcome {
         APPLIED("적용함"),
         ALREADY("이미 그 상태라 건너뜀"),
