@@ -27,6 +27,9 @@ export interface LedgerEvent {
   days?: number
 }
 
+/** 만들고 고칠 때 보내는 값(계약 3절). id와 서버가 세는 값은 없다. */
+export type EventRequest = Omit<LedgerEvent, 'id' | 'totalAmount' | 'days'>
+
 /** 장부의 모든 이벤트(서버는 시작이 늦은 순으로 준다). 실패하면 ApiError를 던진다. */
 export async function fetchEvents(ledgerId: string): Promise<LedgerEvent[]> {
   const body = await request<{ items?: unknown } | null | undefined>(ledgerPath(ledgerId, 'events'))
@@ -34,6 +37,13 @@ export async function fetchEvents(ledgerId: string): Promise<LedgerEvent[]> {
   // 하나라도 읽을 수 없으면 모두 받지 않는다. 빼고 보이면 묶음과 겹침 안내가 틀린다
   if (!Array.isArray(items) || !items.every(isEvent)) throw ApiError.unreadable()
   return items
+}
+
+/** 이벤트를 만든다(201). 기간이 겹치면 서버가 startDate의 OVERLAP으로 거부한다. 실패하면 ApiError를 던진다. */
+export async function createEvent(ledgerId: string, event: EventRequest): Promise<LedgerEvent> {
+  const body = await request<unknown>(ledgerPath(ledgerId, 'events'), { method: 'POST', body: event })
+  if (!isEvent(body)) throw ApiError.unreadable()
+  return body
 }
 
 /** 약속(계약 3절)대로인 이벤트 하나. 총액과 일수는 빠져도 되지만 있으면 정수다(일수는 1 이상). */

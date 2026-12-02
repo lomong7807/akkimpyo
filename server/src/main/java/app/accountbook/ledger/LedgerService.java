@@ -3,10 +3,13 @@ package app.accountbook.ledger;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.LastLedgerException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
+import app.accountbook.common.OwnerMustTransferException;
+import app.accountbook.common.Times;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -19,12 +22,14 @@ public class LedgerService {
     private final LedgerRepository ledgerRepository;
     private final LedgerMemberRepository memberRepository;
     private final LedgerContentSeed contentSeed;
+    private final LedgerInviteService inviteService;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
-                  LedgerContentSeed contentSeed) {
+                  LedgerContentSeed contentSeed, LedgerInviteService inviteService) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
+        this.inviteService = inviteService;
     }
 
     /**
@@ -114,6 +119,102 @@ public class LedgerService {
         }
         target.changeRole(role);
         return target;
+    }
+
+    /**
+     * 장부에서 나가기(계약 3절 {@code POST /leave}, #615, F-812). 보기 전용을 포함한 구성원 전체가 부를 수 있다.
+     * <ol>
+     *   <li>장부 행을 FOR UPDATE로 잠근 뒤 내 역할을 읽는다(ADR 009 결정 6). 구성원이 아니면(장부가 없어도)
+     *       {@link NotLedgerMemberException}.</li>
+     *   <li>소유자면 {@link OwnerMustTransferException}(P-306). 소유권을 넘긴 뒤에 나간다.</li>
+     *   <li>내 구성원 행을 잠그고 세어 이 장부가 마지막이면 {@link LastLedgerException}(P-307). 지난 구성원 기록은 세지 않는다.</li>
+     * </ol>
+     * 통과하면 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#LEFT}로 쓴다. 내가 쓴 거래와 기록은 남는다.
+     */
+    @Transactional
+    public void leave(UUID actorId, UUID ledgerId) {
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new);
+        if (me.getRole() == LedgerRole.OWNER) {
+            throw new OwnerMustTransferException();
+        }
+        if (memberRepository.lockMembershipsOf(actorId).size() <= 1) {
+            throw new LastLedgerException();
+        }
+        end(me, PastMemberReason.LEFT);
+    }
+
+    /**
+     * 구성원 내보내기(계약 3절 {@code DELETE /members/{userId}}, #615, F-812). 소유자만이다.
+     * <ol>
+     *   <li>장부 행을 잠근 뒤 내 역할을 읽는다. 구성원이 아니면 {@link NotLedgerMemberException}, 소유자가 아니면
+     *       {@link NotLedgerOwnerException}. 그사이 소유권이 넘어갔으면 {@link NotLedgerOwnerException}이다.</li>
+     *   <li>대상은 이 장부의 구성원에서만 찾는다. 없으면(다른 장부의 사용자, 이미 나간 사람이어도) {@link NotFoundException}.</li>
+     *   <li>대상이 나 자신이면 {@link InvalidStateException}(409). 소유자는 나뿐이다.</li>
+     * </ol>
+     * 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#REMOVED}와 지운 시각으로 쓴다. 그 시각 전에 만든 초대로는
+     * 다시 들어올 수 없다(ADR 009 결정 6, 초대 참여 S8). 내보내도 열린 초대는 그대로다. 그 사람이 쓴 거래와 기록은 남는다.
+     * 그 사람에게 남은 장부가 없으면 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를 만들어
+     * 준다(F-831). 남은 장부 수는 대상의 구성원 행을 잠그고 세므로, 두 장부에서 동시에 내보내도 한 번만 만든다.
+     */
+    @Transactional
+    public void remove(UUID actorId, UUID ledgerId, UUID userId) {
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new).getRole());
+        LedgerMember target = memberRepository.findByLedgerIdAndUserId(ledgerId, userId)
+                .orElseThrow(NotFoundException::new);
+        if (target.getUserId().equals(actorId)) {
+            throw new InvalidStateException("나 자신은 내보낼 수 없어요. 소유권을 넘긴 뒤에 나가 주세요.");
+        }
+        boolean lastLedger = memberRepository.lockMembershipsOf(userId).size() <= 1;
+        end(target, PastMemberReason.REMOVED);
+        if (lastLedger) {
+            create(userId, Ledger.PERSONAL_LEDGER_NAME);
+        }
+    }
+
+    /**
+     * 소유권 넘기기(계약 3절 {@code POST /transfer-ownership}, #615, F-811). 소유자만이다.
+     * <ol>
+     *   <li>장부 행을 잠근 뒤 내 역할을 읽는다. 판정은 {@link #remove}와 같다.</li>
+     *   <li>받는 사람: 비었으면 {@code userId} {@link FieldErrorCode#REQUIRED}, 이 장부의 구성원이 아니면(다른 장부의 사용자,
+     *       이미 나간 사람이어도) {@code userId} {@link FieldErrorCode#NOT_FOUND}(400). 본문의 값이라 경로의 id와 달리 404가
+     *       아니다.</li>
+     *   <li>받는 사람이 편집 가능({@link LedgerRole#MEMBER})이 아니면 {@link InvalidStateException}(409). 나 자신과 보기 전용이
+     *       여기 든다.</li>
+     * </ol>
+     * 나를 편집 가능으로 내린 뒤 받는 사람을 소유자로 올린다. 소유자는 장부마다 하나라는 부분 고유 인덱스가 문장마다 확인되므로
+     * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 그다음 같은 잠금과 트랜잭션 안에서 이 장부의 끝나지 않은 초대를 모두
+     * {@link InviteEndReason#OWNERSHIP_TRANSFERRED}로 끝낸다(ADR 009 결정 7, #686). 앞 소유자가 만든 초대로 새 소유자가 모르는
+     * 사람이 들어오지 않게 하려는 것이다. 끝내기는 앞의 변경을 flush한 뒤 영속성 컨텍스트를 비우므로 마지막에 둔다.
+     */
+    @Transactional
+    public void transferOwnership(UUID actorId, UUID ledgerId, @Nullable UUID userId) {
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new);
+        requireOwnerRole(me.getRole());
+        if (userId == null) {
+            throw new InvalidRequestException("userId", FieldErrorCode.REQUIRED, "넘겨받을 사람을 골라 주세요.");
+        }
+        LedgerMember heir = memberRepository.findByLedgerIdAndUserId(ledgerId, userId)
+                .orElseThrow(() -> new InvalidRequestException("userId", FieldErrorCode.NOT_FOUND,
+                        "이 장부의 구성원이 아니에요."));
+        if (heir.getRole() != LedgerRole.MEMBER) {
+            throw new InvalidStateException("편집 가능한 구성원에게만 넘길 수 있어요.");
+        }
+        me.changeRole(LedgerRole.MEMBER);
+        memberRepository.flush();
+        heir.changeRole(LedgerRole.OWNER);
+        inviteService.endOpen(ledgerId, InviteEndReason.OWNERSHIP_TRANSFERRED);
+    }
+
+    /** 구성원 행을 지우고 지난 구성원 기록을 쓴다(ADR 009 결정 3). 지우기를 먼저 보내 기록과 같은 순서로 남긴다. */
+    private void end(LedgerMember member, PastMemberReason reason) {
+        memberRepository.delete(member);
+        memberRepository.upsertPast(member.getLedgerId(), member.getUserId(), Times.now(), reason.name());
     }
 
     private static void requireOwnerRole(LedgerRole role) {

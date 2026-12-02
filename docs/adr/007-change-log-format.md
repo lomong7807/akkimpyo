@@ -114,14 +114,14 @@ action 값은 다음과 같다(앱의 `ChangeAction`과 DB의 `ck_change_log_act
 | `AUTO_PURGE` | 서버 | 휴지통에서 30일이 지나 완전히 지웠다(F-232) | 값은 PR #175, DB CHECK는 V16(PR #210), 쓰는 곳은 PR #401 |
 | `CATEGORY_MOVE` | 사람(카테고리를 지운 사람) | 카테고리 삭제로 라인이 다른 카테고리로 옮겨졌다(F-512) | PR #370, V22 |
 | `UNCANCEL` | 사람 | 승인취소를 되돌렸다(F-226) | PR #375, V23 |
-| `EVENT_CHANGE` | 사람 | 거래의 이벤트 소속을 바꿨다(넣기, 빼기, 자동으로 돌리기. F-408~F-410) | #619, V39 |
+| `EVENT_CHANGE` | 사람 | 거래의 이벤트 소속을 바꿨다(넣기, 빼기, 자동으로 돌리기. F-408~F-410) | #619, V41 |
 
 - 카테고리 삭제에 따른 이동(F-512)의 action 값은 `CATEGORY_MOVE`다. 옮긴 거래마다 한 행이고 거래 `version`을 올린 뒤의 값이며, 바꾼 사람은 카테고리를 지운 사람이다(#3). 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V22).
 - 승인취소 되돌리기(F-226)의 action 값은 `UNCANCEL`이다. 사람 동작이고 거래 `version`을 올린 뒤의 값이며, 전후 값의 `status`가 취소에서 취소 직전 상태로 바뀐다(#7). 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V23).
-- 거래의 이벤트 소속 바꾸기(F-408~F-410)의 action 값은 `EVENT_CHANGE`다. 사람 동작이고 거래 `version`을 올린 뒤의 값이며, 전후 값의 `eventMode`·`manualEventId`만 바뀐다. 전후 값의 형식은 결정 4의 버전 3이다(#619, ADR 010 결정 2). 이벤트를 지워 소속이 풀리는 것은 이 행을 남기지 않는다. 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V39).
+- 거래의 이벤트 소속 바꾸기(F-408~F-410)의 action 값은 `EVENT_CHANGE`다. 사람 동작이고 거래 `version`을 올린 뒤의 값이며, 전후 값의 `eventMode`·`manualEventId`만 바뀐다. 전후 값의 형식은 결정 4의 버전 3이다(#619, ADR 010 결정 2). 이벤트를 지워 소속이 풀리는 것은 이 행을 남기지 않는다. 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V41).
 - action 값을 더할 때는 앱의 `ChangeAction`과 DB의 CHECK를 같은 PR에서 함께 고친다.
 - 이력 엔터티(`ChangeLog`)는 action을 열거형(`@Enumerated(EnumType.STRING)`)으로 읽는다. 거래 상세의 "고친 사람"과 이력 조회가 이 엔터티를 읽는다(확인, main `97c36e7`). 그래서 action 값을 더한 판에서 그 값이 저장된 뒤 이미지만 앞 판으로 내리면, 앞 판의 서버는 그 값을 읽지 못해 그 거래의 이력을 읽는 조회(상세의 "고친 사람" 포함)가 실패한다. action 값을 더한 배포를 되돌릴 때는 이것을 먼저 본다(ADR 005 결정 4, ADR 002 8절).
-- #619의 판(V39)을 앞 판으로 내리면 `EVENT_CHANGE` 행이 있는 거래와 형식 버전 3 행이 있는 거래(넣거나 뺀 채로 고치거나 취소·삭제한 거래)의 이력 조회와 상세가 앞 판에서 실패한다. 소속을 한 번도 바꾸지 않은 거래는 그대로 읽힌다. 되돌리기 전에 `select count(*) from change_log where action = 'EVENT_CHANGE' or format_version = 3`으로 영향을 센다.
+- #619의 판(V41)을 앞 판으로 내리면 `EVENT_CHANGE` 행이 있는 거래와 형식 버전 3 행이 있는 거래(넣거나 뺀 채로 고치거나 취소·삭제한 거래)의 이력 조회와 상세가 앞 판에서 실패한다. 소속을 한 번도 바꾸지 않은 거래는 그대로 읽힌다. 되돌리기 전에 `select count(*) from change_log where action = 'EVENT_CHANGE' or format_version = 3`으로 영향을 센다.
 - 화면 문구는 planner가 "자동 삭제"로 정했다([#102 댓글](https://github.com/lomong7807/akkimpyo/issues/102#issuecomment-7126144686)). P-215와 F-232의 미정 문장을 고치는 것은 planner의 몫이다.
 
 ### 7. 순서와 장부 단위 처리

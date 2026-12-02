@@ -11,6 +11,7 @@ import { createDenialStore, DenialContext } from '../features/access/denial'
 import { parseAccounts } from '../features/accounts/accounts'
 import { parseCategories } from '../features/categories/categories'
 import LoadFailureHere from '../features/connection/LoadFailureHere'
+import { pickLedger, useChosenLedgers } from '../features/me/chosenLedger'
 import { CurrentLedgerContext } from '../features/me/CurrentLedgerContext'
 import { deviceKey } from '../features/me/deviceKey'
 import { useLedgerCopy } from '../features/me/ledgerCopy'
@@ -98,8 +99,11 @@ function Gate() {
   const me = useMe({ enabled: signedIn })
   // 확인하지 못한 로그인은 그 사용자의 내 정보 사본으로 공통 틀을 그린다. 확인된 뒤에도 서버의 값이 올 때까지 이어 쓴다(#234)
   const meCopy = useMeCopy(session.deviceUser)
-  // 1단계에는 장부가 하나다
-  const ledger = (me.data ?? meCopy.data ?? undefined)?.ledgers[0]
+  // 이 기기에서 고른 장부를 읽은 뒤에 현재 장부를 정한다. 다른 장부의 화면을 먼저 받지 않는다
+  const user = sessionUserId()
+  const chosen = useChosenLedgers(user).data ?? (user === undefined ? [] : undefined)
+  const ledgers = (me.data ?? meCopy.data ?? undefined)?.ledgers
+  const ledger = ledgers && chosen && pickLedger(ledgers, chosen)
   const copyMissing = session.status === 'unconfirmed' && (meCopy.isError || meCopy.data === null)
   // 새 거래 입력이 쓸 계좌·카테고리 사본을 미리 읽는다. 확인하지 못한 로그인은 읽을 때까지 기다려 입력이 뼈대 없이 열린다
   const accountsCopy = useLedgerCopy(ledger?.id, 'accounts', parseAccounts)

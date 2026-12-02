@@ -10,6 +10,7 @@
 | [test-strategy.md](test-strategy.md) | 층별 테스트 전략, 끝에서 끝까지 테스트 범위, 테스트 데이터, 아이폰 Safari 확인, 지금 있는 테스트 점검 결과 |
 | [1a-exit-criteria.md](1a-exit-criteria.md) | 1A가 끝났다고 보는 기준 8개 |
 | [pr-checklist-and-bug-report.md](pr-checklist-and-bug-report.md) | PR을 올리기 전 점검표와 버그 보고 양식 |
+| [2026-12-02-phase1-exit.md](2026-12-02-phase1-exit.md) | 1단계 끝 QA 보고: 흐름별 수용 기준 대조, 경계값, 질문, 남은 위험 |
 
 ## 조각과 수용 기준의 기준
 
