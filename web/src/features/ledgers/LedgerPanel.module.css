@@ -1,0 +1,135 @@
+/*
+ * B-02의 펼친 판(00-common 6.3 1-1). 휴대폰 배치는 상단 바 바로 아래에서 화면 폭으로 아래로 펼치고 나머지 화면에 가림막을 둔다.
+ * 넓은 화면은 사이드바의 장부 전환기 바로 아래에 폭 280px로 내용 위에 겹친다. 위의 상단 바 자리는 층의 바깥이라 누르면 닫힌다.
+ * 나타날 때와 사라질 때 모두 200ms다(2.7, designer 2026-11-26).
+ */
+.panel {
+  position: absolute;
+  top: calc(var(--size-topbar) + env(safe-area-inset-top));
+  inset-inline: 0;
+  max-height: 70%;
+  padding-block: var(--space-8);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  overflow-y: auto;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-sheet);
+  outline: 1px solid transparent;
+  clip-path: inset(0 0 0 0);
+  transition: clip-path var(--motion-sheet-duration) var(--motion-sheet-easing);
+  animation: unfold var(--motion-sheet-duration) var(--motion-sheet-easing);
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+dialog[data-closing] > .panel {
+  clip-path: inset(0 0 100% 0);
+}
+
+.scrim {
+  position: absolute;
+  inset: calc(var(--size-topbar) + env(safe-area-inset-top)) 0 0;
+  z-index: -1;
+  background-color: var(--color-scrim);
+  transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing);
+  animation: appear var(--motion-sheet-duration) var(--motion-sheet-easing);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+dialog[data-closing] > .scrim {
+  opacity: 0;
+}
+
+@media (width >= 1024px) {
+  .panel {
+    top: calc(max(var(--space-24), env(safe-area-inset-top)) + var(--size-touch));
+    inset-inline: var(--space-16) auto;
+    width: var(--width-ledger-panel);
+    max-height: 70dvh;
+    padding-inline: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-12);
+    box-shadow: var(--shadow-dialog);
+    /* 둥근 모서리 밖에 그림자가 네모로 남지 않게 그림자까지 펼쳐 보인다(designer #682) */
+    clip-path: inset(0 calc(-1 * var(--space-32)) calc(-1 * var(--space-32)));
+  }
+
+  .scrim {
+    display: none;
+  }
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: var(--size-row);
+  padding-block: var(--space-8);
+  padding-inline: var(--space-16);
+  border: 0;
+  background-color: transparent;
+  color: var(--color-accent);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row:active {
+  background-color: var(--color-press);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: var(--color-press);
+  }
+}
+
+.row:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 전환기는 이름을 말줄임표로 줄이므로 판에서는 전체 이름을 줄을 바꿔 보인다(6.3 (1)) */
+.name {
+  color: var(--color-text);
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}
+
+/* 바꾼 뒤의 알림. 화면 읽기에만 들린다 */
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

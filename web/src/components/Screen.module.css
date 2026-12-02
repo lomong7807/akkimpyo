@@ -11,17 +11,11 @@
   background-color: var(--color-surface);
 }
 
-.ledgerName,
 .title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ledgerName {
-  margin: 0;
-  font: var(--text-body-strong);
 }
 
 /*

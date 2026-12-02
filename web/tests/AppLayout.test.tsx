@@ -181,18 +181,21 @@ describe('안전 영역', () => {
 })
 
 describe('상단 바', () => {
-  it('기본 형태는 장부 이름을 글자로만 보여 준다', () => {
+  it('기본 형태는 왼쪽에 장부 전환기(B-02)를 둔다. 장부 이름과 펼침 표시이고 닫혀 있다', () => {
     open('/home', { ledgerName: '내 가계부' })
     const bar = within(screen.getByRole('banner'))
-    expect(bar.getByText('내 가계부')).toBeTruthy()
-    expect(bar.queryByRole('button')).toBeNull()
+    const switcher = bar.getByRole('button', { name: '장부 바꾸기, 지금 내 가계부' })
+    expect(switcher.getAttribute('aria-expanded')).toBe('false')
+    expect(switcher.querySelectorAll('svg')).toHaveLength(1)
     expect(bar.queryByRole('link')).toBeNull()
   })
 
   it('장부 이름은 text-body-strong 한 줄이고 넘치면 말줄임표로 줄인다', () => {
     open('/home', { ledgerName: '내 가계부' })
-    const name = styleOf(within(screen.getByRole('banner')).getByText('내 가계부'))
-    expect(name.font).toBe('var(--text-body-strong)')
+    const switcher = within(screen.getByRole('banner')).getByRole('button', { name: /내 가계부/ })
+    expect(styleOf(switcher).font).toBe('var(--text-body-strong)')
+    expect(styleOf(switcher).minHeight).toBe('var(--size-touch)')
+    const name = styleOf(within(switcher).getByText('내 가계부'))
     expect(name.whiteSpace).toBe('nowrap')
     expect(name.textOverflow).toBe('ellipsis')
     expect(name.overflow).toBe('hidden')
@@ -265,11 +268,10 @@ describe('상단 바', () => {
 describe('사이드바', () => {
   const wide = { width: 1280 }
 
-  it('맨 위에 장부 이름을 글자로 보여 준다', () => {
+  it('맨 위에 장부 전환기(B-02)를 둔다', () => {
     open('/home', { ...wide, ledgerName: '내 가계부' })
-    const name = within(menu().parentElement!).getByText('내 가계부')
-    expect(name.closest('a, button')).toBeNull()
-    expect(styleOf(name).font).toBe('var(--text-body-strong)')
+    const switcher = within(menu().parentElement!).getByRole('button', { name: '장부 바꾸기, 지금 내 가계부' })
+    expect(styleOf(switcher).font).toBe('var(--text-body-strong)')
   })
 
   it('주 메뉴는 24px 아이콘과 이름(사이 12px), 더보기 항목은 이름만 두고 줄 높이는 44px, 글자는 text-body다', () => {
