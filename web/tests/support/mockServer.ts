@@ -39,12 +39,15 @@ export function startMockServer() {
   const server = setupServer()
   /** 보냈지만 아직 핸들러를 고르지 않은 요청 */
   const undispatched = new Set<string>()
+  /** 핸들러가 응답을 만들 때까지 끝나지 않은 요청(msw의 요청 번호) */
+  const unanswered = new Set<string>()
   let sent = 0
 
   beforeAll(() => {
     server.listen({ onUnhandledRequest: 'error' })
     // 핸들러는 이 알림 바로 앞에 정해진다(msw의 요청 처리 순서)
-    server.events.on('request:start', ({ request }) => {
+    server.events.on('request:start', ({ request, requestId }) => {
+      unanswered.add(requestId)
       const id = request.headers.get(DISPATCH_HEADER)
       if (id === null) return
       undispatched.delete(id)
@@ -82,6 +85,11 @@ export function startMockServer() {
       server.resetHandlers()
     }),
   )
+  for (const end of ['response:mocked', 'response:bypass', 'request:unhandled'] as const) {
+    server.events.on(end, ({ requestId }) => void unanswered.delete(requestId))
+  }
+  server.events.on('unhandledException', ({ requestId }) => void unanswered.delete(requestId))
   afterAll(() => server.close())
-  return server
+  /** 보냈지만 핸들러를 고르지 못했거나 응답을 만들지 않은 요청의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
+  return Object.assign(server, { unanswered: () => undispatched.size + unanswered.size })
 }
