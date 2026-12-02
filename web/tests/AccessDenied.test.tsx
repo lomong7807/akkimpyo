@@ -116,6 +116,7 @@ describe('보기 전용의 쓰기 버튼(1.3)', () => {
     expect(screen.queryByRole('link', { name: '거래 입력' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '돌아가기' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/home'))
+    await screen.findByRole('heading', { level: 1, name: '홈' })
     expect(heading(actionDenied)).toBeNull()
   })
 })
@@ -229,6 +230,7 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     answerLedgers(other)
     await user.click(screen.getByRole('button', { name: '다른 장부로 가기' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
+    await screen.findByRole('heading', { level: 1, name: '내역' })
     expect(heading(ledgerGone)).toBeNull()
   })
 
