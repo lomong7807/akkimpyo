@@ -30,6 +30,7 @@ import {
   type TransactionList,
 } from './support/transactionList'
 import { holdClock, passTime } from './support/testClock'
+import { startTransactionDetail } from './support/transactionDetail'
 import { savedOf, type Transactions } from './support/transactions'
 import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
@@ -1181,7 +1182,11 @@ describe('받아 둔 목록을 다시 받는 때', () => {
 
 describe('상세에서 뒤로 돌아오면', () => {
   it('달과 불러온 줄이 그대로이고 뼈대를 거치지 않는다', async () => {
-    list.months.set('2026-10', manyItems(51, () => '2026-10-15'))
+    const items = manyItems(51, () => '2026-10-15')
+    list.months.set('2026-10', items)
+    // 상세가 그 거래를 받는다. 답하지 않으면 요청이 가짜 서버를 지나 실제 네트워크에서 실패하고, 상세는 목록의 값 대신
+    // "불러오지 못했어요"가 된다. 그 실패가 아래 '날짜·시각'을 찾기 전에 그려지면 찾지 못했다(main CI)
+    startTransactionDetail(server, backend).put(...items)
     const opened = await openList('/transactions?month=2026-10')
     await intersection.show()
     await waitFor(() => expect(allRows()).toHaveLength(51))
