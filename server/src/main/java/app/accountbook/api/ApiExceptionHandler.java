@@ -12,6 +12,7 @@ import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
+import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.user.PasswordHashBusyException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -98,6 +99,15 @@ class ApiExceptionHandler {
     @ExceptionHandler({NotFoundException.class, NotLedgerMemberException.class, MissingPathVariableException.class})
     ResponseEntity<Problem> notFound(Exception e, HttpServletRequest request) {
         return respond(ErrorCode.NOT_FOUND, e, request);
+    }
+
+    /**
+     * 구성원이지만 소유자가 아니다(#610). HTTP로 오는 요청은 장부 경로의 인터셉터({@link OwnerOnly})가 본문을 읽기 전에
+     * 같은 403으로 막으므로, 이것은 그 판정과 서비스의 판정 사이에 역할이 바뀐 요청에만 나간다.
+     */
+    @ExceptionHandler
+    ResponseEntity<Problem> notOwner(NotLedgerOwnerException e, HttpServletRequest request) {
+        return respond(ErrorCode.FORBIDDEN, e, request);
     }
 
     /** 여러 입력란이 함께 틀렸으면 모두 담는다(#13). */

@@ -1,5 +1,5 @@
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { sessionUserId } from '../../api/session'
 import { Button } from '../../components/Button'
 import DialogFrame from '../../components/DialogFrame'
@@ -17,7 +17,7 @@ import LoadFailureHere from '../connection/LoadFailureHere'
 import { failureTextOf, isConnectionLost, offlineReasonOf, SAVE } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import NotFoundPage from '../not-found/NotFoundPage'
-import ConflictPanel, { ConflictCompare, DeletedElsewhere } from './ConflictPanel'
+import ConflictPanel, { ConflictCompare } from './ConflictPanel'
 import { compareRows, reapplyMine, updatedTextOf } from './conflictValues'
 import { isUncategorized } from './formDefaults'
 import { nameBookOf, type NameBook } from './listedText'
@@ -135,6 +135,12 @@ interface Conflict {
   redraws: number
 }
 
+/** 최신 거래가 휴지통에 있을 때 판의 제목과 그 아래 글자(planner #102 2026-12-02, #648). 한 문장 보조 글자라 마침표가 없다(00-common 3.1, designer #672) */
+const TRASHED_TITLE = '다른 기기에서 이 거래를 지웠어요'
+const TRASHED_DESCRIPTION = '휴지통에서 되살릴 수 있어요'
+/** 휴지통에 있는 거래의 판을 닫으면 가는 내역. 달을 적지 않아 내역이 기억한 달을 연다 */
+const LIST = '/transactions'
+
 /** "내 입력 다시 적용" 뒤 화면 이름 아래의 안내(D-04 상태, F-909) */
 const REAPPLIED = '최신 내용에 내가 바꾼 항목을 다시 얹었어요. 확인하고 저장해 주세요.'
 
@@ -145,6 +151,7 @@ const REAPPLIED = '최신 내용에 내가 바꾼 항목을 다시 얹었어요.
  */
 function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProps) {
   const detailPath = `/transactions/${id}`
+  const navigate = useNavigate()
   const showToast = useToast()
   const goBack = useGoBack(detailPath)
   const updating = useUpdateTransaction(id)
@@ -191,6 +198,8 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
   const [conflict, setConflict] = useState<Conflict>()
   const [conflictOpen, setConflictOpen] = useState(false)
   const [reapplied, setReapplied] = useState(false)
+  // 최신 거래가 휴지통에 있다(같은 계정의 다른 기기가 지움). 판의 문구와 버튼이 다르다(#648)
+  const trashed = conflict !== undefined && conflict.current.deletedAt !== null
 
   const busy = updating.isPending || updating.isSuccess
   // 연결이 끊기면 안내 줄이 앞선 실패 문구를 대신하고 다시 연결돼도 되살리지 않는다. 한 버튼 위에는 한 줄만(designer #238)
@@ -264,9 +273,20 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
     setConflictOpen(false)
   }
 
-  /** (4) 내 입력을 버리고 최신 거래의 상세(휴지통에 있으면 휴지통에서 연 상세)로 간다. 묻지 않는다(F-909). */
+  /**
+   * (4) 내 입력을 버리고 최신 거래의 상세로 간다. 묻지 않는다(F-909). 휴지통에 있으면 "휴지통 보기"이고 휴지통에서 연 읽기 전용
+   * 상세(D-06)다. 1C에 휴지통(D-08)이 생기기 전까지의 갈 곳이다(frontend 결정 #648).
+   */
   function viewLatest() {
     guard.leave(goBack)
+  }
+
+  /**
+   * 최신 거래가 휴지통에 있을 때의 "닫기"와 X·Esc·바깥. 고칠 거래가 없으므로 묻지 않고 내 입력을 버려 원래 목록으로 간다.
+   * 내역은 기억한 달을 연다. 수정 화면은 방문 기록에 남기지 않는다(planner #102 2026-12-02, frontend 결정 #648).
+   */
+  function closeToList() {
+    guard.leave(() => navigate(LIST, { replace: true }))
   }
 
   /**
@@ -331,31 +351,35 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
           waiting
         )}
       </FullScreenForm>
-      {/* 판 바깥, 끌어내리기, X, Esc로 닫으면 내 입력을 그대로 둔다. 다시 저장하면 다시 충돌한다(N-04) */}
+      {/* 판 바깥, 끌어내리기, X, Esc로 닫으면 내 입력을 그대로 둔다. 다시 저장하면 다시 충돌한다(N-04).
+          최신 거래가 휴지통에 있으면 고칠 거래가 없으므로 "닫기"와 같이 목록으로 간다(#648) */}
       <DialogFrame
         open={conflictOpen}
-        title="다른 기기에서 먼저 고쳤어요"
+        title={trashed ? TRASHED_TITLE : '다른 기기에서 먼저 고쳤어요'}
         titleFocusable
-        onClose={() => setConflictOpen(false)}
+        onClose={trashed ? closeToList : () => setConflictOpen(false)}
       >
-        {conflict && lists && (
+        {conflict && lists && trashed && (
+          <ConflictPanel
+            description={TRASHED_DESCRIPTION}
+            closeLabel="닫기"
+            onCloseAction={closeToList}
+            action={{ label: '휴지통 보기', kind: 'primary', onClick: viewLatest }}
+            redraws={conflict.redraws}
+          />
+        )}
+        {conflict && lists && !trashed && (
           <ConflictPanel
             description={updatedTextOf(conflict.current.updatedAt, conflict.today)}
             closeLabel="최신 내용 보기"
             onCloseAction={viewLatest}
-            action={
-              conflict.current.deletedAt === null ? { label: '내 입력 다시 적용', kind: 'primary', onClick: reapply } : undefined
-            }
+            action={{ label: '내 입력 다시 적용', kind: 'primary', onClick: reapply }}
             redraws={conflict.redraws}
           >
-            {conflict.current.deletedAt === null ? (
-              <ConflictCompare
-                latestLabel="최신 내용"
-                rows={compareRows(lists.valuesOf(conflict.current), form.effective, lists.names, conflict.today)}
-              />
-            ) : (
-              <DeletedElsewhere />
-            )}
+            <ConflictCompare
+              latestLabel="최신 내용"
+              rows={compareRows(lists.valuesOf(conflict.current), form.effective, lists.names, conflict.today)}
+            />
           </ConflictPanel>
         )}
       </DialogFrame>

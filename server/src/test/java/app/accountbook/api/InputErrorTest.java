@@ -143,7 +143,8 @@ class InputErrorTest {
         probe.willThrow(new NotLedgerMemberException());
         Reply notMember = server.get(THROW).assertProblem(404, "Not Found", "NOT_FOUND");
         Reply notUuid = server.get(ErrorProbeController.PATH + "/ledgers/not-a-uuid");
-        Reply noPath = server.get("/api/v1/ledgers/" + UUID.randomUUID());
+        // 장부 자신(/api/v1/ledgers/{ledgerId})은 PUT 경로가 있어 GET이 405다(#610). 그 아래의 없는 경로를 쓴다.
+        Reply noPath = server.get("/api/v1/ledgers/" + UUID.randomUUID() + "/no-such-path");
 
         assertThat(Stream.of(notFound, notMember, notUuid, noPath).map(InputErrorTest::withoutRequestId))
                 .containsOnly(withoutRequestId(notFound));
