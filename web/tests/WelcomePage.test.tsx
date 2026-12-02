@@ -297,7 +297,8 @@ describe('첫 장을 불러오는 중', () => {
       const bar = getComputedStyle(bars[0])
       expect(bar.height).toBe('var(--size-chip)')
       expect(bar.borderRadius).toBe('var(--radius-full)')
-      expect(bar.backgroundColor).toBe('var(--color-border)')
+      // 강조 바탕 카드 밖이라 기본 막대 색이다(#486)
+      expect(bar.backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
     }
     answer.answer(HttpResponse.json({ items: [] }))
   })

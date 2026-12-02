@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 성공한 백업이 26시간 넘게 없으면 알린다. 백업 타이머가 죽은 경우도 잡으려고 백업과 별개의 타이머로 돈다.
-# 백업이 보내지 못하고 남긴 알림도 다시 보낸다.
+# 백업이 보내지 못하고 남긴 알림도 다시 보낸다. 컨테이너가 인스턴스 메타데이터(백업 자격)에 닿지 못하게 막는 규칙도 본다(#477).
 set -euo pipefail
 umask 077
 export LC_ALL=C.UTF-8 TZ=Asia/Seoul
@@ -10,6 +10,18 @@ export LC_ALL=C.UTF-8 TZ=Asia/Seoul
 
 # 같은 문제를 다시 알리는 간격(초).
 REPEAT_SECONDS=$((6 * 3600))
+
+# repeat_alert 상태파일 글: 같은 문제는 REPEAT_SECONDS마다 한 번 알린다. 보내지 못하면 보낸 것으로 치지 않는다(다음 점검이 다시 보낸다).
+repeat_alert() {
+  local alerted
+  log "$2"
+  alerted=$(state_get "$1" epoch)
+  if [[ -z $alerted ]] || ((now - alerted >= REPEAT_SECONDS)); then
+    if printf '[아낌표 백업] %s\n' "$2" | notify; then
+      printf 'epoch=%s\n' "$now" | state_put "$1"
+    fi
+  fi
+}
 
 set_defaults
 load_config
@@ -30,6 +42,20 @@ for file in "$unsent".*; do
   rm -- "$file"
 done
 
+# 규칙은 넣지 않고 있는지만 본다(넣는 것은 akkimpyo-block-metadata.service). 없으면 컨테이너가 백업 자격을 얻을 수 있다.
+if [[ -x $LIB_DIR/block-metadata ]]; then
+  metadata=$("$LIB_DIR/block-metadata" --check 2>&1) && metadata=ok
+else
+  metadata="명령이 없다: $LIB_DIR/block-metadata"
+fi
+if [[ $metadata == ok ]]; then
+  rm -f -- "$BACKUP_STATE_DIR/last-metadata-alert"
+else
+  rc=1
+  repeat_alert last-metadata-alert "메타데이터 차단 규칙을 확인하지 못했다. 컨테이너가 VM의 백업 자격을 얻을 수 있다. 서버에서 sudo systemctl restart akkimpyo-block-metadata.service 뒤 sudo /opt/akkimpyo/bin/block-metadata --check 로 본다.
+$metadata"
+fi
+
 last=$(state_get last-success epoch)
 if [[ -z $last ]]; then
   problem='성공한 백업 기록이 없다.'
@@ -40,10 +66,5 @@ else
   exit "$rc"
 fi
 
-log "$problem"
-alerted=$(state_get last-stale-alert epoch)
-if [[ -z $alerted ]] || ((now - alerted >= REPEAT_SECONDS)); then
-  printf '[아낌표 백업] %s\n' "$problem" | notify
-  printf 'epoch=%s\n' "$now" | state_put last-stale-alert
-fi
+repeat_alert last-stale-alert "$problem"
 exit 1

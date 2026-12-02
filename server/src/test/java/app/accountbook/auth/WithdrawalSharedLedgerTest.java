@@ -13,6 +13,7 @@ import app.accountbook.transaction.TransactionCommand;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
 import app.accountbook.transaction.TransactionView;
+import app.accountbook.user.EmailHash;
 import app.accountbook.user.User;
 import app.accountbook.user.UserService;
 import app.accountbook.user.WithdrawnUsers;
@@ -72,8 +73,10 @@ class WithdrawalSharedLedgerTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JdbcClient jdbcClient;
     @Autowired TransactionTemplate transactionTemplate;
+    @Autowired SecurityAudit audit;
 
     private final List<UUID> userIds = new ArrayList<>();
+    private final List<String> emails = new ArrayList<>();
     private final List<UUID> ledgerIds = new ArrayList<>();
 
     @AfterEach
@@ -87,6 +90,8 @@ class WithdrawalSharedLedgerTest {
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
         }
+        emails.forEach(email -> jdbc.update("delete from security_audit_event"
+                + " where kind = 'WITHDRAWAL_PURGE' and email_hash = ?", EmailHash.of(email).orElseThrow()));
         userIds.forEach(userId -> {
             jdbc.update("delete from user_consent where user_id = ?", userId);
             RefreshTokenRows.deleteUser(jdbc, userId);
@@ -234,13 +239,15 @@ class WithdrawalSharedLedgerTest {
     }
 
     private WithdrawalPurge purgeAt(Instant now) {
-        return new WithdrawalPurge(withdrawnUsers, jdbcClient, transactionTemplate, Clock.fixed(now, ZoneOffset.UTC));
+        return new WithdrawalPurge(withdrawnUsers, userService, audit, jdbcClient, transactionTemplate,
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private User signUp(String label) {
         User user = userService.createUser("marker-shared-" + label + "-" + UUID.randomUUID() + "@example.com",
                 "password1", NAME, Fixtures.AGREED);
         userIds.add(user.getId());
+        emails.add(user.getEmail());
         ledgerIds.add(fixtures.personalLedgerId(user));
         return user;
     }

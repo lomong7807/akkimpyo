@@ -10,11 +10,11 @@ export { default as DetailEntry } from './DetailEntry'
 export { default as OneLineResult } from './OneLineResult'
 export { forgetOneLineHandoff, oneLineReturnOf, settleOneLineReturn } from '../transactions/oneLineHandoff'
 
-/** 해석하지 않고 입력칸 아래에 보이는 문구(F-210 해석 규칙 1, 8) */
+/** 해석하지 않고 입력칸 아래에 보이는 문구(F-210 해석 규칙 1, 8). 예시는 바로 위 도움말에 있어 문구에 다시 적지 않는다(designer #351) */
 export const problemMessages = {
-  empty: '입력할 내용을 적어 주세요. 예: 점심 12000',
+  empty: '입력할 내용을 적어 주세요',
   'too-long': '100자까지 쓸 수 있어요',
-  'not-found': '금액을 찾지 못했어요. 예: 점심 12000',
+  'not-found': '금액을 찾지 못했어요',
 }
 
 export type OneLineProblem = keyof typeof problemMessages

@@ -70,6 +70,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 누르는 동안과 마우스를 올린 동안은 color-press 바탕이다. 모서리·초점선과 함께 날짜 고르기 달력(Calendar)과 같은 토큰이다(designer #494) */
+.day:active:not([aria-selected='true'], [aria-disabled='true']) {
+  background-color: var(--color-press);
+}
+
 /* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
 @media (hover: hover) {
   .day:hover:not([aria-selected='true'], [aria-disabled='true']) {
@@ -134,7 +139,7 @@
   color: var(--color-accent);
 }
 
-/* 금액이 칸에 다 들어가지 않으면 금액은 자리만 남기고(다시 잴 수 있게) 점 하나를 보인다(F-903, designer #300 Q7) */
+/* 금액이 칸에 다 들어가지 않으면 금액은 자리만 남기고(다시 잴 수 있게) 점 하나를 보인다(F-903, designer #300 Q7). 점은 범례 점과 같은 크기다(#494) */
 .dotted > .figure {
   visibility: hidden;
 }
@@ -143,8 +148,8 @@
   position: absolute;
   top: var(--space-4);
   left: 50%;
-  width: var(--space-8);
-  height: var(--space-8);
+  width: var(--size-legend-dot);
+  height: var(--size-legend-dot);
   border-radius: var(--radius-full);
   background-color: var(--color-text-secondary);
   translate: -50% 0;
