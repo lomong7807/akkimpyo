@@ -1,6 +1,9 @@
 import { act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { afterEach, beforeEach, vi, type TestContext } from 'vitest'
+import { takeLeftShields } from './shieldCheck'
+
+export { SHIELD } from './shieldCheck'
 
 /*
  * 공용 시계(docs/qa/test-strategy.md 8절). 가림막(pressGuard)이나 덮개(dialog shield)를 여는 화면을 그리는 파일은 테스트마다
@@ -22,9 +25,6 @@ const PRESS_GUARD_MS = 300
  */
 const FAKED = ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] as const
 
-/** 닫은 뒤의 덮개(src/components/pressGuard.ts) */
-export const SHIELD = 'body > [class*="shield"]'
-
 interface Running {
   /** 이 시계의 가짜 rAF. 다른 시계가 걸리면 rAF가 바뀌어 알아본다 */
   frame: typeof requestAnimationFrame
@@ -36,12 +36,16 @@ interface Running {
 }
 
 let running: Running | undefined
+/** 끈 시계가 이 시계가 아니었다(테스트 안에서 다른 시계를 걸었다) */
+let foreign = false
 
 /**
  * 가짜 시계를 켜고, 실제로 흐른 시간만큼 따라 보내 진짜 시계처럼 돌게 한다. 바쁜 동안 밀린 시간은 다음에 한꺼번에 보낸다.
  * sinon의 shouldAdvanceTime은 쓰지 않는다. 바쁜 동안 실제보다 늦게 가서 누름을 막는 시간을 0ms로 망가뜨린 변이를 놓쳤다(#219).
  */
-function startTestClock() {
+function startTestClock({ onTestFinished }: TestContext) {
+  onTestFinished(finishTestClock)
+  foreign = false
   vi.useFakeTimers({ toFake: [...FAKED] })
   const pump = setInterval(() => {
     if (!running || !usesTestClock()) return
@@ -116,25 +120,38 @@ export function setupUser() {
 }
 
 /**
- * 테스트를 끝낸다. 화면에서 빠진 뒤에도 남는 덮개를 시계를 보내 걷고 진짜 시계로 돌아간다. 걷히지 않는 덮개가 있으면
- * 기다리지 않고 그 테스트의 이름으로 바로 실패한다(8절 4). 남겨 두면 다음 테스트나 jsdom을 정리한 뒤에 그 시계가 돈다.
+ * 시계를 끈다. 화면에서 빠진 뒤에도 남는 덮개를 시계를 보내 걷고 진짜 시계로 돌아간다. 남겨 두면 다음 테스트나 jsdom을 정리한
+ * 뒤에 그 시계가 돈다. 걷히지 않은 덮개는 여기서 알리지 않는다. afterEach에서 던지면 뒤에 도는 다른 afterEach를 건너뛴다.
  */
 function stopTestClock() {
   if (!running) return
   const ours = usesTestClock()
-  if (ours) {
-    act(() => {
-      vi.advanceTimersToNextFrame()
-      vi.advanceTimersByTime(PRESS_GUARD_MS)
-    })
+  foreign = !ours
+  try {
+    if (ours) {
+      act(() => {
+        vi.advanceTimersToNextFrame()
+        vi.advanceTimersByTime(PRESS_GUARD_MS)
+      })
+    }
+  } finally {
+    clearInterval(running.pump)
+    running = undefined
+    vi.useRealTimers()
   }
-  clearInterval(running.pump)
-  running = undefined
-  vi.useRealTimers()
-  if (document.querySelector(SHIELD)) {
-    const why = ours ? '' : ' 테스트 안에서 다른 시계를 걸어 덮개의 시계가 버려졌다(8절 1).'
-    throw new Error(`덮개가 걷히지 않았다: ${expect.getState().currentTestName}.${why}`)
-  }
+}
+
+/**
+ * 테스트를 끝낸다. afterEach가 모두 돈 뒤에, 그것이 실패했어도 돈다. afterEach가 실패해 시계를 끄지 못했으면 여기서 끈다(#274).
+ * 걷히지 않은 덮개가 있으면 치워 다음 테스트로 번지지 않게 하고, 기다리지 않고 그 덮개를 만든 테스트의 이름으로 바로 실패한다
+ * (8절 4, #273).
+ */
+function finishTestClock() {
+  stopTestClock()
+  const left = takeLeftShields()
+  if (left.length === 0) return
+  const why = foreign ? ' 테스트 안에서 다른 시계를 걸어 덮개의 시계가 버려졌다(8절 1).' : ''
+  throw new Error(`덮개가 걷히지 않았다: ${left.join(', ')}.${why}`)
 }
 
 let used = false
@@ -142,6 +159,8 @@ let used = false
 /**
  * 이 파일의 테스트마다 공용 시계를 켜고 끈다. 앱 그리기 도우미와 dialog 도우미가 불러올 때 부른다. 한 파일에서 여러 번 불러도
  * 한 번만 건다. 테스트 파일이 이 도우미를 불러올 때 걸리므로, 그 파일의 beforeEach보다 먼저 켜지고 afterEach(화면 정리) 뒤에 꺼진다.
+ * 끄는 것은 afterEach로 걸어 가짜 서버가 핸들러를 비우기(mockServer.ts, onTestFinished) 전에 한다. 끄면서 시간을 보낼 때 앱이
+ * 보낸 요청도 그 테스트의 핸들러가 받는다. 앞의 afterEach가 실패하면 이 afterEach는 돌지 않으므로 onTestFinished에서 한 번 더 본다.
  */
 export function enableTestClock() {
   if (used) return

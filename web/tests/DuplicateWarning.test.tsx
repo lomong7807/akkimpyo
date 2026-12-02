@@ -313,15 +313,30 @@ describe('연결된 상태에서 묻기가 실패하면 경고 없이 저장을 
     expect(warning()).toBeNull()
   })
 
-  it('15초 동안 응답이 없음(응답 지연)', async () => {
+  it('4초 동안 응답이 없으면 묻기를 끊는다(응답 지연, planner #374)', async () => {
     duplicates.response = delayed().respond
     await fillForm()
     holdClock()
     fireEvent.click(saveButton())
-    await passTime(14_900)
+    await passTime(3_900)
     expect(transactions.sent).toEqual([])
     await passTime(200)
     await waitFor(() => expect(transactions.sent).toHaveLength(1))
+    expect(warning()).toBeNull()
+  })
+
+  it('묻기를 끊은 뒤의 저장 요청은 다른 요청처럼 15초까지 기다린다', async () => {
+    duplicates.response = delayed().respond
+    const save = delayed()
+    transactions.response = save.respond
+    await fillForm()
+    holdClock()
+    fireEvent.click(saveButton())
+    await passTime(4_100)
+    await waitFor(() => expect(transactions.sent).toHaveLength(1))
+    await passTime(14_000)
+    save.answer(HttpResponse.json(savedOf(transactions.sent[0].body), { status: 201 }))
+    await waitFor(() => expect(toastText()).toBe('저장했어요'))
     expect(warning()).toBeNull()
   })
 

@@ -5,6 +5,7 @@ import { itemOf, listOf, listScreen, startList, type List } from './support/list
 import { startMockServer } from './support/mockServer'
 import { addScreens, openApp } from './support/openApp'
 import { recordDom } from './support/recordDom'
+import { otherTabMarks } from './support/sessionTab'
 import { installMatchMedia } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
@@ -44,10 +45,8 @@ async function openAsFirstUser(path?: string) {
   return opened
 }
 
-async function openOtherTab() {
-  vi.resetModules()
-  return import('../src/api/sessionMarks')
-}
+/** 앱을 그린 채로 연 다른 탭. 실행 중인 앱의 모듈은 그대로 둔다(#339) */
+const openOtherTab = otherTabMarks
 
 /** 다른 탭이 로그아웃했고 서버도 끝냈다. 이 탭에는 아직 신호가 오지 않았다. */
 async function logOutElsewhere() {
