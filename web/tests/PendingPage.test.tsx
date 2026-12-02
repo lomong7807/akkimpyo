@@ -301,6 +301,7 @@ describe('(2) 지금 보내기', () => {
     const { user } = await openPending()
     transactions.response = accept
     await user.click(sendNow()!)
+    // 같은 화면: 보낼 것 화면에서 보내고 화면을 옮기지 않는다(8절 8)
     await waitFor(() => expect(toastText()).toBe('2건을 보냈어요'))
     expect(sentPayees()).toEqual(['먼저', '나중'])
     expect(titles()).toEqual(['거부됨'])
@@ -548,6 +549,7 @@ describe('(5) 버리기', () => {
     // 위험 버튼이 있는 창의 첫 초점은 "닫기"다(5.6)
     expect(document.activeElement).toBe(closeIn(dialog()))
     await user.click(within(dialog()).getByRole('button', { name: '버리기' }))
+    // 같은 화면: 보낼 것 화면에서 버리고 화면을 옮기지 않는다(8절 8)
     await waitFor(() => expect(toastText()).toBe('입력을 버렸어요'))
     expect(titles()).toEqual(['남길 것'])
     expect((await queueOf()).map(({ body }) => body.payee)).toEqual(['남길 것'])

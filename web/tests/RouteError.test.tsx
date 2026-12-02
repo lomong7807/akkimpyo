@@ -1,11 +1,11 @@
 import { act, cleanup, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import type { RouteObject } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startBackend } from './support/backend'
 import { goOffline, goOnline } from './support/connection'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
+import { setupUser } from './support/testClock'
 
 vi.stubGlobal('scrollTo', vi.fn())
 
@@ -59,7 +59,7 @@ describe.each([
     const reload = vi.fn()
     await openBroken(path, at)
     vi.stubGlobal('location', { ...window.location, reload })
-    await userEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+    await setupUser().click(screen.getByRole('button', { name: '다시 시도' }))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 })
