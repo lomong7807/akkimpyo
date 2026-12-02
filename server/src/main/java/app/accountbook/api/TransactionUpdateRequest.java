@@ -19,7 +19,8 @@ import tools.jackson.databind.JsonNode;
  * 거래 고치기 요청의 본문(#36 요청 계약). 만들기({@link TransactionRequest})와 같은 단식 모양에서 {@code id}를 빼고
  * {@code version}을 더한다. 거래 id는 경로의 것이고 본문에 {@code id}가 있어도 읽지 않는다. 칸마다의 규칙과
  * {@code fieldErrors}는 만들기와 같다. 단 {@code refundKind}가 빠지면 저장된 값을 유지하고, {@code null}이면 일반 지출이다
- * (#102 계약. paidBy와 같은 규칙).
+ * (#102 계약). {@code paidBy}는 빠지거나 {@code null}이면 저장된 값을 유지한다(#618). 저장된 결제한 사람이 지금 구성원이
+ * 아니어도 빼고 보내면 그 거래를 고칠 수 있다(F-205).
  *
  * @param version 고치기 전에 본 version
  */
@@ -40,6 +41,9 @@ record TransactionUpdateRequest(@Schema(requiredMode = REQUIRED, implementation 
                                 @Schema(implementation = RefundKind.class,
                                         description = "지출에만. 없으면 저장된 값을 두고, null이면 일반 지출")
                                 @Nullable JsonNode refundKind,
+                                @Schema(implementation = UUID.class,
+                                        description = TransactionRequest.PAID_BY + " 없거나 null이면 저장된 값을 둔다")
+                                @Nullable JsonNode paidBy,
                                 @Schema(implementation = UUID.class, description = TransactionRequest.TRANSFER_ONLY)
                                 JsonNode fromAccountId,
                                 @Schema(implementation = UUID.class, description = TransactionRequest.TRANSFER_ONLY)
@@ -51,7 +55,8 @@ record TransactionUpdateRequest(@Schema(requiredMode = REQUIRED, implementation 
     Change change(UUID transactionId) {
         List<InvalidRequestException> errors = new ArrayList<>();
         TransactionCommand command = new TransactionRequest(null, type, occurredOn, occurredTime, accountId,
-                categoryId, amount, payee, memo, refundKind, fromAccountId, toAccountId).command(transactionId, errors);
+                categoryId, amount, payee, memo, refundKind, paidBy, fromAccountId, toAccountId)
+                .command(transactionId, errors);
         long expectedVersion = readVersion(version, errors);
         if (!errors.isEmpty()) {
             throw InvalidRequestException.ofAll(errors);
