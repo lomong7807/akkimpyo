@@ -201,7 +201,8 @@ class TransactionListPlanTest {
             assertThat(rowsReadFromIndex(custom)).as("큰 장부 %d건 가운데 읽은 거래", BIG).isLessThan(500);
             assertThat(explain(page, "force_generic_plan")).doesNotContain("Seq Scan");
         }
-        assertThat(first.stream().map(Statement::kind)).as("장부 전체 모드에는 범위 합계가 없다").doesNotContain(Kind.TOTALS);
+        assertThat(first.stream().map(Statement::kind)).as("장부 전체 모드에는 범위 합계가 없다")
+                .doesNotContain(Kind.TOTALS, Kind.MONTH_DAYS);
         Statement days = pick(first, Kind.DAYS);
         assertThat(explain(days, "force_custom_plan")).contains("ix_transaction_ledger_occurred_on")
                 .doesNotContain("Seq Scan");
@@ -209,15 +210,18 @@ class TransactionListPlanTest {
     }
 
     /**
-     * 달 모드는 쪽도, 그 달의 합계도, 날마다 합계도 그 달만 읽는다. 큰 장부의 한 달은 약 165건이다. 그 달의 거래와 라인을
-     * 잇는 쪽은 날짜별 합계와 같은 까닭으로 라인 테이블의 Seq Scan으로 갈릴 수 있어 그 노드만 상한에서 뺀다
-     * ({@link #LINE_SEQ_SCAN}, CI에서 그 달의 합계가 Hash Join을 골랐다, #419).
+     * 달 모드는 쪽도, 합계도 그 달만 읽는다. 첫 쪽의 합계는 그 달을 날마다 묶은 한 문장이고, 그 달의 합계와 쪽의 날마다
+     * 합계를 함께 낸다(#331). 큰 장부의 한 달은 약 165건이다. 그 달의 거래와 라인을 잇는 문장은 날짜별 합계와 같은 까닭으로
+     * 라인 테이블의 Seq Scan으로 갈릴 수 있어 그 노드만 상한에서 뺀다({@link #LINE_SEQ_SCAN}, CI에서 그 달의 합계가
+     * Hash Join을 골랐다, #419).
      */
     @Test
     void 달_모드는_큰_장부에서_그_달의_거래만_읽는다() {
         List<Statement> month = statements(new Month(YearMonth.of(2026, 11)), null);
+        assertThat(month.stream().map(Statement::kind)).as("첫 쪽의 합계는 한 문장이다")
+                .doesNotContain(Kind.TOTALS, Kind.DAYS);
 
-        for (Kind kind : List.of(Kind.PAGE, Kind.TOTALS, Kind.DAYS)) {
+        for (Kind kind : List.of(Kind.PAGE, Kind.MONTH_DAYS)) {
             Statement statement = pick(month, kind);
             String custom = explain(statement, "force_custom_plan");
             assertThat(custom).contains("ix_transaction_ledger_occurred_on");
@@ -228,7 +232,7 @@ class TransactionListPlanTest {
     }
 
     /**
-     * 필터(#62)를 모두 켠 달 모드도 쪽, 그 달의 합계, 날마다 합계가 새 인덱스 없이 장부·날짜 인덱스로 그 달만 읽는다. 계좌와
+     * 필터(#62)를 모두 켠 달 모드도 쪽과 합계(그 달을 날마다 묶은 한 문장)가 새 인덱스 없이 장부·날짜 인덱스로 그 달만 읽는다. 계좌와
      * 카테고리 조건은 라인에 걸려 라인 테이블의 Seq Scan으로 갈릴 수 있어 그 노드만 상한에서 뺀다({@link #LINE_SEQ_SCAN}).
      * 큰 장부의 라인은 모두 같은 계좌·카테고리라, 라인을 계좌나 카테고리의 인덱스로 읽는 계획이면 2만 행으로 걸린다.
      *
@@ -245,7 +249,7 @@ class TransactionListPlanTest {
                 new Month(YearMonth.of(2026, 11)), filter, null, TransactionListQuery.MAX_LIMIT).items())
                 .hasSize(TransactionListQuery.MAX_LIMIT));
 
-        for (Kind kind : List.of(Kind.PAGE, Kind.TOTALS, Kind.DAYS)) {
+        for (Kind kind : List.of(Kind.PAGE, Kind.MONTH_DAYS)) {
             Statement statement = pick(month, kind);
             String custom = explain(statement, "force_custom_plan");
             assertThat(custom).contains("ix_transaction_ledger_occurred_on");
@@ -253,7 +257,7 @@ class TransactionListPlanTest {
                     .isLessThan(500);
             String generic = explain(statement, "force_generic_plan");
             assertThat(generic).doesNotContain("Seq Scan");
-            if (kind == Kind.TOTALS) {
+            if (kind == Kind.MONTH_DAYS) {
                 assertThat(mostRowsReadExceptLineSeqScan(generic))
                         .as("%s generic: 큰 장부 %d건 가운데 한 훑기가 읽은 행", kind, BIG).isLessThan(500);
             }
@@ -548,8 +552,8 @@ class TransactionListPlanTest {
     }
 
     /**
-     * 쪽(거래와 라인), 범위 합계, 쪽에 나온 날마다 합계, 달력의 날짜별 합계(달 범위를 날마다 묶는다), 중복 경고, 연 단위
-     * 통계(한 해를 달마다 묶는다).
+     * 쪽(거래와 라인), 범위 합계(검색), 쪽에 나온 날마다 합계, 범위를 날마다 묶은 합계(달력의 날짜별 합계와 달·하루 모드의 첫 쪽,
+     * #331), 중복 경고, 연 단위 통계(한 해를 달마다 묶는다).
      */
     private enum Kind {
         PAGE, TOTALS, DAYS, MONTH_DAYS, DUPLICATES, YEAR_MONTHS

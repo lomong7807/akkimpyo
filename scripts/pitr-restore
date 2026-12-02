@@ -1,0 +1,315 @@
+#!/usr/bin/env bash
+# 시점 복구(#141). 버킷의 기본 백업(base/)과 WAL(wal/)을 내려받아 복호화하고, 빈 PostgreSQL 17 컨테이너에서 정한 시점까지
+# 되돌린다. 점검 쿼리를 돌리고, --out을 주면 되돌린 DB의 덤프를 남긴다. 그 덤프를 실제 복원의 5번에 넣는다
+# (docs/ops/backup-restore.md 3절). 끝나면 컨테이너, 볼륨, 내려받은 파일을 지운다.
+# 운영 DB와 운영 서버에는 접속하지 않는다. owner 맥에서 돌리고 macOS 기본 bash(3.2)에서도 돈다.
+set -euo pipefail
+umask 077
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=deploy/bin/backup-lib.sh
+. "$repo/deploy/bin/backup-lib.sh"
+
+usage() {
+  cat <<'USAGE'
+사용법: scripts/pitr-restore --identity 개인키파일 (--target-time 시각 | --latest) [옵션]
+
+되돌릴 곳(하나만):
+  --target-time 시각  한국 시각 'YYYY-MM-DD HH:MM:SS'. 이 시각까지 커밋된 거래를 남기고 뒤의 것은 버린다.
+                      이 시각 뒤에 커밋이 하나도 없으면 실패한다. 그때는 --latest를 쓴다
+  --latest            받은 WAL의 끝까지 되돌린다(서버를 잃었을 때)
+
+옵션:
+  --base 이름         이 기본 백업에서 시작한다(예: base/akkimpyo-base-20261201T040000KST.tar.gz.age).
+                      정하지 않으면 시각보다 앞선 가장 새것
+  --store 폴더        버킷 대신 로컬 폴더에서 받는다(시험용)
+  --out 폴더          되돌린 DB의 덤프(db.dump, globals.sql)와 명세표(manifest.txt), meta.txt를 이 새 폴더에 남긴다.
+                      평문이다. 실제 복원에 넣은 뒤 지운다
+  --database 이름     점검하고 덤프할 DB. 기본값 accountbook
+  --db-user 이름      되돌린 클러스터에 접속할 슈퍼유저. 기본값 postgres(운영 compose의 POSTGRES_USER)
+  --wait-seconds 초   되돌리기를 기다리는 최대 시간. 기본값 3000(복구 목표 1시간 안)
+
+버킷에서 받을 때는 restore-drill과 같은 환경변수를 쓴다.
+  OCI_NAMESPACE, OCI_BUCKET   버킷
+  OCI_CONFIG_DIR              OCI 설정 폴더(config와 API 키). 기본값 ~/.oci. 읽기 전용 사용자의 것을 쓴다
+
+종료 코드: 0 성공, 1 실패
+USAGE
+}
+
+identity='' target='' latest=no base='' store='' out='' database=accountbook db_user=postgres wait_seconds=3000
+while (($#)); do
+  case $1 in
+    --latest) latest=yes ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --identity | --target-time | --base | --store | --out | --database | --db-user | --wait-seconds)
+      (($# > 1)) || die "$1 뒤에 값이 없다"
+      case $1 in
+        --identity) identity=$2 ;;
+        --target-time) target=$2 ;;
+        --base) base=$2 ;;
+        --store) store=$2 ;;
+        --out) out=$2 ;;
+        --database) database=$2 ;;
+        --db-user) db_user=$2 ;;
+        --wait-seconds) wait_seconds=$2 ;;
+      esac
+      shift
+      ;;
+    *)
+      usage >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+[[ -r $identity ]] || die '--identity로 age 개인키 파일을 준다'
+if [[ $latest == yes ]]; then
+  [[ -z $target ]] || die '--target-time과 --latest 중 하나만 준다'
+  # 기본 백업을 고를 때 모든 것보다 늦은 값으로 견준다.
+  limit=99999999T999999
+else
+  [[ $target =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] ||
+    die "--target-time은 한국 시각 'YYYY-MM-DD HH:MM:SS'이다(또는 --latest)"
+  limit=$(printf '%s' "$target" | tr -d ':-' | tr ' ' T)
+fi
+[[ -z $base || $base =~ ^base/akkimpyo-base-[0-9]{8}T[0-9]{6}KST\.tar\.gz\.age$ ]] || die "기본 백업 이름이 아니다: $base"
+[[ -z $out || ! -e $out ]] || die "--out 폴더가 이미 있다: $out"
+[[ $wait_seconds =~ ^[0-9]+$ ]] || die '--wait-seconds는 초 수다'
+[[ $database =~ ^[a-z_][a-z0-9_]*$ && $db_user =~ ^[a-z_][a-z0-9_]*$ ]] || die 'DB와 사용자 이름이 아니다'
+
+AGE_BIN=${AGE_BIN:-age}
+OCI_CLI_IMAGE=${OCI_CLI_IMAGE:-$DEFAULT_OCI_CLI_IMAGE}
+POSTGRES_IMAGE=${POSTGRES_IMAGE:-postgres:17}
+command -v -- "$AGE_BIN" >/dev/null || die "age가 없다(macOS: brew install age)"
+command -v docker >/dev/null || die 'docker가 없다'
+
+# 복호화한 WAL이 잠깐 디스크에 놓인다. 지워도 덮어써 지우는 것은 아니므로 디스크 암호화를 전제로 한다(restore-drill과 같다).
+if command -v fdesetup >/dev/null && [[ $(fdesetup status 2>/dev/null) != *'FileVault is On'* ]]; then
+  log '주의: FileVault가 꺼져 있다. 복호화한 평문이 암호화되지 않은 디스크에 잠깐 놓인다'
+fi
+
+sha256_of() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum -- "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 -- "$1" | cut -d' ' -f1
+  fi
+}
+
+# --- 정리 ---
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/akkimpyo-pitr.XXXXXX")
+name=$(basename -- "$work" | tr '[:upper:].' '[:lower:]-')
+# shellcheck disable=SC2317  # trap이 부른다.
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  docker rm --force "$name-db" >/dev/null 2>&1 || true
+  docker volume rm "$name-data" "$name-wal" >/dev/null 2>&1 || true
+  rm -rf -- "$work" || rc=1
+  if [[ -e $work ]]; then
+    log "평문이 남았다. 직접 지운다: $work"
+    rc=1
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+report='' replayed='' wal_count=0
+pass() { report="$report- $1: 통과${2:+ ($2)}"$'\n'; }
+finish() {
+  local result=성공 rc=0
+  if [[ -n ${1:-} ]]; then
+    report="$report- $1: 실패${2:+ ($2)}"$'\n'
+    result=실패 rc=1
+  fi
+  printf '\n시점 복구 결과: %s\n- 기본 백업: %s\n- 되돌릴 곳: %s\n- 마지막으로 적용한 커밋(한국 시각): %s\n- 받은 WAL: %s개\n%s- 걸린 시간: %d초\n' \
+    "$result" "${base:-모름}" "${target:-WAL의 끝}" "${replayed:-모름}" "$wal_count" "$report" "$SECONDS"
+  if [[ $rc == 0 && -n $out ]]; then
+    printf -- '- 덤프: %s (평문. 실제 복원의 5번에 넣은 뒤 지운다)\n' "$out"
+  fi
+  exit "$rc"
+}
+
+# --- 가져오기 ---
+
+oci_cli() {
+  docker run --rm --init --user "$(id -u):$(id -g)" --volume "$oci_config_dir:$oci_config_dir:ro" \
+    --volume "$work:$work" --env "HOME=$HOME" --env "OCI_CLI_CONFIG_FILE=$oci_config_dir/config" \
+    ${OCI_CLI_AUTH:+--env "OCI_CLI_AUTH=$OCI_CLI_AUTH"} \
+    "$OCI_CLI_IMAGE" os object "$@" --namespace "$OCI_NAMESPACE" --bucket-name "$OCI_BUCKET"
+}
+
+if [[ -z $store ]]; then
+  [[ -n ${OCI_NAMESPACE:-} && -n ${OCI_BUCKET:-} ]] || die '환경변수 OCI_NAMESPACE와 OCI_BUCKET을 정한다'
+  oci_config_dir=$(cd -- "${OCI_CONFIG_DIR:-$HOME/.oci}" && pwd) || die 'OCI 설정 폴더가 없다'
+fi
+
+log '기본 백업 고르기'
+if [[ -z $base ]]; then
+  if [[ -n $store ]]; then
+    names=$(cd -- "$store" && find base -type f 2>/dev/null) || names=
+  else
+    # shellcheck disable=SC2016  # 백틱은 JMESPath의 글자 표기다.
+    names=$(oci_cli list --prefix base/ --all --query 'join(`\n`, data[].name)' --raw-output)
+  fi
+  # 이름의 시각은 기본 백업을 시작한 때다. 그보다 앞선 시점으로는 되돌릴 수 없다.
+  base=$(printf '%s\n' "$names" | grep -E '^base/akkimpyo-base-[0-9]{8}T[0-9]{6}KST\.tar\.gz\.age$' |
+    awk -v limit="$limit" 'substr($0, 20, 15) < limit' | sort | tail -n 1 || true)
+  [[ -n $base ]] || finish '기본 백업' "${target:-지금}보다 앞선 것이 base/에 없다"
+fi
+bundle=$(basename -- "$base")
+log "기본 백업: $base"
+if [[ -n $store ]]; then
+  cp -- "$store/$base" "$store/$base.sha256" "$work/"
+else
+  oci_cli get --name "$base" --file "$work/$bundle"
+  oci_cli get --name "$base.sha256" --file "$work/$bundle.sha256"
+fi
+[[ $(sha256_of "$work/$bundle") == "$(cut -d' ' -f1 "$work/$bundle.sha256")" ]] ||
+  finish 'sha256' '받은 기본 백업이 올릴 때와 다르다'
+pass 'sha256'
+
+# 데이터 폴더는 컨테이너 안의 postgres 사용자가 0700으로 가져야 해서 맥 폴더가 아닌 Docker 볼륨에 푼다.
+log '기본 백업 풀기'
+docker volume create "$name-data" >/dev/null
+docker volume create "$name-wal" >/dev/null
+in_volume() {
+  docker run --rm -i --network none --user 0 --volume "$name-data:/data" --volume "$name-wal:/wal" \
+    --entrypoint sh "$POSTGRES_IMAGE" -c "$1"
+}
+"$AGE_BIN" --decrypt --identity "$identity" "$work/$bundle" |
+  in_volume 'tar -xzf - -C /data && chown -R postgres:postgres /data && chmod 700 /data' || finish '기본 백업 복호화'
+rm -- "$work/$bundle"
+# backup_manifest로 파일과 백업 동안의 WAL을 확인한다. 아무것도 더하기 전에 한다.
+docker run --rm --network none --user postgres --volume "$name-data:/data" --entrypoint sh "$POSTGRES_IMAGE" \
+  -c 'exec "$(pg_config --bindir)/pg_verifybackup" --quiet /data' >&2 || finish '기본 백업 확인' 'pg_verifybackup'
+pass '기본 백업 확인' 'pg_verifybackup'
+# 이 백업이 시작한 WAL 파일. 그 앞의 WAL은 쓰지 않으므로 받지만 풀지 않는다.
+start_wal=$(in_volume "sed -n 's/^START WAL LOCATION: .*(file \\([0-9A-F]\\{24\\}\\))\$/\\1/p' /data/backup_label")
+[[ $start_wal =~ ^[0-9A-F]{24}$ ]] || finish '기본 백업 확인' 'backup_label에 시작 WAL이 없다'
+# WAL은 클러스터 식별자 아래에 있다(deploy/bin/wal-ship).
+system_id=$(docker run --rm --network none --user postgres --volume "$name-data:/data" --entrypoint sh "$POSTGRES_IMAGE" \
+  -c 'exec "$(pg_config --bindir)/pg_controldata" /data' | sed -n 's/^Database system identifier: *//p')
+[[ $system_id =~ ^[0-9]+$ ]] || finish '기본 백업 확인' '클러스터 식별자를 읽지 못했다'
+
+# --- WAL ---
+
+log 'WAL 받기'
+wal_dir=$work/wal-enc/wal/$system_id
+mkdir -p "$wal_dir"
+if [[ -n $store ]]; then
+  if [[ -d $store/wal/$system_id ]]; then
+    find "$store/wal/$system_id" -type f -name '*.gz.age' -exec cp -- {} "$wal_dir/" \;
+  fi
+else
+  # 이 클러스터의 WAL을 모두 받는다. 수명 주기 규칙으로 8~10일치만 남는다. 목록과 읽기 권한(read objects)이 든다.
+  # bulk-download은 몇 개를 못 받아도 0으로 끝날 수 있어서, 목록의 이름이 모두 받아졌는지 따로 본다.
+  # shellcheck disable=SC2016  # 백틱은 JMESPath의 글자 표기다.
+  listed=$(oci_cli list --prefix "wal/$system_id/" --all --query 'join(`\n`, data[].name)' --raw-output) ||
+    finish 'WAL 받기' "wal/$system_id/의 목록을 읽지 못했다"
+  oci_cli bulk-download --prefix "wal/$system_id/" --download-dir "$work/wal-enc" --overwrite >/dev/null ||
+    finish 'WAL 받기' 'bulk-download'
+  for object in $listed; do
+    [[ -f $work/wal-enc/$object ]] || finish 'WAL 받기' "받지 못했다: $object"
+  done
+fi
+
+# 복호화만 하고 압축은 그대로 둔다. 되돌리는 PostgreSQL이 필요한 것만 하나씩 푼다(restore_command).
+# age가 암호문을 인증하므로 바뀐 파일은 여기서 실패한다.
+log 'WAL 복호화'
+mkdir "$work/wal"
+last_wal=''
+for file in "$wal_dir"/*.gz.age; do
+  [[ -e $file ]] || continue
+  wal=$(basename -- "$file" .gz.age)
+  [[ $wal =~ ^([0-9A-F]{24}(\.partial|\.[0-9A-F]{8}\.backup)?|[0-9A-F]{8}\.history)$ ]] || finish 'WAL' "WAL이 아닌 이름: $wal"
+  # 타임라인(앞 8자리)이 바뀌어도 쓸 수 있게 뒤 16자리(로그와 세그먼트 번호)로 견준다. .history는 모두 쓴다.
+  if [[ ${#wal} -ge 24 && ${wal:8:16} < ${start_wal:8:16} ]]; then
+    continue
+  fi
+  "$AGE_BIN" --decrypt --identity "$identity" --output "$work/wal/$wal.gz" "$file" || finish 'WAL 복호화' "$wal"
+  wal_count=$((wal_count + 1))
+  [[ ${#wal} -ne 24 ]] || last_wal=$wal
+done
+rm -rf -- "$work/wal-enc"
+pass 'WAL 복호화' "${wal_count}개, ${start_wal}부터 ${last_wal:-없음}까지"
+tar -C "$work/wal" -cf - . | in_volume 'tar -xf - -C /wal && chown -R postgres:postgres /wal' || finish 'WAL 옮기기'
+rm -rf -- "$work/wal"
+
+# --- 되돌리기 ---
+
+log '되돌리기'
+recover_started=$SECONDS
+# 운영의 postgresql.auto.conf나 명령줄 설정은 백업에 없다. 보관은 끄고, 목표에 닿으면 승격한다.
+target_args=''
+[[ -z $target ]] || target_args="recovery_target_time=$target+09"
+in_volume 'touch /data/recovery.signal && chown postgres:postgres /data/recovery.signal'
+docker run --detach --name "$name-db" --network none --user postgres \
+  --volume "$name-data:/var/lib/postgresql/data" --volume "$name-wal:/var/lib/postgresql/wal-restore:ro" \
+  "$POSTGRES_IMAGE" postgres -c archive_mode=off -c recovery_target_action=promote \
+  -c 'restore_command=test -f /var/lib/postgresql/wal-restore/%f.gz && gunzip -c /var/lib/postgresql/wal-restore/%f.gz >%p' ${target_args:+-c "$target_args"} >/dev/null
+db() { docker exec -i "$name-db" "$@"; }
+psql_db() { db psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$db_user" -d "$database" "$@"; }
+state=''
+while ((SECONDS - recover_started < wait_seconds)); do
+  if [[ $(docker inspect --format '{{.State.Running}}' "$name-db") != true ]]; then
+    docker logs --tail 20 "$name-db" >&2 2>&1 || true
+    finish '되돌리기' 'PostgreSQL이 멈췄다(위 로그. 목표 시각까지 WAL이 없거나 기본 백업이 그보다 늦다)'
+  fi
+  state=$(psql_db -c 'SELECT pg_is_in_recovery()' 2>/dev/null || true)
+  [[ $state != f ]] || break
+  sleep 1
+done
+[[ $state == f ]] || finish '되돌리기' "${wait_seconds}초 안에 끝나지 않았다"
+replayed=$(psql_db -c "SELECT to_char(pg_last_xact_replay_timestamp() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS')")
+stop=$(docker logs "$name-db" 2>&1 | grep -E 'recovery stopping|redo done' | tail -n 1 || true)
+pass '되돌리기' "$((SECONDS - recover_started))초. ${stop:-로그 없음}"
+
+# --- 점검 ---
+
+log '점검 쿼리'
+checks=$repo/docs/db/integrity-checks.sql
+bad='' count=0
+for number in $(check_numbers "$checks"); do
+  count=$((count + 1))
+  if sql_section "$checks" "점검 $number" | psql_db >"$work/check.txt"; then
+    rows=$(wc -l <"$work/check.txt" | tr -d ' ')
+    ((rows == 0)) || bad="$bad 점검 $number: ${rows}건,"
+  else
+    bad="$bad 점검 $number: 쿼리 오류,"
+  fi
+done
+((count > 0)) || finish '점검 쿼리' "${checks}에서 점검을 찾지 못했다"
+[[ -z $bad ]] || finish '점검 쿼리' "${bad# }"
+pass '점검 쿼리' "${count}개 모두 0건"
+
+# --- 덤프 ---
+
+if [[ -n $out ]]; then
+  log '덤프 남기기'
+  mkdir -p -- "$out"
+  db pg_dump --format=custom -U "$db_user" -d "$database" >"$out/db.dump" || finish '덤프'
+  db pg_dumpall --globals-only -U "$db_user" >"$out/globals.sql" || finish '덤프' '역할'
+  manifest_script "$checks" | psql_db >"$out/manifest.txt" || finish '덤프' '명세표'
+  cp -- "$checks" "$out/integrity-checks.sql"
+  cat >"$out/meta.txt" <<META
+format=1
+kind=pitr
+base=$base
+target=${target:-latest}
+replayed_to=${replayed:-unknown}
+database=$database
+server_version=$(psql_db -c 'SHOW server_version')
+dump_bytes=$(wc -c <"$out/db.dump" | tr -d ' ')
+META
+  pass '덤프'
+fi
+finish

@@ -120,6 +120,16 @@ services:
       # Hibernate가 제약 이름을 영어 오류 메시지에서 뽑는다(docs/db/schema-standards.md). 이미지의 기본값과 같은 값을 고정한다.
       - -c
       - lc_messages=en_US.utf8
+      # 시점 복구(#141). 기본은 꺼져 있다(1단계). owner가 2단계 전에 app.env에 PG_ARCHIVE_MODE=on을 넣고 DB를 다시 띄워 켠다
+      # (docs/ops/server-setup.md 6.2). 켜면 다 쓴 WAL 파일을 아래 wal-spool 볼륨에 복사하고, 호스트의 wal-ship(deploy/bin)이
+      # 암호화해 올린 뒤 지운다. 이미 같은 이름이 있으면 내용이 같을 때만 성공으로 친다. 꺼져 있으면 아래 두 값은 쓰이지 않는다.
+      - -c
+      - archive_mode=${PG_ARCHIVE_MODE:-off}
+      # 쓰기가 있으면 60초마다 WAL 파일을 닫아 보관하게 한다. 쓰기가 없으면 닫지 않는다.
+      - -c
+      - archive_timeout=60
+      - -c
+      - archive_command=if test -f /var/lib/postgresql/wal-spool/%f; then cmp -s %p /var/lib/postgresql/wal-spool/%f; else cp %p /var/lib/postgresql/wal-spool/%f.tmp && sync /var/lib/postgresql/wal-spool/%f.tmp && mv /var/lib/postgresql/wal-spool/%f.tmp /var/lib/postgresql/wal-spool/%f && sync /var/lib/postgresql/wal-spool; fi
     environment:
       # 관리 역할(슈퍼유저). 백업(deploy/bin/backup)과 owner가 컨테이너 안에서 로컬 소켓으로만 쓴다.
       POSTGRES_USER: postgres
@@ -134,6 +144,8 @@ services:
       APP_DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD가 없다}
     volumes:
       - db-data:/var/lib/postgresql/data
+      # 시점 복구(#141)의 WAL을 올리기 전까지 두는 곳. 처음 만들어지면 root 소유라, 켤 때 owner가 postgres 소유로 바꾼다.
+      - wal-spool:/var/lib/postgresql/wal-spool
       - ./db-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     read_only: true
     cap_drop: [ALL]
@@ -161,6 +173,7 @@ networks:
 
 volumes:
   db-data:
+  wal-spool:
   caddy-data:
   caddy-config:
   assets-prev:
