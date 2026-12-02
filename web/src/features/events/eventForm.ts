@@ -37,23 +37,13 @@ export function newEventValues(now: WallTime): EventValues {
   return { name: '', startDate: now.date, startTime: now.time, endDate: '', endTime: '', excludeRecurring: true }
 }
 
-/**
- * 이 기기에 남긴 쓰던 값(00-common 4.1). 기기 저장소의 값은 믿지 않고 모양을 다시 본다. 칸의 글자는 채운 뒤 검사가 본다.
- */
-export function eventValuesOf(values: unknown): EventValues | undefined {
-  if (typeof values !== 'object' || values === null) return undefined
-  const { name, startDate, startTime, endDate, endTime, excludeRecurring } = values as Record<keyof EventValues, unknown>
-  if (
-    typeof name !== 'string' ||
-    typeof startDate !== 'string' ||
-    typeof startTime !== 'string' ||
-    typeof endDate !== 'string' ||
-    typeof endTime !== 'string' ||
-    typeof excludeRecurring !== 'boolean'
-  ) {
-    return undefined
-  }
-  return { name, startDate, startTime, endDate, endTime, excludeRecurring }
+/** 이 기기에 남긴 쓰던 값(00-common 4.1). 기기 저장소의 값은 믿지 않고 모양을 다시 본다. 글자는 채운 뒤 검사가 본다. */
+export function eventValuesOf(saved: unknown): EventValues | undefined {
+  if (typeof saved !== 'object' || saved === null) return undefined
+  const { name, startDate, startTime, endDate, endTime, excludeRecurring } = saved as Record<keyof EventValues, unknown>
+  const texts = [name, startDate, startTime, endDate, endTime]
+  if (texts.some((text) => typeof text !== 'string') || typeof excludeRecurring !== 'boolean') return undefined
+  return { name, startDate, startTime, endDate, endTime, excludeRecurring } as EventValues
 }
 
 /** 시작 날짜를 고르면 바뀌는 값. 종료 날짜가 비어 있으면 같은 날짜로 채운다. */

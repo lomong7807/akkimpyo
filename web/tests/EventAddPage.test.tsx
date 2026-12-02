@@ -152,8 +152,7 @@ describe('쓰던 값(F-02 비로그인 상태, 00-common 4.1)', () => {
     backend.expireTokens()
     backend.cookieUser = undefined
     await user.click(save())
-    expect(await screen.findByText('쓰던 내용은 이 기기에 남아 있어요.')).toBeTruthy()
-    backend.loginUser = 'user-1'
+    await screen.findByText('쓰던 내용은 이 기기에 남아 있어요.')
     await user.type(await screen.findByLabelText('이메일'), 'name@example.com')
     await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
     await user.click(screen.getByRole('button', { name: '로그인' }))
