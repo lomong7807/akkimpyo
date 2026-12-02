@@ -15,6 +15,7 @@ import styles from './LedgersPage.module.css'
 
 /**
  * L-01 장부 목록(F-801). 기기에 남긴 목록은 보이지 않는다(00-common 4.3). 줄을 누르면 그 장부로 바꾸고 이 화면에 머문다(F-803).
+ * 줄의 "장부 설정"(4)은 그 장부의 설정(L-04)을 연다. 지금 장부가 아니어도 바꾸지 않는다.
  * 삭제한 장부(5)~(7)와 "코드로 참여"(9)는 그 화면을 만드는 이슈가 더한다(designer #623).
  */
 export default function LedgersPage() {
@@ -50,7 +51,7 @@ function Ledgers() {
   return (
     <ul className={styles.list}>
       {shown.data.map((ledger) => (
-        <li key={ledger.id}>
+        <li key={ledger.id} className={styles.item}>
           <button
             type="button"
             className={styles.row}
@@ -67,6 +68,12 @@ function Ledgers() {
               </span>
             )}
           </button>
+          {/* (4) 줄 버튼 안이 아니라 형제로 겹쳐, 누를 때 줄 전체에 눌림 바탕이 생기지 않는다(designer #102) */}
+          <span className={styles.settings}>
+            <ButtonLink kind="text" to={`/ledgers/${ledger.id}`}>
+              장부 설정
+            </ButtonLink>
+          </span>
         </li>
       ))}
     </ul>
@@ -79,7 +86,7 @@ function LedgersSkeleton() {
     <Skeleton>
       <div className={styles.list}>
         {[0, 1, 2].map((index) => (
-          <span key={index} className={styles.row}>
+          <span key={index} className={styles.skeleton}>
             <SkeletonBar kind="name" text="body" />
             <SkeletonBar kind="name" text="caption" />
           </span>

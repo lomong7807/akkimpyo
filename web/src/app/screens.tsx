@@ -138,6 +138,13 @@ export const ledgerNewScreen = lazyScreen(() => import('../features/ledgers/Ledg
   headingLevel: 2,
 })
 
+/** L-04 장부 설정(#623). L-01의 줄에서 열고 넓은 화면은 목록 오른쪽 칸이다 */
+export const ledgerSettingsScreen = lazyScreen(() => import('../features/ledgers/LedgerSettingsPage'), {
+  Frame: subScreen('장부 설정', '/ledgers'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 /** M-05 회원 탈퇴(#509) */
 export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
   Frame: subScreen('회원 탈퇴', '/more'),
