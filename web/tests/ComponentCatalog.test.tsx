@@ -2,6 +2,7 @@ import { cleanup, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../src/app/routes'
 import { renderRoutes } from './support/renderRoutes'
+import { setupUser } from './support/testClock'
 import { installMatchMedia } from './support/viewport'
 
 describe('컴포넌트 카탈로그 (#449)', () => {
@@ -94,6 +95,21 @@ describe('컴포넌트 카탈로그 (#449)', () => {
     expect(getComputedStyle(rowOf('total').children[1]).font).toBe('var(--text-title)')
     expect(getComputedStyle(rowOf('secondary').children[0]).color).toBe('var(--color-text-secondary)')
     expect(getComputedStyle(rowOf('wrap').children[0]).flex).toBe('1 1 50%')
+  })
+
+  it('확인란(Checkbox) 견본: 꺼짐, 켜짐, 오른쪽 글자 버튼. 긴 글 시트(BottomSheet size="full")를 여는 버튼 (#511)', async () => {
+    installMatchMedia(390)
+    const user = setupUser()
+    renderRoutes(routes, '/dev/components')
+    await screen.findByRole('heading', { level: 1, name: '컴포넌트 카탈로그' })
+
+    const checked = (id: string) => within(screen.getByTestId(`sample-${id}`)).getByRole<HTMLInputElement>('checkbox').checked
+    expect(['checkbox-off', 'checkbox-on', 'checkbox-trailing'].map(checked)).toEqual([false, true, true])
+    expect(within(screen.getByTestId('sample-checkbox-trailing')).getByRole('button', { name: '보기' })).toBeTruthy()
+
+    expect(within(screen.getByTestId('sample-dialog-bottom-sheet-full')).getByText('BottomSheet')).toBeTruthy()
+    await user.click(screen.getByTestId('open-bottom-sheet-full'))
+    expect(screen.getByRole('dialog', { name: '이용약관' }).firstElementChild!.className).toContain('full')
   })
 
   it('운영 빌드에서는 카탈로그 주소가 라우트에 없다', async () => {

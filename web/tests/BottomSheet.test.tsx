@@ -5,18 +5,19 @@ import BottomSheet from '../src/components/BottomSheet'
 import { readCssRule } from './support/cssRule'
 import { untilOpened } from './support/dialog'
 import { setupUser } from './support/testClock'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 const overlayRule = (selector: string) => readCssRule('src/components/Overlay.module.css', selector)
 const rule = (selector: string) => readCssRule('src/components/BottomSheet.module.css', selector)
 
-function Sample() {
+function Sample({ size }: { size?: 'fit' | 'full' }) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
         열기
       </button>
-      <BottomSheet title="기준일" open={open} onClose={() => setOpen(false)}>
+      <BottomSheet title="기준일" open={open} size={size} onClose={() => setOpen(false)}>
         <p>시트의 내용</p>
         <button type="button" onClick={() => setOpen(false)}>
           고르기
@@ -29,9 +30,9 @@ function Sample() {
 const dialog = () => screen.queryByRole<HTMLDialogElement>('dialog')
 const opener = () => screen.getByText('열기')
 
-async function openSheet() {
+async function openSheet(size?: 'fit' | 'full') {
   const user = setupUser()
-  render(<Sample />)
+  render(<Sample size={size} />)
   await user.click(opener())
   return user
 }
@@ -417,5 +418,71 @@ describe('모양', () => {
     expect(rule('.sheet')).toContain('animation: rise var(--motion-sheet-duration) var(--motion-sheet-easing)')
     expect(rule('.sheet')).toContain('transition: translate var(--motion-sheet-duration) var(--motion-sheet-easing)')
     expect(rule('from')).toContain('translate: 0 100%')
+  })
+})
+
+describe('긴 글을 읽는 시트(size="full", A-03 (6) 보기)', () => {
+  const sheet = () => dialog()!.firstElementChild as HTMLElement
+  const head = () => screen.getByRole('heading', { name: '기준일' }).closest('[class*="head"]')!
+
+  afterEach(() => {
+    resetViewport()
+    vi.unstubAllGlobals()
+  })
+
+  function dragDown(distance: number) {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400)
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 }
+    fireEvent.pointerDown(head(), { ...pointer, clientY: 100 })
+    fireEvent.pointerMove(head(), { ...pointer, clientY: 100 + distance })
+    return act(async () => {
+      fireEvent.pointerUp(head(), { ...pointer, clientY: 100 + distance })
+    })
+  }
+
+  it('휴대폰 배치는 아래에서 올라와 화면 전체를 덮고 모서리가 없으며 위 안전 영역을 띄운다', async () => {
+    setViewportWidth(390)
+    await openSheet('full')
+    const style = getComputedStyle(sheet())
+    expect([style.top, style.bottom]).toEqual(['0px', '0px'])
+    expect(style.maxHeight).toBe('none')
+    expect(style.borderRadius).toBe('0px')
+    expect(rule('.full')).toContain('padding-top: env(safe-area-inset-top)')
+    expect(getComputedStyle(screen.getByText('시트의 내용').parentElement!).paddingInline).toBe('var(--space-16)')
+  })
+
+  it('넓은 화면은 폭 640px·높이 80%의 가운데 창이고 손잡이 없이 나타나고 사라진다', async () => {
+    setViewportWidth(1280)
+    await openSheet('full')
+    const style = getComputedStyle(sheet())
+    expect(style.height).toBe('80%')
+    expect(style.margin).toBe('auto')
+    expect(style.borderRadius).toBe('var(--radius-12)')
+    expect(style.boxShadow).toBe('var(--shadow-dialog)')
+    expect(style.animationName).toMatch(/appear/)
+    expect(rule('.sheet.full')).toContain('width: min(var(--width-content-narrow), 100% - 2 * var(--space-24))')
+    expect(rule('dialog[data-closing] > .full')).toContain('opacity: 0')
+    expect(getComputedStyle(dialog()!.querySelector('[class*="handle"]')!).display).toBe('none')
+    expect(getComputedStyle(screen.getByText('시트의 내용').parentElement!).paddingInline).toBe('var(--space-24)')
+  })
+
+  it('휴대폰 배치에서는 끌어내려 닫는다', async () => {
+    installMatchMedia(390)
+    await openSheet('full')
+    await dragDown(300)
+    expect(dialog()?.hasAttribute('data-closing') ?? true).toBe(true)
+  })
+
+  it('넓은 화면의 가운데 창은 끌어 닫지 않는다', async () => {
+    installMatchMedia(1280)
+    await openSheet('full')
+    await dragDown(300)
+    expect(sheet().hasAttribute('data-dragging')).toBe(false)
+    expect(dialog()!.hasAttribute('data-closing')).toBe(false)
+  })
+
+  it('크기를 주지 않으면 내용만큼이다', async () => {
+    await openSheet()
+    expect(sheet().className).not.toContain('full')
   })
 })
