@@ -59,6 +59,8 @@ dialog[data-closing] > .scrim {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-12);
     box-shadow: var(--shadow-dialog);
+    /* 둥근 모서리 밖에 그림자가 네모로 남지 않게 그림자까지 펼쳐 보인다(designer #682) */
+    clip-path: inset(0 calc(-1 * var(--space-32)) calc(-1 * var(--space-32)));
   }
 
   .scrim {
@@ -109,12 +111,11 @@ dialog[data-closing] > .scrim {
   min-width: 0;
 }
 
+/* 전환기는 이름을 말줄임표로 줄이므로 판에서는 전체 이름을 줄을 바꿔 보인다(6.3 (1)) */
 .name {
-  overflow: hidden;
   color: var(--color-text);
   font: var(--text-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .sub {
