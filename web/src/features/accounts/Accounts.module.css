@@ -50,6 +50,19 @@
   padding-bottom: var(--space-8);
 }
 
+/*
+ * 숨긴 계좌 묶음(5). 머리 줄 전체가 펼치고 접는 버튼이라 계좌 줄처럼 높이 56px 이상이고 누르면 바탕이 바뀐다(.link).
+ * 선과 머리 글자 사이가 다른 묶음(24px)과 비슷하도록 선 아래를 8px로 줄이고 줄 안쪽 8px과 가운데 맞춤으로 채운다.
+ */
+.hiddenGroup {
+  padding-top: var(--space-8);
+}
+
+.toggle {
+  min-height: var(--size-row);
+  padding-block: var(--space-8);
+}
+
 .list {
   margin: 0;
   padding: 0;
@@ -62,8 +75,8 @@
 }
 
 /*
- * 누르면 계좌 수정으로 가는 계좌 줄(4, designer #243). 눌림과 올림은 거래 줄과 같은 면 색이다. 휴대폰에서는 줄이 화면 끝까지
- * 닿아 초점 표시를 안쪽에 그린다.
+ * 누르면 계좌 수정으로 가는 계좌 줄(4, designer #243)과 숨긴 계좌 묶음 머리(5). 눌림과 올림은 거래 줄과 같은 면 색이다.
+ * 휴대폰에서는 줄이 화면 끝까지 닿아 초점 표시를 안쪽에 그린다.
  */
 .link {
   color: var(--color-text);
