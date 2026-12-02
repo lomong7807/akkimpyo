@@ -12,6 +12,8 @@ public enum SecurityAuditKind {
     WITHDRAWAL_REQUEST,
     /** 탈퇴 유예 중의 로그인이 한 취소(#505). */
     WITHDRAWAL_CANCEL,
-    /** {@code /api/v1/auth} 아래 요청의 출처 검사(ADR 001 결정 5). 거부만 남긴다. */
+    /** 탈퇴 유예가 끝난 계정의 영구 삭제(#506, #599). 지운 계정마다 한 줄이고 요청 밖이라 IP가 없다. */
+    WITHDRAWAL_PURGE,
+    /** {@code /api/v1/auth} 아래 요청의 출처 검사(ADR 001 결정 5). 거부만 남기고, 1분마다 한 줄에 그 1분의 수를 센다(#598). */
     ORIGIN_CHECK
 }
