@@ -192,7 +192,10 @@ run_drill --store "$STORE" --server-jar "$WORK/app.jar" --keep-copy "$WORK/copy"
 assert '통과하고 0으로 끝난다' equal 0 "$rc"
 sed -n '/^복원 훈련 결과/,$p' "$LOG" | sed 's/^/    /'
 assert '명세표를 맞춰 봤다' logged '^- 명세표: 통과'
-assert '점검 16개를 돌렸다' logged '^- 점검 쿼리: 통과 (16개 모두 0건)'
+checks=$(check_numbers "$REPO/docs/db/integrity-checks.sql" | wc -l)
+assert "점검 ${checks}개(integrity-checks.sql의 점검 구역 수)를 돌렸다" logged "^- 점검 쿼리: 통과 (${checks}개 모두 0건)"
+assert '7번 SQL을 돌리고 명세표를 다시 맞춰 봤다' \
+  logged '^- 7번 SQL: 통과 (version을 올린 거래 5000행, 지운 refresh token 2행, 명세표 그대로)'
 assert 'Flyway validate를 봤다' logged '^- Flyway validate: 통과 (Successfully validated'
 assert '서버가 떴다' logged '^- 서버 기동: 통과'
 assert '쿼리 파일이 같으면 말하지 않는다' not logged '쿼리 파일'
@@ -268,6 +271,7 @@ repack() {
 }
 repack manifest.txt sed -i 's/^transaction,5000$/transaction,4999/'
 assert '행 수가 다른 명세표' logged '^- 명세표: 실패'
+assert '  7번 SQL을 돌리지 않는다' logged '^- 7번 SQL: 건너뜀'
 assert '  좋은 옛 사본을 지우지 않는다' [ -s "$WORK/copy/$(basename "$out")" ]
 assert '  나쁜 파일을 사본으로 두지 않는다' not test -e "$WORK/copy/x.tar.age"
 repack globals.sql ln --symbolic --force /etc/hostname
@@ -283,6 +287,27 @@ run_drill --store "$STORE" --skip-server
 assert '라인 없는 거래(점검 2)' logged '^- 점검 쿼리: 실패 (점검 2: 1건,)'
 assert '1로 끝난다' equal 1 "$rc"
 sql -c "DELETE FROM transaction WHERE id = md5('bad')::uuid"
+
+section '복원 훈련: 7번 SQL이 version 말고 바꾸거나, 거래를 빠뜨리거나, 멈추면 실패다'
+# 거래를 고칠 때 도는 트리거를 넣고 백업한다. 트리거는 덤프와 함께 복원돼 7번의 UPDATE에서 돈다.
+# step7_with 트리거 함수 본문
+step7_with() {
+  sql -c "CREATE FUNCTION step7_test() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN $1 END \$\$" \
+    -c 'CREATE TRIGGER step7_test BEFORE UPDATE ON transaction FOR EACH ROW EXECUTE FUNCTION step7_test()'
+  sleep 1
+  run_backup
+  sql -c 'DROP TRIGGER step7_test ON transaction' -c 'DROP FUNCTION step7_test()'
+  run_drill --store "$STORE" --skip-server
+}
+step7_with 'NEW.updated_at := now(); RETURN NEW;'
+assert 'updated_at도 바뀌면 명세표가 달라 실패' logged '^- 7번 SQL: 실패 (돌린 뒤 명세표가 백업 때와 다르다)'
+assert '  1로 끝난다' equal 1 "$rc"
+step7_with "IF OLD.id = md5('tx1')::uuid THEN RETURN NULL; END IF; RETURN NEW;"
+assert 'version이 그대로인 거래가 있으면 실패' logged '^- 7번 SQL: 실패 (version이 바뀐 거래 4999행, 거래 5000행)'
+assert '  1로 끝난다' equal 1 "$rc"
+step7_with "RAISE EXCEPTION 'step7 test';"
+assert '오류로 멈추면 실패' logged '^- 7번 SQL: 실패 (오류로 멈췄다)'
+assert '  1로 끝난다' equal 1 "$rc"
 
 # ---------------------------------------------------------------------------
 section '쓰는 중에 백업해도 덤프와 명세표가 같은 시점이다'

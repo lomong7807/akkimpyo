@@ -131,7 +131,7 @@ uptime -s                                                # 마지막으로 켜�
 grep -h -E '^(Storage|SystemMaxUse|MaxRetentionSec)=' /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf 2>/dev/null
 ```
 
-- 가장 오래된 기록이 35일보다 최근인데 서버가 그보다 오래 돌았으면 35일을 남기지 못한다. devops에게 알린다. 성공 기록을 파일로 남기는 것은 백업 스크립트의 후속이다(#54 댓글).
+- 가장 오래된 기록이 35일보다 최근인데 서버가 그보다 오래 돌았으면 35일을 남기지 못한다. devops에게 알린다. 백업 성공 기록은 journal에만 남긴다(#294). 35일을 남기지 못할 때만 파일로도 남기는 것을 다시 정한다.
 - journald 설정은 바꾸지 않는다. 다른 서비스의 로그 보관도 같이 바뀐다. 바꿀지는 owner가 정한다.
 - **접근 로그 14일(owner 결정 2026-12-01)과 어긋나지 않는다.** journald를 35일 이상 남겨도 사용자 IP가 그만큼 남지 않는 근거는 이렇다.
   - IP가 남는 프록시 접근 로그는 journald가 아니라 프록시 볼륨의 파일(`/data/access-log/access.log`)이다. `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`로 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(확인: 설정과 `deploy/tests/proxy-suite`). 한계: 나누기와 지우기는 로그를 쓸 때 일어난다. 요청이 하나도 없으면 미뤄진다.
@@ -397,7 +397,7 @@ rm -r "$tmp"
 4. BotFather가 보낸 토큰 글은 서버에 넣은 뒤 텔레그램에서 지운다.
 5. 보내기 시험은 6.2에서 `notify-telegram`을 설치한 뒤에 한다.
 
-**6.2에서 `deploy/backup.md`의 `install -m 600 /dev/null /etc/akkimpyo/telegram.env` 줄을 다시 하지 않는다.** 하면 이 파일이 비워진다.
+6.2의 `deploy/backup.md` 설치 블록은 이 파일이 이미 있으면 그대로 둔다(없을 때만 만든다). 이 파일을 `install -m 600 /dev/null`로 다시 만들지 않는다. 하면 값이 비워진다.
 
 ### 4.5 서명 키와 DB 비밀번호
 
@@ -491,21 +491,16 @@ install -m 755 deploy/db-init.sh /opt/akkimpyo/deploy/
 
 1. '서버 설치 전 조건'의 1(메타데이터 차단)은 3절에서 했다. 2(복원 훈련 전용 읽기 사용자)는 첫 복원 훈련 전까지 한다(8절).
 2. 'Object Storage 설정'과 '키 쌍 만들기'가 끝나 있어야 한다(1.1).
-3. '서버 설치'의 명령 블록에서 다르게 하는 것:
-   - `install -m 600 /dev/null /etc/akkimpyo/telegram.env` 줄은 **하지 않는다**(4.4에서 만들었다).
+3. '서버 설치'의 명령 블록을 그대로 하되, 하나를 더한다.
    - `backup.env`를 설치한 뒤 `OCI_NAMESPACE`와 `OCI_BUCKET`을 채운다. 비밀값은 아니지만 레포에 적지 않는다.
 
      ```
      sed -i 's|^OCI_NAMESPACE=$|OCI_NAMESPACE=<네임스페이스>|; s|^OCI_BUCKET=$|OCI_BUCKET=<버킷>|' /etc/akkimpyo/backup.env
      ```
 
-   - `systemctl daemon-reload`까지 한 뒤 알림 시험을 한다. 텔레그램에 '알림 시험'이 와야 한다. 배포는 시작 알림을 보내지 못하면 교체하지 않는다(#311).
-
-     ```
-     echo '알림 시험' | /opt/akkimpyo/bin/notify-telegram
-     ```
-
-   - 첫 백업(`systemctl start akkimpyo-backup.service`)과 타이머 켜기(`systemctl enable --now akkimpyo-backup.timer akkimpyo-backup-check.timer`)는 **첫 배포 뒤 8절에서 한다.** 지금은 DB 컨테이너가 없어 백업이 "돌고 있는 DB 컨테이너가 하나가 아니다"로 실패하고 알린다(확인: `deploy/bin/backup`).
+   - 블록은 4.4에서 만든 `telegram.env`를 그대로 둔다(없을 때만 만든다).
+   - 블록 끝의 알림 시험에서 텔레그램에 '알림 시험'이 와야 한다. 배포는 시작 알림을 보내지 못하면 교체하지 않는다(#311).
+   - 그 아래 '첫 배포 뒤: 첫 백업과 타이머'는 **지금 하지 않고 첫 배포 뒤 8절에서 한다.** 지금은 DB 컨테이너가 없어 백업이 "돌고 있는 DB 컨테이너가 하나가 아니다"로 실패하고 알린다(확인: `deploy/bin/backup`).
 
 ### 6.3 배포 명령(#52)
 
@@ -699,7 +694,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
   ```
 
   `Connection refused`가 나와야 한다.
-- [ ] **백업 첫 실행과 권한**(서버, `deploy/backup.md`). 6.2에서 미룬 것이다.
+- [ ] **백업 첫 실행과 권한**(서버, `deploy/backup.md` '첫 배포 뒤: 첫 백업과 타이머'). 6.2에서 미룬 것이다.
 
   ```
   systemctl start akkimpyo-backup.service
