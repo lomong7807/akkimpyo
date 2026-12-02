@@ -179,6 +179,22 @@ describe('로그인', () => {
     expect(error).toMatchObject({ name: 'ApiError', kind: 'server' })
     expect(everythingIn(error)).not.toContain('토큰')
   })
+
+  // F-019(#510): 서버가 탈퇴 유예를 취소했다고 알리면 화면이 한 번 알린다. 알림 표시만 하므로 true가 아니면 로그인은 그대로 된다
+  it.each([
+    ['true', true, true],
+    ['false', false, false],
+    ['없음', false, undefined],
+    ['글자 "true"', false, 'true'],
+  ])('응답의 withdrawalCancelled가 %s이면 탈퇴 취소는 %s다', async (_, expected, value) => {
+    server.use(
+      http.post('/api/v1/auth/login', () =>
+        HttpResponse.json({ accessToken: accessTokenNamed('token-1'), withdrawalCancelled: value }),
+      ),
+    )
+    const tab = await openTab()
+    await expect(tab.login(credentials)).resolves.toEqual({ withdrawalCancelled: expected })
+  })
 })
 
 describe('access token이 머무는 곳', () => {

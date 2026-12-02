@@ -30,6 +30,8 @@ export interface Session {
    * 서버의 값이 올 때까지 사본을 이어 보인다.
    */
   deviceUser?: string
+  /** 이 로그인이 탈퇴 유예를 취소했고 아직 알리지 않았다(F-019, #510). 알리면 지워, 화면을 다시 열어도 또 알리지 않는다 */
+  withdrawalCancelled?: boolean
 }
 
 export type SessionEvent =
@@ -45,6 +47,9 @@ export type SessionEvent =
   | 'retried'
   | 'login-submitted'
   | 'signed-in'
+  // 로그인이 탈퇴 유예를 취소했다(signed-in 바로 뒤), 그것을 알렸다
+  | 'withdrawal-cancelled'
+  | 'withdrawal-notice-shown'
   // 세션 계층이 알린 것
   | SessionEnd
   | 'ending'
@@ -78,6 +83,10 @@ export function nextSession(session: Session, event: SessionEvent): Session {
       return { ...anew, status: 'checking' }
     case 'replaced-after-logout':
       return { ...anew, status: 'checking', end: 'logged-out' }
+    case 'withdrawal-cancelled':
+      return session.status === 'signed-in' ? { ...session, withdrawalCancelled: true } : session
+    case 'withdrawal-notice-shown':
+      return session.withdrawalCancelled ? { ...session, withdrawalCancelled: false } : session
     case 'login-submitted':
       return { ...session, loginSubmitted: true }
     case 'resumed':
