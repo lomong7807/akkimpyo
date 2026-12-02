@@ -1,6 +1,7 @@
 import { Navigate, Outlet, type RouteObject } from 'react-router'
 import { MainScreen } from '../components/Screen'
 import HomePage from '../features/home/HomePage'
+import AccountsLayout from './AccountsLayout'
 import ClearStaleCaret from './ClearStaleCaret'
 import LedgerLayout from './LedgerLayout'
 import LegalArea, { LegalLayout } from './LegalArea'
@@ -12,7 +13,6 @@ import ScreenError from './ScreenError'
 import {
   accountAddScreen,
   accountEditScreen,
-  accountsScreen,
   categoriesScreen,
   exportScreen,
   loginScreen,
@@ -124,11 +124,11 @@ export const routes: RouteObject[] = [
                 children: [
                   { path: '/home', element: <HomePage />, handle: { navigationItem: homeItem } },
                   { path: '/more', element: <moreScreen.Screen />, handle: { navigationItem: moreItem } },
-                  // 넓은 화면은 오른쪽 칸이 있는 두 칸이다(G-01 넓은 화면, #244). 1B 동안 계좌 줄은 누를 수 없어 안내만 보인다(#82)
+                  // 넓은 화면은 오른쪽 칸이 있는 두 칸이다(G-01 넓은 화면, #244). 보기 전용은 목록 한 칸이다(AccountsLayout)
                   // 목록에서 연 계좌 추가(G-02)는 넓은 화면에서 오른쪽 칸이다(G-02 넓은 화면, #244)
                   {
                     path: '/accounts',
-                    element: <ListDetailLayout list={<accountsScreen.Screen />} empty="계좌를 고르면 여기에 자세히 보여요" />,
+                    element: <AccountsLayout />,
                     handle: { navigationItem: accountsItem },
                     children: [{ path: 'new', element: <accountAddScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
                   },

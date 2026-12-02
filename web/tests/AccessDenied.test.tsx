@@ -74,6 +74,22 @@ describe('보기 전용의 쓰기 버튼(1.3)', () => {
     expect(screen.queryByRole('link', { name: '추가' })).toBeNull()
   })
 
+  it('넓은 화면에서 고를 수 없는 계좌의 오른쪽 칸 안내가 없다(G-01 넓은 화면, designer #669)', async () => {
+    installMatchMedia(1280)
+    answerLedgers(here('VIEWER'))
+    await openApp('/accounts')
+    await screen.findByText('모든 계좌 합계')
+    expect(screen.queryByText('계좌를 고르면 여기에 자세히 보여요')).toBeNull()
+  })
+
+  it('편집 가능은 넓은 화면에 오른쪽 칸 안내가 그대로다', async () => {
+    installMatchMedia(1280)
+    answerLedgers(here('MEMBER'))
+    await openApp('/accounts')
+    await screen.findByText('모든 계좌 합계')
+    expect(screen.getByText('계좌를 고르면 여기에 자세히 보여요')).toBeTruthy()
+  })
+
   it('편집 가능은 "추가"와 수정으로 가는 줄이 있다', async () => {
     answerLedgers(here('MEMBER'))
     await openApp('/accounts')
