@@ -19,6 +19,8 @@ export type DraftForm =
   | 'event-add'
   /** 장부 만들기(L-02, #623) */
   | 'ledger-new'
+  /** 장부 이름 바꾸기(L-04 (2), #623). 주소에 장부 id가 있어 그 장부의 화면에만 채운다 */
+  | 'ledger-settings'
   | 'pending-fix'
   /** 홈의 한 줄 입력칸 글과 열려 있거나 보내는 중인 결과 확인(D-05, #233) */
   | 'one-line'
