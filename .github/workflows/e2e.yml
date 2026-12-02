@@ -139,7 +139,7 @@ jobs:
             echo "switching apt mirror to $mirror"
             for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
               [ -f "$f" ] || continue
-              sudo sed -i -E "s#https?://[A-Za-z0-9.-]*archive\.ubuntu\.com/ubuntu/?#http://$mirror/ubuntu/#g" "$f"
+              sudo sed -i -E "s#(https?://[A-Za-z0-9.-]*archive\.ubuntu\.com/ubuntu/?|mirror\+file:/etc/apt/apt-mirrors\.txt)#http://$mirror/ubuntu/#g" "$f"
             done
             sudo timeout 120 apt-get update || echo "::warning::apt-get update failed on $mirror"
           }
