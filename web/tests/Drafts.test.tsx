@@ -1,10 +1,11 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from './support/backend'
 import { nowOnDevice } from './support/clock'
 import { untilOpened } from './support/dialog'
 import { startMockServer } from './support/mockServer'
 import { recordDom } from './support/recordDom'
+import { logOutInOtherTab } from './support/sessionTab'
 import {
   amount,
   id,
@@ -174,11 +175,7 @@ describe('거래 입력(D-04 새 입력)', () => {
     const { user } = await openForm()
     await typeNewTransaction(user)
     // 다른 탭이 로그아웃하고 그 사용자의 기기 데이터를 지웠다. 이 탭은 저장소 신호로 안다
-    vi.resetModules()
-    const other = await import('../src/api/sessionMarks')
-    other.settleLogout(other.recordLogout())
-    backend.cookieUser = undefined
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'akkimpyo-logout' })))
+    await logOutInOtherTab(backend)
     await screen.findByLabelText('이메일')
     await settle(100)
     expect(screen.queryByText(ENDED)).toBeNull()
