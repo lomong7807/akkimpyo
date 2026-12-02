@@ -50,7 +50,7 @@
 
 .meta {
   color: var(--color-text-secondary);
-  font: var(--text-label);
+  font: var(--text-secondary);
 }
 
 /* 클립보드를 쓸 수 없을 때만 펼치는 링크. 넘치면 줄을 바꾼다(designer 결정 2026-12-02, #102) */
