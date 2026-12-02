@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# backup, backup-check, scripts/restore-drill이 source해서 같이 쓰는 함수다. 따로 실행하지 않는다.
-# restore-drill은 macOS 기본 bash(3.2)에서도 돌아야 하므로 여기에는 bash 4 이상 문법을 쓰지 않는다.
+# backup, backup-check, basebackup, wal-ship, scripts/restore-drill, scripts/pitr-restore가 source해서 같이 쓰는 함수다. 따로 실행하지 않는다.
+# restore-drill과 pitr-restore는 macOS 기본 bash(3.2)에서도 돌아야 하므로 여기에는 bash 4 이상 문법을 쓰지 않는다.
 
 LIB_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
@@ -84,6 +84,11 @@ set_defaults() {
   TELEGRAM_ENV_FILE=/etc/akkimpyo/telegram.env
 }
 
+# 시점 복구(#141): DB 컨테이너 안에서 archive_command가 WAL을 복사해 두는 폴더(deploy/compose.yaml의 wal-spool 볼륨).
+# 설정으로 바꾸지 않는다. compose와 같아야 한다(deploy/tests/suite가 견준다).
+# shellcheck disable=SC2034  # 이 파일을 source하는 스크립트가 쓴다.
+WAL_SPOOL_DIR=/var/lib/postgresql/wal-spool
+
 # 설정 파일은 셸로 실행하지 않고 "이름=값" 줄만 읽는다. 모르는 이름이 있으면 멈춘다.
 load_config() {
   local file=${BACKUP_ENV_FILE:-/etc/akkimpyo/backup.env} line key
@@ -138,4 +143,51 @@ state_put() {
 # notify: 표준 입력의 글을 보낸다.
 notify() {
   TELEGRAM_ENV_FILE=$TELEGRAM_ENV_FILE "$LIB_DIR/notify-telegram"
+}
+
+# send_alert 제목 글: 한 건 알린다. 못 보내면 남겨 두고 다음 backup-check가 다시 보낸다.
+send_alert() {
+  log "알림: $2"
+  printf '[아낌표 %s] %s\n' "$1" "$2" | notify && return
+  log '알림을 보내지 못했다'
+  mkdir -p -- "$BACKUP_STATE_DIR"
+  printf '[아낌표 %s] (늦게 보낸 알림) %s\n' "$1" "$2" >>"$BACKUP_STATE_DIR/unsent-alerts"
+}
+
+# --- 올리기 ---
+
+# if 안에서 불리면 set -e가 듣지 않으므로 단계마다 실패를 돌려준다.
+put_local() {
+  local dest=$BACKUP_LOCAL_DIR/$2 rc=0
+  mkdir -p -- "$(dirname -- "$dest")" && cp -- "$1" "$dest.partial" || return 1
+  # 이미 있으면 실패한다. Object Storage에서 덮어쓰기 권한이 없는 것과 같다.
+  ln -- "$dest.partial" "$dest" || rc=1
+  rm -f -- "$dest.partial"
+  return "$rc"
+}
+
+# 객체 생성 권한(OBJECT_CREATE)만으로 올린다.
+# --force: CLI가 올리기 전에 하는 HEAD를 건너뛴다. HEAD에는 읽기 권한이 든다. 덮어쓰기는 IAM이 막는다.
+# --no-multipart: 여러 조각으로 올리기에는 덮어쓰기와 읽기 권한이 든다. 한 번에 50 GiB까지 올릴 수 있다.
+# sha256을 같이 보내면 Object Storage가 받은 내용과 맞춰 보고 다르면 거부한다.
+put_oci() {
+  local sha256
+  sha256=$(openssl dgst -sha256 -binary "$1" | base64)
+  docker run --rm --init --network host --read-only --tmpfs /tmp --memory 512m \
+    --cap-drop ALL --security-opt no-new-privileges \
+    --mount "type=bind,src=$1,dst=/upload,readonly" \
+    "$OCI_CLI_IMAGE" --auth instance_principal os object put \
+    --namespace "$OCI_NAMESPACE" --bucket-name "$OCI_BUCKET" --name "$2" --file /upload \
+    --force --no-multipart --opc-checksum-algorithm SHA256 --opc-content-sha256 "$sha256"
+}
+
+# put_object 파일 이름: 암호화한 파일을 그 이름으로 올린다(시험에서는 BACKUP_LOCAL_DIR에 둔다). 이미 있으면 실패한다.
+put_object() {
+  if [[ -n $BACKUP_LOCAL_DIR ]]; then
+    put_local "$1" "$2"
+  else
+    # OCI CLI 컨테이너(uid 1000)가 읽을 수 있게 한다. 암호문이고, 작업 폴더는 root만 연다.
+    chmod 644 "$1"
+    put_oci "$1" "$2"
+  fi
 }

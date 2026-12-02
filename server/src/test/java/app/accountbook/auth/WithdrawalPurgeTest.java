@@ -13,6 +13,8 @@ import app.accountbook.common.deletionlog.DeletionKind;
 import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.common.deletionlog.DeletionRecord;
 import app.accountbook.common.deletionlog.TestDeletionLog;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.Fixtures;
@@ -32,6 +34,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -92,6 +95,7 @@ class WithdrawalPurgeTest {
     @Autowired UserService userService;
     @Autowired SecurityAudit audit;
     @Autowired CategoryService categoryService;
+    @Autowired EventService eventService;
     @Autowired RefreshTokenService refreshTokens;
     @Autowired Fixtures fixtures;
     @Autowired JdbcTemplate jdbc;
@@ -116,6 +120,7 @@ class WithdrawalPurgeTest {
         for (UUID ledgerId : ledgerIds) {
             jdbc.update("delete from change_log where ledger_id = ?", ledgerId);
             jdbc.update("delete from transaction where ledger_id = ?", ledgerId);
+            jdbc.update("delete from event where ledger_id = ?", ledgerId);
             jdbc.update("delete from account where ledger_id = ?", ledgerId);
             jdbc.update("delete from category where ledger_id = ? and parent_id is not null", ledgerId);
             jdbc.update("delete from category where ledger_id = ?", ledgerId);
@@ -173,6 +178,8 @@ class WithdrawalPurgeTest {
         fixtures.transfer(user, ledgerId, cash.getId(), bank.getId(), DAY, 1_000);
         fixtures.delete(user, fixtures.expense(user, ledgerId, cash.getId(), lunch.getId(), DAY, 500));
         fixtures.purgeRecord(UUID.randomUUID(), ledgerId, ChangeAction.PURGE, user.getId());
+        eventService.create(user.getId(), ledgerId, new EventCommand("여행", DAY, LocalTime.of(9, 0),
+                DAY.plusDays(1), LocalTime.of(18, 0), true));
         refreshTokens.issue(user.getId());
         refreshTokens.issue(user.getId());
         resetToken(user);
@@ -181,6 +188,7 @@ class WithdrawalPurgeTest {
                 user.getId());
         assertThat(count("transaction_line", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(4);
         assertThat(count("change_log", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(5);
+        assertThat(count("event", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(1);
         assertThat(families).as("지우기 전").hasSize(2);
         assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
         assertThat(count("user_consent", "user_id", user.getId())).as("지우기 전: 이용약관과 개인정보 처리방침").isEqualTo(2);
@@ -200,7 +208,8 @@ class WithdrawalPurgeTest {
         assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
         List<Reference> toLedger = references("ledger");
         assertThat(toLedger).extracting(Reference::table)
-                .contains("ledger_member", "ledger_past_member", "account", "category", "transaction", "change_log");
+                .contains("ledger_member", "ledger_past_member", "account", "category", "transaction", "change_log",
+                        "event");
         for (UUID deleted : List.of(ledgerId, second)) {
             toLedger.forEach(ref -> assertThat(count(ref.table(), ref.column(), deleted)).as(ref.toString()).isZero());
             tablesWithLedgerId().forEach(table -> assertThat(count(table, "ledger_id", deleted)).as(table).isZero());

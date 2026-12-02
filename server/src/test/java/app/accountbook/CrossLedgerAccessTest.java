@@ -21,6 +21,8 @@ import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
@@ -63,6 +65,7 @@ import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.Year;
 import java.time.YearMonth;
 import java.util.HashSet;
@@ -114,6 +117,7 @@ class CrossLedgerAccessTest {
 
     @Autowired AccountService accountService;
     @Autowired CategoryService categoryService;
+    @Autowired EventService eventService;
     @Autowired TransactionService transactionService;
     @Autowired TransactionListQuery transactionListQuery;
     @Autowired TransactionTrashQuery transactionTrashQuery;
@@ -141,6 +145,7 @@ class CrossLedgerAccessTest {
     TransactionView aExpense;
     TransactionView aTransfer;
     TransactionView aDeleted;
+    UUID aEvent;
 
     UUID b;
     UUID ledgerB;
@@ -155,6 +160,7 @@ class CrossLedgerAccessTest {
     TransactionView bTransfer;
     TransactionView bDeleted;
     TransactionView bCanceled;
+    UUID bEvent;
 
     /** 실제로 없는 id. 장부, 계좌, 카테고리, 거래, 사용자 어느 자리에 넣어도 없다. */
     final UUID missing = UUID.randomUUID();
@@ -179,6 +185,7 @@ class CrossLedgerAccessTest {
         aExpense = fixtures.expense(userA, ledgerA, aBank, aFood, DAY, 1_100);
         aTransfer = fixtures.transfer(userA, ledgerA, aBank, aCash, DAY, 2_200);
         aDeleted = fixtures.delete(userA, fixtures.expense(userA, ledgerA, aBank, aFood, DAY, 3_300));
+        aEvent = eventService.create(a, ledgerA, eventCommand("A여행", DAY)).getId();
 
         User userB = fixtures.user("b@example.com");
         b = userB.getId();
@@ -195,17 +202,19 @@ class CrossLedgerAccessTest {
         bTransfer = fixtures.transfer(userB, ledgerB, bBank, bCash, DAY, 41_700);
         bDeleted = fixtures.delete(userB, fixtures.expense(userB, ledgerB, bBank, bFood, DAY, 58_300));
         bCanceled = fixtures.cancel(userB, fixtures.expense(userB, ledgerB, bBank, bFood, DAY, 66_900));
+        bEvent = eventService.create(b, ledgerB, eventCommand("B제주여행", DAY)).getId();
 
-        secretsOfB = List.of("B월급통장", "B비상금", "B빈계좌", "B식비", "B점심", "B안쓰는분류", "B단골식당", "B의메모",
+        secretsOfB = List.of("B월급통장", "B비상금", "B빈계좌", "B식비", "B점심", "B안쓰는분류", "B단골식당", "B의메모", "B제주여행",
                 "5432100", "5,432,100", "73100", "73,100", "41700", "41,700", "58300", "58,300", "66900", "66,900",
                 "b@example.com", ledgerB.toString(), bBank.toString(), bCash.toString(), bEmptyAccount.toString(),
                 bFood.toString(), bLunch.toString(), bSpare.toString(), bUncategorized.toString(),
                 bExpense.id().toString(), bTransfer.id().toString(), bDeleted.id().toString(),
-                bCanceled.id().toString());
+                bCanceled.id().toString(), bEvent.toString());
         baseline = snapshot();
 
         accountService = recorded(accountService);
         categoryService = recorded(categoryService);
+        eventService = recorded(eventService);
         transactionService = recorded(transactionService);
         transactionListQuery = recorded(transactionListQuery);
         transactionTrashQuery = recorded(transactionTrashQuery);
@@ -363,6 +372,8 @@ class CrossLedgerAccessTest {
                         (actor, ledger) -> accountService.list(actor, ledger)),
                 denied("조회: 카테고리 목록", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> categoryService.list(actor, ledger)),
+                denied("조회: 이벤트 목록", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> eventService.list(actor, ledger)),
                 denied("조회: 거래(지출)", NotFoundException.class, bExpense.id(),
                         (actor, tx) -> transactionService.get(actor, tx)),
                 denied("조회: 거래(이체)", NotFoundException.class, bTransfer.id(),
@@ -439,6 +450,8 @@ class CrossLedgerAccessTest {
                 denied("생성: B의 장부에 기본 카테고리", NotLedgerOwnerException.class, ledgerB,
                         DataIntegrityViolationException.class,
                         (actor, ledger) -> categoryService.createDefaults(actor, ledger)),
+                denied("생성: B의 장부에 이벤트", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> eventService.create(actor, ledger, eventCommand("새이벤트", DAY.plusDays(7)))),
                 denied("생성: B의 장부에 지출", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> transactionService.create(actor, ledger,
                                 entry(UUID.randomUUID(), bBank, bFood, 1_000), DEVICE)),
@@ -514,6 +527,10 @@ class CrossLedgerAccessTest {
                         (actor, category) -> categoryService.rename(actor, ledgerB, category, "바꾼이름")),
                 foreign("수정: A의 장부로 B의 카테고리 이름", NotLedgerMemberException.class, bFood, aFood,
                         (actor, category) -> categoryService.rename(actor, ledgerA, category, "바꾼이름")),
+                denied("수정: B의 이벤트", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventService.update(actor, ledgerB, event, eventCommand("바꾼이름", DAY))),
+                foreign("수정: A의 장부로 B의 이벤트", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventService.update(actor, ledgerA, event, eventCommand("바꾼이름", DAY))),
                 denied("수정: B의 지출", NotFoundException.class, bExpense.id(),
                         (actor, tx) -> transactionService.update(actor, tx, bExpense.version(),
                                 entry(tx, bCash, bFood, 1), DEVICE)),
@@ -550,6 +567,10 @@ class CrossLedgerAccessTest {
                         (actor, target) -> categoryService.delete(actor, ledgerA, aFood, target, DEVICE)),
                 denied("삭제 전 거래 수: B의 카테고리", NotLedgerMemberException.class, bFood,
                         (actor, category) -> categoryService.countAffectedTransactions(actor, ledgerB, category)),
+                denied("삭제: B의 이벤트", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventService.delete(actor, ledgerB, event)),
+                foreign("삭제: A의 장부로 B의 이벤트", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventService.delete(actor, ledgerA, event)),
                 denied("삭제: B의 지출", NotFoundException.class, bExpense.id(),
                         (actor, tx) -> transactionService.delete(actor, tx, bExpense.version(), DEVICE)),
                 denied("삭제: B의 이체", NotFoundException.class, bTransfer.id(),
@@ -584,6 +605,14 @@ class CrossLedgerAccessTest {
                         (actor, category) -> categoryService.delete(actor, ledgerB, category, null, DEVICE)),
                 denied("순서: B의 계좌를 빈 요청으로 수정", notMember, bBank, invalid,
                         (actor, account) -> accountService.update(actor, ledgerB, account, null)),
+                denied("순서: B의 이벤트를 빈 요청으로 수정", notMember, bEvent, invalid,
+                        (actor, event) -> eventService.update(actor, ledgerB, event, null)),
+                // 대조: A의 장부로 A의 이벤트를 빈 요청으로 고치면 입력 오류다. 다른 장부의 이벤트는 검증보다 404가 먼저다.
+                new Row("순서: A의 장부로 B의 이벤트를 빈 요청으로 수정", notMember, bEvent,
+                        (actor, event) -> eventService.update(actor, ledgerA, event, null), a, aEvent, invalid),
+                // B에게는 기간이 겹친다(OVERLAP)고 알리는 요청이다. A에게는 B의 이벤트 기간이 드러나지 않는다.
+                denied("순서: B의 장부에 B의 이벤트와 겹치는 이벤트", notMember, ledgerB, invalid,
+                        (actor, ledger) -> eventService.create(actor, ledger, eventCommand("겹침", DAY))),
                 denied("순서: B의 카테고리를 빈 이름으로", notMember, bFood, invalid,
                         (actor, category) -> categoryService.rename(actor, ledgerB, category, " ")),
                 denied("순서: B의 장부에 빈 계좌 요청", notMember, ledgerB, invalid,
@@ -734,6 +763,11 @@ class CrossLedgerAccessTest {
 
     UUID category(UUID actor, UUID ledgerId, String name, CategoryKind kind, UUID parentId) {
         return categoryService.create(actor, ledgerId, new CategoryCommand(name, kind, parentId)).getId();
+    }
+
+    /** 그날 10시부터 이틀. 겹치지 않는 날을 골라 부른다. */
+    static EventCommand eventCommand(String name, LocalDate start) {
+        return new EventCommand(name, start, LocalTime.of(10, 0), start.plusDays(2), LocalTime.of(10, 0), true);
     }
 
     static AccountCommand accountCommand(String name) {
