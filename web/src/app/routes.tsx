@@ -6,7 +6,16 @@ import ClearStaleCaret from './ClearStaleCaret'
 import LedgerLayout from './LedgerLayout'
 import LegalArea, { LegalLayout } from './LegalArea'
 import ListDetailLayout from './ListDetailLayout'
-import { accountsItem, categoriesItem, exportItem, homeItem, moreItem, statsItem, transactionsItem } from './navigation'
+import {
+  accountsItem,
+  categoriesItem,
+  eventsItem,
+  exportItem,
+  homeItem,
+  moreItem,
+  statsItem,
+  transactionsItem,
+} from './navigation'
 import PlainLayout from './PlainLayout'
 import ResetLinkAddress from './ResetLinkAddress'
 import ScreenError from './ScreenError'
@@ -14,6 +23,8 @@ import {
   accountAddScreen,
   accountEditScreen,
   categoriesScreen,
+  eventDetailScreen,
+  eventsScreen,
   exportScreen,
   loginScreen,
   monthlyStatsScreen,
@@ -186,6 +197,13 @@ export const routes: RouteObject[] = [
                     path: '/stats/monthly',
                     element: <monthlyStatsScreen.Screen />,
                     handle: { navigationItem: statsItem },
+                  },
+                  // F-01(#629). 넓은 화면은 왼쪽 목록, 오른쪽 상세(F-03)의 두 칸이고 주소로 상세에 들어와도 두 칸이다(2026-11-20 설계자 결정)
+                  {
+                    path: '/events',
+                    element: <ListDetailLayout list={<eventsScreen.Screen />} empty="이벤트를 고르면 여기에 자세히 보여요" />,
+                    handle: { navigationItem: eventsItem },
+                    children: [{ path: ':id', element: <eventDetailScreen.Screen /> }],
                   },
                   { path: '*', element: <notFoundScreen.Screen /> },
                 ],

@@ -23,6 +23,8 @@ export interface LedgerEvent {
   excludeRecurring: boolean
   /** 지출 총액(원 단위 정수). 서버의 이벤트 숫자(E3, #620)가 들어오기 전에는 오지 않는다 */
   totalAmount?: number
+  /** 걸친 달력 날 수(P-408). 서버 값이 있으면 화면이 세지 않고 이것을 쓴다(계약 3절, #673). E3(#620) 전에는 오지 않는다 */
+  days?: number
 }
 
 /** 장부의 모든 이벤트(서버는 시작이 늦은 순으로 준다). 실패하면 ApiError를 던진다. */
@@ -34,7 +36,7 @@ export async function fetchEvents(ledgerId: string): Promise<LedgerEvent[]> {
   return items
 }
 
-/** 약속(계약 3절)대로인 이벤트 하나. 총액은 빠져도 되지만 있으면 원 단위 정수다. */
+/** 약속(계약 3절)대로인 이벤트 하나. 총액과 일수는 빠져도 되지만 있으면 정수다(일수는 1 이상). */
 export function isEvent(value: unknown): value is LedgerEvent {
   const event = value as Partial<LedgerEvent> | null | undefined
   return (
@@ -45,7 +47,8 @@ export function isEvent(value: unknown): value is LedgerEvent {
     isDateText(event.endDate) &&
     isTimeText(event.endTime) &&
     typeof event.excludeRecurring === 'boolean' &&
-    (event.totalAmount === undefined || Number.isSafeInteger(event.totalAmount))
+    (event.totalAmount === undefined || Number.isSafeInteger(event.totalAmount)) &&
+    (event.days === undefined || (Number.isSafeInteger(event.days) && event.days >= 1))
   )
 }
 
