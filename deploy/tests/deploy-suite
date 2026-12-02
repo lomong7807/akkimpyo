@@ -458,6 +458,9 @@ assert '웹이 digest 이름으로 돈다' equal "$W1" "$(image_of proxy)"
 assert 'SW_DISABLE 기본값 no' equal no "$(env_of proxy SW_DISABLE)"
 assert 'compose가 서버의 env 파일에서 WEB_ORIGIN을 읽었다' equal https://akkimpyo.test "$(env_of proxy SITE_ADDRESS)"
 assert '백업을 부르지 않았다' equal 0 "$(backups)"
+assert '가입 허용 목록이 비어 있으면 막지 않고 미리 알림과 완료 알림에 적는다' \
+  equal 2 "$(grep -c '^가입 허용 목록: 비어 있음' "$ALERTS")"
+assert '  확인 전 화면에도' logged '^가입 허용 목록: 비어 있음'
 assert '  첫 배포라고 남겼다' logged '첫 배포라 백업할 DB가 없다'
 assert '완료를 알렸다' alerted '^\[아낌표 배포\] 배포가 끝났다'
 assert '이력: 성공' equal 성공 "$(last_result)"
@@ -483,7 +486,11 @@ assert '알림이 없다' no_alert
 assert '서비스를 시작하지 않았다' no_service
 
 section '웹 digest로 v1 → v2: 백업 뒤 교체, 앞 판 assets를 남긴다. 레포의 compose는 쓰지 않는다'
+write_app_env "SIGNUP_ALLOWLIST=$SECRET_MARK@example.com"
 request "${W2#*@}" --rollback-safe yes
+write_app_env
+assert '가입 허용 목록에 값이 있으면 비어 있다고 적지 않는다' not alerted '가입 허용 목록'
+assert '  그 값은 알림에도 로그에도 없다' not grep -q -- "$SECRET_MARK" "$ALERTS" "$LOG"
 assert '0으로 끝난다' equal 0 "$rc"
 assert '미리 알림에 새 마이그레이션' alerted '^마이그레이션: 있음 — 새로 적용: V2__add_column.sql$'
 assert '  서버 digest도 같은 커밋으로 골랐다' alerted "^서버: ${S1#*@} → ${S2#*@}$"

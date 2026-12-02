@@ -5,7 +5,7 @@ import EmptyState from '../../components/EmptyState'
 import OptionList, { type PickerSection } from '../../components/OptionList'
 import PickerField from '../../components/PickerField'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
-import { accountTypes, type Account } from '../accounts/accounts'
+import { accountTypes, isHidden, type Account } from '../accounts/accounts'
 import { accountTypeNames } from '../accounts/accountTypeNames'
 import type { Category, CategoryKind } from '../categories/categories'
 import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
@@ -68,18 +68,29 @@ export function CategoryField({ kind, value, onChange, ...field }: PickerProps &
 
 interface AccountFieldProps extends PickerProps {
   label: string
+  /** 저장된 거래를 고친다(D-04 수정). 저장된 계좌가 숨긴 계좌이면 칸 아래에 그 도움말을 둔다 */
+  editing?: boolean
 }
 
-/** 계좌(D-04 (6), (17), (18)). 은행, 카드, 현금 묶음이고 줄에는 이름만 있다. 1A에는 숨긴 계좌가 없다. */
-export function AccountField({ label, value, onChange, ...field }: AccountFieldProps) {
+/** 수정에서 저장된 계좌가 숨긴 계좌일 때 칸 아래의 도움말(D-04 (6)) */
+const KEPT_HIDDEN = '숨긴 계좌예요. 다른 계좌로 바꾸면 다시 고를 수 없어요.'
+
+/**
+ * 계좌(D-04 (6), (17), (18)). 은행, 카드, 현금 묶음이고 줄에는 이름만 있다. 숨긴 계좌는 판에 나오지 않는다(0.8, P-220).
+ * 수정에서 저장된 계좌가 숨긴 계좌이면 칸에는 그 이름을 그대로 보이고 도움말을 붙인다. 판에 없으니 다른 계좌로 바꾸면 다시 고를 수 없다.
+ * 이체의 두 칸((17), (18))도 같다(명세는 (6)에만 적었다, #590). 받는 계좌의 카드대금 안내는 그동안 이 도움말에 자리를 내준다.
+ */
+export function AccountField({ label, value, onChange, editing = false, help, ...field }: AccountFieldProps) {
   const accounts = useEntryAccounts()
-  const valueText = accounts.data?.find((account) => account.id === value)?.name ?? ''
+  const chosen = accounts.data?.find((account) => account.id === value)
+  const keptHidden = editing && chosen !== undefined && isHidden(chosen)
   return (
-    <PickerField label={label} valueText={valueText} {...field}>
+    <PickerField label={label} valueText={chosen?.name ?? ''} help={keptHidden ? KEPT_HIDDEN : help} {...field}>
       {({ close, focusVisible }) => (
         <PickerState query={accounts}>
-          {(data) =>
-            data.length === 0 ? (
+          {(all) => {
+            const visible = all.filter((account) => !isHidden(account))
+            return visible.length === 0 ? (
               <div className={styles.pickerMessage}>
                 <EmptyState description="고를 수 있는 계좌가 없어요. 더보기의 계좌에서 계좌를 추가하거나 숨긴 계좌를 다시 보이게 해 주세요." />
               </div>
@@ -88,7 +99,7 @@ export function AccountField({ label, value, onChange, ...field }: AccountFieldP
                 label={label}
                 // 0.8에서 이름 찾기 칸은 카테고리 판에만 있다(designer 검토)
                 searchable={false}
-                sections={accountSections(data)}
+                sections={accountSections(visible)}
                 value={value}
                 focusVisible={focusVisible}
                 onSelect={(next) => {
@@ -97,7 +108,7 @@ export function AccountField({ label, value, onChange, ...field }: AccountFieldP
                 }}
               />
             )
-          }
+          }}
         </PickerState>
       )}
     </PickerField>
