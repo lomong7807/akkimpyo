@@ -4,8 +4,10 @@ import { LedgerNameContext } from '../components/LedgerNameContext'
 import { isOpenedFromList } from '../components/openedFromList'
 import { ShellContext, type ShellParts } from '../components/ShellContext'
 import { keyboardShown, onKeyboardChange } from '../components/visibleArea'
-import AccessDenied from '../features/access/AccessDenied'
-import type { Denial } from '../features/access/denial'
+import { MainScreen } from '../components/Screen'
+import { DenialShownContext, type Denial } from '../features/access/denial'
+import { lazyScreen } from './lazyScreen'
+import Loading from './Loading'
 import { QUICK_ENTRY, type MainNavigationItem, type Navigation } from './navigation'
 import Sidebar from './Sidebar'
 import TabBar from './TabBar'
@@ -13,6 +15,9 @@ import { useCurrentTab } from './useCurrentTab'
 import { useScreenHandle } from './useScreenHandle'
 import { useSidebarItem } from './useSidebarItem'
 import styles from './AppLayout.module.css'
+
+/** N-02(F-906). 권한을 잃었을 때만 보여 첫 화면 JS에서 뺀다. 받는 동안은 상단 바만 있는 빈 화면이다 */
+const accessDenied = lazyScreen(() => import('../features/access/AccessDenied'), { Frame: MainScreen, Placeholder: Loading })
 
 interface AppLayoutProps {
   navigation: Navigation
@@ -74,11 +79,15 @@ export default function AppLayout({
         <LedgerNameContext value={ledgerName}>
           <ShellContext value={{ band, syncStatus }}>
             {denied && (
-              <AccessDenied
-                denial={denied.denial}
-                onBack={denied.onBack}
-                afterSwitch={itemScreen ? (currentTab?.to ?? '/home') : pathname + search}
-              />
+              <DenialShownContext
+                value={{
+                  denial: denied.denial,
+                  onBack: denied.onBack,
+                  afterSwitch: itemScreen ? (currentTab?.to ?? '/home') : pathname + search,
+                }}
+              >
+                <accessDenied.Screen />
+              </DenialShownContext>
             )}
             {/* 가린 동안은 효과를 걷어 떠날 때 묻기, Esc 같은 것이 보이지 않는 화면에서 돌지 않는다 */}
             {!denied?.blocked && (

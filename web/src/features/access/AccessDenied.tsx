@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { use, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { Button } from '../../components/Button'
@@ -7,18 +7,11 @@ import RetryMessage from '../../components/RetryMessage'
 import { MainScreen } from '../../components/Screen'
 import ScreenMessage from '../../components/ScreenMessage'
 import { useGoBack } from '../../components/useGoBack'
-import type { Denial } from './denial'
+import { DenialShownContext } from './denial'
 
-interface AccessDeniedProps {
-  denial: Denial
-  /** 장부를 바꾼 뒤 갈 곳. 장부 단위 화면이면 그 화면, 항목 화면이면 지금 탭의 첫 화면이다(N-02 (2), 0.1 장부 전환 규칙) */
-  afterSwitch: string
-  /** "돌아가기"가 이전 화면을 적던 그대로 다시 보인다. 없으면 이전 기록으로 가고, 기록이 없으면 홈으로 간다 */
-  onBack?: () => void
-}
-
-/** N-02 접근 권한 없음(F-906). 공통 틀 안에서 지금 화면 대신 보인다 */
-export default function AccessDenied({ denial, afterSwitch, onBack }: AccessDeniedProps) {
+/** N-02 접근 권한 없음(F-906). 공통 틀 안에서 지금 화면 대신 보인다. 보일 것은 공통 틀이 DenialShownContext로 준다 */
+export default function AccessDenied() {
+  const { denial, afterSwitch, onBack } = use(DenialShownContext)
   return (
     <MainScreen>
       {denial === 'ledger' ? <LedgerDenied afterSwitch={afterSwitch} /> : <ActionDenied onBack={onBack} />}

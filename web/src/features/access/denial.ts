@@ -43,3 +43,14 @@ export function createDenialStore(): DenialStore {
 }
 
 export const DenialContext = createContext<DenialStore | undefined>(undefined)
+
+/** N-02 화면에 넘기는 것. 화면 코드를 따로 실어(첫 화면 JS) props 대신 이것으로 받는다 */
+export interface DenialShown {
+  denial: Denial
+  /** 장부를 바꾼 뒤 갈 곳. 장부 단위 화면이면 그 화면, 항목 화면이면 지금 탭의 첫 화면이다(N-02 (2), 0.1 장부 전환 규칙) */
+  afterSwitch: string
+  /** "돌아가기"가 이전 화면을 적던 그대로 다시 보인다. 없으면 이전 기록으로 가고, 기록이 없으면 홈으로 간다 */
+  onBack?: () => void
+}
+
+export const DenialShownContext = createContext<DenialShown>({ denial: 'action', afterSwitch: '/home' })
