@@ -65,7 +65,7 @@ class ModuleBoundaryTest {
             "UserService.changePassword", "UserService.lockPasswordResetRecipient",
             "UserService.recordWithdrawal", "UserService.lockForPasswordReset", "UserService.resetPassword",
             "LedgerPurge.purge", "WithdrawnUsers.due", "WithdrawnUsers.lockDue", "WithdrawnUsers.deleteLedgers",
-            "WithdrawnUsers.delete");
+            "WithdrawnUsers.delete", "DeletionLog.record");
 
     /**
      * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge와 그 구현), {@link #NOT_FOR_API}를
