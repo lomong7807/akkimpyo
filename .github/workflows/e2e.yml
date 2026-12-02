@@ -97,6 +97,21 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
+      # apt .deb 보관소. 미러가 느릴 때 내려받기를 건너뛰려고 둔다(#565). 키에 이미지 버전을 넣어 패키지 목록이 달라지면 새로 만든다.
+      # 저장은 키가 없을 때 잡이 성공하면 끝에서 한 번 하고, main에서 만든 것을 PR이 읽는다(PR이 만든 것은 그 PR만 읽는다).
+      - name: Apt cache key
+        id: apt-key
+        run: echo "key=apt-debs-${RUNNER_OS}-${ImageOS:-none}-${ImageVersion:-none}-pw${PW_VERSION}" >> "$GITHUB_OUTPUT"
+        env:
+          PW_VERSION: ${{ steps.playwright-version.outputs.version }}
+
+      - name: Cache apt packages
+        id: apt-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-debs
+          key: ${{ steps.apt-key.outputs.key }}
+
       # 가끔 apt 패키지 받기가 아주 느려져 잡 제한까지 걸린다(#565). 한 번에 5분으로 끊고 최대 3번 다시 한다.
       # timeout은 npx만 끝내고 playwright가 sudo로 띄운 apt-get은 남아 dpkg 락을 쥔다. 그래서 다음 시도 전에
       # 남은 apt를 끝내고 락이 풀리길 기다린 뒤 dpkg를 마저 설정한다. 설정 파일은 남은 락이 있어도 바로 실패하지 않게 한다.
@@ -108,7 +123,26 @@ jobs:
         env:
           CACHE_HIT: ${{ steps.playwright-cache.outputs.cache-hit }}
         run: |
-          printf '%s\n' 'DPkg::Lock::Timeout "120";' 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          printf '%s\n' 'DPkg::Lock::Timeout "120";' 'Acquire::Retries "3";' 'APT::Keep-Downloaded-Packages "true";' 'Binary::apt::APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99ci >/dev/null
+          sudo rm -f /etc/apt/apt.conf.d/docker-clean
+
+          # 보관한 .deb가 있으면 미리 넣어 내려받지 않게 한다
+          mkdir -p "$HOME/apt-debs"
+          if ls "$HOME"/apt-debs/*.deb >/dev/null 2>&1; then
+            echo "restoring $(ls "$HOME"/apt-debs/*.deb | wc -l) cached debs"
+            sudo cp "$HOME"/apt-debs/*.deb /var/cache/apt/archives/
+          fi
+
+          # 2번째 시도부터 다른 공식 미러로 바꾼다(2번째 azure, 3번째 기본 archive)
+          switch_mirror() {
+            mirror="$1"
+            echo "switching apt mirror to $mirror"
+            for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+              [ -f "$f" ] || continue
+              sudo sed -i -E "s#https?://[A-Za-z0-9.-]*archive\.ubuntu\.com/ubuntu/?#http://$mirror/ubuntu/#g" "$f"
+            done
+            sudo timeout 120 apt-get update || echo "::warning::apt-get update failed on $mirror"
+          }
 
           cleanup_apt() {
             echo "cleaning up leftover apt"
@@ -133,9 +167,14 @@ jobs:
             cmd="npx playwright install --with-deps chromium webkit"
           fi
           for attempt in 1 2 3; do
+            if [ "$attempt" = 2 ]; then switch_mirror azure.archive.ubuntu.com; fi
+            if [ "$attempt" = 3 ]; then switch_mirror archive.ubuntu.com; fi
             echo "::group::attempt $attempt: $cmd"
             if timeout 300 $cmd; then
               echo "::endgroup::"
+              # 다음 실행이 쓰도록 받은 .deb를 보관소로 복사한다(저장은 cache 액션이 잡 끝에서 한다)
+              sudo cp -n /var/cache/apt/archives/*.deb "$HOME/apt-debs/" 2>/dev/null || true
+              sudo chown -R "$(id -u):$(id -g)" "$HOME/apt-debs"
               exit 0
             fi
             echo "::endgroup::"
