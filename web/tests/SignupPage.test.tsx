@@ -47,7 +47,7 @@ const withdrawalPending = '탈퇴 처리 중인 이메일이에요. 로그인하
 const failed = '문제가 생겨 가입하지 못했어요. 잠시 후 다시 시도해 주세요.'
 const lost = '연결이 끊겨 가입하지 못했어요. 연결되면 다시 시도해 주세요.'
 const offlineReason = '연결되면 가입할 수 있어요'
-const consentReason = '필수 약관에 모두 동의하면 가입할 수 있어요'
+const consentReason = '필수 항목에 모두 동의하면 가입할 수 있어요'
 const consentRequired = '필수 약관에 모두 동의해 주세요.'
 const termsChanged = '약관이 바뀌었어요. 화면을 새로고침한 뒤 다시 동의해 주세요.'
 
@@ -63,8 +63,9 @@ const consentGroup = () => screen.getByRole('group', { name: '약관 동의' })
 const agreeAll = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '모두 동의' })
 const agreeTerms = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '이용약관 동의 (필수)' })
 const agreePrivacy = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '개인정보 처리방침 동의 (필수)' })
-const consents = () => [agreeAll(), agreeTerms(), agreePrivacy()].map((box) => box.checked)
-/** 동의하고 보내는 값(#504). 버전은 화면이 보여 주는 문서의 버전이다 */
+const agreeAge = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '만 14세 이상입니다 (필수)' })
+const consents = () => [agreeAll(), agreeTerms(), agreePrivacy(), agreeAge()].map((box) => box.checked)
+/** 동의하고 보내는 값(#504). 버전은 화면이 보여 주는 문서의 버전이다. 만 14세 이상 확인은 보내지 않는다(#663) */
 const agreed = {
   termsAgreed: true,
   privacyAgreed: true,
@@ -767,11 +768,11 @@ describe('서버가 거부함', () => {
 })
 
 describe('약관 동의(A-03 (6), F-004)', () => {
-  it('"모두 동의"와 필수 두 줄이 꺼진 채 "약관 동의" 묶음에 있고, 필수 줄 오른쪽에 "보기"가 있다', () => {
+  it('"모두 동의"와 필수 세 줄이 꺼진 채 "약관 동의" 묶음에 있고, 약관 두 줄 오른쪽에만 "보기"가 있다(#663)', () => {
     openSignup()
     const group = within(consentGroup())
-    expect(group.getAllByRole('checkbox')).toEqual([agreeAll(), agreeTerms(), agreePrivacy()])
-    expect(consents()).toEqual([false, false, false])
+    expect(group.getAllByRole('checkbox')).toEqual([agreeAll(), agreeTerms(), agreePrivacy(), agreeAge()])
+    expect(consents()).toEqual([false, false, false, false])
     const views = group.getAllByRole('button')
     expect(views.map((view) => [view.textContent, view.getAttribute('aria-label')])).toEqual([
       ['보기', '이용약관 보기'],
@@ -780,37 +781,56 @@ describe('약관 동의(A-03 (6), F-004)', () => {
     expect(views[0].closest('label')).toBeNull()
   })
 
-  it('"모두 동의"는 둘을 함께 켜고 끄고, 둘이 모두 켜지면 켜지며 하나라도 꺼지면 꺼진다', async () => {
+  it('"모두 동의"는 셋을 함께 켜고 끄고, 셋이 모두 켜지면 켜지며 하나라도 꺼지면 꺼진다(#663)', async () => {
     const { user } = openSignup()
     await user.click(agreeAll())
-    expect(consents()).toEqual([true, true, true])
+    expect(consents()).toEqual([true, true, true, true])
     await user.click(agreePrivacy())
-    expect(consents()).toEqual([false, true, false])
+    expect(consents()).toEqual([false, true, false, true])
     await user.click(agreePrivacy())
-    expect(consents()).toEqual([true, true, true])
+    expect(consents()).toEqual([true, true, true, true])
+    await user.click(agreeAge())
+    expect(consents()).toEqual([false, true, true, false])
+    await user.click(agreeAge())
+    expect(consents()).toEqual([true, true, true, true])
     await user.click(agreeAll())
-    expect(consents()).toEqual([false, false, false])
+    expect(consents()).toEqual([false, false, false, false])
     await user.click(agreeTerms())
-    expect(consents()).toEqual([false, true, false])
+    expect(consents()).toEqual([false, true, false, false])
   })
 
-  it('필수 둘에 모두 동의하기 전에는 가입이 비활성이고 바로 위에 까닭 한 줄을 보이며 엔터로도 보내지 않는다', async () => {
+  it.each([
+    ['이용약관 동의', () => agreeTerms()],
+    ['개인정보 처리방침 동의', () => agreePrivacy()],
+    ['만 14세 이상 확인(#663)', () => agreeAge()],
+  ])('%s가 꺼져 있으면 가입이 비활성이고 바로 위에 까닭 한 줄을 보이며 엔터로도 보내지 않는다', async (_, box) => {
     const bodies = respondToSignup(success)
     const { user } = openSignup()
     expect(signupButton().getAttribute('aria-disabled')).toBe('true')
     expect(signupButton().previousElementSibling!.textContent).toBe(consentReason)
     await fill(user)
-    await user.click(agreeTerms())
+    await user.click(box())
     expect(signupButton().getAttribute('aria-disabled')).toBe('true')
+    expect(signupButton().previousElementSibling!.textContent).toBe(consentReason)
     await user.click(signupButton())
     await user.type(displayName(), '{Enter}')
     expect(bodies).toEqual([])
     expect(errors()).toEqual([undefined, undefined, undefined, undefined])
 
-    await user.click(agreeTerms())
+    await user.click(box())
     expect(signupButton().getAttribute('aria-disabled')).toBeNull()
     expect(screen.queryByText(consentReason)).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('만 14세 이상 확인은 서버로 보내지 않는다. 생년월일이나 나이 값이 없다(#663)', async () => {
+    const bodies = respondToSignup(success)
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await vi.waitFor(() => expect(bodies).toHaveLength(1))
+    expect(Object.keys(bodies[0] as object).sort()).toEqual(
+      ['displayName', 'email', 'password', 'privacyAgreed', 'privacyVersion', 'termsAgreed', 'termsVersion'],
+    )
   })
 
   it('보내기에 실패한 문구가 있을 때 동의를 끄면 그 문구 대신 까닭 한 줄을 보인다', async () => {
@@ -831,7 +851,7 @@ describe('약관 동의(A-03 (6), F-004)', () => {
     await vi.waitFor(() => expect(signupButton().getAttribute('aria-busy')).toBe('true'))
     await user.click(agreeAll())
     await user.click(agreeTerms())
-    expect(consents()).toEqual([true, true, true])
+    expect(consents()).toEqual([true, true, true, true])
     answer.resolve(problem(500, 'INTERNAL_ERROR'))
     await screen.findByText(failed)
   })
@@ -855,7 +875,7 @@ describe('약관 동의(A-03 (6), F-004)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: view }))
     expect(fields().map((input) => input.value)).toEqual(Object.values(valid))
-    expect(consents()).toEqual([true, true, true])
+    expect(consents()).toEqual([true, true, true, true])
   })
 
   it('시트 안의 조 제목은 시트 제목(h2) 아래 h3이다', async () => {
@@ -871,12 +891,13 @@ describe('약관 동의(A-03 (6), F-004)', () => {
 })
 
 describe('서버가 동의를 거부함(#504, frontend #102)', () => {
-  it('문서 버전이 다르면 두 확인란을 끄고 묶음 아래에 새로고침 문구를 보이며 "모두 동의"로 초점이 간다', async () => {
+  // 만 14세 이상 확인은 문서가 아니라 버전이 없으므로 켠 채 둔다(#663)
+  it('문서 버전이 다르면 약관 두 확인란을 끄고 묶음 아래에 새로고침 문구를 보이며 "모두 동의"로 초점이 간다', async () => {
     respondToSignup(refuse(['termsVersion', 'NOT_ALLOWED']))
     const { user } = openSignup()
     await fillAndSubmit(user)
     await vi.waitFor(() => expect(consentError()).toBe(termsChanged))
-    expect(consents()).toEqual([false, false, false])
+    expect(consents()).toEqual([false, false, false, true])
     expect(document.activeElement).toBe(agreeAll())
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(failed)).toBeNull()
@@ -894,7 +915,7 @@ describe('서버가 동의를 거부함(#504, frontend #102)', () => {
     expect(consentError()).toBe(termsChanged)
     await user.click(signupButton())
     await vi.waitFor(() => expect(bodies).toHaveLength(2))
-    await vi.waitFor(() => expect(consents()).toEqual([false, false, false]))
+    await vi.waitFor(() => expect(consents()).toEqual([false, false, false, true]))
     expect(consentError()).toBe(termsChanged)
   })
 
@@ -905,7 +926,7 @@ describe('서버가 동의를 거부함(#504, frontend #102)', () => {
       const { user } = openSignup()
       await fillAndSubmit(user)
       await vi.waitFor(() => expect(consentError()).toBe(consentRequired))
-      expect(consents()).toEqual([true, true, true])
+      expect(consents()).toEqual([true, true, true, true])
       expect(document.activeElement).toBe(agreeAll())
       await user.click(agreeTerms())
       expect(consentError()).toBeUndefined()
