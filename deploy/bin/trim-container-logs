@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# 아낌표 컨테이너(프록시, 서버, DB)의 실행 로그에서 12일이 지난 줄을 지운다(#600). 처리방침의 "접근 기록 14일"에 맞춘다.
+# 로그는 Docker json-file 드라이버의 파일이다(deploy/compose.yaml의 x-logging). json-file은 크기로만 나누고 날짜로 지우지 않는다.
+# akkimpyo-trim-logs.timer가 매일 부른다. 12일 + 하루 간격이라 줄은 최대 13일 남짓 남는다(14일까지 하루 여유).
+#
+# 파일을 줄이지 않는다. 지울 줄의 바이트를 같은 수의 공백으로 덮어쓴다. 이유:
+# - Docker는 지금 쓰는 파일을 연 채로 쓴다. 한 번 나눈(rotate) 뒤의 파일은 O_APPEND 없이 열어 자기 위치에 이어 쓴다
+#   (moby daemon/logger/loggerutils/logfile.go의 rotate, v29). 파일을 줄이면 다음 줄이 옛 위치에 써지고 앞은 NUL로 차서
+#   docker logs가 읽지 못한다. 새 파일로 바꿔 쓰면 그 사이에 온 줄을 잃는다.
+# - 크기와 남길 줄의 위치가 그대로라 Docker의 쓰기 위치와 크기 계산(10MB에서 나누기)이 어긋나지 않는다.
+#   docker logs는 JSON 사이의 공백을 건너뛴다(시험: deploy/tests/deploy-suite).
+# - 파일을 한 번 열고, 읽기와 쓰기를 모두 그 열린 파일(/proc/self/fd)로 한다. 그 사이 Docker가 파일을 나눠 이름이 바뀌어도
+#   읽은 그 파일의 그 바이트만 덮는다. Docker는 파일 끝에만 쓰고, 덮는 것은 이미 끝난 줄뿐이라 겹치지 않는다.
+# 디스크는 줄지 않는다. 한 컨테이너에 10MB × 5개를 넘지 않고, 덮인 파일은 Docker가 나눌 때 차례로 지운다.
+#
+#   trim-container-logs   akkimpyo 프로젝트의 모든 컨테이너(멈춘 것 포함). 인자는 없다
+# 정리하지 못하면 0이 아닌 코드로 끝나고 텔레그램으로 알린다(같은 폴더의 notify-telegram).
+set -euo pipefail
+# 바이트 단위로 센다(awk의 length).
+export LC_ALL=C
+
+KEEP_DAYS=12
+BIN_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+# 시험에서만 바꾼다(systemd 단위는 넘기지 않는다). 프로젝트 이름과 date -d가 읽는 지금 시각.
+PROJECT=${LOG_TRIM_PROJECT:-akkimpyo}
+NOW=${LOG_TRIM_NOW:-now}
+
+log() {
+  printf '%s\n' "$*" >&2
+}
+
+finish() {
+  local rc=$?
+  ((rc == 0)) && return
+  log "오류: 정리하지 못했다(종료 코드 $rc)"
+  printf '[아낌표 로그 정리] 컨테이너 실행 로그의 오래된 줄을 지우지 못했다. 종료 코드: %s. 처리방침의 보관 14일을 넘길 수 있다. journalctl -u akkimpyo-trim-logs 를 본다\n' "$rc" |
+    "$BIN_DIR/notify-telegram" || log '알림을 보내지 못했다'
+}
+
+# 열린 파일(fd)을 읽어 지울 구간을 "시작 길이"(바이트) 줄로 낸다. 줄 끝의 "time"(UTC, RFC 3339)이 기준보다 앞선 줄을 모은다.
+# 이어진 줄은 한 구간으로 묶고 마지막 줄바꿈은 남긴다. 시각이 없는 줄(이미 공백으로 덮은 줄, 쓰는 중인 줄)은 건너뛴다.
+ranges() {
+  awk -v cutoff="$2" '
+    BEGIN { off = 0; start = -1 }
+    {
+      len = length($0)
+      old = 0
+      if (match($0, /"time":"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][^"]*"}$/))
+        old = substr($0, RSTART + 8, 19) < cutoff
+      if (old) {
+        if (start < 0) start = off
+        end = off + len
+      } else if (start >= 0) {
+        print start, end - start
+        start = -1
+      }
+      off += len + 1
+    }
+    END { if (start >= 0) print start, end - start }
+  ' "/proc/self/fd/$1"
+}
+
+# 열린 파일(fd)의 start부터 length 바이트를 공백으로 덮는다. 파일 크기는 바뀌지 않는다.
+blank() {
+  head -c "$3" /dev/zero | tr '\0' ' ' |
+    dd of="/proc/self/fd/$1" bs=64K iflag=fullblock oflag=seek_bytes seek="$2" conv=notrunc status=none
+}
+
+# trim_file 파일 기준시각: 파일이 그 사이 사라졌으면(컨테이너를 지웠다, Docker가 나누며 지웠다) 건너뛴다.
+trim_file() {
+  local file=$1 fd list start length count=0 bytes=0
+  exec {fd}<"$file" || { [[ ! -e $file ]] && log "사라져서 건너뛴다: $file" && return; return 1; }
+  list=$(ranges "$fd" "$2")
+  while read -r start length; do
+    [[ -n $start ]] || continue
+    blank "$fd" "$start" "$length"
+    count=$((count + 1))
+    bytes=$((bytes + length))
+  done <<<"$list"
+  exec {fd}<&-
+  ((count == 0)) || log "$(basename -- "$file"): ${count}구간 ${bytes}바이트를 지웠다"
+}
+
+main() {
+  local cutoff id info type max path i ids
+  (($# == 0)) || { log "인자를 받지 않는다: $*"; return 2; }
+  ((EUID == 0)) || { log 'root로 실행한다'; return 1; }
+  cutoff=$(date -u -d "@$(($(date -d "$NOW" +%s) - KEEP_DAYS * 86400))" +%Y-%m-%dT%H:%M:%S)
+  log "기준: $cutoff(UTC)보다 앞선 줄을 지운다"
+  ids=$(docker ps --all --quiet --no-trunc --filter "label=com.docker.compose.project=$PROJECT")
+  for id in $ids; do
+    # 배포가 컨테이너를 바꾸는 중이면 그 사이 사라질 수 있다.
+    info=$(docker inspect --format '{{.HostConfig.LogConfig.Type}}|{{index .HostConfig.LogConfig.Config "max-file"}}|{{.LogPath}}' \
+      "$id" 2>/dev/null) || { log "사라져서 건너뛴다: $id"; continue; }
+    IFS='|' read -r type max path <<<"$info"
+    if [[ $type != json-file || -z $path ]]; then
+      log "json-file이 아니라 정리할 수 없다: $id($type)"
+      return 1
+    fi
+    if compgen -G "$path.*.gz" >/dev/null; then
+      log "압축된 로그는 덮을 수 없다: $path.*.gz(compress 옵션을 끈다)"
+      return 1
+    fi
+    # 파일은 path, path.1 … path.(max-file - 1)이다. 미리 목록을 만들지 않고 번호 차례로 본다. 도중에 Docker가 나누면
+    # 파일이 한 칸씩 뒤로 밀리므로, 앞에서부터 보면 이미 본 파일을 한 번 더 볼 뿐 보지 않은 파일을 건너뛰지 않는다.
+    [[ ${max:-1} =~ ^[0-9]+$ ]] || { log "max-file 값이 숫자가 아니다: $id($max)"; return 1; }
+    trim_file "$path" "$cutoff"
+    for ((i = 1; i < ${max:-1}; i++)); do
+      if [[ -e $path.$i ]]; then trim_file "$path.$i" "$cutoff"; fi
+    done
+  done
+}
+
+trap finish EXIT
+main "$@"

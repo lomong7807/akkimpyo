@@ -48,7 +48,17 @@
 - **읽기.** 백업과 같은 접속(DB 컨테이너 안 로컬 소켓, 같은 DB 사용자)을 쓰고 새 역할이나 비밀값을 만들지 않는다.
   세션은 `default_transaction_read_only=on`, `statement_timeout=30s`, `lock_timeout=10s`로 연다. 하는 일은 `SELECT count(*)` 하나와 컨테이너 안의 `df`다.
 
-## 3. 아직 없는 것
+## 3. 컨테이너 로그 정리 (`[아낌표 로그 정리]`, 확인)
+
+`akkimpyo-trim-logs.timer`가 매일 04:10에 세 컨테이너의 실행 로그에서 12일 지난 줄을 지운다(#600, [server-setup.md](server-setup.md) 6.1). 실패할 때만 알린다.
+
+| 알림 | 언제 | 할 일 |
+|---|---|---|
+| 컨테이너 실행 로그의 오래된 줄을 지우지 못했다. 종료 코드: … | 그날 정리가 실패했다. 다음 날 다시 돈다 | `journalctl -u akkimpyo-trim-logs -o cat`으로 이유를 본다. `json-file이 아니라`나 `압축된 로그`면 운영 compose의 `x-logging`이 바뀌었는지, `Read-only file system`이면 서비스의 `ReadWritePaths`가 Docker 데이터 폴더와 맞는지 본다. 고친 뒤 `sudo systemctl start akkimpyo-trim-logs.service`. 이틀 넘게 지우지 못하면 처리방침의 보관 14일을 넘길 수 있어 security에게도 알린다 |
+
+타이머가 꺼져 있으면 알림이 없다. 첫 배포 뒤 한 번 [server-setup.md](server-setup.md) 8절로 본다.
+
+## 4. 아직 없는 것
 
 | 감시 | 상태 | 영향 |
 |---|---|---|
