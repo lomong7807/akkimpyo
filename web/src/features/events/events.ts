@@ -46,6 +46,11 @@ export async function createEvent(ledgerId: string, event: EventRequest): Promis
   return body
 }
 
+/** 이벤트를 지운다(204). 거래는 남고 묶였던 거래는 자동으로 돌아간다(P-407). 이 장부에 없으면 404다. 실패하면 ApiError를 던진다. */
+export async function deleteEvent(ledgerId: string, eventId: string): Promise<void> {
+  await request<unknown>(ledgerPath(ledgerId, `events/${encodeURIComponent(eventId)}`), { method: 'DELETE' })
+}
+
 /** 약속(계약 3절)대로인 이벤트 하나. 총액과 일수는 빠져도 되지만 있으면 정수다(일수는 1 이상). */
 export function isEvent(value: unknown): value is LedgerEvent {
   const event = value as Partial<LedgerEvent> | null | undefined
