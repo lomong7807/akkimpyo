@@ -14,6 +14,7 @@ import app.accountbook.category.Category;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.Names;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerDates;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.CheckConstraints;
@@ -29,6 +30,7 @@ import app.accountbook.user.User;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -94,6 +96,8 @@ class SchemaValueMatchTest {
                         "category", "ck_category_name_length", "char_length(name)"),
                 arguments("Names.MAX_LENGTH", Names.MAX_LENGTH,
                         "account", "ck_account_name_length", "char_length(name)"),
+                arguments("EventService.NAME_MAX_LENGTH", EventService.NAME_MAX_LENGTH,
+                        "event", "ck_event_name_length", "char_length(name)"),
                 arguments("User.DISPLAY_NAME_MAX_LENGTH", User.DISPLAY_NAME_MAX_LENGTH,
                         "users", "ck_users_display_name_length", "char_length(display_name)"),
                 arguments("User.EMAIL_MAX_LENGTH", User.EMAIL_MAX_LENGTH,
@@ -121,6 +125,10 @@ class SchemaValueMatchTest {
 
         // 두 하한은 같은 규칙이다(P-202, P-206).
         assertThat(openingDateMin).as(mismatch).isEqualTo(occurredOnMin);
+        // 이벤트의 시작일도 같은 범위로 받는다(#611). DB는 시작 일시의 하한으로 둔다.
+        LocalDateTime startsAtMin = LocalDateTime.parse(
+                checks().comparedValue("event", "ck_event_starts_at_min", "starts_at", ">=").replace(' ', 'T'));
+        assertThat(startsAtMin).as(mismatch + " (ck_event_starts_at_min)").isEqualTo(occurredOnMin.atStartOfDay());
         // LedgerDates.MIN_DATE는 밖에 보이지 않는다. DB 하한은 받고 그 전날은 거부하는지 본다.
         assertThatCode(() -> requireInLedgerRange(occurredOnMin)).as(mismatch).doesNotThrowAnyException();
         assertThatThrownBy(() -> requireInLedgerRange(occurredOnMin.minusDays(1))).as(mismatch)

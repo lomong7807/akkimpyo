@@ -2,7 +2,7 @@ package app.accountbook.common;
 
 /**
  * 이름 규칙: P-214의 글자 규칙({@link UserText#name})으로 맞춘 1자 이상, 상한 이하(조합형으로 센 유니코드 글자 수).
- * 계좌는 50자, 카테고리와 표시 이름은 20자다. 입력란을 따로 주지 않으면 {@code name}이다.
+ * 계좌는 50자, 카테고리와 표시 이름은 20자, 이벤트는 30자다. 입력란을 따로 주지 않으면 {@code name}이다.
  */
 public final class Names {
 

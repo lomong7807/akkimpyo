@@ -34,17 +34,20 @@ class ModuleBoundaryTest {
     /**
      * ADR 004 결정 3: 모듈마다 참조해도 되는 다른 모듈. 방향을 더하거나 모듈을 추가할 때는 ADR을 먼저 고친다.
      */
-    static final Map<String, Set<String>> ALLOWED = Map.of(
-            "common", Set.of(),
-            "ledger", Set.of("common"),
-            "account", Set.of("common", "ledger"),
-            "category", Set.of("common", "ledger"),
-            "transaction", Set.of("common", "account", "category", "ledger"),
-            "user", Set.of("common", "ledger", "category"),
-            "auth", Set.of("common", "user"),
-            "stats", Set.of("common", "account", "category", "ledger", "transaction"),
-            "api", Set.of("common", "account", "auth", "category", "ledger", "stats", "transaction", "user"),
-            "demo", Set.of("common", "account", "category", "ledger", "transaction", "user"));
+    static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
+            Map.entry("common", Set.of()),
+            Map.entry("ledger", Set.of("common")),
+            Map.entry("account", Set.of("common", "ledger")),
+            Map.entry("category", Set.of("common", "ledger")),
+            Map.entry("transaction", Set.of("common", "account", "category", "ledger")),
+            // 2단계(ADR 010). transaction → event는 순환이라 금지다.
+            Map.entry("event", Set.of("common", "ledger", "transaction")),
+            Map.entry("user", Set.of("common", "ledger", "category")),
+            Map.entry("auth", Set.of("common", "user")),
+            Map.entry("stats", Set.of("common", "account", "category", "event", "ledger", "transaction")),
+            Map.entry("api", Set.of("common", "account", "auth", "category", "event", "ledger", "stats",
+                    "transaction", "user")),
+            Map.entry("demo", Set.of("common", "account", "category", "ledger", "transaction", "user")));
 
     @ArchTest
     static final ArchRule 최상위_패키지_사이에_순환_의존이_없다 =
