@@ -215,11 +215,16 @@ function forgetLedger(queryClient: QueryClient, ledgerId: string) {
 function LoginRedirect({ session }: { session: Session }) {
   const location = useLocation()
   useEffect(() => leaveAddress(session, location), [session, location])
-  const state = session.end === 'ended' ? { sessionEnded: true, draftKept: session.draftKept === true } : null
+  const state = session.end === 'ended' ? { sessionEnded: true, draftKept: session.draftKept === true } : withdrawnState(session)
   return <Navigate to="/login" replace state={state} />
 }
 
 /** 로그인한 뒤 돌아오도록 가려던 주소를 기억한다. 사용자가 로그아웃했으면 앞 사용자의 주소를 남기지 않는다. */
+/** 탈퇴를 신청해 로그아웃했으면 로그인 화면이 알릴 마지막 날(M-05) */
+function withdrawnState({ withdrawalLastDay }: Session) {
+  return withdrawalLastDay === undefined ? null : { withdrawalLastDay }
+}
+
 function leaveAddress({ end }: Session, location: Location) {
   if (end === 'logged-out') forgetReturnAddress()
   else rememberReturnAddress(location)

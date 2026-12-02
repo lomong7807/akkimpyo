@@ -9,6 +9,7 @@ import app.accountbook.category.CategoryCommand;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
 import app.accountbook.support.Fixtures;
+import app.accountbook.support.TableRows;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
 import app.accountbook.transaction.TransactionView;
 import app.accountbook.user.User;
@@ -19,8 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,7 +161,7 @@ class ForeignIdAccessTest {
         assertThat(normalized(denied, foreign)).as("없는 id와 같은 응답").isEqualTo(normalized(missed, missing));
         assertThat(endToEndHeaders(denied)).isEqualTo(endToEndHeaders(missed));
         assertThat(String.join("\n", denied.body(), denied.headers().toString())).doesNotContain(secretsOfB);
-        assertThat(snapshot()).as("DB가 그대로다").isEqualTo(before);
+        assertThat(TableRows.differences(before, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /** 요청 id와 보낸 id 글자를 자리 이름으로 바꾼 본문. 보낸 id를 되돌려 주는지는 B의 id와 없는 id가 같게 다룬다. */
@@ -183,13 +182,7 @@ class ForeignIdAccessTest {
 
     /** flyway 이력을 뺀 모든 테이블의 모든 행. */
     private Map<String, List<Map<String, Object>>> snapshot() {
-        List<String> tables = jdbc.queryForList("""
-                select table_name from information_schema.tables
-                 where table_schema = 'public' and table_type = 'BASE TABLE'
-                   and table_name <> 'flyway_schema_history'
-                """, String.class);
-        return tables.stream().collect(Collectors.toMap(Function.identity(),
-                table -> jdbc.queryForList("select * from \"" + table + "\" order by id")));
+        return TableRows.snapshot(jdbc);
     }
 
     /** 지출 본문. id가 null이면 고치기, version이 null이면 만들기 본문이다. */

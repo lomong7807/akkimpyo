@@ -1,0 +1,19 @@
+{
+  "enableArtifact": false,
+  "disableClaudeAiConnectors": true,
+  "disableBundledSkills": true,
+  "enableWorkflows": false,
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": false,
+    "claude-dashboard@claude-dashboard": false,
+    "mattpocock-skills@claude-plugins-official": false
+  },
+  "skillListingBudgetFraction": 0.001,
+  "claudeMdExcludes": [
+    "**/.claude/RULES.md",
+    "**/.claude/PRINCIPLES.md",
+    "**/.claude/rules/model-tier-policy.md",
+    "**/.claude/rules/planning-docs.md",
+    "**/.claude/rules/preferences.md"
+  ]
+}
