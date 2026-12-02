@@ -1,6 +1,7 @@
-import type { ReactNode, Ref, SubmitEvent } from 'react'
+import { useRef, type ReactNode, type Ref, type SubmitEvent } from 'react'
 import { keepFocusInField } from '../../components/keepFocusInField'
 import layout from '../../components/layout.module.css'
+import { useToastAbove } from '../../components/toastAbove'
 import styles from './Welcome.module.css'
 
 interface WelcomeStepProps {
@@ -17,8 +18,13 @@ interface WelcomeStepProps {
   children: ReactNode
 }
 
-/** 첫 실행 안내(C-02)의 한 장. 위에서부터 진행 표시, 제목, 내용이고 버튼은 맨 아래에 고정한다. */
+/**
+ * 첫 실행 안내(C-02)의 한 장. 위에서부터 진행 표시, 제목, 내용이고 버튼은 맨 아래에 고정한다.
+ * 휴대폰 배치에서 토스트(셋째 장의 "계좌를 만들었어요")는 고정한 영역 위에 놓인다(toastAbove).
+ */
 export default function WelcomeStep({ step, steps, title, heading, bottom, onSubmit, children }: WelcomeStepProps) {
+  const bottomArea = useRef<HTMLDivElement>(null)
+  useToastAbove(bottomArea)
   const parts = (
     <>
       <div className={`${layout.contentWidth} ${styles.content}`}>
@@ -31,7 +37,9 @@ export default function WelcomeStep({ step, steps, title, heading, bottom, onSub
         </h1>
         {children}
       </div>
-      <div className={`${layout.contentWidth} ${styles.bottom}`}>{bottom}</div>
+      <div ref={bottomArea} className={`${layout.contentWidth} ${styles.bottom}`}>
+        {bottom}
+      </div>
     </>
   )
 

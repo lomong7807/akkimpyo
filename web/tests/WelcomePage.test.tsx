@@ -1241,6 +1241,20 @@ describe('셋째 장: 사람 초대하기(소유자, C-02 (14)~(16), #714)', () 
     expect([undefined, before]).toContain(toast())
   })
 
+  it('토스트는 휴대폰 배치에서 맨 아래 고정 영역의 윗선 위 16px에 놓여 "나중에"를 덮지 않는다. 안내를 떠나면 제자리다(designer 결정 2026-12-02)', async () => {
+    // 맨 아래 고정 영역만 높이가 있다. 토스트의 자리(ToastProvider)는 이 값을 읽는다(Toast.test)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.className.includes('bottom') ? 124 : 0
+    })
+    const toastAbove = () => document.documentElement.style.getPropertyValue('--toast-above')
+    const opened = await openThird()
+    expect(toast()).toBe('현금 계좌를 만들었어요')
+    expect(toastAbove()).toBe('124px')
+    await opened.user.click(laterLink())
+    await home()
+    expect(toastAbove()).toBe('')
+  })
+
   it('셋째 장에서 뒤로 가면 안내를 다시 보이지 않고 /home으로 replace한다(계좌가 생겼다)', async () => {
     const opened = await openThird()
     await act(() => opened.router.navigate(-1))

@@ -49,7 +49,8 @@ export async function signUp(page: Page, user: TestUser) {
 
 /**
  * C-02 첫 실행 안내를 마친다. 첫 장 (6) "다음", 둘째 장 (8) 계좌 이름, (9) 종류(처음부터 은행), (10) 시작 잔액,
- * (12) "계좌 만들기". 기준일 (11)은 처음 값(기기의 오늘)을 둔다. 만들면 홈으로 가고 토스트 "계좌를 만들었어요"다.
+ * (12) "계좌 만들기". 기준일 (11)은 처음 값(기기의 오늘)을 둔다. 만들면 토스트 "계좌를 만들었어요"다.
+ * 가입한 사람은 첫 장부의 소유자라 셋째 장(사람 초대하기)으로 가고, (16) "나중에"로 홈에 간다(#714).
  */
 export async function createFirstBankAccount(page: Page, name: string, openingBalance: string) {
   await page.getByRole('button', { name: '다음', exact: true }).click()
@@ -64,6 +65,14 @@ export async function createFirstBankAccount(page: Page, name: string, openingBa
   await page.getByRole('button', { name: '계좌 만들기', exact: true }).click()
 
   await expect(toast(page, '계좌를 만들었어요')).toBeVisible()
+  await finishWelcomeLater(page)
+}
+
+/** C-02 셋째 장(소유자)에서 "나중에"를 눌러 홈으로 간다(C-02 (14)(16), #714) */
+export async function finishWelcomeLater(page: Page) {
+  await expect(page.getByRole('heading', { level: 1, name: '함께 쓸 사람을 초대해 보세요' })).toBeVisible()
+  await expect(page).toHaveURL('/welcome?step=3')
+  await page.getByRole('link', { name: '나중에', exact: true }).click()
   await expect(page).toHaveURL('/home')
 }
 
