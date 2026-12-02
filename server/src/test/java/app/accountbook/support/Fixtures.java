@@ -86,6 +86,17 @@ public class Fixtures {
     }
 
     /**
+     * 나가기·내보내기(2단계 S6) 없이 그 결과를 DB에 바로 만든다(#612, ADR 009 결정 3). 구성원 행이 있으면 지우고 지난 구성원
+     * 기록을 넣는다. 사유는 {@code LEFT}(나감)나 {@code REMOVED}(내보내짐)다.
+     */
+    public void endMembership(UUID ledgerId, User user, String reason) {
+        memberRepository.flush();
+        jdbc.update("delete from ledger_member where ledger_id = ? and user_id = ?", ledgerId, user.getId());
+        jdbc.update("insert into ledger_past_member (ledger_id, user_id, ended_at, reason) values (?, ?, now(), ?)",
+                ledgerId, user.getId(), reason);
+    }
+
+    /**
      * 거래 서비스를 거치지 않고 리포지토리로 지출 1건(라인 amount = -amount)을 저장한다.
      * 계좌·카테고리 삭제 제한처럼 "라인이 있다"는 상태만 필요한 테스트용이다.
      */

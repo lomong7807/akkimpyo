@@ -13,6 +13,8 @@ enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않다"),
     FORBIDDEN(HttpStatus.FORBIDDEN, "이 동작을 할 권한이 없다"),
     ORIGIN_NOT_ALLOWED(HttpStatus.FORBIDDEN, "다른 출처에서 왔거나 전용 헤더가 없는 요청이다"),
+    /** 장부의 지난 구성원이다(ADR 009 결정 3, #612). 응답에 장부의 값을 넣지 않는다. 삭제된 장부의 구성원은 #614가 더한다. */
+    NO_LONGER_MEMBER(HttpStatus.FORBIDDEN, "더 이상 이 장부의 구성원이 아니다"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "대상을 찾을 수 없다"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "이 경로에서 받지 않는 메서드다"),
     /** 낡은 version으로 고치려 했다. {@code current}가 있다. */

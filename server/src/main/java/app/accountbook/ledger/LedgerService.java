@@ -65,7 +65,8 @@ public class LedgerService {
      */
     @Transactional
     public LedgerSummary rename(UUID actorId, UUID ledgerId, String rawName) {
-        LedgerRole role = memberRepository.findRole(ledgerId, actorId).orElseThrow(NotLedgerMemberException::new);
+        LedgerRole role = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId).map(LedgerMember::getRole)
+                .orElseThrow(NotLedgerMemberException::new);
         if (role != LedgerRole.OWNER) {
             throw new NotLedgerOwnerException();
         }
