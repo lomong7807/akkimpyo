@@ -1,5 +1,5 @@
 [Unit]
-Description=아낌표 DB 백업 점검 (26시간 넘게 새 백업이 없으면 알림)
+Description=아낌표 DB 백업 점검 (26시간 넘게 새 백업이 없거나 메타데이터 차단 규칙이 없으면 알림)
 Wants=network-online.target
 After=network-online.target
 

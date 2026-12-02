@@ -115,10 +115,21 @@ git --version; ssh -V; flock --version; timeout --version | head -n 1
 openssl version; curl --version | head -n 1
 iptables --version; ip6tables --version                 # 메타데이터 차단(3절)
 TZ=Asia/Seoul date +%z                                  # +0900 (tzdata가 있다)
+cosign version 2>&1 | grep GitVersion                   # v3.1.6 (빌드 증명 확인, 아래)
 ```
 
 - 배포 스크립트에는 docker(compose 플러그인), git, openssh-client, util-linux(flock), coreutils(timeout), tzdata가 필요하다(`deploy/deploy.md`). 백업에는 docker, openssl, tzdata, util-linux, curl이 필요하다(`deploy/backup.md`). 메타데이터 차단(`deploy/bin/block-metadata`)에는 iptables가 필요하고, 컨테이너에 IPv6가 있으면 ip6tables도 쓴다. 없는 것은 `apt-get install <패키지>`로 넣는다. docker 패키지는 1.2의 이유로 올리지 않는다.
 - `Firewall Backend`가 `iptables`가 아니면(nftables) `DOCKER-USER` 체인이 없다(`deploy/backup.md`). 3절을 하지 않고 devops와 security에게 알린다.
+- 배포 명령에는 cosign도 필요하다(#477). 이미지에 붙은 빌드 증명이 main의 Image 워크플로가 그 커밋에서 만든 것인지 확인한다. 없으면 배포 명령이 `명령이 없다: cosign`으로 멈춘다. apt 패키지가 아니므로 릴리스 파일을 받아 체크섬을 맞춘 뒤 넣는다(판과 SHA-256은 이 문서에 고정한 값, 2026-12-02 릴리스의 `cosign_checksums.txt`와 대조).
+
+  ```
+  curl -fsSLo /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-arm64
+  echo 'bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334  /tmp/cosign' | sha256sum -c -   # /tmp/cosign: OK
+  install -m 755 /tmp/cosign /usr/local/bin/cosign && rm /tmp/cosign
+  ```
+
+  - `OK`가 아니면 넣지 않고 devops에게 알린다. 판을 올릴 때도 같은 방법으로 받고, 이 문서의 판과 SHA-256을 함께 바꾸는 PR을 먼저 낸다.
+  - 서버에 GitHub 토큰을 두지 않는다. 증명은 ghcr.io에 이미지와 함께 있고 서명은 공개 Sigstore로 확인한다. 배포 명령이 ghcr.io와 `tuf-repo-cdn.sigstore.dev`(Sigstore 신뢰 루트)에 닿아야 한다.
 
 ### 1.8 journal 보존 기간
 
@@ -253,6 +264,7 @@ journalctl -u akkimpyo-block-metadata -o cat
 - 한계(추정): 재부팅 때 Docker가 컨테이너를 다시 띄운 뒤에 이 단위가 돈다. 그 사이 몇 초는 막히지 않는다. Docker를 다시 시작할 때 `DOCKER-USER`를 비우는지는 미확인이다. 어느 쪽이든 `PartOf=docker.service`라 단위가 다시 돌아 규칙을 확인한다.
 - `netfilter-persistent save`로 저장하는 방법은 쓰지 않는다. Docker가 만든 규칙까지 같이 저장된다(추정).
 - 일부러 재부팅하지 않는다. 다음 재부팅 뒤 `/opt/akkimpyo/bin/block-metadata --check`로 규칙이 있는지 본다.
+- 규칙이 빠지면(방화벽을 다시 읽음, 단위 실패 등) 백업 점검(`akkimpyo-backup-check.timer`, 매시간)이 `block-metadata --check`로 보고 텔레그램으로 알린다(#477, 같은 문제는 6시간마다). 점검은 규칙을 넣지 않는다. 이 점검은 8절에서 백업 타이머를 켠 뒤부터 돈다.
 
 ### 3.4 막지 못하는 것과 owner가 볼 것
 
@@ -317,6 +329,16 @@ docker run --rm --network host --entrypoint python3 "$image" -c "$probe"   # 호
 - 브라우저나 텔레그램에서 받는 값은 `read -rs`로 붙여 넣는다. 화면에 나오지 않고 셸 기록에는 명령만 남는다. 값을 `echo 값`이나 `--password 값`처럼 명령줄에 쓰지 않는다.
 - 값을 채팅(봇 포함), 이슈, PR, 메모 앱, 텔레그램의 다른 대화에 붙이지 않는다. 맥에서 클립보드 기록 앱을 쓰면 그 기록에서 지운다.
 - 서버 접속 키는 GitHub에 두지 않는다(#54).
+- **서버 접속 키를 봇이 쓰지 못하게 한다(#477).** 봇은 owner의 맥에서 owner 사용자로 돈다. 접속 키를 암호구 없이 쓸 수 있고 서버의 sudo가 암호 없이 되면, 봇이 `ssh -t … sudo akkimpyo-deploy <버전>`에 `yes`를 넣어 배포를 일으킬 수 있다. 그때 막는 것은 미리 알림 뒤 10분 안의 `--cancel`뿐이다. 아래 셋 중 하나 이상을 owner가 고른다. 고른 것은 레포에 적지 않아도 된다.
+
+  | 방법 | 할 일(owner) | 확인 |
+  |---|---|---|
+  | 키 암호구 + 쓸 때마다 확인 | 키에 암호구를 둔다(`ssh-keygen -p -f <키 파일>`). agent에는 `ssh-add -c <키 파일>`로만 넣는다. `~/.ssh/config`에 `UseKeychain yes`나 `AddKeysToAgent yes`가 있으면 확인 없이 쓰이므로 지우거나 `AddKeysToAgent confirm`으로 바꾼다 | 새 터미널에서 서버에 접속할 때 확인 창이나 암호구를 묻는다. macOS에는 확인 창 프로그램(ssh-askpass)이 기본으로 없어 `-c`로 넣은 키가 거부될 수 있다(미확인). 그러면 다른 방법을 고른다 |
+  | 하드웨어 키 | 누를 때만 서명하는 보안 키로 키를 만든다(`ssh-keygen -t ed25519-sk`). 공개키를 서버 `~/.ssh/authorized_keys`에 넣고 옛 키 줄을 지운다 | 접속할 때 키를 눌러야 한다. macOS 기본 ssh가 `-sk` 키를 지원하는지는 미확인이다 |
+  | 서버 sudo에 암호 | 서버 사용자에 암호를 둔다(`sudo passwd <사용자>`). `/etc/sudoers.d/`에서 그 사용자의 `NOPASSWD` 줄을 `visudo -f <파일>`로 지운다(Oracle 이미지는 클라우드 초기화가 넣은 파일에 있다, 추정) | 다른 접속을 하나 열어 둔 채 새 접속에서 `sudo -k; sudo true`가 암호를 묻는지 본다. 막히면 열어 둔 접속에서 되돌린다 |
+
+  - sudo 암호는 터미널마다 따로 묻는다(Ubuntu 기본, 추정). owner가 한 번 입력해도 봇이 새로 연 접속에서는 다시 묻는다.
+  - 서버 접속 키를 바꾸는 절차는 [secrets.md](secrets.md) 3절 '서버 접속 키'다. 봇은 서버에 접속하지 않으므로 이 설정은 owner만 할 수 있다.
 
 먼저 폴더를 만든다.
 
@@ -522,7 +544,7 @@ sudo akkimpyo-deploy                               # 인자 없이: 지금 도�
 
 - 배포 서비스(`akkimpyo-deploy.service`)에는 `[Install]`이 없어 켜 두지 않는다. 배포 명령이 owner의 `yes`를 받은 뒤에만 시작한다.
 - 배포 키와 GitHub 호스트 키는 첫 배포 명령이 main을 받을 때 처음 쓴다(7.1). 실패하면 `main 를 받아 오지 못했다. 배포 키(…)와 GitHub 호스트 키, 네트워크를 본다`가 나온다. ssh가 `Permission denied`면 4.2의 공개키가 GitHub에 없거나 다른 레포에 들어간 것이다(추정).
-- 그 밖에 날 만한 실패 문구: `… 이 root 소유, 권한 700이 아니다`, `명령이 없다: …`, `시간대 자료(tzdata)가 없다`.
+- 그 밖에 날 만한 실패 문구: `… 이 root 소유, 권한 700이 아니다`, `명령이 없다: …`(버전을 주면 `명령이 없다: cosign`도, 1.7), `시간대 자료(tzdata)가 없다`.
 - 서비스의 격리 설정(`ProtectSystem=strict`, `ProtectHome=yes`) 아래의 docker는 첫 배포(7.2)에서 처음 쓴다.
 - 배포 스크립트는 같은 폴더의 `notify-telegram`과 `/opt/akkimpyo/bin/backup`을 부른다. 그래서 6.2를 먼저 한다.
 
@@ -543,7 +565,8 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 | `/etc/akkimpyo/docker`(비공개 패키지일 때) | root 700. 안의 `config.json`은 600(추정) |
 | `/opt/akkimpyo/deploy/compose.yaml`, `Caddyfile`, `env.allowlist`, `github-known-hosts` | root 644 |
 | `/opt/akkimpyo/deploy/db-init.sh` | root 755 |
-| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `notify-telegram` | root 755 |
+| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `block-metadata`, `notify-telegram` | root 755 |
+| `/usr/local/bin/cosign` | root 755 |
 | `/opt/akkimpyo/bin/backup-lib.sh` | root 644 |
 
 - compose 검사는 필수 변수(`${이름:?}`)가 모두 있는지만 본다. `--quiet`라 값을 내지 않는다(추정). 이미지 자리의 `x`는 검사용이고 아무것도 띄우지 않는다.
@@ -553,13 +576,14 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 ### 7.1 첫 배포 명령
 
 - 배포할 버전은 main에 머지돼 Image 워크플로가 성공한 커밋이다. 고르는 법은 [deploy.md](deploy.md) 2절이다. devops가 후보(커밋, PR, digest, 마이그레이션)를 정리할 수 있지만 고르고 실행하는 것은 owner다.
+- **첫 배포 커밋은 #477을 고친 PR의 머지 커밋이나 그 뒤의 main 커밋이다.** 그 앞의 이미지(예: `2bd3d68`)에는 빌드 증명이 없어 배포 명령이 받지 않는다(예외 플래그는 없다). 그 커밋의 Image 실행에서 `Attest server`·`Attest web`이 성공했는지도 본다. 문서만 바꾼 커밋은 이미지를 만들지 않으므로, 머지 뒤 이미지를 만든 첫 main 커밋을 고른다.
 - 실행하기 전에 1~6절이 끝났는지 본다. 특히 2.3(이름이 서버를 가리킨다), 3.3(메타데이터 차단), 6.2(알림 시험이 왔다), 6.3(상태가 나온다), 5.4(가입 허용 목록)다.
 
   ```
   sudo akkimpyo-deploy <main 커밋 SHA>
   ```
 
-- 명령은 그 커밋이 main에 있는지, 두 이미지의 커밋 표시가 그 커밋인지 본 뒤 커밋, PR 번호, 서버·웹 digest(`없음(첫 배포) → sha256:…`), `SW_DISABLE`, 마이그레이션(`첫 배포라 모두 적용된다: …`), `ROLLBACK_SAFE`를 보인다. digest를 Image 실행 요약과 대조한 뒤 `yes`를 입력한다.
+- 명령은 그 커밋이 main에 있는지, 두 이미지의 커밋 표시가 그 커밋인지, 두 이미지의 빌드 증명이 main의 Image 워크플로와 그 커밋의 것인지 본 뒤 커밋, PR 번호, 서버·웹 digest(`없음(첫 배포) → sha256:…`), `SW_DISABLE`, 마이그레이션(`첫 배포라 모두 적용된다: …`), `ROLLBACK_SAFE`를 보인다. digest를 Image 실행 요약과 대조한 뒤 `yes`를 입력한다.
 - 첫 배포에는 되돌아갈 이전 이미지가 없다. 상태 확인이 실패하면 `ROLLBACK_SAFE`와 상관없이 멈춘다.
 
 ### 7.2 `yes` 뒤에 일어나는 일
@@ -769,3 +793,5 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 - 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅과 Docker 다시 시작 뒤 `akkimpyo-block-metadata.service`가 규칙을 다시 넣는지(3.3), IPv6 체인과 규칙, grafana·prometheus가 메타데이터를 쓰는지(3.4), 접근 로그가 14일 안에 지워지는지(8절), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지
 - 아이폰 실기기에서 경고 없이 열리는지, 운영 VM의 로그인 해시 시간
 - `docker compose config --quiet`가 값을 전혀 내지 않는지(6.4), 텔레그램 `getUpdates` 응답의 모양(4.4)
+- 빌드 증명(#477): main의 Image 실행이 증명을 ghcr.io에 올리는지, 서버의 cosign이 그 증명을 받아들이는지(7.1의 첫 배포 명령), 서버에서 `tuf-repo-cdn.sigstore.dev`에 닿는지(1.7). 백업 점검 단위의 격리(`ProtectSystem=strict`) 아래에서 `block-metadata --check`가 도는지(3.3. 알림이 오는데 셸에서 `sudo /opt/akkimpyo/bin/block-metadata --check`는 통과하면 격리 때문이다. devops에게 알린다)
+- 서버 접속 키 보호(4.1): macOS에서 `ssh-add -c`의 확인 창, 기본 ssh의 `-sk` 키 지원, Oracle 이미지의 sudo 설정 파일 이름
