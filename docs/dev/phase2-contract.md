@@ -1,0 +1,236 @@
+# 2단계 계약: 장부 공유·초대, 보기 전용 권한, 이벤트
+
+- 상태: 제안됨 (2026-12-02). 결정은 ADR 009(공유와 권한), ADR 010(이벤트)이 갖고, 이 문서는 서버와 화면 사이의 계약과 구현 단위를 적는다
+- 결정한 사람: architect. 검토: security, dba(검토 요청은 architect가 보낸다)
+- 기준: 경로와 필드의 최종 기준은 구현이 생긴 뒤 `server/openapi.json`(ADR 003)이다. 그 전에는 이 문서가 기준이다
+- 이 문서 밖(다음 계약 문서에서 정한다): 열람 링크(P-311, F-822~F-830), 내 전체 지출(P-314), 회비 현황(P-312), 결제한 사람별 합계(P-315), 이벤트 반복 규칙(P-411, 3단계), 반복 거래(3단계)
+
+## 1. 공통
+
+ADR 002를 따른다.
+
+- 필드는 camelCase, 목록은 `{ "items": [...] }`, 날짜는 `YYYY-MM-DD`, 사용자가 고른 시각은 `HH:mm`, 서버가 기록한 시각은 UTC ISO 8601, 없는 값은 `null`.
+- 오류는 problem+json과 `code`다.
+- id는 서버가 만든다(계좌·카테고리와 같다).
+- 검사 순서는 인증 401 → 구성원 404 → 권한 403 → 입력 검증 400 → 상태 409다.
+
+## 2. 장부 밖 경로
+
+| 메서드와 경로 | 누가 | 요청 | 응답 |
+|---|---|---|---|
+| `GET /api/v1/ledgers` | 로그인 | 쿼리 `deleted`(기본 `false`) | `{items: [Ledger]}`. `deleted=true`면 내가 소유한 삭제된 장부만 |
+| `POST /api/v1/ledgers` | 로그인 | `{name}` (앞뒤 공백을 뗀 1~30자, 겹쳐도 됨) | `201 Ledger`(기본 카테고리와 미분류가 들어 있다) |
+| `POST /api/v1/invites/lookup` | 토큰은 로그인 없이, 코드는 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 InvitePreview`. 없으면 `404`, 막혔으면 `429` |
+| `POST /api/v1/invites/accept` | 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 {ledgerId, role, alreadyMember}` |
+
+- `Ledger`: `{id, name, role, memberCount, deletedAt, purgeAt}`. 살아 있는 장부는 `deletedAt`과 `purgeAt`이 `null`.
+- `InvitePreview`: `{status, ledgerId, ledgerName, inviterDisplayName, role}`.
+  - `status`가 `USABLE`일 때만 `ledgerName`, `inviterDisplayName`, `role`이 있다. `ALREADY_MEMBER`일 때만 `ledgerId`가 있다. 나머지는 `null`.
+  - 초대한 사람은 id 없이 표시 이름만 준다. 로그인 없이 열리는 응답이라 ADR 002의 사람 값 모양(`{id, displayName}`)을 쓰지 않는다.
+  - `status` 값은 `USABLE`, `ALREADY_MEMBER`, `UNUSABLE`, `CANCELED`, `EXPIRED`, `FULL`이다. 판정 순서는 ADR 009 결정 7이다.
+- `GET /api/v1/me`의 `ledgers[].role`에 `VIEWER`가 더해진다. 삭제된 장부는 `ledgers`에 없다.
+- 초대 링크는 `(서비스 주소)/invite#<토큰>`이다. 토큰과 코드는 경로나 쿼리에 넣지 않는다(ADR 009 결정 7).
+
+## 3. 장부 경로
+
+`/api/v1/ledgers/{ledgerId}` 아래다. "장부 자신"은 이 경로 그대로다.
+
+| 메서드와 경로 | 권한 | 요청 | 응답 |
+|---|---|---|---|
+| `PUT` (장부 자신) | 소유자만 | `{name}` | `200 Ledger` |
+| `DELETE` (장부 자신) | 소유자만 | 없음 | `204`. 마지막 장부면 `409 LAST_LEDGER` |
+| `POST /restore` | 소유자만, 삭제된 장부 | 없음 | `200 Ledger`. 삭제된 장부가 아니면 `409 INVALID_STATE` |
+| `POST /leave` | 구성원 전체 | 없음 | `204`. 소유자면 `409 OWNER_MUST_TRANSFER`, 마지막 장부면 `409 LAST_LEDGER` |
+| `POST /transfer-ownership` | 소유자만 | `{userId}` | `204`. 받는 사람이 `MEMBER`가 아니면 `409 INVALID_STATE` |
+| `GET /members` | 구성원 전체 | | `{items: [Member]}` |
+| `PUT /members/{userId}/role` | 소유자만 | `{role}`(`MEMBER` 또는 `VIEWER`) | `200 Member`. 대상이 소유자이거나 자신이면 `409 INVALID_STATE` |
+| `DELETE /members/{userId}` | 소유자만 | | `204`. 대상이 자신이면 `409 INVALID_STATE` |
+| `GET /invites` | 소유자만 | | `{items: [Invite]}`. 쓸 수 있는 초대만, 만료가 가까운 순 |
+| `POST /invites` | 소유자만 | `{role, expiresInDays}`(`MEMBER`·`VIEWER`, 1·7·30) | `201 Invite`. 정원이 찼으면 `409 MEMBER_LIMIT_REACHED` |
+| `POST /invites/{inviteId}/cancel` | 소유자만 | 없음 | `204`. 이미 쓸 수 없으면 `409 INVALID_STATE` |
+| `GET /events` | 구성원 전체 | | `{items: [Event]}`. 전부(쪽 없음), 시작이 늦은 순 |
+| `POST /events` | 편집 이상 | `EventRequest` | `201 Event`. 겹치면 `400 VALIDATION_FAILED`(`fieldErrors[].code`=`OVERLAP`, `field`=`startDate`) |
+| `GET /events/{eventId}` | 구성원 전체 | | `EventDetail` |
+| `PUT /events/{eventId}` | 편집 이상 | `EventRequest` | `200 Event` |
+| `DELETE /events/{eventId}` | 편집 이상 | | `204` |
+| `GET /events/{eventId}/transactions` | 구성원 전체 | 쿼리 `membership`(`BOUND` 기본, `EXCLUDED`), `limit`, `cursor` | `{items: [Transaction], nextCursor}`(F-407) |
+| `GET /events/{eventId}/candidates` | 구성원 전체 | `limit`, `cursor` | `{items: [Transaction], nextCursor}`. 이 이벤트 소속이 아닌 지출, 기간 앞뒤 7일(F-408) |
+| `PUT /transactions/{transactionId}/event` | 편집 이상 | `{version, eventMode, eventId}`(`eventId`는 `INCLUDED`일 때만) | `200 Transaction`. 낡은 version이면 `409 STALE_VERSION` |
+
+### 값 모양
+
+- `Member`: `{id, displayName, role, email, joinedAt}`. `id`는 사용자 id. `email`은 요청한 사람이 소유자일 때만 값이 있고 아니면 `null`(F-809).
+- `Invite`: `{id, role, token, code, expiresAt, createdAt, joinedCount}`.
+- `EventRequest`: `{name, startDate, startTime, endDate, endTime, excludeRecurring}`. 이름은 1~30자, 넷(`startDate`, `startTime`, `endDate`, `endTime`)은 필수, 종료가 시작보다 뒤(P-402). `excludeRecurring`을 빼면 `true`.
+- `Event`: `{id, name, startDate, startTime, endDate, endTime, excludeRecurring, totalAmount, createdAt, updatedAt}`.
+- `EventDetail`: `Event`에 `{days, dailyAverage, outOfPeriodCount, categories: [{categoryId, amount}]}`를 더한 것.
+- `Transaction`(지금의 `TransactionResponse`)에 더한다: `eventMode`(`AUTO`·`INCLUDED`·`EXCLUDED`), `event`(`{id, name}` 또는 `null`, 지금 소속된 이벤트).
+- `TransactionRequest`에 더한다: `paidBy`(사용자 id, 없어도 됨). 없으면 입력한 사람이고, 이체는 값이 없다. 지금 그 장부의 구성원이 아니면 `400`(`fieldErrors[].code`=`NOT_ALLOWED`)(P-313).
+- 통계 경로 넷(`stats/categories`, `daily`, `monthly`, `yearly`)에 쿼리 `excludeEvents`(기본 `false`)를 더한다.
+
+### 만들지 않는 것
+
+- 여러 거래를 한 번에 이벤트에 넣는 경로는 만들지 않는다. 화면이 `PUT .../event`를 거래마다 부른다. 중간에 실패하면 일부만 들어간 채로 남고, 이것은 받아들인다.
+- 복제(F-412)는 서버 경로가 없다. 화면이 값을 채워 `POST /events`를 부른다.
+- 이벤트가 겹칠 때 겹치는 이벤트의 이름과 기간(F-404)은 화면이 이벤트 목록을 다시 읽어 찾는다(목록이 작고 쪽이 없다). 오류 응답에 새 확장 필드를 더하지 않는다.
+
+## 4. 권한 표
+
+서버 테스트가 장부 경로의 모든 핸들러를 모아 이 표와 견준다(ADR 009 결정 2). 표에 없는 경로가 생기면 테스트가 실패한다. 권한 단계는 구성원 전체(세 역할), 편집 이상(`OWNER`, `MEMBER`), 소유자만(`OWNER`)이다. 경로는 `/api/v1/ledgers/{ledgerId}` 아래다.
+
+### 4.1 새 경로
+
+3절의 표와 같다. 기본 규칙과 다른 것만 비고에 적는다.
+
+| 메서드 | 경로 | 권한 단계 | 비고 |
+|---|---|---|---|
+| `PUT` | (장부 자신) | 소유자만 | |
+| `DELETE` | (장부 자신) | 소유자만 | |
+| `POST` | `/restore` | 소유자만 | 삭제된 장부에서도 통과한다(표시 필요) |
+| `POST` | `/leave` | 구성원 전체 | `GET`이 아닌데 구성원 전체(표시 필요) |
+| `POST` | `/transfer-ownership` | 소유자만 | |
+| `GET` | `/members` | 구성원 전체 | |
+| `PUT` | `/members/{userId}/role` | 소유자만 | |
+| `DELETE` | `/members/{userId}` | 소유자만 | |
+| `GET` | `/invites` | 소유자만 | `GET`인데 소유자만(표시 필요) |
+| `POST` | `/invites` | 소유자만 | |
+| `POST` | `/invites/{inviteId}/cancel` | 소유자만 | |
+| `GET` | `/events` | 구성원 전체 | |
+| `POST` | `/events` | 편집 이상 | |
+| `GET` | `/events/{eventId}` | 구성원 전체 | |
+| `PUT` | `/events/{eventId}` | 편집 이상 | |
+| `DELETE` | `/events/{eventId}` | 편집 이상 | |
+| `GET` | `/events/{eventId}/transactions` | 구성원 전체 | |
+| `GET` | `/events/{eventId}/candidates` | 구성원 전체 | |
+| `PUT` | `/transactions/{transactionId}/event` | 편집 이상 | |
+
+### 4.2 지금 있는 경로
+
+`server/openapi.json`(main `9fb70ce`)에서 뽑았고 기본 규칙(`GET`은 구성원 전체, 그 밖은 편집 이상)으로 채웠다. `/api/v1/auth/...`와 `/api/v1/me...`는 장부 경로가 아니라 이 표에 없다.
+
+| 메서드 | 경로 | 권한 단계 | 비고 |
+|---|---|---|---|
+| `GET` | `/accounts` | 구성원 전체 | |
+| `POST` | `/accounts` | 편집 이상 | |
+| `PUT` | `/accounts/{accountId}` | 편집 이상 | |
+| `DELETE` | `/accounts/{accountId}` | 편집 이상 | |
+| `PUT` | `/accounts/{accountId}/visibility` | 편집 이상 | 계좌 숨기기. 장부 전체의 설정이라 편집 이상으로 둔다(기본 규칙) |
+| `GET` | `/categories` | 구성원 전체 | |
+| `POST` | `/categories` | 편집 이상 | |
+| `PUT` | `/categories/{categoryId}` | 편집 이상 | |
+| `DELETE` | `/categories/{categoryId}` | 편집 이상 | |
+| `GET` | `/categories/{categoryId}/deletion-impact` | 구성원 전체 | 읽기만 한다 |
+| `GET` | `/category-suggestions` | 구성원 전체 | |
+| `GET` | `/exports` | 구성원 전체 | 내보내기는 보기 전용도 한다(P-301) |
+| `GET` | `/stats/categories` | 구성원 전체 | |
+| `GET` | `/stats/daily` | 구성원 전체 | |
+| `GET` | `/stats/monthly` | 구성원 전체 | |
+| `GET` | `/stats/yearly` | 구성원 전체 | |
+| `GET` | `/transactions` | 구성원 전체 | |
+| `POST` | `/transactions` | 편집 이상 | |
+| `GET` | `/transactions/duplicates` | 구성원 전체 | |
+| `GET` | `/transactions/search` | 구성원 전체 | |
+| `GET` | `/transactions/trash` | 구성원 전체 | |
+| `GET` | `/transactions/{transactionId}` | 구성원 전체 | |
+| `PUT` | `/transactions/{transactionId}` | 편집 이상 | |
+| `DELETE` | `/transactions/{transactionId}` | 편집 이상 | |
+| `POST` | `/transactions/{transactionId}/cancel` | 편집 이상 | |
+| `GET` | `/transactions/{transactionId}/history` | 구성원 전체 | |
+| `POST` | `/transactions/{transactionId}/purge` | 편집 이상 | 휴지통에서 완전 삭제(F-231) |
+| `POST` | `/transactions/{transactionId}/restore` | 편집 이상 | |
+| `POST` | `/transactions/{transactionId}/uncancel` | 편집 이상 | |
+
+- 읽기만 하는데 `GET`이 아닌 경로는 없었다. "확인 필요"로 적을 줄이 없다.
+- `GET`인데 쓰는 경로도 없었다(`GET /exports`는 파일만 만든다).
+
+## 5. 새 오류 코드
+
+ADR 002 5절의 표에 더한다.
+
+| 상태 | code | 뜻 |
+|---|---|---|
+| 403 | `NO_LONGER_MEMBER` | ADR 002에 이미 있다. 삭제된 장부의 구성원도 이것을 받는다 |
+| 409 | `LAST_LEDGER` | 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다 |
+| 409 | `OWNER_MUST_TRANSFER` | 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다 |
+| 409 | `MEMBER_LIMIT_REACHED` | 구성원이 20명이라 초대를 만들거나 참여할 수 없다 |
+| 409 | `INVITE_EXPIRED` | 참여하려는 초대가 만료됐다 |
+| 409 | `INVITE_CANCELED` | 참여하려는 초대가 취소됐다 |
+| 409 | `INVITE_UNUSABLE` | 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예) |
+
+- `fieldErrors[].code`에 `OVERLAP`(이벤트 기간이 다른 이벤트와 겹친다)을 더한다.
+- 코드가 붙은 4xx는 다시 보내지 않는다(ADR 006). 보기 전용으로 바뀌었거나 내보내진 사람이 오프라인에서 쌓은 입력은 "보낼 수 없음"이 된다(P-310).
+- `lookup`의 상태는 응답 본문의 `status`로 알리고 오류 코드를 쓰지 않는다. `accept`는 쓸 수 없는 초대에 위 `INVITE_*`와 `MEMBER_LIMIT_REACHED`를 준다.
+
+## 6. 데이터 모델과 마이그레이션 순서
+
+V 번호는 적지 않는다(PR을 올릴 때 main의 다음 번호를 쓴다). 열 타입과 제약 이름은 지금 마이그레이션의 방식(`text`와 CHECK, `ck_`·`ux_`·`ix_` 이름)을 따른다. 아래는 큰 틀이고 세부는 dba 검토로 정한다.
+
+| 순서 | 바꾸는 것 | 내용 | 앞 버전 앱과 |
+|---|---|---|---|
+| 1 | `ledger_member` | `role` CHECK(`ck_ledger_member_role_values`)에 `VIEWER` 더하기. 부분 고유 인덱스 `(ledger_id) WHERE role = 'OWNER'` | 맞는다(앞 버전은 `VIEWER`를 쓰지 않는다) |
+| 2 | `ledger_past_member`(새 표) | `ledger_id`, `user_id`, `ended_at`, `reason`(`LEFT`·`REMOVED`). 기본 키 `(ledger_id, user_id)`, 인덱스 `(user_id)` | 맞는다 |
+| 3 | `ledger` | `deleted_at timestamptz NULL` | 맞는다 |
+| 4 | `ledger_invite`(새 표) | `id`, `ledger_id`, `role`(`MEMBER`·`VIEWER`), `token`(고유), `code`(고유), `created_by`, `created_at`, `expires_at`, `ended_at`, `end_reason`(`CANCELED`·`OWNERSHIP_TRANSFERRED`·`LEDGER_DELETED`), `suspended_at`, `joined_count`. 인덱스 `(ledger_id)` | 맞는다 |
+| 5 | 초대 실패 횟수(새 표) | 계정별·IP별 실패 횟수와 막힌 시각. 모양은 구현 이슈에서 | 맞는다 |
+| 6 | `security_audit_event` | `kind`·`outcome` CHECK에 초대 실패와 막힘 더하기 | 맞는다 |
+| 7 | `event`(새 표) | `id`, `ledger_id`, `name`(1~30자), `starts_at`·`ends_at`(시간대 없는 일시, 분 단위, 종료가 뒤), `exclude_recurring`(기본 참), `created_at`, `updated_at`. 인덱스 `(ledger_id, starts_at)` | 맞는다 |
+| 8 | `transaction` | `event_mode text NOT NULL DEFAULT 'AUTO'`(CHECK 세 값), `manual_event_id uuid NULL`(`event` 참조). CHECK: `INCLUDED`일 때만 `manual_event_id`가 있다. 부분 인덱스 `(manual_event_id) WHERE manual_event_id IS NOT NULL` | 맞는다(기본값이 있어 앞 버전의 INSERT가 통과한다) |
+| 9 | `change_log` | action CHECK(`ck_change_log_action_values`)에 이벤트 소속 바꾸기(`EVENT_CHANGE`) 더하기 | 맞는다 |
+
+- 지우는 순서: `LedgerPurge`에 초대, 지난 구성원 기록, 이벤트(거래 다음)를 더한다. 사용자 영구 삭제(#506의 흐름)에 그 사람의 지난 구성원 기록과 그 사람이 만든 초대 행 지우기를 더한다(외래 키가 막지 않게).
+- 보관: 지난 구성원 기록과 끝난 초대 행은 장부 영구 삭제나 그 사람의 탈퇴 확정 때까지 남는다(정리 작업 없음). 이벤트는 바로 지운다.
+- `change_log`에 action을 더한 판에서 그 값이 저장된 뒤 이미지만 앞 판으로 내리면 앞 판의 서버가 그 거래의 이력을 읽지 못한다(ADR 007 결정 6). 9번을 싣는 배포를 되돌릴 때 먼저 본다.
+- dba에게 묻는 것: 인터셉터의 문장(구성원 행과 `deleted_at`을 한 번에)과 PR #589의 관계, 지금 이벤트를 붙이는 문장의 계획, #113의 장부 단위 인덱스 판단에 새 표를 넣을지, 겹침 배제 제약(열린 질문 4).
+
+## 7. 열린 질문
+
+1. **코드별 실패 제한**(P-304 "한 코드에서 실패가 10회 쌓이면 그 코드를 폐기한다"): 코드만으로 초대를 찾는 구조에서는 틀린 추측이 어느 코드에도 속하지 않아 셀 수 없다. 이 문서는 계정별·IP별 제한만 넣었다. security의 의견을 받고, 기획 문구를 고쳐야 하면 owner 결정으로 올린다.
+2. **초대 링크 모양** `/invite#<토큰>`: 화면설계서 L-06의 예시(`/invite/7Hq2xLm9`)와 다르다. designer·frontend가 문서를 고친다.
+3. **초대 토큰·코드의 평문 저장**: L-07의 다시 복사 때문에 골랐다. security의 의견을 받는다.
+4. **이벤트 겹침을 DB 제약으로도 막을지**(`btree_gist`): dba의 의견을 받는다.
+5. **IP별 초대 실패 제한의 횟수와 시간**: 제안 1시간 30회, 1시간 막음. security가 정한다.
+
+## 8. 구현 단위
+
+planner가 이슈로 나눈다. 서버 단위마다 마이그레이션은 많아야 하나다. 두 갈래(S와 E)는 서로 기다리지 않는다. 같은 표(`transaction`)를 고치는 E2와 S10은 마이그레이션이 E2에만 있어 번호가 부딪치지 않는다.
+
+### 8.1 공유·권한(서버)
+
+| 번호 | 이름 | 하는 일 | 앞 | 모듈 | 검토 |
+|---|---|---|---|---|---|
+| S1 | 보기 전용 역할과 권한 검사 (#11) | 6절 1번, `LedgerRole.VIEWER`, 인터셉터가 역할을 읽어 기본 규칙과 표시로 판정, 권한 표와 견주는 테스트 | 없음 | ledger, api | security, dba |
+| S2 | 장부 만들기·목록·이름 바꾸기 | `LedgerContentSeed`, 가입을 이것으로 바꾸기, `GET`·`POST /api/v1/ledgers`, `PUT` 장부 | 없음 | ledger, category, user, api | architect |
+| S3 | 지난 구성원 기록과 `NO_LONGER_MEMBER` | 6절 2번, 인터셉터 판정(ADR 009 결정 3), 영구 삭제 순서에 더하기 | S1 | ledger, api | security, dba |
+| S4 | 구성원 목록과 권한 바꾸기 | `GET /members`, `PUT /members/{userId}/role`, 장부 행 잠금 | S1 | ledger, api | security |
+| S5 | 장부 삭제·복구·영구 삭제 | 6절 3번, 삭제·복구 경로, 장부를 넘나드는 조회 전부에 `deleted_at IS NULL`(목록을 PR에 적는다), 매일 도는 영구 삭제 작업, 구성원의 자동 장부 만들기(F-831), `LAST_LEDGER`, 탈퇴 판정 고치기 | S2, S3 | ledger, user, api | security, dba, devops(#140) |
+| S6 | 나가기·내보내기·소유권 넘기기 | `leave`, `DELETE /members/{userId}`, `transfer-ownership`, 지난 구성원 기록 쓰기, F-831, `OWNER_MUST_TRANSFER` | S2, S3, S4 | ledger, api | security |
+| S7 | 초대 만들기·목록·취소 | 6절 4번, 토큰·코드 만들기, 소유자 쪽 경로 셋, 정원 확인, 소유권 이전·장부 삭제 때 끝내기 | S1, S4 | ledger, api | security, dba |
+| S8 | 초대 보기·참여와 추측 방어 | `lookup`, `accept`, 6절 5·6번, 계정별·IP별 제한, 감사 기록, 로그인 없는 경로 열기 | S7 | ledger, auth, api | security, dba |
+| S9 | 탈퇴와 맞추기 | 유예 때 초대 멈춤·재개(P-110), 확정 때 초대·지난 구성원 기록 지우기, 지난 장부의 사람 값 비우기(#109) | S3, S7 | user, ledger, transaction | security, dba |
+| S10 | 결제한 사람 고르기 | `TransactionRequest.paidBy`와 구성원 검증(P-313) | S4 | transaction, api | architect |
+
+### 8.2 이벤트(서버)
+
+| 번호 | 이름 | 하는 일 | 앞 | 모듈 | 검토 |
+|---|---|---|---|---|---|
+| E1 | 이벤트 모듈과 기본 경로 | ADR 004대로 모듈과 ArchUnit 규칙, 6절 7번, 목록·만들기·고치기·지우기, 겹침 확인, `OVERLAP`, 영구 삭제 순서 | 없음(S1이 먼저 머지되면 권한 표에 줄을 더한다) | event, api | architect, dba |
+| E2 | 거래의 이벤트 소속 | 6절 8·9번, `PUT .../transactions/{id}/event`, version과 변경 이력, 거래 응답의 `eventMode`·`event`, 종류를 고칠 때 `AUTO`로 돌리기, 이벤트를 지울 때 직접 넣은 거래 풀기 | E1 | event, transaction, api | architect, dba |
+| E3 | 이벤트 숫자와 거래 목록 | 목록의 총액, 상세(`EventDetail`), 소속·제외 목록, 넣을 수 있는 거래 | E2 | event, api | dba |
+| E4 | 통계의 이벤트 지출 제외 | 통계 경로 넷의 `excludeEvents` | E2 | stats, api | dba |
+
+### 8.3 화면(frontend, 화면 지침은 designer)
+
+| 번호 | 이름 | 앞 |
+|---|---|---|
+| W1 | 역할에 따라 쓰기 버튼 숨기기, `403 FORBIDDEN`·`NO_LONGER_MEMBER`를 N-02로 | S1, S3 |
+| W2 | 장부 목록·만들기·전환·이름 바꾸기 | S2 |
+| W3 | 구성원 화면(목록, 권한 바꾸기, 내보내기, 나가기, 소유권 넘기기) | S4, S6 |
+| W4 | 초대 만들기와 대기 중인 초대 | S7 |
+| W5 | 초대 링크 화면(A-07)과 코드로 참여(L-08) | S8 |
+| W6 | 장부 삭제와 삭제한 장부 복구 | S5 |
+| W7 | 결제한 사람 고르기 | S10 |
+| W8 | 이벤트 목록·만들기·고치기·지우기·복제 | E1 |
+| W9 | 이벤트 상세(숫자, 소속·제외 목록, 거래 넣기와 빼기), 거래의 이벤트 표시와 소속 바꾸기 | E2, E3 |
+| W10 | 통계의 이벤트 지출 제외 | E4 |
+
+- 서버가 응답에 새 열거 값(`VIEWER`)을 내기 시작하는 단위(S7, S4)는 그 값을 아는 화면(W1)이 먼저 나간 뒤에 배포한다(ADR 002 8절).
