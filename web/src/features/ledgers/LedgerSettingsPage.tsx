@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { request } from '../../api/request'
 import { Button } from '../../components/Button'
 import FieldsSkeleton, { FieldSkeleton } from '../../components/FieldsSkeleton'
-import { UserPlus } from '../../components/icons'
+import { EnvelopeSimple, UserPlus } from '../../components/icons'
 import { ListLink } from '../../components/ListRow'
 import RetryMessage from '../../components/RetryMessage'
 import { SubScreen } from '../../components/Screen'
@@ -21,6 +21,7 @@ import { failureTextOf, SAVE } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import { useRestoredDraft } from '../drafts/restoreDraft'
 import { useKeepDraft } from '../drafts/useKeepDraft'
+import { invitesQuery } from '../invites/invites'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import type { Me } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
@@ -31,8 +32,7 @@ import styles from './LedgerSettingsPage.module.css'
 
 /**
  * L-04 장부 설정(F-804). L-01에서 고른 장부의 설정이며 현재 장부와 다를 수 있다. 장부 목록에서 그 장부를 찾고 기기에 남기지 않는다.
- * 이름 바꾸기, 구성원 줄(3), 소유자의 초대 만들기 줄(4)과 나가기(7)(8)가 있다. 대기 중인 초대(5)는 L-07과 함께 W4 #625,
- * 삭제(9)는 W6 #614가 더한다.
+ * 이름 바꾸기, 구성원 줄(3), 소유자의 초대 만들기(4)와 대기 중인 초대(5) 줄, 나가기(7)(8)가 있다. 삭제(9)는 W6 #614가 더한다.
  * 목록에 없거나 주소가 UUID 모양이 아니면 찾을 수 없음(N-01)이다(designer 결정 2026-12-02, #102).
  */
 export default function LedgerSettingsPage() {
@@ -69,15 +69,28 @@ export default function LedgerSettingsPage() {
           )}
           <MembersRow ledger={ledger}>
             {ledger.role === 'OWNER' && (
-              <ListLink icon={UserPlus} to={`/ledgers/${ledger.id}/invites/new`}>
-                초대 만들기
-              </ListLink>
+              <>
+                <ListLink icon={UserPlus} to={`/ledgers/${ledger.id}/invites/new`}>
+                  초대 만들기
+                </ListLink>
+                <InvitesRow ledgerId={ledger.id} />
+              </>
             )}
           </MembersRow>
           <LeaveLedger ledger={ledger} last={shown.state === 'ready' && shown.data.length === 1} />
         </>
       )}
     </SubScreen>
+  )
+}
+
+/** (5) 대기 중인 초대 줄. 오른쪽은 받은 뒤의 개수 "2개" 또는 "없음"이고 누르면 L-07이다(F-814) */
+function InvitesRow({ ledgerId }: { ledgerId: string }) {
+  const count = useQuery(invitesQuery(ledgerId)).data?.length
+  return (
+    <ListLink icon={EnvelopeSimple} to={`/ledgers/${ledgerId}/invites`} value={count === undefined ? undefined : count > 0 ? `${count}개` : '없음'}>
+      대기 중인 초대
+    </ListLink>
   )
 }
 

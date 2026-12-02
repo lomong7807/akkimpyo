@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { Button, ButtonLink } from '../../components/Button'
+import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
 import EmptyState from '../../components/EmptyState'
 import { SubScreen } from '../../components/Screen'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
@@ -13,12 +14,15 @@ import { isUuid } from '../../lib/uuid'
 import { BlockScreenContext, denialOf } from '../access/denial'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
+import { failureTextOf, offlineReasonOf, type ActionWords } from '../connection/offlineAction'
+import { useConnection } from '../connection/useConnection'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { useMyLedgers } from '../pending/ledgerMove'
 import { copyText } from './copyText'
-import { expiryText, inviteLink, inviteRoleText, invitesQuery, type Invite } from './invites'
+import { cancelInvite, expiryText, inviteLink, inviteRoleText, invitesQuery, type Invite } from './invites'
 import styles from './Invites.module.css'
 
+const CANCEL: ActionWords = { failed: '초대를 취소하지', able: '초대를 취소할' }
 /** setTimeout이 받는 가장 긴 기다림(약 24.8일). 30일 초대는 한 번 더 잰다 */
 const LONGEST_WAIT = 2 ** 31 - 1
 
@@ -50,6 +54,7 @@ function Invites({ ledgerId }: { ledgerId: string }) {
     if (denied) block({ key, always: true })
   }, [denied, block, key])
   const usable = useUsable(shown.state === 'ready' ? shown.data : undefined)
+  const cancel = useCancel(ledgerId)
   const [openLink, setOpenLink] = useState<string>()
   const gone = query.error instanceof ApiError && query.error.status === 404
   if (gone && !usable) return <NotFoundPage />
@@ -64,6 +69,8 @@ function Invites({ ledgerId }: { ledgerId: string }) {
               invite={invite}
               linkOpen={openLink === invite.id}
               onOpenLink={() => flushSync(() => setOpenLink(invite.id))}
+              cancelDisabled={!cancel.online || cancel.busyId === invite.id}
+              onCancel={() => cancel.start(invite)}
             />
           ))}
         </ul>
@@ -78,6 +85,7 @@ function Invites({ ledgerId }: { ledgerId: string }) {
       ) : (
         <InvitesSkeleton />
       )}
+      {cancel.dialog}
     </SubScreen>
   )
 }
@@ -105,10 +113,12 @@ interface RowProps {
   /** 클립보드를 쓸 수 없어 이 줄의 링크를 펼쳤다. 다른 줄을 펼치면 접는다(designer 결정 2026-12-02, #102) */
   linkOpen: boolean
   onOpenLink: () => void
+  cancelDisabled: boolean
+  onCancel: () => void
 }
 
-/** 초대 줄: (1) 권한, (2) 코드, (3) 만료, (4) 들어온 인원, (6)(7) 복사. (5) 초대 취소는 다음 PR이 더한다 */
-function InviteRow({ invite, linkOpen, onOpenLink }: RowProps) {
+/** 초대 줄: (1) 권한과 (5) 초대 취소, (2) 코드, (3) 만료, (4) 들어온 인원, (6)(7) 복사 */
+function InviteRow({ invite, linkOpen, onOpenLink, cancelDisabled, onCancel }: RowProps) {
   const showToast = useToast()
   const code = useRef<HTMLSpanElement>(null)
   const link = useRef<HTMLParagraphElement>(null)
@@ -126,6 +136,9 @@ function InviteRow({ invite, linkOpen, onOpenLink }: RowProps) {
     <li className={styles.row}>
       <div className={styles.head}>
         <span className={styles.role}>{inviteRoleText(invite.role)}</span>
+        <Button kind="text-danger" disabled={cancelDisabled} aria-describedby={codeId} onClick={onCancel}>
+          초대 취소
+        </Button>
       </div>
       <p id={codeId} className={styles.code}>
         코드{' '}
@@ -150,6 +163,77 @@ function InviteRow({ invite, linkOpen, onOpenLink }: RowProps) {
       </div>
     </li>
   )
+}
+
+/**
+ * (5)의 확인 창과 취소(R2). 성공하면 줄을 빼고 토스트다. 그사이 쓸 수 없게 됐으면(409) 실행 버튼을 숨기고 "닫기"가 줄을 뺀다.
+ * 내가 그사이 소유자가 아니게 됐으면(403) 창을 닫는다. N-02는 공통 틀이 보인다.
+ */
+function useCancel(ledgerId: string) {
+  const queryClient = useQueryClient()
+  const showToast = useToast()
+  const online = useConnection() === 'online'
+  const [target, setTarget] = useState<Invite>()
+  const [open, setOpen] = useState(false)
+  const [failure, setFailure] = useState<ConfirmFailure>()
+  const [ended, setEnded] = useState(false)
+  const mutation = useMutation({ mutationFn: (invite: Invite) => cancelInvite(ledgerId, invite.id) })
+  const { queryKey } = invitesQuery(ledgerId)
+
+  function remove(invite: Invite) {
+    void queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData<Invite[]>(queryKey, (invites) => invites?.filter(({ id }) => id !== invite.id))
+    void queryClient.invalidateQueries({ queryKey })
+  }
+
+  function start(invite: Invite) {
+    mutation.reset()
+    setFailure(undefined)
+    setEnded(false)
+    setTarget(invite)
+    setOpen(true)
+  }
+
+  function close() {
+    setOpen(false)
+    if (ended && target) remove(target)
+  }
+
+  function act() {
+    if (!target) return
+    mutation.mutate(target, {
+      onSuccess() {
+        remove(target)
+        setOpen(false)
+        showToast('초대를 취소했어요')
+      },
+      onError(error) {
+        if (denialOf(error)) return setOpen(false)
+        const unusable = error instanceof ApiError && (error.status === 409 || error.status === 404)
+        setEnded(unusable)
+        setFailure({ message: unusable ? '이미 쓸 수 없는 초대예요' : failureTextOf(error, CANCEL), focus: unusable ? 'close' : 'action' })
+      },
+    })
+  }
+
+  const dialog = target && (
+    <ConfirmDialog
+      open={open}
+      title="이 초대를 취소할까요?"
+      description="링크와 코드를 바로 쓸 수 없게 돼요. 이미 들어온 구성원은 그대로예요."
+      closeLabel="닫기"
+      actionLabel={failure ? '다시 시도' : '초대 취소'}
+      actionKind="danger"
+      actionHidden={ended}
+      busy={mutation.isPending || mutation.isSuccess}
+      failure={failure}
+      actionDisabled={!online}
+      reason={!online ? offlineReasonOf(CANCEL) : undefined}
+      onClose={close}
+      onAction={act}
+    />
+  )
+  return { start, dialog, busyId: mutation.isPending ? target?.id : undefined, online }
 }
 
 /** 불러오는 중: 초대 줄 2개 모양 */

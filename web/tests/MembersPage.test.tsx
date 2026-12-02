@@ -85,11 +85,19 @@ describe('구성원 목록(L-05)', () => {
     expect(within(first).getByText('소유자')).toBeTruthy()
   })
 
-  it('나 혼자면 내 줄 아래 "아직 다른 구성원이 없어요"다', async () => {
+  it('나 혼자면 내 줄 아래 "아직 다른 구성원이 없어요"와 소유자의 "초대 만들기"(L-06)다', async () => {
     members.items = [owner]
     await openMembers()
     expect(await rows()).toHaveLength(1)
     expect(screen.getByText('아직 다른 구성원이 없어요')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '초대 만들기' }).getAttribute('href')).toBe(`/ledgers/${LEDGER}/invites/new`)
+  })
+
+  it('소유자가 아니면 데이터 없음 상태에도 "초대 만들기"가 없다', async () => {
+    members.items = [memberOf('user-1', '정민서', 'MEMBER')]
+    await openMembers()
+    await screen.findByText('아직 다른 구성원이 없어요')
+    expect(screen.queryByRole('link', { name: '초대 만들기' })).toBeNull()
   })
 
   it('주소의 장부를 받는다. 지금 장부가 아니어도 된다', async () => {

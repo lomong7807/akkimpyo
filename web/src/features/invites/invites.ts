@@ -2,6 +2,7 @@ import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
 import { formatDate, today } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
+import { isUuid } from '../../lib/uuid'
 import { LEDGER_LIST, ledgerKey } from '../me/ledgerKey'
 import { ledgerPath } from '../me/ledgerPath'
 
@@ -40,6 +41,13 @@ async function fetchInvites(ledgerId: string): Promise<Invite[]> {
   const { items } = await request<{ items?: unknown }>(ledgerPath(ledgerId, 'invites'))
   if (!Array.isArray(items) || !items.every(isInvite)) throw ApiError.unreadable()
   return items
+}
+
+/** 초대를 취소한다(L-07 (5)). 이미 쓸 수 없으면 409 INVALID_STATE다 */
+export async function cancelInvite(ledgerId: string, inviteId: string): Promise<void> {
+  // 서버가 준 id라도 요청 경로에 넣기 전에 본다(security #86 b)
+  if (!isUuid(inviteId)) throw ApiError.unreadable()
+  await request(ledgerPath(ledgerId, `invites/${inviteId}/cancel`), { method: 'POST' })
 }
 
 /** 초대를 만든다(L-06). 두 번 보내면 초대가 둘 생긴다 */

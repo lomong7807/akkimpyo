@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { use, useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
@@ -19,7 +19,16 @@ import { useKeepDraft } from '../drafts/useKeepDraft'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { useMyLedgers } from '../pending/ledgerMove'
 import { copyText } from './copyText'
-import { createInvite, expiryText, inviteLink, inviteRoleText, type Invite, type InviteDays, type InviteRole } from './invites'
+import {
+  createInvite,
+  expiryText,
+  inviteLink,
+  inviteRoleText,
+  invitesQuery,
+  type Invite,
+  type InviteDays,
+  type InviteRole,
+} from './invites'
 import styles from './InviteNewPage.module.css'
 
 const CREATE: ActionWords = { failed: '초대를 만들지', able: '초대를 만들' }
@@ -50,7 +59,7 @@ const DEFAULT: Choice = { role: 'MEMBER', days: '7' }
 
 /**
  * L-06 초대 만들기(F-813). 소유자만 쓴다. 주소의 장부가 내 장부가 아니면 찾을 수 없음(N-01), 소유자가 아니면 접근 권한 없음(N-02)이다.
- * 만들면 같은 화면에 링크와 코드를 보인다. 토큰과 코드는 화면 상태에만 둔다(invites.ts).
+ * 만들면 같은 화면에 링크와 코드를 보인다. 토큰과 코드는 화면 상태와 조회 캐시에만 둔다(invites.ts).
  */
 export default function InviteNewPage() {
   const { ledgerId } = useParams()
@@ -67,6 +76,7 @@ export default function InviteNewPage() {
 }
 
 function InviteForm({ ledgerId }: { ledgerId: string }) {
+  const queryClient = useQueryClient()
   const online = useConnection() === 'online'
   const [choice, setChoice] = useState(DEFAULT)
   const creation = useMutation({
@@ -89,7 +99,15 @@ function InviteForm({ ledgerId }: { ledgerId: string }) {
   function submit(from: 'create' | 'retry' = 'create') {
     if (busy || invite || !online) return
     setSender(from)
-    creation.mutate(choice, { onError: showFailure })
+    creation.mutate(choice, { onSuccess: added, onError: showFailure })
+  }
+
+  /** 장부 설정의 대기 중인 초대 수(L-04 (5))와 목록(L-07)에 바로 넣고 다시 받는다 */
+  function added(made: Invite) {
+    const { queryKey } = invitesQuery(ledgerId)
+    const byExpiry = (a: Invite, b: Invite) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt)
+    queryClient.setQueryData<Invite[]>(queryKey, (invites) => invites && [...invites, made].sort(byExpiry))
+    void queryClient.invalidateQueries({ queryKey })
   }
 
   function showFailure(error: Error) {
