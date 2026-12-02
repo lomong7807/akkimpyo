@@ -77,3 +77,12 @@ describe('일수(P-408)', () => {
     expect(dayCount(event('해 넘김', '2026-12-31 10:00', '2027-01-02 10:00'))).toBe(3)
   })
 })
+
+describe('윤년 2월의 일수(P-408)', () => {
+  it.each([
+    ['2028-02-28', '2028-03-01', 3],
+    ['2027-02-28', '2027-03-01', 2],
+  ])('%s 10:00 ~ %s 10:00은 %i일이다', (startDate, endDate, days) => {
+    expect(dayCount({ startDate, startTime: '10:00', endDate, endTime: '10:00' })).toBe(days)
+  })
+})
