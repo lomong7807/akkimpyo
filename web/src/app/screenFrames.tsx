@@ -26,6 +26,16 @@ export function SignupFrame({ children }: { children: ReactNode }) {
   )
 }
 
+/** 비밀번호 재설정 요청(A-05)은 가입과 같은 틀이다 */
+export function PasswordResetRequestFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className={styles.page}>
+      <TitleBar title="비밀번호 재설정" parent="/login" />
+      <main className={styles.content}>{children}</main>
+    </div>
+  )
+}
+
 /** 틀 없이 내용 자리만 둔다. 바깥 라우트가 이미 틀을 그리는 화면(로그인은 PlainLayout 안)이 쓴다 */
 export function NoFrame({ children }: { children: ReactNode }) {
   return children
