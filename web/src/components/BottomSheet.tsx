@@ -3,6 +3,7 @@ import { Button } from './Button'
 import { useDragDown } from './dragDown'
 import { X } from './icons'
 import Overlay from './Overlay'
+import { wideScreen } from './wideScreen'
 import styles from './BottomSheet.module.css'
 
 interface BottomSheetProps {
@@ -16,6 +17,11 @@ interface BottomSheetProps {
    * 닫을 때 움직임 없이 그 처리 안에서 뺀다(Overlay). 닫은 처리 안에서 뒤 화면의 입력칸에 초점을 줘야 할 때 쓴다(D-05 저장)
    */
   instantClose?: boolean
+  /**
+   * 면의 크기. fit은 내용만큼(최대 화면의 90%)이다. full은 긴 글을 읽는 시트(A-03 (6) 보기)로, 휴대폰 배치는 아래에서 올라와
+   * 화면 전체를 덮고 넓은 화면은 폭 640px·높이 80%의 가운데 창이다. 가운데 창은 끌어 닫지 않는다.
+   */
+  size?: 'fit' | 'full'
   onClose: () => void
   children: ReactNode
 }
@@ -27,6 +33,7 @@ export default function BottomSheet({
   closeDisabled = false,
   titleFocusable = false,
   instantClose = false,
+  size = 'fit',
   onClose,
   children,
 }: BottomSheetProps) {
@@ -35,8 +42,14 @@ export default function BottomSheet({
   const dragHandlers = useDragDown(sheet, onClose)
   return (
     <Overlay open={open} instantClose={instantClose} aria-labelledby={titleId} scrim onClose={onClose}>
-      <div ref={sheet} className={styles.sheet}>
-        <div className={styles.head} {...dragHandlers}>
+      <div ref={sheet} className={size === 'full' ? `${styles.sheet} ${styles.full}` : styles.sheet}>
+        <div
+          className={styles.head}
+          {...dragHandlers}
+          onPointerDown={(event) => {
+            if (size === 'fit' || !wideScreen().matches) dragHandlers.onPointerDown(event)
+          }}
+        >
           <div className={styles.handle} aria-hidden="true" />
           <div className={styles.titleRow}>
             <h2 id={titleId} className={styles.title} tabIndex={titleFocusable ? -1 : undefined}>

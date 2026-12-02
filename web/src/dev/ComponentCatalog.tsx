@@ -9,6 +9,7 @@ import Card from '../components/Card'
 import CategoryGaugeList from '../components/CategoryGaugeList'
 import CategoryIcon from '../components/CategoryIcon'
 import CenterDialog from '../components/CenterDialog'
+import Checkbox from '../components/Checkbox'
 import ConfirmDialog from '../components/ConfirmDialog'
 import DateField from '../components/DateField'
 import DisabledReason from '../components/DisabledReason'
@@ -269,6 +270,13 @@ function KindChoice({ readOnly }: { readOnly?: boolean }) {
   return <SegmentedChoice label="유형" options={kindOptions} value={value} onChange={setValue} readOnly={readOnly} />
 }
 
+function CheckboxSample({ initial = false, trailing = false }: { initial?: boolean; trailing?: boolean }) {
+  const [checked, setChecked] = useState(initial)
+  const label = trailing ? '이용약관 동의 (필수)' : '모두 동의'
+  const view = trailing && <Button kind="text" onClick={noop}>보기</Button>
+  return <Checkbox label={label} checked={checked} onChange={(event) => setChecked(event.target.checked)} trailing={view} />
+}
+
 /** 안에서 고르지 않은 첫 링크 칸만 눌린 모양으로 멈춘다. 칸마다 속성을 줄 수 없는 SwitchRow의 눌림 견본에 쓴다(#450). */
 function PressUnselectedLink({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -294,6 +302,11 @@ function ChoicesSection({ here }: { here: Here }) {
         ['segmented-links-pressed', 'SegmentedLinks', '눌림', <SegmentedLinks items={links} />],
         ['switch-row-default', 'SwitchRow', '기본', <SwitchRow label="보기" items={views} current={views[0].label} />],
         ['switch-row-pressed-cell', 'SwitchRow', '눌림 (고르지 않은 칸)', <PressUnselectedLink><SwitchRow label="보기" items={views} current={views[0].label} /></PressUnselectedLink>],
+      ]} />
+      <Group title="Checkbox" entries={[
+        ['checkbox-off', 'Checkbox', '꺼짐', <CheckboxSample />],
+        ['checkbox-on', 'Checkbox', '켜짐', <CheckboxSample initial />],
+        ['checkbox-trailing', 'Checkbox', '오른쪽 글자 버튼', <CheckboxSample initial trailing />],
       ]} />
       <Group title="MonthNavigation" entries={[
         ['month-navigation-default', 'MonthNavigation', '기본', month('2026-06', '6월')],
@@ -455,12 +468,13 @@ function LoadingSection() {
 /** [창 이름, 상태 이름, 여는 버튼 글자]. 여는 버튼의 data-testid는 open-{창 이름}이다. */
 const dialogButtons = [
   ['confirm', '기본', '확인 창 열기'], ['confirm-busy', '처리 중', '처리 중인 확인 창 열기'], ['confirm-failure', '오류', '실패한 확인 창 열기'],
-  ['confirm-disabled', '비활성', '누를 수 없는 확인 창 열기'], ['bottom-sheet', '기본', '바닥 시트 열기'], ['center-dialog', '기본', '가운데 창 열기'],
+  ['confirm-disabled', '비활성', '누를 수 없는 확인 창 열기'], ['bottom-sheet', '기본', '바닥 시트 열기'],
+  ['bottom-sheet-full', '전체 크기 (긴 글)', '긴 글 시트 열기'], ['center-dialog', '기본', '가운데 창 열기'],
 ] as const
 
 /** 여는 버튼 견본의 이름표: 그 버튼이 여는 창의 컴포넌트 */
 function dialogComponent(sample: (typeof dialogButtons)[number][0]) {
-  if (sample === 'bottom-sheet') return 'BottomSheet'
+  if (sample.startsWith('bottom-sheet')) return 'BottomSheet'
   return sample === 'center-dialog' ? 'CenterDialog' : 'ConfirmDialog'
 }
 
@@ -479,6 +493,9 @@ function DialogsSection() {
         actionDisabled={open === 'confirm-disabled'} reason={open === 'confirm-disabled' ? '연결이 없어 지금은 삭제할 수 없어요.' : undefined}
       />
       <BottomSheet open={open === 'bottom-sheet'} title="정렬" onClose={close}><p className={styles.text}>바닥 시트의 내용입니다.</p></BottomSheet>
+      <BottomSheet open={open === 'bottom-sheet-full'} size="full" title="이용약관" onClose={close}>
+        {Array.from({ length: 12 }, (_, index) => <p key={index} className={styles.text}>{index + 1}. 긴 글을 읽는 시트의 내용입니다. 휴대폰은 화면 전체, 넓은 화면은 폭 640px·높이 80%의 가운데 창입니다.</p>)}
+      </BottomSheet>
       <CenterDialog open={open === 'center-dialog'} title="안내" onClose={close}><p className={styles.text}>가운데 창의 내용입니다.</p></CenterDialog>
     </Section>
   )

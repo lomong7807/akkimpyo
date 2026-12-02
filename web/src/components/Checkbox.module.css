@@ -1,0 +1,61 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* 확인란과 글자가 함께 누르는 영역이다(A-03 (6) 44px) */
+.choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  min-height: var(--size-touch);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 확인란과 Check 아이콘을 한 칸에 겹친다 */
+.box {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.box > * {
+  grid-area: 1 / 1;
+}
+
+/* 작은 모서리 토큰이 없어 모서리는 각지게 둔다(guide.md 5절에 없는 값은 만들지 않는다) */
+.input {
+  width: var(--size-icon-20);
+  height: var(--size-icon-20);
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0;
+  background-color: var(--color-surface);
+  appearance: none;
+  cursor: inherit;
+}
+
+.input:checked {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+}
+
+/* 아이콘은 켜졌을 때만 보이고 누름은 확인란으로 간다 */
+.box > svg {
+  color: var(--color-on-accent);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.input:checked + svg {
+  visibility: visible;
+}
+
+.label {
+  min-width: 0;
+  font: var(--text-body);
+}

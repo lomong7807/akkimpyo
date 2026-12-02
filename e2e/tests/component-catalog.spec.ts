@@ -49,6 +49,7 @@ const openStates: readonly { shot: string; trigger: (page: Page) => Locator; dia
   { shot: 'confirm-dialog-failure', trigger: (page) => openButton(page, '실패한 확인 창 열기'), dialog: '거래를 삭제할까요?' },
   { shot: 'confirm-dialog-disabled', trigger: (page) => openButton(page, '누를 수 없는 확인 창 열기'), dialog: '거래를 삭제할까요?' },
   { shot: 'bottom-sheet', trigger: (page) => openButton(page, '바닥 시트 열기'), dialog: '정렬' },
+  { shot: 'bottom-sheet-full', trigger: (page) => openButton(page, '긴 글 시트 열기'), dialog: '이용약관' },
   { shot: 'center-dialog', trigger: (page) => openButton(page, '가운데 창 열기'), dialog: '안내' },
 ]
 
