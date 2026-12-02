@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { sessionUserId } from '../../api/session'
+import { ButtonLink } from '../../components/Button'
 import { SubScreen } from '../../components/Screen'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import StatusChip from '../../components/StatusChip'
@@ -14,11 +15,17 @@ import styles from './LedgersPage.module.css'
 
 /**
  * L-01 장부 목록(F-801). 기기에 남긴 목록은 보이지 않는다(00-common 4.3). 줄을 누르면 그 장부로 바꾸고 이 화면에 머문다(F-803).
- * "장부 만들기"(8), 삭제한 장부(5)~(7), "코드로 참여"(9)는 그 화면을 만드는 PR·이슈가 더한다(designer #623).
+ * 삭제한 장부(5)~(7)와 "코드로 참여"(9)는 그 화면을 만드는 이슈가 더한다(designer #623).
  */
 export default function LedgersPage() {
   return (
     <SubScreen title="장부 목록" parent="/more">
+      {/* (8) 불러오지 못해도 화면으로 가는 버튼이라 남는다 */}
+      <div className={styles.create}>
+        <ButtonLink kind="primary" to="/ledgers/new">
+          장부 만들기
+        </ButtonLink>
+      </div>
       <Ledgers />
     </SubScreen>
   )

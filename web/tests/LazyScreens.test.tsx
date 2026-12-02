@@ -162,6 +162,13 @@ const splits: Split[] = [
     seed: async () => void startLedgers(server, started.backend),
   },
   {
+    name: '장부 만들기',
+    module: '../src/features/ledgers/LedgerNewPage',
+    path: '/ledgers/new',
+    drawn: () => screen.findByLabelText('장부 이름'),
+    fullScreen: true,
+  },
+  {
     name: '더보기',
     module: '../src/app/MoreRoute',
     path: '/more',

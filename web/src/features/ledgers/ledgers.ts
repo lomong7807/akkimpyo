@@ -34,6 +34,13 @@ export async function fetchLedgers(): Promise<LedgerSummary[]> {
   return ledgers
 }
 
+/** 장부를 만든다(L-02). 나는 소유자다. 같은 요청을 두 번 보내면 장부가 둘 생긴다 */
+export async function createLedger(name: string): Promise<LedgerSummary> {
+  const body = await request<Partial<LedgerSummary> | null>('/ledgers', { method: 'POST', body: { name } })
+  if (!isLedger(body)) throw ApiError.unreadable()
+  return body
+}
+
 function parseLedgers(value: unknown): LedgerSummary[] | undefined {
   return Array.isArray(value) && value.every(isLedger) ? value : undefined
 }
