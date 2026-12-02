@@ -472,6 +472,9 @@ touch /tmp/notify-fails
 sleep 1
 run_backup
 assert '백업은 성공이다' equal 0 "$rc"
+# 여기부터 backup-check는 디스크 사용률과 행 수를 정할 수 있는 작은 DB('DB 점검'에서 띄운다)를 본다. 시험 기계의 디스크를 보지 않으려고.
+# 그 DB가 뜨기 전에는 DB 컨테이너가 없는 것과 같다. 설정 파일에서 뒤 줄의 COMPOSE_PROJECT가 앞 줄을 덮는다.
+config "COMPOSE_PROJECT=$TEST_ID-mon"
 run_check
 assert '아직 못 보내면 0이 아닌 코드다' [ "$rc" -ne 0 ]
 rm /tmp/notify-fails
@@ -545,6 +548,99 @@ mv /tmp/block-metadata.off "$BIN/block-metadata"
 assert '점검 명령이 없어도 알린다' alerted "^명령이 없다: $BIN/block-metadata$"
 assert '  1로 끝난다' equal 1 "$rc"
 rm "$STATE/last-metadata-alert"
+
+section 'DB 점검: 보안 감사 기록 행 수와 디스크 사용률(매시간, #598)'
+ago 3600 >"$STATE/last-success"
+run_check
+assert 'DB 컨테이너가 없으면(첫 배포 전) 조용히 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+assert '  재지 않는다' not logged '보안 감사 기록'
+# 사용률을 정할 수 있게 데이터 폴더를 크기를 정한 tmpfs에 둔다. 나머지는 운영처럼 읽기 전용, 권한 없음, postgres 사용자다.
+# tmpfs의 맨 위는 postgres 것이 아니라서 PGDATA는 그 아래 폴더다. 점검은 PGDATA가 있는 파일 시스템을 재야 한다.
+docker run --detach --name "$TEST_ID-mon-db" --network none \
+  --label "com.docker.compose.project=$TEST_ID-mon" --label com.docker.compose.service=db \
+  --user postgres --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp --tmpfs /var/run/postgresql --tmpfs /var/lib/postgresql/data:size=128m \
+  --env PGDATA=/var/lib/postgresql/data/pgdata \
+  --env POSTGRES_DB=accountbook --env POSTGRES_USER=accountbook --env POSTGRES_PASSWORD=accountbook \
+  postgres:17 >/dev/null
+until docker exec "$TEST_ID-mon-db" pg_isready --quiet --host 127.0.0.1; do sleep 0.3; done
+mon_sql() { docker exec -i "$TEST_ID-mon-db" psql -X -q -A -t -v ON_ERROR_STOP=1 -U accountbook -d accountbook "$@"; }
+# 점검은 행 수만 센다. 운영 스키마의 표는 아래에서 따로 본다. tmpfs를 덜 쓰려고 열과 WAL이 없는 표로 센다.
+mon_sql -c 'CREATE UNLOGGED TABLE security_audit_event ()'
+mon_sql -c 'INSERT INTO security_audit_event SELECT FROM generate_series(1, 200000)'
+run_check
+assert '한도와 같은 200000행이고 디스크가 80% 아래면 조용히 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+assert '  잰 값을 로그에 남긴다' logged '^보안 감사 기록: 200000행(한도 200000)$'
+assert '  디스크도' logged '^DB 디스크 사용률: [0-9]*%(한도 80%)'
+mon_sql -c 'INSERT INTO security_audit_event DEFAULT VALUES'
+run_check
+assert '200001행이면 알리고 1로 끝난다' equal 1 "$rc"
+assert "  알림이 간다($(head -n 1 "$ALERTS"))" alerted '^\[아낌표 백업\] 보안 감사 기록(security_audit_event)이 200001행이다(한도 200000)'
+assert '  디스크는 알리지 않는다' not alerted '디스크'
+run_check
+assert '6시간 안에는 다시 알리지 않는다' no_alert
+assert '  그래도 1로 끝난다' equal 1 "$rc"
+ago $((6 * 3600)) >"$STATE/last-audit-rows-alert"
+run_check
+assert '6시간이 지나면 다시 알린다' alerted '200001행'
+rm "$STATE/last-audit-rows-alert"
+touch /tmp/notify-fails
+run_check
+rm /tmp/notify-fails
+assert '알림을 못 보내면 보낸 것으로 치지 않는다' not test -e "$STATE/last-audit-rows-alert"
+run_check
+assert '  다음 점검이 보낸다' alerted '200001행'
+mon_sql -c 'TRUNCATE security_audit_event'
+run_check
+assert '행이 줄면 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+assert '  알린 기록을 지운다' not test -e "$STATE/last-audit-rows-alert"
+mon_sql -c 'ALTER TABLE security_audit_event RENAME TO renamed'
+run_check
+mon_sql -c 'ALTER TABLE renamed RENAME TO security_audit_event'
+assert '행 수를 재지 못하면 알리고 1로 끝난다' equal 1 "$rc"
+assert "  알림이 간다($(head -n 1 "$ALERTS"))" alerted '행 수를 재지 못했다'
+assert '  psql이 낸 이유를 붙인다' alerted 'security_audit_event.* does not exist'
+assert '  디스크는 따로 잰다' logged '^DB 디스크 사용률: '
+rm "$STATE/last-audit-rows-alert"
+read -r size used <<<"$(docker exec "$TEST_ID-mon-db" df --output=size,used --block-size=1K /var/lib/postgresql/data | tail -n 1)"
+docker exec "$TEST_ID-mon-db" dd if=/dev/zero of=/var/lib/postgresql/data/filler bs=1K count=$((size * 85 / 100 - used)) status=none
+run_check
+assert '디스크 사용률이 80%를 넘으면 알리고 1로 끝난다' equal 1 "$rc"
+assert "  알림이 간다($(head -n 1 "$ALERTS"))" alerted '^\[아낌표 백업\] DB 데이터가 있는 디스크의 사용률이 8[5-9]%다(한도 80%). 남은 공간 [0-9]*MB'
+assert '  행 수는 알리지 않는다' not alerted '보안 감사 기록'
+run_check
+assert '6시간 안에는 다시 알리지 않는다' no_alert
+assert '  그래도 1로 끝난다' equal 1 "$rc"
+ago $((6 * 3600)) >"$STATE/last-db-disk-alert"
+ago $((27 * 3600)) >"$STATE/last-success"
+mon_sql -c 'INSERT INTO security_audit_event SELECT FROM generate_series(1, 200001)'
+run_check
+assert '6시간이 지나면 다시 알리고, 다른 문제와 함께 알린다' alerted '디스크의 사용률이'
+assert '  행 수' alerted '200001행이다'
+assert '  백업 무소식' alerted '27시간째 없다'
+mon_sql -c 'TRUNCATE security_audit_event'
+docker exec "$TEST_ID-mon-db" rm /var/lib/postgresql/data/filler
+rm "$STATE/last-stale-alert"
+ago 3600 >"$STATE/last-success"
+run_check
+assert '디스크가 비면 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+assert '  알린 기록을 지운다' not test -e "$STATE/last-db-disk-alert"
+assert '  행 수의 기록도' not test -e "$STATE/last-audit-rows-alert"
+docker stop --time 5 "$TEST_ID-mon-db" >/dev/null
+run_check
+assert 'DB 컨테이너가 멈추면 조용히 건너뛴다(백업이 알린다)' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+docker rm --force "$TEST_ID-mon-db" >/dev/null
+config "BACKUP_LOCAL_DIR=$STORE"
+run_check
+assert '운영 스키마(Flyway)의 표에서 행 수를 잰다' logged '^보안 감사 기록: [0-9]*행'
+assert '  재지 못했다고 알리지 않는다' not alerted '보안 감사 기록'
+# 시험 기계의 디스크 사용률은 정할 수 없어 그 결과는 보지 않는다.
+rm -f "$STATE/last-db-disk-alert"
 
 # ---------------------------------------------------------------------------
 section '텔레그램 전송기: 토큰이 명령줄과 출력에 나오지 않는다'
