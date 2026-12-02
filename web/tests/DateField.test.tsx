@@ -3,6 +3,7 @@ import { useState, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DateField from '../src/components/DateField'
 import { TextField } from '../src/components/TextField'
+import { addDays, addMonths } from '../src/lib/calendarDate'
 import { setDeviceClock } from './support/clock'
 import { readCssRule } from './support/cssRule'
 import { shield, untilOpened, untilUnshielded } from './support/dialog'
@@ -417,5 +418,13 @@ describe('모양', () => {
   it('값은 왼쪽, 아이콘은 오른쪽 끝이다', () => {
     expect(readCssRule('src/components/FieldButton.module.css', '.button')).toContain('justify-content: space-between')
     expect(readCssRule('src/components/FieldButton.module.css', '.button')).toContain('text-align: start')
+  })
+})
+
+describe('고를 수 있는 날', () => {
+  it('range를 주면 여는 순간의 오늘로 그 범위를 정한다(이벤트 종료일은 오늘+1년-1일까지)', async () => {
+    await open({ value: '2027-11-20', range: (today) => ({ first: '2000-01-01', last: addDays(addMonths(today, 12), -1) }) })
+    expect(day('2027년 11월 25일').hasAttribute('aria-disabled')).toBe(false)
+    expect(day('2027년 11월 26일').getAttribute('aria-disabled')).toBe('true')
   })
 })

@@ -1,12 +1,12 @@
 import { Activity, useSyncExternalStore, type ReactNode } from 'react'
 import { Outlet, useLocation, useMatches } from 'react-router'
-import { LedgerNameContext } from '../components/LedgerNameContext'
 import { isOpenedFromList } from '../components/openedFromList'
 import { ShellContext, type ShellParts } from '../components/ShellContext'
 import { keyboardShown, onKeyboardChange } from '../components/visibleArea'
 import { MainScreen } from '../components/Screen'
 import { DenialShownContext, type Denial } from '../features/access/denial'
 import { lazyScreen } from './lazyScreen'
+import LedgerSwitcher from './LedgerSwitcher'
 import Loading from './Loading'
 import { QUICK_ENTRY, type MainNavigationItem, type Navigation } from './navigation'
 import Sidebar from './Sidebar'
@@ -64,39 +64,37 @@ export default function AppLayout({
   const quickEntryInPane = entryInPane === true && (!fullScreen || isOpenedFromList(state))
   const keyboard = useSyncExternalStore(onKeyboardChange, keyboardShown)
   const tabs = (denied !== undefined || !fullScreen) && !keyboard
+  const afterSwitch = itemScreen ? (currentTab?.to ?? '/home') : pathname + search
+  const ledger = ledgerName !== undefined && (
+    <LedgerSwitcher name={ledgerName} afterSwitch={afterSwitch} denied={denied?.denial === 'ledger'} />
+  )
   return (
     <div className={tabs ? `${styles.frame} ${styles.withTabs}` : styles.frame}>
       <Sidebar
         items={navigation.sidebar}
         current={sidebarItem}
-        ledgerName={ledgerName}
+        ledger={ledger}
         quickEntry={quickEntry}
         quickEntryInPane={quickEntryInPane}
         onLogout={onLogout}
         bottom={sidebarBottom}
       />
       <div className={styles.screen}>
-        <LedgerNameContext value={ledgerName}>
-          <ShellContext value={{ band, syncStatus }}>
-            {denied && (
-              <DenialShownContext
-                value={{
-                  denial: denied.denial,
-                  onBack: denied.onBack,
-                  afterSwitch: itemScreen ? (currentTab?.to ?? '/home') : pathname + search,
-                }}
-              >
-                <accessDenied.Screen />
-              </DenialShownContext>
-            )}
-            {/* 가린 동안은 효과를 걷어 떠날 때 묻기, Esc 같은 것이 보이지 않는 화면에서 돌지 않는다 */}
-            {!denied?.blocked && (
-              <Activity mode={denied ? 'hidden' : 'visible'}>
-                <Outlet />
-              </Activity>
-            )}
-          </ShellContext>
-        </LedgerNameContext>
+        <ShellContext value={{ ledger, band, syncStatus }}>
+          {denied && (
+            <DenialShownContext
+              value={{ denial: denied.denial, onBack: denied.onBack, afterSwitch }}
+            >
+              <accessDenied.Screen />
+            </DenialShownContext>
+          )}
+          {/* 가린 동안은 효과를 걷어 떠날 때 묻기, Esc 같은 것이 보이지 않는 화면에서 돌지 않는다 */}
+          {!denied?.blocked && (
+            <Activity mode={denied ? 'hidden' : 'visible'}>
+              <Outlet />
+            </Activity>
+          )}
+        </ShellContext>
       </div>
       {tabs && <TabBar tabs={navigation.tabs} current={currentTab} quickEntry={quickEntry} />}
     </div>

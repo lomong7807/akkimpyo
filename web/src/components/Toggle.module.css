@@ -1,0 +1,66 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* 글자와 스위치가 함께 누르는 영역이다(44px 이상) */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: var(--size-touch);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.label {
+  min-width: 0;
+  font: var(--text-body);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: var(--size-switch-width);
+  height: var(--size-switch-height);
+  margin: 0;
+  border-radius: var(--radius-full);
+  background-color: var(--color-border-strong);
+  appearance: none;
+  cursor: inherit;
+}
+
+.switch:checked {
+  background-color: var(--color-accent);
+}
+
+/* 손잡이. 위·아래·왼쪽에 같은 틈을 두고, 켜지면 오른쪽 끝으로 간다 */
+.switch::before {
+  position: absolute;
+  inset-block-start: calc((var(--size-switch-height) - var(--size-icon-20)) / 2);
+  inset-inline-start: calc((var(--size-switch-height) - var(--size-icon-20)) / 2);
+  width: var(--size-icon-20);
+  height: var(--size-icon-20);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
+  content: '';
+  transition: translate var(--motion-press-duration) ease-out;
+}
+
+.switch:checked::before {
+  translate: calc(var(--size-switch-width) - var(--size-switch-height)) 0;
+}
+
+.help {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch::before {
+    transition: none;
+  }
+}
