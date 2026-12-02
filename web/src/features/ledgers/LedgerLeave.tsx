@@ -11,10 +11,12 @@ import { Users } from '../../components/icons'
 import { ListGroup, ListLink } from '../../components/ListRow'
 import RetryMessage from '../../components/RetryMessage'
 import { useToast } from '../../components/ToastContext'
+import { DeniedHere, denialOf, goneHere } from '../access/denial'
 import { DOWNLOAD, failureTextOf, LEAVE_LEDGER, offlineReasonOf } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import { exportLedger } from '../export/exportFile'
 import { chosenKey, pickLedger } from '../me/chosenLedger'
+import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import type { Me } from '../me/me'
 import { useAllPending } from '../transactions/pendingTransactions'
 import { LEDGERS_KEY, type LedgerSummary } from './ledgers'
@@ -44,8 +46,9 @@ export function MembersRow({ ledger, children }: { ledger: LedgerSummary; childr
 /**
  * L-04 (7) 장부 나가기와 (8) 소유자가 나갈 수 없는 이유. 화면 맨 아래다. 마지막 장부는 나갈 수 없다(P-307).
  * 소유자는 다른 구성원이 있으면 넘긴 뒤 나가고, 혼자면 삭제를 권한다(P-306). 마지막 장부면 삭제 자리(9)가 안내하므로 앞 문장만이다.
+ * 지금 장부가 아닌 이 장부에서 그사이 빠졌으면 `onGone`으로 화면이 그 자리에 알린다(#711).
  */
-export function LeaveLedger({ ledger, last }: { ledger: LedgerSummary; last: boolean }) {
+export function LeaveLedger({ ledger, last, onGone }: { ledger: LedgerSummary; last: boolean; onGone: () => void }) {
   const online = useConnection() === 'online'
   const [open, setOpen] = useState(false)
   if (ledger.role === 'OWNER') {
@@ -76,13 +79,17 @@ export function LeaveLedger({ ledger, last }: { ledger: LedgerSummary; last: boo
           장부 나가기
         </Button>
       )}
-      {open && <LeaveDialog ledger={ledger} onClosed={() => setOpen(false)} />}
+      {open && <LeaveDialog ledger={ledger} onClosed={() => setOpen(false)} onGone={onGone} />}
     </div>
   )
 }
 
-/** 나가기 확인 창 (11)(12)(14). 위험 버튼이라 첫 초점은 닫기다(00-common 5.6). 끝날 때까지 창이 남는다(R2) */
-function LeaveDialog({ ledger, onClosed }: { ledger: LedgerSummary; onClosed: () => void }) {
+/**
+ * 나가기 확인 창 (11)(12)(14). 위험 버튼이라 첫 초점은 닫기다(00-common 5.6). 끝날 때까지 창이 남는다(R2).
+ * 그사이 이 장부에서 빠졌으면(403 NO_LONGER_MEMBER) 다시 해 볼 것이 없으므로 창을 닫는다. 지금 장부가 아니면 화면이 그 자리에,
+ * 지금 장부면 앱 전체 N-02가 알린다(#711)
+ */
+function LeaveDialog({ ledger, onClosed, onGone }: { ledger: LedgerSummary; onClosed: () => void; onGone: () => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const showToast = useToast()
@@ -90,7 +97,8 @@ function LeaveDialog({ ledger, onClosed }: { ledger: LedgerSummary; onClosed: ()
   const [open, setOpen] = useState(true)
   const [failure, setFailure] = useState<ConfirmFailure>()
   const [ended, setEnded] = useState(false)
-  const mutation = useMutation({ mutationFn: () => request(`/ledgers/${ledger.id}/leave`, { method: 'POST' }) })
+  const current = useCurrentLedger().id === ledger.id
+  const mutation = useMutation({ mutationFn: () => leave(ledger.id, current) })
 
   function close() {
     setOpen(false)
@@ -119,6 +127,15 @@ function LeaveDialog({ ledger, onClosed }: { ledger: LedgerSummary; onClosed: ()
     mutation.mutate(undefined, {
       onSuccess: left,
       onError(error) {
+        if (error instanceof DeniedHere) {
+          onClosed()
+          onGone()
+          void queryClient.invalidateQueries({ queryKey: LEDGERS_KEY })
+          void queryClient.invalidateQueries({ queryKey: ['me'] })
+          return
+        }
+        // 지금 장부를 볼 수 없게 됐다. 앱 전체 N-02가 알리므로 창에 다시 시도를 남기지 않는다
+        if (denialOf(error)) return onClosed()
         const changed = changedMeanwhile(error)
         setEnded(changed !== undefined)
         setFailure({ message: changed ?? failureTextOf(error, LEAVE_LEDGER), focus: changed ? 'close' : 'action' })
@@ -145,6 +162,15 @@ function LeaveDialog({ ledger, onClosed }: { ledger: LedgerSummary; onClosed: ()
       <ExportBeforeLeaving ledger={ledger} leaving={mutation.isPending || mutation.isSuccess} />
     </ConfirmDialog>
   )
+}
+
+/** 장부에서 나간다. 지금 장부가 아닌 이 장부를 그사이 볼 수 없게 됐으면 화면이 그 자리에 알리도록 바꿔 던진다 */
+async function leave(id: string, current: boolean): Promise<void> {
+  try {
+    await request(`/ledgers/${id}/leave`, { method: 'POST' })
+  } catch (error) {
+    throw goneHere(error, current)
+  }
 }
 
 /** (12) 이 기기에 쌓인 이 장부의 보내지 않은 입력(대기와 보낼 수 없음, B-05의 목록)은 나가면 보낼 수 없다(F-808) */

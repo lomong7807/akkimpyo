@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useParams } from 'react-router'
 import { request } from '../../api/request'
 import { Button } from '../../components/Button'
 import FieldsSkeleton, { FieldSkeleton } from '../../components/FieldsSkeleton'
@@ -8,13 +8,12 @@ import { EnvelopeSimple, UserPlus } from '../../components/icons'
 import { ListLink } from '../../components/ListRow'
 import RetryMessage from '../../components/RetryMessage'
 import { SubScreen } from '../../components/Screen'
-import ScreenMessage from '../../components/ScreenMessage'
 import { TextField } from '../../components/TextField'
 import { useToast } from '../../components/ToastContext'
 import { useFormFields } from '../../components/useFormFields'
 import { isUuid } from '../../lib/uuid'
 import { normalizeName } from '../../lib/visibleText'
-import { denialOf, type Denial } from '../access/denial'
+import { DeniedHere, denialOf, goneHere } from '../access/denial'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { failureTextOf, SAVE } from '../connection/offlineAction'
@@ -26,6 +25,7 @@ import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import type { Me } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { ledgerNameError, rejectedLedgerName } from './ledgerName'
+import LedgerGone from './LedgerGone'
 import { LeaveLedger, MembersRow } from './LedgerLeave'
 import { fetchLedgers, LEDGERS_KEY, type LedgerSummary } from './ledgers'
 import styles from './LedgerSettingsPage.module.css'
@@ -40,14 +40,14 @@ export default function LedgerSettingsPage() {
   const valid = isUuid(ledgerId)
   const query = useQuery({ queryKey: LEDGERS_KEY, queryFn: fetchLedgers, enabled: valid })
   const shown = useShown(query, LEDGERS_KEY, null)
-  // 지금 장부가 아닌 이 장부를 저장하다 볼 수 없게 됐다. 목록을 다시 받아 빠져도 찾을 수 없음이 아니라 이 안내다
+  // 지금 장부가 아닌 이 장부를 저장하거나 나가다 볼 수 없게 됐다. 목록을 다시 받아 빠져도 찾을 수 없음이 아니라 이 안내다
   const [gone, setGone] = useState(false)
   const ledger = shown.state === 'ready' ? shown.data.find(({ id }) => id === ledgerId) : undefined
   if (!valid || (shown.state === 'ready' && !ledger && !gone)) return <NotFoundPage />
   return (
     <SubScreen title="장부 설정" parent="/ledgers">
       {gone ? (
-        <Gone />
+        <LedgerGone />
       ) : shown.state === 'failed' ? (
         <LoadFailureHere headingLevel={2} onRetry={() => void query.refetch()} busy={query.isFetching} />
       ) : !ledger ? (
@@ -77,7 +77,7 @@ export default function LedgerSettingsPage() {
               </>
             )}
           </MembersRow>
-          <LeaveLedger ledger={ledger} last={shown.state === 'ready' && shown.data.length === 1} />
+          <LeaveLedger ledger={ledger} last={shown.state === 'ready' && shown.data.length === 1} onGone={() => setGone(true)} />
         </>
       )}
     </SubScreen>
@@ -94,13 +94,6 @@ function InvitesRow({ ledgerId }: { ledgerId: string }) {
   )
 }
 
-/** 화면이 다루는 거부. 앱 전체 N-02로 넘기지 않으려고 ApiError가 아닌 오류로 바꾼다(queryClient의 동작 거부 알림) */
-class Denied extends Error {
-  constructor(readonly denial: Denial) {
-    super(denial)
-  }
-}
-
 /**
  * 이름을 바꾼다. 소유권을 그사이 넘겼으면(FORBIDDEN) 화면이 다시 불러와 이름 글자로 보이고, 지금 장부가 아닌 장부를 볼 수 없게
  * 됐으면(NO_LONGER_MEMBER) 화면이 그 자리에 알린다. 지금 장부를 볼 수 없게 된 것은 다른 화면처럼 앱 전체 N-02다(designer #102).
@@ -109,9 +102,8 @@ async function rename(id: string, name: string, current: boolean): Promise<void>
   try {
     await request(`/ledgers/${id}`, { method: 'PUT', body: { name } })
   } catch (error) {
-    const denial = denialOf(error)
-    if (denial === 'action' || (denial === 'ledger' && !current)) throw new Denied(denial)
-    throw error
+    if (denialOf(error) === 'action') throw new DeniedHere('action')
+    throw goneHere(error, current)
   }
 }
 
@@ -164,7 +156,7 @@ function Rename({ ledger, onGone }: { ledger: LedgerSummary; onGone: () => void 
   }
 
   function showFailure(error: Error) {
-    if (error instanceof Denied) {
+    if (error instanceof DeniedHere) {
       refetch()
       if (error.denial === 'ledger') onGone()
       return setFailure(undefined)
@@ -197,17 +189,5 @@ function Rename({ ledger, onGone }: { ledger: LedgerSummary; onGone: () => void 
         </div>
       )}
     </form>
-  )
-}
-
-/** 지금 장부가 아닌 이 장부를 볼 수 없게 됐다. N-02 (1)(2)와 같은 문구이고 버튼만 장부 목록으로 간다(designer #102) */
-function Gone() {
-  const navigate = useNavigate()
-  return (
-    <ScreenMessage headingLevel={2} title="이 장부를 볼 수 없어요." description="장부에서 나갔거나 내보내졌거나, 장부가 삭제됐어요.">
-      <Button kind="primary" onClick={() => void navigate('/ledgers', { replace: true })}>
-        장부 목록으로
-      </Button>
-    </ScreenMessage>
   )
 }
