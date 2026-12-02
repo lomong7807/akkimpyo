@@ -177,6 +177,13 @@ const splits: Split[] = [
     fullScreen: true,
   },
   {
+    name: '초대 만들기',
+    module: '../src/features/invites/InviteNewPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/invites/new`,
+    drawn: () => screen.findByRole('radiogroup', { name: '권한' }),
+    fullScreen: true,
+  },
+  {
     name: '장부 설정',
     module: '../src/features/ledgers/LedgerSettingsPage',
     path: `/ledgers/${ledgerIdOf('user-1')}`,

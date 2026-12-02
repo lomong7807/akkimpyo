@@ -15,7 +15,7 @@ import { LegalFrame } from './LegalArea'
 import { lazyScreen, type ScreenShell } from './lazyScreen'
 import Loading from './Loading'
 import PlainLayout from './PlainLayout'
-import { MembersFrame, NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
+import { InviteNewFrame, MembersFrame, NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
 
 /*
  * 따로 싣는 화면(#251). 첫 묶음에는 세션과 로그인 가드, 공통 틀(사이드바, 하단 탭), 홈만 둔다. 로그인 화면도 따로 싣는다(#355).
@@ -141,6 +141,13 @@ export const ledgerNewScreen = lazyScreen(() => import('../features/ledgers/Ledg
 /** L-04 장부 설정(#623). L-01의 줄에서 열고 넓은 화면은 목록 오른쪽 칸이다 */
 export const ledgerSettingsScreen = lazyScreen(() => import('../features/ledgers/LedgerSettingsPage'), {
   Frame: subScreen('장부 설정', '/ledgers'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-06 초대 만들기(#625). L-04의 줄에서 연다 */
+export const inviteNewScreen = lazyScreen(() => import('../features/invites/InviteNewPage'), {
+  Frame: InviteNewFrame,
   Placeholder: Loading,
   headingLevel: 2,
 })

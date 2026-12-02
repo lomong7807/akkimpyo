@@ -45,10 +45,16 @@ export function createDenialStore(): DenialStore {
 export const DenialContext = createContext<DenialStore | undefined>(undefined)
 
 /**
- * 편집 이상만 쓰는지 연 뒤에야 아는 화면(고쳐서 보내기, #623)이 보기 전용에게 막을 때 그 주소의 `location.key`로 부른다. 공통 틀이
- * 그 주소 동안 editOnly처럼 화면 대신 접근 권한 없음(N-02)을 보인다
+ * 막을지 연 뒤에야 아는 화면이 그 주소의 `location.key`로 부른다. 공통 틀이 그 주소 동안 화면 대신 접근 권한 없음(N-02)을 보인다.
+ * 보통은 editOnly처럼 지금 장부를 쓸 수 없을 때만 막는다(고쳐서 보내기, #623). `always`면 지금 장부와 상관없이 막는다
+ * (주소의 장부에서 소유자가 아닌 사람의 초대 만들기, #625)
  */
-export const ViewOnlyBlockContext = createContext<(key: string) => void>(() => {})
+export const BlockScreenContext = createContext<(blocked: BlockedScreen) => void>(() => {})
+
+export interface BlockedScreen {
+  key: string
+  always?: boolean
+}
 
 /** N-02 화면에 넘기는 것. 화면 코드를 따로 실어(첫 화면 JS) props 대신 이것으로 받는다 */
 export interface DenialShown {
