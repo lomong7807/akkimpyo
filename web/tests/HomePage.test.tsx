@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountOf, type Accounts } from './support/accounts'
+import { accountOf, hiddenOf, type Accounts } from './support/accounts'
 import { byAmount } from './support/amount'
 import { delayed, meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
@@ -569,10 +569,54 @@ describe('계좌 잔액(F-112, P-220)', () => {
     ])
   })
 
-  it('숨긴 계좌도 모든 계좌 합계에 든다(P-220)', async () => {
-    accounts.items = [accountOf('급여통장', 'BANK', 1500000), { ...accountOf('예전통장', 'BANK', 250000), hidden: true }]
+  it('숨긴 계좌는 종류별 합계에 넣지 않고 맨 아래 "숨긴 계좌" 한 줄에 모으며, 모든 계좌 합계에는 든다(P-220)', async () => {
+    accounts.items = [
+      accountOf('급여통장', 'BANK', 1500000),
+      hiddenOf('예전통장', 'BANK', 250000),
+      accountOf('신한카드', 'CARD', -482300),
+      hiddenOf('옛 카드', 'CARD', -130100),
+      accountOf('지갑', 'CASH', 20000),
+    ]
     await openHome()
-    expect(balances()[0]).toEqual(['모든 계좌 합계', '1,750,000원'])
+    expect(balances()).toEqual([
+      // 1,500,000 + (-482,300) + 20,000 + 119,900
+      ['모든 계좌 합계', '1,157,600원'],
+      ['은행', '1,500,000원'],
+      ['카드', '-482,300원'],
+      ['현금', '20,000원'],
+      ['숨긴 계좌', '119,900원'],
+    ])
+    expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toBe('계좌 잔액, 모든 계좌 합계 1,157,600원')
+  })
+
+  it('숨긴 계좌 합계가 음수(카드)이면 "-"를 붙이고, 숨긴 계좌만 있는 종류의 줄은 없다', async () => {
+    accounts.items = [accountOf('급여통장', 'BANK', 1500000), hiddenOf('옛 카드', 'CARD', -612400)]
+    await openHome()
+    expect(balances()).toEqual([
+      ['모든 계좌 합계', '887,600원'],
+      ['은행', '1,500,000원'],
+      ['숨긴 계좌', '-612,400원'],
+    ])
+  })
+
+  it('모든 계좌가 숨긴 계좌이면 모든 계좌 합계와 "숨긴 계좌" 줄만 있다', async () => {
+    accounts.items = [hiddenOf('예전통장', 'BANK', 250000), hiddenOf('옛 지갑', 'CASH', 3000)]
+    await openHome()
+    expect(balances()).toEqual([
+      ['모든 계좌 합계', '253,000원'],
+      ['숨긴 계좌', '253,000원'],
+    ])
+  })
+
+  it('"숨긴 계좌" 줄은 종류 줄과 같은 모양이다: 이름 보조색, 금액 굵은 본문, 위 8px', async () => {
+    accounts.items = [accountOf('급여통장', 'BANK', 1500000), hiddenOf('예전통장', 'BANK', 250000)]
+    await openHome()
+    const [, bank, hidden] = [...accountsRegion().querySelectorAll('dt')]
+    expect(hidden.textContent).toBe('숨긴 계좌')
+    expect(hidden.parentElement!.className).toBe(bank.parentElement!.className)
+    expect(styleOf(hidden).color).toBe('var(--color-text-secondary)')
+    expect(styleOf(hidden.nextElementSibling!).font).toBe('var(--text-body-strong)')
+    expect(styleOf(hidden.parentElement!).paddingTop).toBe('var(--space-8)')
   })
 
   it('구역 전체가 /accounts로 가는 링크 하나이고 이름은 "계좌 잔액, 모든 계좌 합계 {금액}"이다', async () => {

@@ -698,7 +698,7 @@ function homeHTML() {
     <span class="sec-head"><span class="lead">${monthShort(ym)} 합계${syncNote()}</span>${chev()}</span>
     <span class="big-block"><span class="k">지출</span><span class="big amt">${won(exp)}</span></span>
     <span class="kv"><span class="k">수입</span>${incAmt(inc)}</span>
-    <span class="kv"><span class="k">차액</span><span class="amt">${signed(inc - exp)}</span></span>
+    <span class="kv"><span class="k">남은 돈</span><span class="amt">${signed(inc - exp)}</span></span>
   </button>`;
   if (L.budget) {
     const pct = Math.round(exp / L.budget * 100), over = exp > L.budget;
@@ -724,7 +724,7 @@ function homeHTML() {
   h += `<button type="button" class="sec sec-btn" data-act="todo" data-name="계좌 목록 화면">
     <span class="sec-head"><span class="lead">계좌 잔액${syncNote()}</span>${chev()}</span>
     ${['bank', 'card', 'cash'].filter(k => k in byType).map(k => `<span class="kv"><span class="k">${TYPE_NAME[k]}</span><span class="amt">${won(byType[k])}</span></span>`).join('')}
-    <span class="kv total"><span class="k">자산 합계</span><span class="amt">${won(Object.values(bal).reduce((s, v) => s + v, 0))}</span></span>
+    <span class="kv total"><span class="k">모든 계좌 합계</span><span class="amt">${won(Object.values(bal).reduce((s, v) => s + v, 0))}</span></span>
   </button>`;
   const unc = ledgerTx(L.id).filter(t => t.status === 'unconfirmed').length;
   if (unc && !S.viewer) h += `<button type="button" class="sec sec-btn" data-act="todo" data-name="미확인 검토 목록"><span class="sec-head"><span>확인할 거래 ${unc}건</span>${chev()}</span></button>`;
@@ -789,7 +789,7 @@ function statsHTML() {
   h += `<section class="sec gap-top">
     <div class="kv"><span class="k">수입</span>${incAmt(inc)}</div>
     <div class="kv"><span class="k">지출</span><span class="amt">${won(exp)}</span></div>
-    <div class="kv"><span class="k">차액</span><span class="amt">${signed(inc - exp)}</span></div>
+    <div class="kv"><span class="k">남은 돈</span><span class="amt">${signed(inc - exp)}</span></div>
     ${S.excludeEvents ? '<p class="help">이벤트에 묶인 지출을 뺀 합계예요.</p>' : ''}
   </section>`;
   const by = {};

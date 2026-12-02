@@ -49,6 +49,15 @@ describe('계좌 목록(GET /api/v1/ledgers/{ledgerId}/accounts)', () => {
     expect((await fetchAccounts(LEDGER))[0].name).toBe('예시은행 생활비')
   })
 
+  it('숨긴 계좌인지(hidden)를 그대로 준다(P-220). 빠져 있으면 보이는 계좌로 읽는다', async () => {
+    respondWith({ items: [{ ...bank, hidden: false }, { ...card, hidden: true }, cash] })
+    expect((await fetchAccounts(LEDGER)).map(({ name, hidden }) => [name, hidden])).toEqual([
+      ['예시은행 생활비', false],
+      ['예시카드', true],
+      ['지갑', undefined],
+    ])
+  })
+
   it.each([Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER])('안전한 정수의 끝 %d은 받는다', async (balance) => {
     respondWith({ items: [{ ...bank, balance }] })
     expect((await fetchAccounts(LEDGER))[0].balance).toBe(balance)
@@ -68,6 +77,8 @@ describe('계좌 목록(GET /api/v1/ledgers/{ledgerId}/accounts)', () => {
     ['안전한 정수보다 작은 잔액', { items: [{ ...bank, balance: -9007199254740992 }] }],
     ['id가 없음', { items: [{ ...bank, id: undefined }] }],
     ['이름이 글자가 아님', { items: [{ ...bank, name: 1 }] }],
+    ['숨김이 글자', { items: [{ ...bank, hidden: 'true' }] }],
+    ['숨김이 null', { items: [{ ...bank, hidden: null }] }],
     ['계좌가 null', { items: [null] }],
     ['마지막 계좌가 깨짐', { items: [bank, card, {}] }],
     ['items가 없음', {}],

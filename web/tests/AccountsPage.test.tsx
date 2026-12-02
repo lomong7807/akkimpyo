@@ -4,7 +4,7 @@ import { HttpResponse } from 'msw'
 import { useState, type ReactElement } from 'react'
 import { Link, type RouteObject } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountOf, accountsBody, startAccounts, type Accounts } from './support/accounts'
+import { accountOf, accountsBody, hiddenOf, startAccounts, type Accounts } from './support/accounts'
 import { byAmount } from './support/amount'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
@@ -184,11 +184,6 @@ describe('계좌 목록(G-01)', () => {
     expect(totalRow().textContent).toBe('모든 계좌 합계0원')
   })
 
-  it('숨긴 계좌도 모든 계좌 합계에 든다(P-220)', async () => {
-    await open([accountOf('급여통장', 'BANK', 1500000), { ...accountOf('예전통장', 'BANK', 250000), hidden: true }])
-    expect(totalRow().textContent).toBe('모든 계좌 합계1,750,000원')
-  })
-
   it('금액은 줄이지 않고 숫자 폭이 같다', async () => {
     await open([accountOf('지갑', 'CASH', 9999999999), accountOf('카드', 'CARD', -9999999999)])
     expect(rowsOf('현금')).toEqual(['지갑9,999,999,999원'])
@@ -212,6 +207,120 @@ describe('계좌 목록(G-01)', () => {
     await user.click(screen.getByRole('button', { name: '로그인' }))
     expect(await screen.findByText('모든 계좌 합계')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/accounts')
+  })
+})
+
+describe('숨긴 계좌(G-01 (5)(6), P-220)', () => {
+  const oldBank = hiddenOf('예전통장', 'BANK', 120000)
+  const oldCard = hiddenOf('옛 카드', 'CARD', -30000)
+  const withHidden = [salary, oldBank, blueCard, oldCard, redCard, saving, wallet]
+  const toggle = () => content().getByRole('button', { name: /^숨긴 계좌/ })
+  /** 숨긴 계좌 묶음 머리(누르면 펼치는 줄)의 이름과 합계 */
+  const toggleText = () => toggle().textContent
+
+  it('종류 묶음과 묶음 합계에 넣지 않는다', async () => {
+    await open(withHidden)
+    expect(headOf('은행').textContent).toBe('은행4,210,000원')
+    expect(headOf('카드').textContent).toBe('카드-612,400원')
+    expect(headOf('현금').textContent).toBe('현금85,000원')
+    expect(rowsOf('은행')).toEqual(['급여통장3,210,000원', '비상금1,000,000원'])
+    expect(rowsOf('카드')).toEqual(['파란 카드-482,300원', '빨간 카드-130,100원'])
+  })
+
+  it('목록 맨 아래 "숨긴 계좌 N개" 묶음에 모으고 묶음 합계(카드 음수 포함)를 보인다', async () => {
+    await open(withHidden)
+    expect(toggleText()).toBe('숨긴 계좌 2개90,000원')
+    const groups = [...main().querySelectorAll('h2')]
+    expect(groups.at(-1)!.contains(toggle())).toBe(true)
+    expect(texts(groups.slice(0, -1))).toEqual(['은행', '카드', '현금'])
+  })
+
+  it('모든 계좌 합계에는 든다: 종류별 묶음 합계와 숨긴 계좌 합계를 더한 값이다', async () => {
+    await open(withHidden)
+    // 4,210,000 + (-612,400) + 85,000 + 90,000
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,772,600원')
+  })
+
+  it('숨긴 계좌 합계가 음수이면 "-"를 붙이고 본문 글자색이다', async () => {
+    await open([salary, oldCard])
+    expect(toggleText()).toBe('숨긴 계좌 1개-30,000원')
+    expect(styleOf(within(toggle()).getByText(byAmount('-30,000원'))).color).toBe('var(--color-text)')
+    expect(totalRow().textContent).toBe('모든 계좌 합계3,180,000원')
+  })
+
+  it('숨긴 계좌가 없으면 숨긴 계좌 묶음이 없다', async () => {
+    await open()
+    expect(content().queryByRole('button')).toBeNull()
+    expect(main().textContent).not.toContain('숨긴 계좌')
+  })
+
+  it('한 종류의 계좌가 모두 숨긴 계좌이면 그 종류는 묶음째 없다', async () => {
+    await open([salary, oldCard, wallet])
+    expect(groupNames().slice(0, -1)).toEqual(['은행', '현금'])
+    expect(toggleText()).toBe('숨긴 계좌 1개-30,000원')
+  })
+
+  it('모든 계좌가 숨긴 계좌이면 모든 계좌 합계와 숨긴 계좌 묶음만 있다', async () => {
+    await open([oldBank, oldCard])
+    expect(totalRow().textContent).toBe('모든 계좌 합계90,000원')
+    expect(content().getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(toggleText()).toBe('숨긴 계좌 2개90,000원')
+  })
+
+  it('처음에는 접혀 있고, 누르면 펼쳐 숨긴 계좌 줄을 서버가 준 순서로 보이며, 다시 누르면 접는다', async () => {
+    const { user } = await open(withHidden)
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(content().queryByRole('list', { name: '숨긴 계좌 2개' })).toBeNull()
+    expect(content().getAllByRole('link')).toHaveLength(5)
+
+    await user.click(toggle())
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().getAttribute('aria-controls')).toBe(group('숨긴 계좌 2개').id)
+    expect(rowsOf('숨긴 계좌 2개')).toEqual(['예전통장120,000원', '옛 카드-30,000원'])
+
+    await user.click(toggle())
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(content().queryByRole('list', { name: '숨긴 계좌 2개' })).toBeNull()
+  })
+
+  it('펼침 표시는 접혀 있을 때 아래, 펼쳤을 때 위를 가리키는 화살표이고 화면 읽기에는 없다', async () => {
+    const { user } = await open(withHidden)
+    const arrow = () => toggle().querySelector('svg')!
+    expect(arrow().getAttribute('aria-hidden')).toBe('true')
+    const collapsed = arrow().innerHTML
+    await user.click(toggle())
+    expect(arrow().innerHTML).not.toBe(collapsed)
+  })
+
+  it('숨긴 계좌 줄은 계좌 줄과 같고, 누르면 그 계좌의 수정으로 간다', async () => {
+    const { router, user } = await open(withHidden)
+    await user.click(toggle())
+    const row = within(group('숨긴 계좌 2개')).getByRole('link', { name: '예전통장 120,000원, 수정' })
+    expect(row.className).toBe(firstRowOf('은행').className)
+    await user.click(row)
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/accounts/${oldBank.id}/edit`))
+  })
+
+  it('화면을 다시 열면 접힌 상태로 돌아간다', async () => {
+    const { router, user } = await open(withHidden)
+    await user.click(toggle())
+    await act(() => router.navigate('/more'))
+    await act(() => router.navigate('/accounts'))
+    await screen.findByText('모든 계좌 합계')
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('머리는 묶음 머리와 같은 글자(이름 라벨 크기, 합계 굵은 본문)이고 위에 선이 있으며, 줄 전체가 눌리고 높이 56px 이상이다', async () => {
+    await open(withHidden)
+    const [name, amount] = toggle().children
+    expect(styleOf(name).font).toBe('var(--text-label)')
+    expect(styleOf(amount).font).toBe('var(--text-body-strong)')
+    expect(styleOf(toggle()).minHeight).toBe('var(--size-row)')
+    expect(styleOf(toggle()).width).toBe('100%')
+    expect(toggle().className).toMatch(/_link_/)
+    expect(toggle().className).toMatch(/wrapHalf/)
+    const hiddenGroup = toggle().closest('h2')!.parentElement!
+    expect(hiddenGroup.className).toMatch(/_group_/)
   })
 })
 

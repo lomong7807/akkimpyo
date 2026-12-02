@@ -8,6 +8,11 @@ export function accountOf(name: string, type: string, balance: number) {
   return { id: `id-${name}`, name, type, balance, openingBalance: balance, openingDate: '2026-11-01', hidden: false }
 }
 
+/** 숨긴 계좌(P-220). 입력할 때 고를 수 없고 잔액은 종류별 합계 대신 "숨긴 계좌" 합계에 든다 */
+export function hiddenOf(name: string, type: string, balance: number) {
+  return { ...accountOf(name, type, balance), hidden: true }
+}
+
 export const accountsBody = (...items: object[]) => HttpResponse.json({ items })
 
 interface NewAccountBody {

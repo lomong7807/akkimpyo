@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import Amount from '../../components/Amount'
-import AmountRow, { AmountRowLink } from '../../components/AmountRow'
+import AmountRow, { AmountRowButton, AmountRowLink } from '../../components/AmountRow'
 import { amountText } from '../../components/amountDisplay'
 import EmptyState from '../../components/EmptyState'
+import { CaretDown, CaretUp } from '../../components/icons'
 import { SubScreen } from '../../components/Screen'
 import { openedFromList } from '../../components/openedFromList'
 import BasisTime from '../connection/BasisTime'
@@ -10,7 +11,8 @@ import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { useKeptCopy } from '../me/ledgerCopy'
-import { accountTypes, parseAccounts, type Account } from './accounts'
+import { parseAccounts, type Account } from './accounts'
+import { accountSumsOf, type AccountGroupSum } from './accountSums'
 import AddAccountLink from './AddAccountLink'
 import AccountsSkeleton from './AccountsSkeleton'
 import { accountTypeNames } from './accountTypeNames'
@@ -42,8 +44,12 @@ function Accounts() {
   return <AccountsSkeleton />
 }
 
-/** 계좌 목록. `basis`가 있으면 (2) 모든 계좌 합계 줄 바로 위에 기준 시각을 붙인다(F-908). */
+/**
+ * 계좌 목록. `basis`가 있으면 (2) 모든 계좌 합계 줄 바로 위에 기준 시각을 붙인다(F-908).
+ * 숨긴 계좌는 종류 묶음과 묶음 합계에 넣지 않고 맨 아래 숨긴 계좌 묶음(5)에 모으며, 모든 계좌 합계에는 넣는다(P-220).
+ */
 function AccountList({ accounts, basis }: { accounts: Account[]; basis: number | undefined }) {
+  const sums = accountSumsOf(accounts)
   if (accounts.length === 0) {
     return (
       <EmptyState description="계좌가 없어요. 계좌를 추가하면 잔액을 한눈에 볼 수 있어요.">
@@ -59,17 +65,18 @@ function AccountList({ accounts, basis }: { accounts: Account[]; basis: number |
           <BasisTime at={basis} />
         </p>
       )}
-      <AmountRow weight="total" className={`${styles.row} ${styles.total}`} name="모든 계좌 합계" amount={<Balance value={sumOf(accounts)} />} />
-      {accountTypes.map((type) => (
-        <AccountGroup key={type} name={accountTypeNames[type]} accounts={accounts.filter((each) => each.type === type)} />
+      <AmountRow weight="total" className={`${styles.row} ${styles.total}`} name="모든 계좌 합계" amount={<Balance value={sums.total} />} />
+      {sums.kinds.map((kind) => (
+        <AccountGroup key={kind.type} name={accountTypeNames[kind.type]} group={kind} />
       ))}
+      {sums.hidden.accounts.length > 0 && <HiddenGroup group={sums.hidden} />}
     </div>
   )
 }
 
-function AccountGroup({ name, accounts }: { name: string; accounts: Account[] }) {
+/** 종류 묶음(3)(4). 머리의 묶음 합계에 숨긴 계좌는 없다 */
+function AccountGroup({ name, group }: { name: string; group: AccountGroupSum }) {
   const headingId = useId()
-  if (accounts.length === 0) return null
   return (
     <div className={styles.group}>
       <AmountRow
@@ -79,17 +86,53 @@ function AccountGroup({ name, accounts }: { name: string; accounts: Account[] })
         weight="group"
         className={`${styles.row} ${styles.head}`}
         name={name}
-        amount={<Balance value={sumOf(accounts)} />}
+        amount={<Balance value={group.sum} />}
       />
-      {/* Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다 */}
-      <ul role="list" aria-labelledby={headingId} className={styles.list}>
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <AccountLink account={account} />
-          </li>
-        ))}
-      </ul>
+      <AccountRows labelledBy={headingId} accounts={group.accounts} />
     </div>
+  )
+}
+
+/**
+ * 숨긴 계좌 묶음(5)(6). 머리는 "숨긴 계좌 N개"와 묶음 합계, 펼침 표시이고 줄 전체가 펼치고 접는 버튼이다. 처음에는 접혀 있고
+ * 화면을 다시 열면 접힌 상태로 돌아간다. 펼치면 숨긴 계좌 줄이 계좌 줄(4)과 같은 모양으로 보인다.
+ */
+function HiddenGroup({ group }: { group: AccountGroupSum }) {
+  const [open, setOpen] = useState(false)
+  const headingId = useId()
+  const listId = useId()
+  const name = `숨긴 계좌 ${group.accounts.length}개`
+  return (
+    <div className={`${styles.group} ${styles.hiddenGroup}`}>
+      <h2>
+        <AmountRowButton
+          weight="group"
+          nameId={headingId}
+          className={`${styles.row} ${styles.toggle} ${styles.link}`}
+          aria-label={`${name} ${amountText('balance', group.sum)}`}
+          aria-expanded={open}
+          aria-controls={listId}
+          icon={open ? CaretUp : CaretDown}
+          onClick={() => setOpen(!open)}
+          name={name}
+          amount={<Balance value={group.sum} />}
+        />
+      </h2>
+      <AccountRows id={listId} labelledBy={headingId} hidden={!open} accounts={group.accounts} />
+    </div>
+  )
+}
+
+function AccountRows({ accounts, labelledBy, ...list }: { accounts: Account[]; labelledBy: string; id?: string; hidden?: boolean }) {
+  return (
+    // Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다
+    <ul role="list" aria-labelledby={labelledBy} className={styles.list} {...list}>
+      {accounts.map((account) => (
+        <li key={account.id}>
+          <AccountLink account={account} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -112,8 +155,4 @@ function AccountLink({ account }: { account: Account }) {
 
 function Balance({ value }: { value: number }) {
   return <Amount kind="balance" value={value} />
-}
-
-function sumOf(accounts: Account[]): number {
-  return accounts.reduce((sum, { balance }) => sum + balance, 0)
 }
