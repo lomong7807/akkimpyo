@@ -124,6 +124,13 @@ export const ledgersScreen = lazyScreen(() => import('../features/ledgers/Ledger
   headingLevel: 2,
 })
 
+/** L-02 장부 만들기(#623). 판(B-02)이나 L-01에서 연다 */
+export const ledgerNewScreen = lazyScreen(() => import('../features/ledgers/LedgerNewPage'), {
+  Frame: fullScreenForm('장부 만들기', '/ledgers'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 /** M-05 회원 탈퇴(#509) */
 export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
   Frame: subScreen('회원 탈퇴', '/more'),
