@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
+import { readCssRule } from './support/cssRule'
 import { goOffline, goOnline } from './support/connection'
 import { untilOpened } from './support/dialog'
 import { memberId, memberOf, startMembers, type Members } from './support/members'
@@ -71,6 +72,14 @@ describe('구성원 줄의 버튼(L-05 (4)~(7))', () => {
     expect(rowOf('한지우').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '소유권 넘기기', '내보내기'])
     expect(rowOf('이서연').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '내보내기'])
     expect(rowOf('이서연').getByText('소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요')).toBeTruthy()
+  })
+
+  it('보기 전용 줄은 [권한 바꾸기] … [내보내기]를 한 줄에 두고, 넘길 수 없는 까닭은 그 아래 줄 전체 폭이다(designer #707)', async () => {
+    await openMembers()
+    const remove = rowOf('이서연').getByRole('button', { name: '내보내기' })
+    const reason = rowOf('이서연').getByText('소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요')
+    expect(remove.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(readCssRule('src/features/members/Members.module.css', '.reason')).toContain(' flex-basis: 100%;')
   })
 
   it('소유자가 아니면 버튼이 없다', async () => {

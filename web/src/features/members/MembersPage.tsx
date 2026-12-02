@@ -206,12 +206,10 @@ export function MemberButtons({ member, disabled, onAsk }: MemberButtonsProps) {
         <Button kind="secondary" disabled={disabled} onClick={askFor('role')}>
           권한 바꾸기
         </Button>
-        {member.role === 'MEMBER' ? (
+        {member.role === 'MEMBER' && (
           <Button kind="secondary" disabled={disabled} onClick={askFor('transfer')}>
             소유권 넘기기
           </Button>
-        ) : (
-          <p className={styles.reason}>소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요</p>
         )}
       </div>
       <div className={styles.remove}>
@@ -219,6 +217,7 @@ export function MemberButtons({ member, disabled, onAsk }: MemberButtonsProps) {
           내보내기
         </Button>
       </div>
+      {member.role !== 'MEMBER' && <p className={styles.reason}>소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요</p>}
     </div>
   )
 }
