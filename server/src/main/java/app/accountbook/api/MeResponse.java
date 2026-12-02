@@ -20,7 +20,7 @@ record MeResponse(UUID id, String email, String displayName, List<MyLedger> ledg
         return "MeResponse[]";
     }
 
-    /** @param role 화면은 모르는 값을 보기 전용처럼 다룬다(#30). VIEWER는 2단계에 더한다 */
+    /** @param role 화면은 모르는 값을 보기 전용처럼 다룬다(#30). VIEWER는 보기 전용이다(#11) */
     record MyLedger(UUID id, String name, LedgerRole role) {
 
         static MyLedger of(LedgerMembership membership) {
