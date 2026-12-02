@@ -16,9 +16,11 @@ import { untilOpened } from './support/dialog'
 import { problem } from './support/problem'
 import { renderRoutes } from './support/renderRoutes'
 import { holdClock, passTime, setupUser } from './support/testClock'
-import { resetViewport, setViewportWidth } from './support/viewport'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
+// 시트("보기")를 누르면 넓은 화면인지 묻는다. 휴대폰 배치다
+installMatchMedia(390)
 
 const server = startMockServer()
 

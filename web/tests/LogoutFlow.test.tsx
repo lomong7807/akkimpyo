@@ -395,6 +395,7 @@ describe('가입하는 동안 다른 탭에서 로그아웃하면', () => {
     await opened.user.type(screen.getByLabelText('비밀번호'), 'pass1234')
     await opened.user.type(screen.getByLabelText('비밀번호 확인'), 'pass1234')
     await opened.user.type(screen.getByLabelText('표시 이름'), '이서연')
+    await opened.user.click(screen.getByRole('checkbox', { name: '모두 동의' }))
     await press(opened.user, '가입')
     await signup.arrived
     const value = await leavePendingLogout()
