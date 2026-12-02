@@ -439,7 +439,9 @@ class CrossLedgerAccessTest {
                 denied("소유자 확인: B의 장부", NotLedgerOwnerException.class, ledgerB,
                         (actor, ledger) -> ledgerAccess.requireOwner(actor, ledger)),
                 denied("조회: 구성원의 표시 이름", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> userService.memberDisplayNames(actor, ledger)));
+                        (actor, ledger) -> userService.memberDisplayNames(actor, ledger)),
+                denied("조회: B의 장부 구성원 목록", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> userService.members(actor, ledger)));
     }
 
     /** 생성: B의 장부에 만들기. 요청 내용은 B가 보내면 그대로 통과하는 것이다. */
@@ -518,6 +520,21 @@ class CrossLedgerAccessTest {
         return Stream.of(
                 denied("수정: B의 장부 이름", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> ledgerService.rename(actor, ledger, "바꾼장부")),
+                // 대조: B의 장부에는 B(소유자)뿐이라 B가 자신을 바꾸려는 상태 오류까지 간다.
+                denied("권한 바꾸기: B의 장부의 B", NotLedgerMemberException.class, ledgerB,
+                        InvalidStateException.class,
+                        (actor, ledger) -> ledgerService.changeRole(actor, ledger, b, LedgerRole.VIEWER)),
+                denied("권한 바꾸기(응답 포함): B의 장부의 B", NotLedgerMemberException.class, ledgerB,
+                        InvalidStateException.class,
+                        (actor, ledger) -> userService.changeMemberRole(actor, ledger, b, LedgerRole.VIEWER)),
+                // 다른 장부의 사용자 id는 경로의 장부 안에서 찾지 못해 없는 사용자와 같다(ADR 009 결정 2). 대조: A의 장부에는
+                // A(소유자)뿐이라 A가 자신을 바꾸려는 상태 오류까지 간다.
+                new Row("권한 바꾸기: A의 장부로 B", NotFoundException.class, b,
+                        (actor, user) -> ledgerService.changeRole(actor, ledgerA, user, LedgerRole.VIEWER), a, a,
+                        InvalidStateException.class),
+                new Row("권한 바꾸기(응답 포함): A의 장부로 B", NotFoundException.class, b,
+                        (actor, user) -> userService.changeMemberRole(actor, ledgerA, user, LedgerRole.VIEWER), a, a,
+                        InvalidStateException.class),
                 denied("수정: B의 계좌", NotLedgerMemberException.class, bBank,
                         (actor, account) -> accountService.update(actor, ledgerB, account, accountCommand("바꾼이름"))),
                 foreign("수정: A의 장부로 B의 계좌", NotLedgerMemberException.class, bBank, aCash,

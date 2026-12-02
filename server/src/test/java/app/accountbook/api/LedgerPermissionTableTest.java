@@ -51,6 +51,8 @@ class LedgerPermissionTableTest {
     /** 계약 4.1절과 4.2절의 표 그대로다. 키는 "메서드 경로"이고 경로는 {@value #PREFIX} 아래다. 줄을 바꾸면 계약의 표도 바꾼다. */
     static final Map<String, String> TABLE = table(
             "PUT " + SELF, OWNER_ONLY,
+            "GET /members", ALL_MEMBERS,
+            "PUT /members/{userId}/role", OWNER_ONLY,
             "GET /accounts", ALL_MEMBERS,
             "POST /accounts", EDITORS,
             "PUT /accounts/{accountId}", EDITORS,

@@ -6,10 +6,13 @@ import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.deletionlog.DeletionKind;
 import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
+import app.accountbook.ledger.LedgerMember;
+import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
 import java.time.Clock;
 import java.time.Instant;
@@ -24,6 +27,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.hibernate.exception.ConstraintViolationException;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -400,6 +404,35 @@ public class UserService {
         ledgerAccess.requireMember(actorId, ledgerId);
         return userRepository.findMembersOf(ledgerId).stream()
                 .collect(Collectors.toUnmodifiableMap(User::getId, User::getDisplayName));
+    }
+
+    /**
+     * 장부 구성원 목록(계약 3절 {@code GET /members}, #613, F-809). 모든 구성원이 본다. 소유자가 맨 위, 나머지는 들어온
+     * 순서이고 탈퇴 유예 중인 구성원도 같이 나온다. 이메일은 내가 소유자일 때만 있다. 구성원이 아니면(장부가 없어도)
+     * {@link NotLedgerMemberException}이다. 구성원 수와 무관하게 조회 한 번이다.
+     */
+    public List<LedgerMemberProfile> members(UUID actorId, UUID ledgerId) {
+        List<LedgerMemberProfile> members = userRepository.findMemberProfiles(actorId, ledgerId);
+        if (members.isEmpty()) {
+            throw new NotLedgerMemberException();
+        }
+        return members;
+    }
+
+    /**
+     * 구성원 권한 바꾸기(계약 3절 {@code PUT /members/{userId}/role}, #613, F-810). 판정과 잠금은
+     * {@link LedgerService#changeRole}이 하고, 같은 트랜잭션에서 바뀐 구성원을 응답 모양으로 읽는다. 소유자만 바꿀 수 있으니
+     * 이메일이 있다.
+     */
+    public LedgerMemberProfile changeMemberRole(UUID actorId, UUID ledgerId, UUID userId, @Nullable LedgerRole role) {
+        LedgerMemberProfile changed = transactionTemplate.execute(status -> {
+            LedgerMember member = ledgerService.changeRole(actorId, ledgerId, userId, role);
+            User user = userRepository.findById(member.getUserId()).orElseThrow(NotFoundException::new);
+            return new LedgerMemberProfile(user.getId(), user.getDisplayName(), member.getRole(), user.getEmail(),
+                    member.getCreatedAt());
+        });
+        log.info("구성원 권한 바꿈: 장부 {}, 사용자 {}, {}", ledgerId, userId, role);
+        return changed;
     }
 
     /** 형식이 틀린 이메일로 가입한 사람은 없다. */
