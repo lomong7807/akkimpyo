@@ -30,6 +30,7 @@ import {
   eventsScreen,
   exportScreen,
   ledgerNewScreen,
+  ledgerSettingsScreen,
   ledgersScreen,
   loginScreen,
   membersScreen,
@@ -159,7 +160,13 @@ export const routes: RouteObject[] = [
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
                   // L-01(#623). 넓은 화면은 고르기 전에는 목록 한 칸이다. L-02는 오른쪽 칸이 아니라 가운데 전체 화면이라 형제다
-                  { path: '/ledgers', element: <ListDetailLayout list={<ledgersScreen.Screen />} />, handle: { navigationItem: ledgersItem } },
+                  // L-04는 넓은 화면에서 목록 오른쪽 칸이다. 고르기 전에는 목록만 보인다
+                  {
+                    path: '/ledgers',
+                    element: <ListDetailLayout list={<ledgersScreen.Screen />} />,
+                    handle: { navigationItem: ledgersItem },
+                    children: [{ path: ':ledgerId', element: <ledgerSettingsScreen.Screen /> }],
+                  },
                   {
                     path: '/ledgers/new',
                     element: <ledgerNewScreen.Screen />,
