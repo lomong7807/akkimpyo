@@ -64,7 +64,7 @@ SELECT r.*
           FROM generate_series(5, 5000, 5) i) l,
        jsonb_populate_record(NULL::transaction_line, to_jsonb(l)) r;
 
--- 이력의 전후 값은 서버가 저장하는 모양(TransactionView의 JSON)이다. 거래 행에서 만들어 version이 서로 같다.
+-- 이력의 전후 값은 서버가 저장하는 모양(ChangeLogValue의 JSON, 형식 1)이다. 거래 행에서 만들어 version이 서로 같다.
 -- version과 format_version은 그 컬럼이 있는 스키마에만 들어간다(#60).
 INSERT INTO change_log
 SELECT r.*
@@ -92,3 +92,12 @@ SELECT r.*
           FROM generate_series(1, 5000) i
           JOIN transaction t ON t.id = md5('tx' || i)::uuid) c,
        jsonb_populate_record(NULL::change_log, to_jsonb(c)) r;
+
+-- refresh token 계열과 토큰(V20). 복원 훈련의 7번 SQL이 모두 지운다.
+INSERT INTO refresh_token_family (id, user_id, created_at, absolute_expires_at, current_token_id)
+SELECT md5('family' || i)::uuid, md5('user' || i)::uuid, now(), now() + interval '180 days', md5('token' || i)::uuid
+  FROM generate_series(1, 2) i;
+
+INSERT INTO refresh_token (id, family_id, token_hash, created_at, expires_at)
+SELECT md5('token' || i)::uuid, md5('family' || i)::uuid, sha256(convert_to('token' || i, 'UTF8')), now(), now() + interval '30 days'
+  FROM generate_series(1, 2) i;

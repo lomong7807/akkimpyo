@@ -58,7 +58,7 @@
   - Flyway validate 통과
   - 명세표가 백업 때와 일치
   - [integrity-checks.sql](integrity-checks.sql)의 점검 쿼리가 모두 0건
-  - 명세표와 점검을 통과한 뒤 [restore-step7.sql](restore-step7.sql)을 돌려, 거래의 `version`만 바뀌고 나머지(행 수, 금액 합계, `updated_at`)가 그대로인 것. 훈련 스크립트에는 아직 없다(devops와 정한다)
+  - 명세표와 점검을 통과한 뒤 [restore-step7.sql](restore-step7.sql)을 돌려, 거래의 `version`만 바뀌고 나머지(행 수, 금액 합계, `updated_at`)가 그대로인 것. 훈련 스크립트는 돌린 뒤 명세표가 백업 때와 같은지, `version`이 바뀐 거래 수가 거래 수와 같은지 본다(#294)
   - 서버가 복원 DB에 붙어 기동(`ddl-auto=validate`)
   - 걸린 시간 기록(복구 4시간 목표의 근거)
 - 결과는 owner에게 보고하고 아래 "훈련 기록" 표에 한 줄 남긴다.

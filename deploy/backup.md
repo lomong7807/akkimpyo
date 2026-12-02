@@ -201,19 +201,28 @@ install -m 644 docs/db/integrity-checks.sql /opt/akkimpyo/share/
 install -m 644 deploy/systemd/akkimpyo-backup* /etc/systemd/system/
 install -m 644 deploy/backup-recipients.txt /etc/akkimpyo/
 install -m 600 deploy/backup.env.example /etc/akkimpyo/backup.env   # 값을 채운다
-install -m 600 /dev/null /etc/akkimpyo/telegram.env                 # TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID 두 줄을 넣는다
+# 텔레그램 토큰 파일은 없을 때만 만든다. 이미 있으면 값이 지워지지 않게 그대로 둔다.
+# 새로 만들었으면 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID 두 줄을 넣는다(docs/ops/server-setup.md 4.4).
+[ -e /etc/akkimpyo/telegram.env ] || install -m 600 /dev/null /etc/akkimpyo/telegram.env
 
 systemctl daemon-reload
-systemctl start akkimpyo-backup.service      # 첫 백업. 올리기 이미지를 받느라 몇 분 걸릴 수 있다
-journalctl -u akkimpyo-backup -o cat
-echo '알림 시험' | /opt/akkimpyo/bin/notify-telegram
-systemctl enable --now akkimpyo-backup.timer akkimpyo-backup-check.timer
-systemctl list-timers 'akkimpyo*'
+echo '알림 시험' | /opt/akkimpyo/bin/notify-telegram   # 텔레그램에 '알림 시험'이 와야 한다
 ```
 
 호스트에 필요한 것은 docker, openssl, tzdata, util-linux(flock), curl이다. Ubuntu 서버에는 보통 있다.
 
 평문은 메모리(`/run`, tmpfs)에만 잠깐 있다. 스왑이 켜져 있으면 스왑으로 나갈 수 있으므로 `swapon --show`로 확인한다.
+
+### 첫 배포 뒤: 첫 백업과 타이머
+
+첫 배포로 DB 컨테이너가 뜬 뒤에 한다. 그 전에 돌리면 "돌고 있는 DB 컨테이너가 하나가 아니다"로 실패하고 알린다.
+
+```
+systemctl start akkimpyo-backup.service      # 첫 백업. 올리기 이미지를 받느라 몇 분 걸릴 수 있다
+journalctl -u akkimpyo-backup -o cat         # '올렸다: daily/akkimpyo-…KST.tar.age' 줄이 있다
+systemctl enable --now akkimpyo-backup.timer akkimpyo-backup-check.timer
+systemctl list-timers 'akkimpyo*'
+```
 
 ### 권한 확인
 
@@ -271,6 +280,7 @@ OCI_NAMESPACE=<네임스페이스> OCI_BUCKET=<버킷> OCI_CONFIG_DIR=~/.oci-akk
 
 - `OCI_CONFIG_DIR`의 계정으로 내려받는다. 정하지 않으면 `~/.oci`를 쓴다([전용 사용자를 권한다](#2-복원-훈련에는-버킷-읽기만-되는-전용-사용자를-쓴다)). 콘솔에서 받은 파일로 하려면 `--file <파일>.tar.age`를 준다(`.sha256`도 같은 폴더에 둔다).
 - 통과하면 0으로 끝나고, `docs/db/backup-restore.md`의 훈련 기록에 넣을 줄을 출력한다.
+- 명세표와 점검을 통과하면 체크아웃의 `docs/db/restore-step7.sql`(실제 복원의 7번, refresh token을 지우고 모든 거래의 `version`을 올린다)을 복원 DB에 돌린다. 돌린 뒤 명세표가 백업 때와 같고 `version`이 바뀐 거래 수가 거래 수와 같아야 통과다. 서버는 그다음에 붙인다.
 - 백업 안의 `integrity-checks.sql`(서버에 설치된 것)이 체크아웃의 파일과 다르면 결과에 "쿼리 파일: 다름"이 나온다. 실패는 아니다. 체크아웃이 배포된 버전이 맞으면 서버의 파일을 다시 설치한다.
 - `--keep-copy`는 암호화된 파일 하나만 남긴다. 이 사본도 덤프 시각부터 35일 안에 지워야 한다. 다음 훈련이 옛 사본을 지운다. 훈련을 거르면 직접 지운다.
 - 실제 복구 절차는 [docs/db/backup-restore.md](../docs/db/backup-restore.md) 10절이다. 파일을 푸는 명령은 이렇다.
