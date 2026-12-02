@@ -5,12 +5,12 @@ import { isValidTime } from '../../lib/timeText'
 import type { TransactionField, TransactionValues } from '../transactions/transactionForm'
 import { goneFields, goneReference, rejectedFieldsOf } from '../transactions/transactionRejection'
 import { keptRefundKindOf } from '../transactions/transactions'
-import { INVALID_VALUE } from './rejectionText'
+import { INVALID_VALUE, isLedgerRejection } from './rejectionText'
 
 /*
  * 고쳐서 보내기(F-108, B-05 (7), D-04 (33), #237)로 거래 입력을 열 때의 값과 이유. 문구는 화면설계서 D-04 (33)과 designer #237 답이다.
  * current가 있는 409는 고쳐서 보내지 않고 비교해서 고른다(#280, designer #102). 장부 관련 거부(나감·내보내짐, 보기 전용, 장부 삭제)는
- * 2단계라 1단계에서는 그 밖의 검증 실패로 읽힌다.
+ * 같은 장부로 고쳐 보낼 수 없어 버리기만 있다. 다른 장부로 바꿔 보내기는 장부 전환(#623) 뒤의 일이다.
  */
 
 /** 그사이 다른 탭이 버렸거나 먼저 고쳐 보낸 입력(designer #237 D7). 비교해서 고르기(#280)도 같다(designer #280 D4) */
@@ -47,6 +47,7 @@ export function fixOpeningOf({ state, body }: PendingTransaction): FixOpening | 
   if (state.kind !== 'rejected') return undefined
   const { code, fieldErrors, current } = state
   if (code === 'ID_CONFLICT' && current !== undefined) return undefined
+  if (isLedgerRejection(code)) return undefined
   const values = pendingValuesOf(body)
   if (!values) return undefined
   if (code === 'ID_CONFLICT') return { values, fieldErrors: {}, reason: FIX_REASONS.taken, newId: true }

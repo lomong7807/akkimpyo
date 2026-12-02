@@ -342,6 +342,21 @@ describe('(2) 지금 보내기', () => {
     expect(within(rowOf('거부')).getByText('입력한 값을 저장할 수 없어요. 고쳐서 보내 주세요.')).toBeTruthy()
   })
 
+  it.each([
+    ['보기 전용이 됐으면', 'FORBIDDEN', '이 장부에서 보기 전용이 되어 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.'],
+    ['장부를 볼 수 없게 됐으면', 'NO_LONGER_MEMBER', '이 장부의 구성원이 아니어서 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.'],
+  ])('%s(403 %s) 그 줄은 고쳐서 보내기 없이 보낼 수 없음이 되고 화면은 그대로다(P-310)', async (_, code, reason) => {
+    await seedPending(expense({ payee: '거부' }))
+    const { user } = await openPending()
+    transactions.response = () => problem(403, code)
+    await user.click(sendNow()!)
+    await waitFor(() => expect(within(rowOf('거부')).getByText('보낼 수 없음')).toBeTruthy())
+    expect(within(rowOf('거부')).getByText(reason)).toBeTruthy()
+    expect(within(rowOf('거부')).queryByRole('link', { name: '고쳐서 보내기' })).toBeNull()
+    expect(within(rowOf('거부')).getByRole('button', { name: '버리기' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: /볼 수 없어요|권한이 없어요/ })).toBeNull()
+  })
+
   it('모두 거부했으면 토스트 "{M}건은 보낼 수 없어요"(designer #236 Q1)', async () => {
     await seedPending(expense({ payee: '거부' }))
     const { user } = await openPending()
