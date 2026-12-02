@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.function.Function;
@@ -45,15 +46,17 @@ class ExportController {
 
     private final TransactionExportQuery exportQuery;
     private final ExportLimit limit;
+    private final Clock clock;
     private final LedgerService ledgerService;
     private final AccountService accountService;
     private final CategoryService categoryService;
     private final UserService userService;
 
-    ExportController(TransactionExportQuery exportQuery, ExportLimit limit, LedgerService ledgerService,
+    ExportController(TransactionExportQuery exportQuery, ExportLimit limit, Clock clock, LedgerService ledgerService,
                      AccountService accountService, CategoryService categoryService, UserService userService) {
         this.exportQuery = exportQuery;
         this.limit = limit;
+        this.clock = clock;
         this.ledgerService = ledgerService;
         this.accountService = accountService;
         this.categoryService = categoryService;
@@ -81,7 +84,7 @@ class ExportController {
                                     schema = @Schema(implementation = LocalDate.class))
                             @RequestParam(name = "to", required = false) String to,
                             HttpServletResponse response) throws IOException {
-        ExportRequest request = ExportRequest.of(format, from, to);
+        ExportRequest request = ExportRequest.of(format, from, to, clock);
         try (ExportLimit.Permit ignored = limit.acquire()) {
             ResponseFile file = new ResponseFile(actorId, ledgerId, request, response);
             boolean found = request.wholeLedger()

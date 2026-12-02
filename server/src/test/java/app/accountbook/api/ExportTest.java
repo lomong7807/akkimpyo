@@ -224,7 +224,44 @@ class ExportTest {
         for (Map.Entry<String, String[]> query : rejected.entrySet()) {
             client.get(path() + "?" + query.getKey(), "Accept", "text/csv").assertFieldErrors(query.getValue());
         }
-        assertNoContent(client.get(path() + "?format=csv&from=0001-01-01&to=9999-12-31", "Accept", "application/json"));
+        assertNoContent(client.get(path() + "?format=csv&from=2000-01-01&to=2027-11-27", "Accept", "application/json"));
+    }
+
+    /** 화면의 날짜 고르기와 같은 범위(2000-01-01부터 오늘로부터 1년 뒤, 양 끝 포함, #606). 오늘은 Asia/Seoul이다. */
+    @Test
+    void 기간은_2000년_1월_1일부터_서울의_오늘로부터_1년_뒤까지다() throws Exception {
+        // 2026-11-27 12:00 서울
+        assertNoContent(client.get(path() + "?format=csv&from=2026-10-01&to=2027-11-27"));
+        client.get(path() + "?format=csv&from=2026-10-01&to=2027-11-28").assertFieldErrors("to:OUT_OF_RANGE");
+        assertNoContent(client.get(path() + "?format=csv&from=2000-01-01&to=2026-10-31"));
+        client.get(path() + "?format=csv&from=1999-12-31&to=2026-10-31").assertFieldErrors("from:OUT_OF_RANGE");
+        client.get(path() + "?format=csv&from=2027-11-28&to=2027-11-28").assertFieldErrors("from:OUT_OF_RANGE",
+                "to:OUT_OF_RANGE");
+        client.get(path() + "?format=csv&from=2026-10-01&to=9999-12-31").assertFieldErrors("to:OUT_OF_RANGE");
+    }
+
+    @Test
+    void 서울_자정_직전과_직후의_오늘로_1년_뒤가_정해진다() throws Exception {
+        // UTC로는 둘 다 11-26과 11-27이 아니라 같은 11-26이다. 서울에서는 11-26 23:59:59와 11-27 00:00:00이다.
+        ServerClient before = clientAt(Instant.parse("2026-11-26T14:59:59Z"));
+        assertNoContent(before.get(path() + "?format=csv&from=2026-10-01&to=2027-11-26"));
+        before.get(path() + "?format=csv&from=2026-10-01&to=2027-11-27").assertFieldErrors("to:OUT_OF_RANGE");
+
+        ServerClient after = clientAt(Instant.parse("2026-11-26T15:00:00Z"));
+        assertNoContent(after.get(path() + "?format=csv&from=2026-10-01&to=2027-11-27"));
+        after.get(path() + "?format=csv&from=2026-10-01&to=2027-11-28").assertFieldErrors("to:OUT_OF_RANGE");
+    }
+
+    @Test
+    void 윤년_2월_29일의_1년_뒤는_다음_해_2월_28일이다() throws Exception {
+        ServerClient leap = clientAt(Instant.parse("2028-02-29T03:00:00Z"));
+        assertNoContent(leap.get(path() + "?format=csv&from=2028-01-01&to=2029-02-28"));
+        leap.get(path() + "?format=csv&from=2028-01-01&to=2029-03-01").assertFieldErrors("to:OUT_OF_RANGE");
+    }
+
+    private ServerClient clientAt(Instant now) {
+        clock.stopAt(now);
+        return ServerClient.signedIn(port, owner.getId(), now);
     }
 
     @Test
@@ -234,6 +271,7 @@ class ExportTest {
         client.get(stranger + OCTOBER).assertProblem(404, "Not Found", "NOT_FOUND");
         client.get(stranger + "?format=pdf&from=bad").assertProblem(404, "Not Found", "NOT_FOUND");
         client.get(stranger + "?format=csv").assertProblem(404, "Not Found", "NOT_FOUND");
+        client.get(stranger + "?format=csv&from=2026-10-01&to=2099-01-01").assertProblem(404, "Not Found", "NOT_FOUND");
         ServerClient.anonymous(port).get(path() + OCTOBER).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
         ServerClient.anonymous(port).get(path() + "?format=csv").assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
     }

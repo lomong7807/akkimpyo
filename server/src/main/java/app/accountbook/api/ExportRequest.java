@@ -2,10 +2,13 @@ package app.accountbook.api;
 
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
+import app.accountbook.ledger.LedgerDates;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,7 +34,10 @@ record ExportRequest(Format format, LocalDate from, LocalDate to) {
     private static final LocalDate FIRST = LocalDate.of(1, 1, 1);
     private static final LocalDate LAST = LocalDate.of(9999, 12, 31);
 
-    static ExportRequest of(String format, String from, String to) {
+    /** "오늘"의 시간대. 화면의 날짜 고르기와 같은 범위(2000-01-01부터 오늘로부터 1년 뒤, #606)를 서버도 검사한다. */
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+
+    static ExportRequest of(String format, String from, String to, Clock clock) {
         List<InvalidRequestException> errors = new ArrayList<>();
         Optional<Format> chosen = Arrays.stream(Format.values())
                 .filter(candidate -> candidate.extension().equals(format))
@@ -44,6 +50,8 @@ record ExportRequest(Format format, LocalDate from, LocalDate to) {
         // 한쪽만 비우면 비운 쪽은 빠진 값(REQUIRED)이다. date는 거래 검색도 쓰고 거기서 빈 값은 형식 오류라 여기서 바꾼다.
         Optional<LocalDate> start = wholeLedger ? Optional.empty() : date("from", blank(from) ? null : from, errors);
         Optional<LocalDate> end = wholeLedger ? Optional.empty() : date("to", blank(to) ? null : to, errors);
+        start.ifPresent(day -> inRange("from", day, clock, errors));
+        end.ifPresent(day -> inRange("to", day, clock, errors));
         if (!errors.isEmpty()) {
             throw InvalidRequestException.ofAll(errors);
         }
@@ -53,6 +61,14 @@ record ExportRequest(Format format, LocalDate from, LocalDate to) {
     /** 장부 전체 기간인지. 그러면 파일 이름의 기간은 내보낸 첫 거래와 마지막 거래의 날짜다(K-01 (5)). */
     boolean wholeLedger() {
         return from == null;
+    }
+
+    private static void inRange(String field, LocalDate day, Clock clock, List<InvalidRequestException> errors) {
+        try {
+            LedgerDates.requireInRange(field, field + "는", day, clock, ZONE);
+        } catch (InvalidRequestException e) {
+            errors.add(e);
+        }
     }
 
     private static boolean blank(String text) {
