@@ -116,6 +116,12 @@ describe('구성원 목록(L-05)', () => {
     expect(await screen.findByText('찾을 수 없어요.')).toBeTruthy()
   })
 
+  it('그 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER) N-02 "이 장부를 볼 수 없어요."다', async () => {
+    members.response = () => problem(403, 'NO_LONGER_MEMBER')
+    await openApp(path())
+    expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+  })
+
   it('주소의 장부 id가 UUID 모양이 아니면 요청 없이 찾을 수 없음이다', async () => {
     await openApp(path('not-a-ledger'))
     expect(await screen.findByText('찾을 수 없어요.')).toBeTruthy()

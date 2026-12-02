@@ -4,12 +4,19 @@ import { ApiError } from '../../api/apiError'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
 import { useToast } from '../../components/ToastContext'
 import { denialOf } from '../access/denial'
-import { CHANGE_ROLE, failureTextOf, offlineReasonOf, TRANSFER_OWNERSHIP, type ActionWords } from '../connection/offlineAction'
+import {
+  CHANGE_ROLE,
+  failureTextOf,
+  offlineReasonOf,
+  REMOVE_MEMBER,
+  TRANSFER_OWNERSHIP,
+  type ActionWords,
+} from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import { LEDGERS_KEY } from '../ledgers/ledgers'
-import { changeRole, memberRoleText, membersKey, transferOwnership, type Member } from './members'
+import { changeRole, memberRoleText, membersKey, removeMember, transferOwnership, type Member } from './members'
 
-export type Kind = 'role' | 'transfer'
+export type Kind = 'role' | 'transfer' | 'remove'
 
 /** 확인 창을 연 동작과 대상 */
 export interface Ask {
@@ -30,7 +37,7 @@ interface Question {
   done: string
 }
 
-/** 확인 창의 글(L-05 (4)(5)) */
+/** 확인 창의 글(L-05 (4)(5)(7)). 내보내기 끝 문장은 owner 결정(2026-12-02, 발견한 불일치 15번)이다 */
 function questionOf({ kind, member }: Ask): Question {
   const name = member.displayName
   if (kind === 'role') {
@@ -46,18 +53,28 @@ function questionOf({ kind, member }: Ask): Question {
       done: `${name} 님을 ${target}으로 바꿨어요`,
     }
   }
+  if (kind === 'transfer') {
+    return {
+      title: `${name} 님에게 소유권을 넘길까요?`,
+      description: `넘기면 나는 편집 가능이 돼요. 구성원 관리, 초대, 열람 링크, 장부 삭제는 ${name} 님이 하게 돼요. 지금 있는 초대와 열람 링크는 모두 쓸 수 없게 되고, 필요하면 ${name} 님이 새로 만들어요.`,
+      actionLabel: '넘기기',
+      words: TRANSFER_OWNERSHIP,
+      done: `${name} 님이 소유자가 됐어요`,
+    }
+  }
   return {
-    title: `${name} 님에게 소유권을 넘길까요?`,
-    description: `넘기면 나는 편집 가능이 돼요. 구성원 관리, 초대, 열람 링크, 장부 삭제는 ${name} 님이 하게 돼요. 지금 있는 초대와 열람 링크는 모두 쓸 수 없게 되고, 필요하면 ${name} 님이 새로 만들어요.`,
-    actionLabel: '넘기기',
-    words: TRANSFER_OWNERSHIP,
-    done: `${name} 님이 소유자가 됐어요`,
+    title: `${name} 님을 내보낼까요?`,
+    description: `${name} 님이 적은 거래는 장부에 남아요. 내보내면 이 장부를 볼 수 없게 돼요. 내보낸 사람은 지금 있는 초대로 다시 들어올 수 없어요. 다시 받으려면 초대를 새로 만들어야 해요.`,
+    actionLabel: '내보내기',
+    words: REMOVE_MEMBER,
+    done: `${name} 님을 내보냈어요`,
   }
 }
 
 function run(ledgerId: string, { kind, member }: Ask): Promise<void> {
   if (kind === 'role') return changeRole(ledgerId, member.id, otherRole(member))
-  return transferOwnership(ledgerId, member.id)
+  if (kind === 'transfer') return transferOwnership(ledgerId, member.id)
+  return removeMember(ledgerId, member.id)
 }
 
 /** 그사이 바뀌어 더 할 수 없는 경우의 문구(L-05 그사이 바뀐 경우). 없으면 다시 해 볼 수 있는 실패다 */
@@ -94,16 +111,15 @@ export function useMemberActions(ledgerId: string) {
   function applied({ kind, member }: Ask) {
     void queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData<Member[]>(queryKey, (list) => {
+      if (kind === 'remove') return list?.filter(({ id }) => id !== member.id)
       if (kind === 'role') return list?.map((item) => (item.id === member.id ? { ...item, role: otherRole(member) } : item))
       // 넘기면 나는 편집 가능이다. 받은 사람을 맨 위로 올리는 순서는 다시 받은 목록이 맞춘다
       return list?.map((item) => ({ ...item, role: item.id === member.id ? 'OWNER' : item.role === 'OWNER' ? 'MEMBER' : item.role }))
     })
     refetch()
-    // 내 권한(장부 목록과 전환기, 다른 화면)이 바뀐다
-    if (kind === 'transfer') {
-      void queryClient.invalidateQueries({ queryKey: LEDGERS_KEY, exact: true })
-      void queryClient.invalidateQueries({ queryKey: ['me'] })
-    }
+    // 구성원 수(L-01)와 내 권한(전환기, 다른 화면)이 바뀐다
+    if (kind !== 'role') void queryClient.invalidateQueries({ queryKey: LEDGERS_KEY, exact: true })
+    if (kind === 'transfer') void queryClient.invalidateQueries({ queryKey: ['me'] })
   }
 
   function start(next: Ask) {
@@ -149,7 +165,7 @@ export function useMemberActions(ledgerId: string) {
       description={question.description}
       closeLabel="닫기"
       actionLabel={failure ? '다시 시도' : question.actionLabel}
-      actionKind="primary"
+      actionKind={ask.kind === 'remove' ? 'danger' : 'primary'}
       actionHidden={ended}
       busy={mutation.isPending || mutation.isSuccess}
       failure={failure}

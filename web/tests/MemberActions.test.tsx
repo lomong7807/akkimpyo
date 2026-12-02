@@ -2,6 +2,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
+import { readCssRule } from './support/cssRule'
 import { goOffline, goOnline } from './support/connection'
 import { untilOpened } from './support/dialog'
 import { memberId, memberOf, startMembers, type Members } from './support/members'
@@ -11,7 +12,7 @@ import { problem } from './support/problem'
 import { toastRegion } from './support/toast'
 import { installMatchMedia, resetViewport } from './support/viewport'
 
-/* L-05 (4)~(6) 권한 바꾸기(F-810), 소유권 넘기기(F-811)와 그 확인 창(#624). */
+/* L-05 (4)~(7) 권한 바꾸기(F-810), 소유권 넘기기(F-811), 내보내기(F-812)와 그 확인 창(#624). */
 
 const server = startMockServer()
 let backend: Backend
@@ -64,26 +65,35 @@ async function ask(user: Awaited<ReturnType<typeof openMembers>>['user'], name: 
 const closeIn = (dialog: ReturnType<typeof within>) =>
   dialog.getAllByRole('button', { name: '닫기' }).find((button) => button.textContent === '닫기')!
 
-describe('구성원 줄의 버튼(L-05 (4)~(6))', () => {
-  it('소유자에게: 내 줄에는 없고, 편집 가능 줄은 바꾸기·넘기기, 보기 전용 줄은 넘기기 대신 까닭이다', async () => {
+describe('구성원 줄의 버튼(L-05 (4)~(7))', () => {
+  it('소유자에게: 내 줄에는 없고, 편집 가능 줄은 바꾸기·넘기기·내보내기, 보기 전용 줄은 넘기기 대신 까닭이다', async () => {
     await openMembers()
     expect(rowOf('정민서').queryAllByRole('button')).toEqual([])
-    expect(rowOf('한지우').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '소유권 넘기기'])
-    expect(rowOf('이서연').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기'])
+    expect(rowOf('한지우').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '소유권 넘기기', '내보내기'])
+    expect(rowOf('이서연').getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '내보내기'])
     expect(rowOf('이서연').getByText('소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요')).toBeTruthy()
+  })
+
+  it('보기 전용 줄은 [권한 바꾸기] … [내보내기]를 한 줄에 두고, 넘길 수 없는 까닭은 그 아래 줄 전체 폭이다(designer #707)', async () => {
+    await openMembers()
+    const remove = rowOf('이서연').getByRole('button', { name: '내보내기' })
+    const reason = rowOf('이서연').getByText('소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요')
+    expect(remove.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(readCssRule('src/features/members/Members.module.css', '.reason')).toContain(' flex-basis: 100%;')
   })
 
   it('소유자가 아니면 버튼이 없다', async () => {
     members.items = [memberOf(memberId(9), '정민서', 'OWNER'), memberOf('user-1', '한지우', 'MEMBER'), viewer()]
     await openMembers()
-    expect(screen.queryAllByRole('button', { name: /권한 바꾸기|소유권 넘기기/ })).toEqual([])
+    expect(screen.queryAllByRole('button', { name: /권한 바꾸기|소유권 넘기기|내보내기/ })).toEqual([])
   })
 
-  it('연결이 없으면 바꾸기·넘기기가 비활성이다', async () => {
+  it('연결이 없으면 바꾸기·넘기기·내보내기가 비활성이다', async () => {
     await openMembers()
     goOffline()
     await waitFor(() => expect(rowOf('한지우').getByRole('button', { name: '권한 바꾸기' }).getAttribute('aria-disabled')).toBe('true'))
     expect(rowOf('한지우').getByRole('button', { name: '소유권 넘기기' }).getAttribute('aria-disabled')).toBe('true')
+    expect(rowOf('한지우').getByRole('button', { name: '내보내기' }).getAttribute('aria-disabled')).toBe('true')
   })
 })
 
@@ -163,7 +173,7 @@ describe('소유권 넘기기(L-05 (5))', () => {
     await user.click(dialog.getByRole('button', { name: '넘기기' }))
     expect(await within(toastRegion()).findByText('한지우 님이 소유자가 됐어요')).toBeTruthy()
     expect(members.transfers).toEqual([{ userId: JIWOO }])
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: /권한 바꾸기|소유권 넘기기/ })).toEqual([]))
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /권한 바꾸기|소유권 넘기기|내보내기/ })).toEqual([]))
     expect(rowOf('정민서').getByText('편집 가능')).toBeTruthy()
     expect(screen.queryByText('jiwoo@example.com')).toBeNull()
   })
@@ -184,5 +194,54 @@ describe('소유권 넘기기(L-05 (5))', () => {
     const dialog = await ask(user, '한지우', '소유권 넘기기', '한지우 님에게 소유권을 넘길까요?')
     await user.click(dialog.getByRole('button', { name: '넘기기' }))
     expect((await dialog.findByRole('alert')).textContent).toBe('이미 장부를 나간 구성원이에요')
+  })
+})
+
+describe('내보내기(L-05 (7))', () => {
+  it('확인 창이 남는 것과 다시 받는 법을 알리고, 첫 초점은 "닫기"다. 내보내면 줄을 빼고 토스트다', async () => {
+    const { user } = await openMembers()
+    const dialog = await ask(user, '이서연', '내보내기', '이서연 님을 내보낼까요?')
+    expect(
+      dialog.getByText(
+        '이서연 님이 적은 거래는 장부에 남아요. 내보내면 이 장부를 볼 수 없게 돼요. 내보낸 사람은 지금 있는 초대로 다시 들어올 수 없어요. 다시 받으려면 초대를 새로 만들어야 해요.',
+      ),
+    ).toBeTruthy()
+    expect(document.activeElement).toBe(closeIn(dialog))
+    await user.click(dialog.getByRole('button', { name: '내보내기' }))
+    expect(await within(toastRegion()).findByText('이서연 님을 내보냈어요')).toBeTruthy()
+    expect(members.removed).toEqual([SEOYEON])
+    expect(screen.queryByText('이서연')).toBeNull()
+  })
+
+  it('서버 오류면 "문제가 생겨 내보내지 못했어요."와 "다시 시도"다', async () => {
+    members.removeResponse = () => problem(500, 'INTERNAL_ERROR')
+    const { user } = await openMembers()
+    const dialog = await ask(user, '이서연', '내보내기', '이서연 님을 내보낼까요?')
+    await user.click(dialog.getByRole('button', { name: '내보내기' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe('문제가 생겨 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')
+    expect(dialog.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+  })
+})
+
+describe('넓은 화면의 오른쪽 칸(L-05)', () => {
+  beforeEach(() => installMatchMedia(1280))
+
+  it('소유자: 고르기 전에는 안내, 줄을 고르면 그 사람의 이름·이메일·권한과 버튼이다', async () => {
+    const { user } = await openApp(`/ledgers/${ledgerIdOf('user-1')}/members`)
+    const table = await screen.findByRole('table', { name: '구성원' })
+    expect(screen.getByText('구성원을 고르면 여기에서 권한을 바꿀 수 있어요')).toBeTruthy()
+    await user.click(within(table).getByRole('button', { name: '한지우' }))
+    const pane = within(await screen.findByRole('region', { name: '한지우' }))
+    expect(pane.getByText('jiwoo@example.com')).toBeTruthy()
+    expect(pane.getByText('편집 가능')).toBeTruthy()
+    expect(pane.getAllByRole('button').map((button) => button.textContent)).toEqual(['권한 바꾸기', '소유권 넘기기', '내보내기'])
+  })
+
+  it('소유자가 아니면 오른쪽 칸이 없고 줄을 고를 수 없다', async () => {
+    members.items = [memberOf(memberId(9), '정민서', 'OWNER'), memberOf('user-1', '한지우', 'MEMBER')]
+    await openApp(`/ledgers/${ledgerIdOf('user-1')}/members`)
+    const table = await screen.findByRole('table', { name: '구성원' })
+    expect(within(table).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByText('구성원을 고르면 여기에서 권한을 바꿀 수 있어요')).toBeNull()
   })
 })

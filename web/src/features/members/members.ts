@@ -54,6 +54,11 @@ export async function changeRole(ledgerId: string, userId: string, role: 'MEMBER
   await request<unknown>(memberPath(ledgerId, userId, '/role'), { method: 'PUT', body: { role } })
 }
 
+/** 구성원을 내보낸다(F-812, 204). 실패하면 ApiError를 던진다 */
+export async function removeMember(ledgerId: string, userId: string): Promise<void> {
+  await request<unknown>(memberPath(ledgerId, userId), { method: 'DELETE' })
+}
+
 /** 편집 가능 구성원에게 소유권을 넘긴다(F-811, 204). 나는 편집 가능이 된다. 실패하면 ApiError를 던진다 */
 export async function transferOwnership(ledgerId: string, userId: string): Promise<void> {
   await request<unknown>(ledgerPath(ledgerId, 'transfer-ownership'), { method: 'POST', body: { userId } })

@@ -38,6 +38,10 @@ export function startMembers(server: SetupServer, backend: Backend) {
     roleChanges: [] as { id: string; body: unknown }[],
     /** 정해 두면 권한 바꾸기에 그 응답을 준다. 없으면 그 사람의 권한을 바꾸고 200으로 돌려준다 */
     roleResponse: undefined as Respond | undefined,
+    /** 내보내기를 받은 사용자 id */
+    removed: [] as string[],
+    /** 정해 두면 내보내기에 그 응답을 준다. 없으면 목록에서 빼고 204다 */
+    removeResponse: undefined as Respond | undefined,
     /** 소유권 넘기기로 받은 본문 */
     transfers: [] as unknown[],
     /** 정해 두면 넘기기에 그 응답을 준다. 없으면 받는 사람이 소유자, 소유자였던 사람이 편집 가능이 되고 204다 */
@@ -58,6 +62,13 @@ export function startMembers(server: SetupServer, backend: Backend) {
       const member = members.items.find(({ id }) => id === params.userId)!
       member.role = body.role
       return HttpResponse.json(member)
+    }),
+    http.delete('/api/v1/ledgers/:ledgerId/members/:userId', ({ request, params }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      members.removed.push(String(params.userId))
+      if (members.removeResponse) return members.removeResponse()
+      members.items = members.items.filter(({ id }) => id !== params.userId)
+      return new HttpResponse(null, { status: 204 })
     }),
     http.post('/api/v1/ledgers/:ledgerId/transfer-ownership', async ({ request }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
