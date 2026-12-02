@@ -91,6 +91,9 @@ describe('장부 전환기(B-02)', () => {
     expect(row(/우리 장부/).getAttribute('aria-current')).toBe('true')
     expect(row(/데이트 장부/).getAttribute('aria-current')).toBeNull()
     expect(switcher('우리 장부').getAttribute('aria-expanded')).toBe('true')
+    // 전환기는 이름을 줄이므로 판에서는 전체 이름을 줄을 바꿔 보인다(6.3 (1))
+    const name = getComputedStyle(within(row(/우리 장부/)).getByText('우리 장부'))
+    expect([name.whiteSpace, name.overflowWrap]).toEqual(['', 'anywhere'])
   })
 
   it('넓은 화면은 사이드바 맨 위에 있고, 고르면 판을 닫고 같은 화면을 그 장부로 다시 불러오며 화면 읽기에 알린다', async () => {
