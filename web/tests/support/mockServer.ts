@@ -83,6 +83,8 @@ export function startMockServer() {
         await nextTurn()
       }
       server.resetHandlers()
+      // 끝까지 답하지 않는 요청(delayed를 답하지 않고 끝낸 테스트)을 다음 테스트가 세지 않게 한다. 순서를 섞으면 드러난다(#272)
+      unanswered.clear()
     }),
   )
   for (const end of ['response:mocked', 'response:bypass', 'request:unhandled'] as const) {
@@ -90,6 +92,6 @@ export function startMockServer() {
   }
   server.events.on('unhandledException', ({ requestId }) => void unanswered.delete(requestId))
   afterAll(() => server.close())
-  /** 보냈지만 핸들러를 고르지 못했거나 응답을 만들지 않은 요청의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
+  /** 보냈지만 핸들러를 고르지 못했거나 응답을 만들지 않은 요청 중 이 테스트에서 보낸 것의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
   return Object.assign(server, { unanswered: () => undispatched.size + unanswered.size })
 }

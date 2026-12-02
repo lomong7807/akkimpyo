@@ -11,6 +11,7 @@ import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { recordDom } from './support/recordDom'
+import { logOutInOtherTab } from './support/sessionTab'
 import { holdClock, passTime } from './support/testClock'
 import { createFakeLocks, installLocks, removeLocks } from './support/webLocks'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
@@ -967,13 +968,7 @@ describe('닫기', () => {
 describe('막지 않는 경우', () => {
   const loginHeading = () => screen.findByRole('heading', { level: 1, name: '로그인' })
 
-  async function logOutElsewhere() {
-    vi.resetModules()
-    const other = await import('../src/api/sessionMarks')
-    other.settleLogout(other.recordLogout())
-    backend.cookieUser = undefined
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: 'akkimpyo-logout' })))
-  }
+  const logOutElsewhere = () => logOutInOtherTab(backend)
 
   it('저장에 성공하면 묻지 않고 나간다', async () => {
     const opened = await openFromList()
@@ -1051,13 +1046,13 @@ describe('막지 않는 경우', () => {
     expect(dom.sawText('급여통장')).toBe(false)
     expect(dom.sawText('추가했어요')).toBe(false)
 
-    // 다음 사용자의 목록에도 나오지 않는다
+    // 다음 사용자의 화면에도 나오지 않는다. 계좌가 없는 사용자라 첫 실행 안내가 열린다. 오류 화면에서 보지 않게 안내를 기다린다(#339)
     backend.loginUser = 'user-2'
     accounts.items = []
     await opened.user.type(screen.getByLabelText('이메일'), 'name@example.com')
     await opened.user.type(screen.getByLabelText('비밀번호'), 'pass1234')
     await opened.user.click(screen.getByRole('button', { name: '로그인' }))
-    await waitFor(() => expect(path(opened)).not.toBe('/login'))
+    expect(await screen.findByRole('heading', { level: 1, name: '기본 카테고리를 넣어 두었어요' })).toBeTruthy()
     await settle(100)
     expect(dom.sawText('급여통장')).toBe(false)
     expect(dom.sawText('추가했어요')).toBe(false)
