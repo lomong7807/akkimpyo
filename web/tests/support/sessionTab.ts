@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react'
 import { vi } from 'vitest'
 import type { ApiError } from '../../src/api/apiError'
 import type { Backend } from './backend'
@@ -15,6 +16,26 @@ export async function openTab() {
 }
 
 export type Tab = Awaited<ReturnType<typeof openTab>>
+
+let otherTabs = 0
+
+/**
+ * 다른 탭의 로그인·로그아웃 표시(src/api/sessionMarks). 앱을 그린 채로 다른 탭을 흉내 낼 때 쓴다. 그 탭의 메모리는 이 탭과 나누지
+ * 않고 저장소는 함께 쓴다. vi.resetModules로 새로 불러오면 실행 중인 앱의 모듈 등록까지 비워, 그 뒤 처음 싣는 화면이 새 모듈(다른
+ * context)을 읽어 오류 화면이 된다(#339). 그래서 이 모듈 하나만 주소를 달리해 따로 불러온다. 이 모듈은 다른 모듈을 불러오지 않는다.
+ */
+export async function otherTabMarks(): Promise<typeof import('../../src/api/sessionMarks')> {
+  otherTabs += 1
+  return import(/* @vite-ignore */ `../../src/api/sessionMarks.ts?tab=${otherTabs}`)
+}
+
+/** 앱을 그린 채로 다른 탭이 로그아웃하고 서버도 끝냈다. 이 탭은 저장소 신호로 안다. */
+export async function logOutInOtherTab(backend: Backend) {
+  const other = await otherTabMarks()
+  other.settleLogout(other.recordLogout())
+  backend.cookieUser = undefined
+  await act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: 'akkimpyo-logout' })))
+}
 
 export async function openSignedInTab() {
   const tab = await openTab()
