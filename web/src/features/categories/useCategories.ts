@@ -18,7 +18,7 @@ export function categoriesQuery(ledgerId: string) {
 }
 
 /** 현재 장부의 카테고리 */
-export function useCategories() {
+export function useCategories(enabled = true) {
   const ledger = useCurrentLedger()
-  return useQuery(categoriesQuery(ledger.id))
+  return useQuery({ ...categoriesQuery(ledger.id), enabled })
 }

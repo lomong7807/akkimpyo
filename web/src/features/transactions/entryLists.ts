@@ -16,21 +16,24 @@ import { useLedgerCopy, type Kept } from '../me/ledgerCopy'
 /** 새 입력 화면 안이다. 그 안의 고르기 칸이 사본을 쓴다. */
 export const EntryCopiesContext = createContext(false)
 
-/** 새 입력이면 서버의 계좌 목록, 아직 없으면 사본. 그 밖에는 서버의 계좌 목록 그대로다. */
-export function useEntryAccounts(inEntry?: boolean): UseQueryResult<Account[]> {
+/**
+ * 새 입력이면 서버의 계좌 목록, 아직 없으면 사본. 그 밖에는 서버의 계좌 목록 그대로다. `enabled`가 false면 서버에서도 사본에서도
+ * 읽지 않는다(다른 장부로 바꿔 보내기에서 장부를 고르기 전, security Q4)
+ */
+export function useEntryAccounts(inEntry?: boolean, enabled = true): UseQueryResult<Account[]> {
   const entry = use(EntryCopiesContext)
   const ledger = useCurrentLedger()
-  const server = useAccounts()
-  const copy = useLedgerCopy(ledger.id, 'accounts', parseAccounts, inEntry ?? entry)
+  const server = useAccounts(enabled)
+  const copy = useLedgerCopy(ledger.id, 'accounts', parseAccounts, enabled && (inEntry ?? entry))
   return withCopy(server, copy.data)
 }
 
-/** 새 입력이면 서버의 카테고리, 아직 없으면 사본. 그 밖에는 서버의 카테고리 그대로다. */
-export function useEntryCategories(inEntry?: boolean): UseQueryResult<Category[]> {
+/** 새 입력이면 서버의 카테고리, 아직 없으면 사본. 그 밖에는 서버의 카테고리 그대로다. `enabled`는 계좌와 같다 */
+export function useEntryCategories(inEntry?: boolean, enabled = true): UseQueryResult<Category[]> {
   const entry = use(EntryCopiesContext)
   const ledger = useCurrentLedger()
-  const server = useCategories()
-  const copy = useLedgerCopy(ledger.id, 'categories', parseCategories, inEntry ?? entry)
+  const server = useCategories(enabled)
+  const copy = useLedgerCopy(ledger.id, 'categories', parseCategories, enabled && (inEntry ?? entry))
   return withCopy(server, copy.data)
 }
 

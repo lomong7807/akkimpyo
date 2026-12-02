@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import AmountField from '../../components/AmountField'
 import { Button } from '../../components/Button'
 import Card from '../../components/Card'
@@ -64,6 +64,10 @@ interface TransactionFieldsProps {
   editing?: boolean
   /** 새 지출의 카테고리 제안(D-04 (4), P-219). 수정과 고쳐서 보내기에는 없다 */
   suggestion?: Pick<CategorySuggestion, 'help' | 'suggest' | 'pick'>
+  /** 유형 위의 장부 고르기(D-04 (32)). 다른 장부로 바꿔 보내기에만 있다 */
+  ledgerField?: ReactNode
+  /** 장부를 고르기 전이라 계좌·카테고리 칸이 목록을 읽지 않고 막힌다(D-04 (32), security Q4) */
+  listsLocked?: boolean
 }
 
 /**
@@ -77,9 +81,11 @@ export default function TransactionFields({
   onMoreOpenChange,
   editing = false,
   suggestion,
+  ledgerField,
+  listsLocked = false,
 }: TransactionFieldsProps) {
   const { values, effective, change, control, check } = form
-  const categories = useEntryCategories()
+  const categories = useEntryCategories(undefined, !listsLocked)
   const transfer = values.type === 'TRANSFER'
   const foldedId = useId()
   const amount = useRef<HTMLInputElement>(null)
@@ -119,6 +125,7 @@ export default function TransactionFields({
   return (
     <Card>
       <div className={styles.cardFields}>
+        {ledgerField}
         {editing ? (
           // 다른 칸과 같은 틀에서 상자만 뺀 모양이다. 이름 아래 8px에 값 글자, 그 아래 4px에 도움말(designer 결정 #89)
           <Field label="유형" help={TYPE_FIXED} group>
@@ -171,6 +178,7 @@ export default function TransactionFields({
               error={categoryError}
               help={suggestion?.help}
               readOnly={readOnly}
+              locked={listsLocked}
               onChange={(categoryId) => {
                 suggestion?.pick()
                 picked('categoryId', categoryId)
@@ -187,6 +195,7 @@ export default function TransactionFields({
           value={effective.accountId}
           error={accountError}
           readOnly={readOnly}
+          locked={listsLocked}
           editing={editing}
           onChange={(accountId) => {
             if (accountId !== effective.accountId) picked('accountId', accountId)
@@ -200,6 +209,7 @@ export default function TransactionFields({
             value={values.toAccountId}
             error={toAccountError}
             readOnly={readOnly}
+            locked={listsLocked}
             editing={editing}
             onChange={(toAccountId) => picked('toAccountId', toAccountId)}
           />

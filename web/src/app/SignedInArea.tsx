@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, Outlet, useLocation, type Location } from 'react-router'
 import { sessionUserId } from '../api/session'
 import { ButtonLink } from '../components/Button'
@@ -110,6 +110,9 @@ function Gate() {
   const categoriesCopy = useLedgerCopy(ledger?.id, 'categories', parseCategories)
   const copiesPending = session.status === 'unconfirmed' && (accountsCopy.isPending || categoriesCopy.isPending)
   const entry = useWelcomeEntry(ledger)
+  // 현재 장부가 아닌 장부의 거부는 N-02로 보이지 않는다(architect #623)
+  const denials = use(DenialContext)
+  useEffect(() => denials?.showLedger(ledger?.id), [denials, ledger?.id])
 
   // 로그인한 화면이 열렸으면 돌아갈 주소는 쓸 일이 없다
   useEffect(() => {
@@ -216,8 +219,8 @@ function createSessionQueryClient() {
   const denials = createDenialStore()
   const queryClient: QueryClient = createQueryClient({
     onLedgerGone: (ledgerId) => forgetLedger(queryClient, ledgerId),
-    onDenied(denial) {
-      denials.set(denial)
+    onDenied(denial, ledgerId) {
+      denials.set(denial, ledgerId)
       if (denial === 'action') void queryClient.invalidateQueries({ queryKey: ['me'] })
     },
   })
