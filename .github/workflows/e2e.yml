@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+          key: tmp-verify-565-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
       # 가끔 apt 패키지 받기가 아주 느려져 잡 제한까지 걸린다(#565). 한 번에 5분으로 끊고 최대 3번 다시 한다.
       # timeout은 npx만 끝내고 playwright가 sudo로 띄운 apt-get은 남아 dpkg 락을 쥔다. 그래서 다음 시도 전에
@@ -134,7 +134,7 @@ jobs:
           fi
           for attempt in 1 2 3; do
             echo "::group::attempt $attempt: $cmd"
-            if timeout 300 $cmd; then
+            if timeout 20 $cmd; then
               echo "::endgroup::"
               exit 0
             fi
