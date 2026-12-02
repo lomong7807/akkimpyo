@@ -32,9 +32,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 핸들러는 손으로 나열하지 않고 스프링의 매핑에서 모은다. 표에 없는 경로가 생기거나 표의 경로가 사라지면 실패한다.
  * 경로마다 보기 전용과 편집 가능은 표의 단계대로 열리거나 403이고, 소유자는 어느 경로에서도 403을 받지 않는다.
  *
- * <p>단계는 기본 규칙(GET·HEAD는 구성원 전체, 그 밖은 편집 이상)과, 핸들러의 표시({@link OwnerOnly})로 정하는 소유자만이다
- * (#610). 표의 소유자만인 줄과 표시가 있는 핸들러가 같은지도 본다. 다른 표시(GET이 아닌데 구성원 전체, 삭제된 장부에서도
- * 되는 경로)는 처음 쓰는 경로(S5·S6)가 더한다. 그때 이 표에 줄과 단계를 더한다.
+ * <p>단계는 기본 규칙(GET·HEAD는 구성원 전체, 그 밖은 편집 이상)과 핸들러의 표시로 정한다. {@link OwnerOnly}는 소유자만이고
+ * (#610), {@link AllMembers}는 GET이 아닌데 구성원 전체다(나가기, #615). 표의 소유자만인 줄과 GET이 아닌 구성원 전체인 줄이
+ * 각각 표시가 있는 핸들러와 같은지도 본다. 삭제된 장부에서도 되는 경로의 표시는 처음 쓰는 경로(S5)가 더한다.
  */
 @LedgerApiTest
 class LedgerPermissionTableTest {
@@ -53,6 +53,9 @@ class LedgerPermissionTableTest {
             "PUT " + SELF, OWNER_ONLY,
             "GET /members", ALL_MEMBERS,
             "PUT /members/{userId}/role", OWNER_ONLY,
+            "DELETE /members/{userId}", OWNER_ONLY,
+            "POST /leave", ALL_MEMBERS,
+            "POST /transfer-ownership", OWNER_ONLY,
             "GET /accounts", ALL_MEMBERS,
             "POST /accounts", EDITORS,
             "PUT /accounts/{accountId}", EDITORS,
@@ -95,6 +98,8 @@ class LedgerPermissionTableTest {
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
 
     private User ownerUser;
+    private User memberUser;
+    private User viewerUser;
     private UUID ledgerId;
     private ServerClient owner;
     private ServerClient member;
@@ -106,8 +111,10 @@ class LedgerPermissionTableTest {
         ownerUser = fixtures.user(email());
         ledgerId = fixtures.personalLedgerId(ownerUser);
         owner = ServerClient.signedIn(port, ownerUser.getId(), NOW);
-        member = ServerClient.signedIn(port, joined(LedgerRole.MEMBER).getId(), NOW);
-        viewer = ServerClient.signedIn(port, joined(LedgerRole.VIEWER).getId(), NOW);
+        memberUser = joined(LedgerRole.MEMBER);
+        viewerUser = joined(LedgerRole.VIEWER);
+        member = ServerClient.signedIn(port, memberUser.getId(), NOW);
+        viewer = ServerClient.signedIn(port, viewerUser.getId(), NOW);
     }
 
     @Test
@@ -126,9 +133,20 @@ class LedgerPermissionTableTest {
     }
 
     @Test
+    void 구성원_전체_표시가_있는_핸들러는_표에서_GET이_아닌_구성원_전체_경로와_같다() {
+        assertThat(ledgerRoutes().stream().filter(Route::allMembers).map(Route::key).toList())
+                .as("@AllMembers가 있는 핸들러. 표시를 더하거나 빼면 계약 4절과 이 표의 단계를 같이 바꾼다")
+                .containsExactlyInAnyOrderElementsOf(TABLE.entrySet().stream()
+                        .filter(row -> row.getValue().equals(ALL_MEMBERS)
+                                && !row.getKey().startsWith("GET ") && !row.getKey().startsWith("HEAD "))
+                        .map(Map.Entry::getKey).toList());
+    }
+
+    @Test
     void 보기_전용은_구성원_전체_경로만_열리고_편집_이상과_소유자만_경로는_403이다() throws Exception {
         for (Route route : ledgerRoutes()) {
             assertAllowed(send(viewer, route), route, TABLE.get(route.key()).equals(ALL_MEMBERS));
+            stayIn(viewerUser, LedgerRole.VIEWER);
         }
     }
 
@@ -136,6 +154,7 @@ class LedgerPermissionTableTest {
     void 편집_가능은_소유자만_경로만_403이다() throws Exception {
         for (Route route : ledgerRoutes()) {
             assertAllowed(send(member, route), route, !TABLE.get(route.key()).equals(OWNER_ONLY));
+            stayIn(memberUser, LedgerRole.MEMBER);
         }
     }
 
@@ -203,7 +222,18 @@ class LedgerPermissionTableTest {
         return user;
     }
 
-    /** 하위 id는 없는 값이다. 본문은 읽을 수 없는 JSON이라 권한을 지나도 아무것도 바꾸지 않는다. */
+    /** 나가기는 본문이 없어 권한을 지나면 정말 나간다(#615). 나갔으면 같은 권한으로 다시 넣어 다음 경로를 같은 처지로 본다. */
+    private void stayIn(User user, LedgerRole role) {
+        if (jdbc.queryForObject("select count(*) from ledger_member where ledger_id = ? and user_id = ?", Long.class,
+                ledgerId, user.getId()) == 0) {
+            fixtures.addMember(ledgerId, user, role);
+        }
+    }
+
+    /**
+     * 하위 id는 없는 값이다. 본문은 읽을 수 없는 JSON이라 권한을 지나도 아무것도 바꾸지 않는다. 본문이 없는 나가기만 예외라
+     * 부른 쪽이 {@link #stayIn}으로 되돌린다.
+     */
     private Reply send(ServerClient client, Route route) throws Exception {
         String path = route.pattern().replaceFirst(VARIABLE, ledgerId.toString())
                 .replaceAll(VARIABLE, UUID.randomUUID().toString());
@@ -216,13 +246,14 @@ class LedgerPermissionTableTest {
                 .flatMap(handler -> {
                     RequestMappingInfo info = handler.getKey();
                     boolean ownerOnly = handler.getValue().hasMethodAnnotation(OwnerOnly.class);
+                    boolean allMembers = handler.getValue().hasMethodAnnotation(AllMembers.class);
                     return info.getPathPatternsCondition().getPatternValues().stream()
                             .filter(pattern -> (pattern.equals(PREFIX) || pattern.startsWith(PREFIX + "/"))
                                     && !pattern.equals(LedgerProbeController.PATH))
                             .flatMap(pattern -> methods(info).map(method -> new Route(method, pattern,
                                     first(info.getConsumesCondition().getConsumableMediaTypes(), "application/json"),
                                     first(info.getProducesCondition().getProducibleMediaTypes(), "*/*"),
-                                    ownerOnly)));
+                                    ownerOnly, allMembers)));
                 })
                 .toList();
     }
@@ -252,7 +283,8 @@ class LedgerPermissionTableTest {
         return UUID.randomUUID().toString().substring(0, 18) + "@example.com";
     }
 
-    private record Route(String method, String pattern, String consumes, String produces, boolean ownerOnly) {
+    private record Route(String method, String pattern, String consumes, String produces, boolean ownerOnly,
+                         boolean allMembers) {
 
         String key() {
             String below = pattern.substring(PREFIX.length());
