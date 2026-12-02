@@ -169,6 +169,13 @@ const splits: Split[] = [
     fullScreen: true,
   },
   {
+    name: '장부 설정',
+    module: '../src/features/ledgers/LedgerSettingsPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}`,
+    drawn: () => screen.findByLabelText('장부 이름'),
+    seed: async () => void startLedgers(server, started.backend),
+  },
+  {
     name: '더보기',
     module: '../src/app/MoreRoute',
     path: '/more',

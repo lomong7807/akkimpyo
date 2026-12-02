@@ -67,7 +67,11 @@ describe('L-01 장부 목록', () => {
     const { router } = await open()
     expect(router.state.location.pathname).toBe('/ledgers')
     const rows = main().getAllByRole('listitem').map((item) => item.textContent)
-    expect(rows).toEqual(['우리 장부소유자, 구성원 2명지금 장부', '데이트 장부편집 가능, 구성원 6명', '회사 동기보기 전용, 구성원 6명'])
+    expect(rows).toEqual([
+      '우리 장부소유자, 구성원 2명지금 장부장부 설정',
+      '데이트 장부편집 가능, 구성원 6명장부 설정',
+      '회사 동기보기 전용, 구성원 6명장부 설정',
+    ])
     expect(row(/우리 장부/).getAttribute('aria-current')).toBe('true')
     expect(row(/데이트 장부/).getAttribute('aria-current')).toBeNull()
   })
@@ -81,9 +85,9 @@ describe('L-01 장부 목록', () => {
     expect(router.state.location.pathname).toBe('/ledgers')
     await waitFor(() => expect(row(/데이트 장부/).getAttribute('aria-current')).toBe('true'))
     expect(main().getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      '우리 장부소유자, 구성원 2명',
-      '데이트 장부편집 가능, 구성원 6명지금 장부',
-      '회사 동기보기 전용, 구성원 6명',
+      '우리 장부소유자, 구성원 2명장부 설정',
+      '데이트 장부편집 가능, 구성원 6명지금 장부장부 설정',
+      '회사 동기보기 전용, 구성원 6명장부 설정',
     ])
     await user.click(row(/회사 동기/))
     await waitFor(() => expect(toastRegion().textContent).toBe("'회사 동기'로 바꿨어요"))
