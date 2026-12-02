@@ -1,15 +1,21 @@
 package app.accountbook.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import app.accountbook.common.InvalidRequestException;
+import app.accountbook.common.NotLedgerMemberException;
+import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.user.User;
+import app.accountbook.user.UserService;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -24,6 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class LedgerServiceTest {
 
     @Autowired LedgerService ledgerService;
+    @Autowired UserService userService;
     @Autowired Fixtures fixtures;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager entityManager;
@@ -65,8 +72,114 @@ class LedgerServiceTest {
         assertThat(statements(() -> ledgerService.memberships(user.getId()))).as("장부 5개").isEqualTo(1);
     }
 
+    // --- 장부 만들기·목록·이름 바꾸기(#610) ---
+
+    @Test
+    void 만들면_호출자가_소유자인_장부에_가입과_같은_기본_카테고리가_들어_있다() {
+        // Fixtures.user는 가입이 만든 기본 카테고리를 지우므로 가입을 바로 부른다.
+        User user = userService.createUser("seed@example.com", "password1", "seed", Fixtures.AGREED);
+        UUID signedUp = fixtures.personalLedgerId(user);
+
+        LedgerSummary created = ledgerService.create(user.getId(), "  여행 장부\u3000");
+
+        assertThat(created.name()).as("앞뒤 공백류를 뗀다").isEqualTo("여행 장부");
+        assertThat(created.role()).isEqualTo(LedgerRole.OWNER);
+        assertThat(created.memberCount()).isEqualTo(1);
+        assertThat(jdbc.queryForMap("select name, timezone from ledger where id = ?", created.id()))
+                .containsEntry("name", "여행 장부").containsEntry("timezone", "Asia/Seoul");
+        assertThat(jdbc.queryForList("select user_id, role from ledger_member where ledger_id = ?", created.id()))
+                .containsExactly(Map.of("user_id", user.getId(), "role", "OWNER"));
+        assertThat(categories(created.id())).as("가입과 같은 씨앗(LedgerContentSeed)")
+                .isEqualTo(categories(signedUp))
+                .hasSize(17)
+                .contains("EXPENSE 미분류 system", "INCOME 미분류 system", "EXPENSE 식비", "INCOME 급여");
+    }
+
+    @Test
+    void 이름은_겹쳐도_되고_30자까지다() {
+        User user = fixtures.user("names@example.com");
+        String thirty = "가".repeat(Ledger.NAME_MAX_LENGTH);
+        UUID personal = fixtures.personalLedgerId(user);
+
+        UUID first = ledgerService.create(user.getId(), Ledger.PERSONAL_LEDGER_NAME).id();
+        UUID second = ledgerService.create(user.getId(), thirty).id();
+
+        assertThat(first).as("가입의 장부와 이름이 같아도 새 장부다").isNotEqualTo(personal);
+        // 같은 마이크로초에 들어가면 장부 id 순이라 순서는 보지 않는다(순서는 아래 목록 테스트가 본다).
+        assertThat(ledgerService.list(user.getId(), false)).extracting(LedgerSummary::name)
+                .containsExactlyInAnyOrder(Ledger.PERSONAL_LEDGER_NAME, Ledger.PERSONAL_LEDGER_NAME, thirty);
+        assertThat(second).isNotNull();
+        for (String wrong : new String[] {null, "", " \u3000 ", thirty + "가"}) {
+            assertThatThrownBy(() -> ledgerService.create(user.getId(), wrong)).as(String.valueOf(wrong))
+                    .isInstanceOf(InvalidRequestException.class);
+        }
+        assertThat(ledgerService.list(user.getId(), false)).as("틀린 이름으로는 만들지 않는다").hasSize(3);
+    }
+
+    @Test
+    void 목록은_역할과_구성원_수를_주고_장부가_늘어도_조회는_한_번이다() {
+        User owner = fixtures.user("list-owner@example.com");
+        User me = fixtures.user("list-me@example.com");
+        UUID shared = fixtures.personalLedgerId(owner);
+        // 가입보다 먼저 들어간 것으로 둔다. 목록은 먼저 속한 장부가 앞이다.
+        member(shared, me, LedgerRole.VIEWER, "2026-01-01T00:00:00Z");
+        fixtures.addMember(shared, fixtures.user("list-third@example.com"), LedgerRole.MEMBER);
+        UUID mine = fixtures.personalLedgerId(me);
+
+        assertThat(ledgerService.list(me.getId(), false))
+                .extracting(LedgerSummary::id, LedgerSummary::name, LedgerSummary::role, LedgerSummary::memberCount)
+                .containsExactly(tuple(shared, Ledger.PERSONAL_LEDGER_NAME, LedgerRole.VIEWER, 3L),
+                        tuple(mine, Ledger.PERSONAL_LEDGER_NAME, LedgerRole.OWNER, 1L));
+        assertThat(ledgerService.list(me.getId(), true)).as("삭제된 장부는 #614 전에는 없다").isEmpty();
+        assertThat(statements(() -> ledgerService.list(me.getId(), false))).as("장부 2개").isEqualTo(1);
+
+        IntStream.range(0, 3).forEach(i -> ledgerService.create(me.getId(), "장부" + i));
+
+        assertThat(ledgerService.list(me.getId(), false)).hasSize(5);
+        assertThat(statements(() -> ledgerService.list(me.getId(), false))).as("장부 5개").isEqualTo(1);
+    }
+
+    @Test
+    void 이름은_소유자만_바꾸고_구성원이_아니면_구성원_아님이다() {
+        User owner = fixtures.user("rename-owner@example.com");
+        UUID ledgerId = fixtures.personalLedgerId(owner);
+        User member = fixtures.user("rename-member@example.com");
+        User viewer = fixtures.user("rename-viewer@example.com");
+        fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, viewer, LedgerRole.VIEWER);
+        User outsider = fixtures.user("rename-outsider@example.com");
+
+        LedgerSummary renamed = ledgerService.rename(owner.getId(), ledgerId, " 우리집 ");
+
+        assertThat(renamed).isEqualTo(new LedgerSummary(ledgerId, "우리집", LedgerRole.OWNER, 3));
+        assertThat(ledgerService.rename(owner.getId(), ledgerId, "우리집")).as("같은 이름").isEqualTo(renamed);
+        assertThatThrownBy(() -> ledgerService.rename(member.getId(), ledgerId, "바꿈"))
+                .isInstanceOf(NotLedgerOwnerException.class);
+        assertThatThrownBy(() -> ledgerService.rename(viewer.getId(), ledgerId, "바꿈"))
+                .isInstanceOf(NotLedgerOwnerException.class);
+        assertThatThrownBy(() -> ledgerService.rename(outsider.getId(), ledgerId, "바꿈"))
+                .isInstanceOf(NotLedgerMemberException.class);
+        assertThatThrownBy(() -> ledgerService.rename(owner.getId(), UUID.randomUUID(), "바꿈"))
+                .isInstanceOf(NotLedgerMemberException.class);
+        assertThatThrownBy(() -> ledgerService.rename(owner.getId(), ledgerId, " "))
+                .isInstanceOf(InvalidRequestException.class);
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("select name from ledger where id = ?", String.class, ledgerId))
+                .isEqualTo("우리집");
+    }
+
+    /** 카테고리를 "구분 이름[ system]"으로 만든 순서대로. 상위가 있으면 앞에 붙인다. */
+    List<String> categories(UUID ledgerId) {
+        return jdbc.queryForList("""
+                select c.kind || ' ' || coalesce(p.name || '>', '') || c.name || case when c.system then ' system' else '' end
+                  from category c left join category p on p.id = c.parent_id
+                 where c.ledger_id = ?
+                 order by c.created_at, c.id
+                """, String.class, ledgerId);
+    }
+
     /** 요청 하나가 DB에 보낸 문장 수. 통계는 이 동안만 켠다. */
-    long statements(Supplier<List<LedgerMembership>> query) {
+    long statements(Supplier<?> query) {
         entityManager.flush();
         entityManager.clear();
         Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();

@@ -402,11 +402,79 @@ describe('거래 입력(D-04) 열기와 보내지 못한 이유(33)', () => {
     await screen.findByRole('heading', { level: 1, name: '찾을 수 없어요.' })
   })
 
-  it('1B 임시: 넓은 화면에서도 목록 오른쪽 칸 없이 한 칸으로 연다(#244에서 맞춘다)', async () => {
+  it('넓은 화면에서도 주소로 바로 열면 목록 없이 한 칸의 전체 화면 입력이다(00-common 5.5)', async () => {
     const item = await seedRejected(expense(), accountGone)
     await openFix(item, { width: 1280 })
     expect(heading()).toBeTruthy()
     expect(listShown()).toBeNull()
+  })
+})
+
+describe('넓은 화면(B-05 넓은 화면, 00-common 5.5, #647)', () => {
+  const main = () => screen.getByRole('main')
+  /** 목록 칸 옆의 오른쪽 칸. 두 칸이 아니면 없다 */
+  const pane = () => main().querySelector<HTMLElement>('[class*="_sidePane_"]') ?? undefined
+  const listPane = () => main().querySelector<HTMLElement>('[class*="_listPane_"]')!
+  const paneHeading = () => within(pane()!).queryByRole('heading', { level: 2, name: '거래 입력' })
+
+  /** 넓은 화면의 목록에서 그 줄을 눌러(how) 오른쪽 칸에 거래 입력을 연다 */
+  async function fixInPane(title: string, how: 'link' | 'row' = 'link'): Promise<Opened> {
+    const opened = await openPending({ width: 1280 })
+    // 고르기 전에는 두 칸이 아니라 목록 한 칸이다
+    expect(pane()).toBeUndefined()
+    const row = rowOf(title)
+    await opened.user.click(how === 'link' ? fixIn(row)! : within(row).getByText(title))
+    await waitFor(() => expect(pane() && paneHeading()).toBeTruthy())
+    await untilFixForm()
+    return opened
+  }
+
+  /** 칸이 닫혀 목록 한 칸으로 돌아올 때까지 기다린다. 주소가 먼저 바뀌므로 칸이 없어진 것으로 본다(test-strategy 8절 8번) */
+  async function untilPaneClosed(opened: Opened) {
+    await waitFor(() => expect(pane()).toBeUndefined())
+    expect(path(opened)).toBe('/pending')
+    expect(listShown()).not.toBeNull()
+  }
+
+  it('"고쳐서 보내기"를 누르면 목록은 왼쪽에 남고 오른쪽 칸에 거래 입력(D-04)이 열린다', async () => {
+    const item = await seedRejected(expense({ payee: '칸에서 고칠 것', amount: 12000 }), accountGone)
+    const opened = await fixInPane('칸에서 고칠 것')
+    expect(path(opened)).toBe(fixPath(item))
+    expect(within(listPane()).getByText('칸에서 고칠 것')).toBeTruthy()
+    expect(within(pane()!).getByText(/^보내지 못한 이유: /)).toBeTruthy()
+    expect(amount().value).toBe('12,000')
+    // 칸 안에는 화면 전체의 영역(main)을 또 두지 않는다
+    expect(within(pane()!).queryByRole('main')).toBeNull()
+  })
+
+  it('줄을 눌러도 같다', async () => {
+    const item = await seedRejected(expense({ payee: '줄로 열기' }), accountGone)
+    const opened = await fixInPane('줄로 열기', 'row')
+    expect(path(opened)).toBe(fixPath(item))
+  })
+
+  it('칸 머리의 "닫기"는 칸을 닫고 목록 한 칸으로 돌아간다. 그 줄은 보낼 수 없음 그대로다', async () => {
+    await seedRejected(expense({ payee: '닫을 것' }), accountGone)
+    const opened = await fixInPane('닫을 것')
+    await opened.user.click(within(pane()!).getByRole('button', { name: '닫기' }))
+    await untilPaneClosed(opened)
+    expect(within(rowOf('닫을 것')).getByText('보낼 수 없음')).toBeTruthy()
+  })
+
+  it('저장하면 칸을 닫고 그 줄은 대기이며 토스트 "고쳐서 다시 보낼게요"를 보인다', async () => {
+    await seedRejected(expense({ payee: '칸에서 저장' }), accountGone)
+    const opened = await fixInPane('칸에서 저장')
+    const late = delayed()
+    transactions.response = () => late.respond()
+    await pickAccount(opened.user, '비상금')
+    await opened.user.click(saveButton())
+    await untilPaneClosed(opened)
+    expect(toastText()).toBe(FIXED)
+    expect(within(rowOf('칸에서 저장')).getByText('대기')).toBeTruthy()
+    // 보내기를 끝내 다음 테스트에 남기지 않는다
+    await late.arrived
+    late.answer(HttpResponse.json(savedOf(transactions.sent[0].body), { status: 201 }))
+    await waitFor(() => expect(screen.queryByText('칸에서 저장')).toBeNull())
   })
 })
 
