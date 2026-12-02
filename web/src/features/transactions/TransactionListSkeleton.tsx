@@ -70,7 +70,7 @@ export function RowsSkeleton({ count }: { count: number }) {
           <SkeletonBar kind="amount" text="body" />
         </span>
         <span className={`${styles.detail} ${styles.detailSkeleton}`}>
-          <SkeletonBar kind="name" text="label" />
+          <SkeletonBar kind="name" text="caption" />
         </span>
       </span>
     </div>

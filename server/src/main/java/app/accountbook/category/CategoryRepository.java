@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface CategoryRepository extends JpaRepository<Category, UUID> {
@@ -43,4 +44,14 @@ public interface CategoryRepository extends JpaRepository<Category, UUID> {
               and c.id <> :selfId
             """)
     boolean existsSibling(UUID ledgerId, CategoryKind kind, UUID parentId, String name, UUID selfId);
+
+    /** 장부 삭제(#506, {@link CategoryLedgerPurge})만 쓴다. 상위를 가리키는 하위 카테고리를 먼저 지운다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from category where ledger_id = :ledgerId and parent_id is not null", nativeQuery = true)
+    int purgeChildrenOfLedger(UUID ledgerId);
+
+    /** 장부 삭제(#506)만 쓴다. 하위를 지운 뒤에 나머지를 지운다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from category where ledger_id = :ledgerId", nativeQuery = true)
+    int purgeLedger(UUID ledgerId);
 }

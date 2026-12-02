@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID> {
@@ -22,4 +23,9 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
              order by m.createdAt, l.id
             """)
     List<LedgerMembership> findMemberships(UUID userId);
+
+    /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from ledger_member where ledger_id = :ledgerId", nativeQuery = true)
+    int deleteAllOfLedger(UUID ledgerId);
 }

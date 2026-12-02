@@ -1,7 +1,8 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DotsThreeCircleFill, TagFill } from '../src/components/categoryIcons'
+import { CategoriesScreenSkeleton } from '../src/features/categories/CategoriesSkeleton'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { goOnline } from './support/connection'
@@ -431,6 +432,14 @@ describe('지출과 수입', () => {
     const group = screen.getByRole('radiogroup', { name: '구분' })
     expect(within(group).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['지출', '수입'])
     expect(chosen()).toEqual(['지출'])
+  })
+
+  it('화면 코드를 받는 동안의 틀은 "구분"의 칸 수만큼 고르기 자리를 비워 글자가 커져 쌓여도 높이가 같다(#531)', async () => {
+    await openList()
+    const radios = within(screen.getByRole('radiogroup', { name: '구분' })).getAllByRole('radio')
+    const { container } = render(<CategoriesScreenSkeleton />)
+    const space = container.querySelector('[aria-hidden="true"]')!.firstElementChild!
+    expect(space.children).toHaveLength(radios.length)
   })
 
   it('수입을 고르면 목록만 바뀐다. 다시 요청하지 않고 주소와 저장소에 남기지 않는다', async () => {

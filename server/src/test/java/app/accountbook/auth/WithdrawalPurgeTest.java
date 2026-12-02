@@ -1,0 +1,371 @@
+package app.accountbook.auth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import app.accountbook.account.Account;
+import app.accountbook.account.AccountType;
+import app.accountbook.category.Category;
+import app.accountbook.category.CategoryCommand;
+import app.accountbook.category.CategoryKind;
+import app.accountbook.category.CategoryService;
+import app.accountbook.ledger.LedgerRole;
+import app.accountbook.support.CapturedLogs;
+import app.accountbook.support.Fixtures;
+import app.accountbook.support.IntegrationTest;
+import app.accountbook.transaction.ChangeAction;
+import app.accountbook.transaction.TransactionView;
+import app.accountbook.user.User;
+import app.accountbook.user.UserService;
+import app.accountbook.user.WithdrawnUsers;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 탈퇴 영구 삭제(#506, F-020, P-110, ADR 001·007). 계정마다 실제로 커밋해야 하므로 테스트 트랜잭션 없이 돌고, 남은 행은 끝에
+ * 지운다. 작업은 고정 시계로 직접 만들어 부른다(예약 실행은 테스트 설정이 끈다). 공유 장부는 2단계 전이라 ledger_member 행을 직접
+ * 넣는다.
+ */
+@IntegrationTest
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Timeout(60)
+class WithdrawalPurgeTest {
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    /** 마지막 취소 가능일. 서울 2027-01-01 00:00(2026-12-31T15:00:00Z)부터 지운다. */
+    private static final LocalDate LAST_DAY = LocalDate.of(2026, 12, 31);
+    private static final Instant NEXT_DAY = Instant.parse("2026-12-31T15:00:00Z");
+    private static final LocalDate DAY = LocalDate.of(2026, 11, 18);
+    private static final String PASSWORD = "password1";
+    private static final String NAME = "탈퇴표식";
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    /** 이 트랜잭션을 기다리는 연결이 있다. */
+    private static final String BLOCKED_BY_THIS = """
+            select exists (select 1 from pg_locks where not granted and pg_backend_pid() = any (pg_blocking_pids(pid)))
+            """;
+    /** 이 표의 이 칸을 가리키는 FK 칸(복합 FK면 그 칸에 대응하는 칸). */
+    private static final String REFERENCES = """
+            select fk.table_name, fk.column_name
+              from information_schema.referential_constraints rc
+              join information_schema.key_column_usage fk
+                on fk.constraint_schema = rc.constraint_schema and fk.constraint_name = rc.constraint_name
+              join information_schema.key_column_usage pk
+                on pk.constraint_schema = rc.unique_constraint_schema and pk.constraint_name = rc.unique_constraint_name
+               and pk.ordinal_position = fk.position_in_unique_constraint
+             where rc.constraint_schema = current_schema() and pk.table_name = ? and pk.column_name = 'id'
+             order by fk.table_name, fk.column_name
+            """;
+
+    @Autowired WithdrawnUsers withdrawnUsers;
+    @Autowired UserService userService;
+    @Autowired CategoryService categoryService;
+    @Autowired RefreshTokenService refreshTokens;
+    @Autowired Fixtures fixtures;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired JdbcClient jdbcClient;
+    @Autowired TransactionTemplate transactionTemplate;
+
+    private final List<UUID> userIds = new ArrayList<>();
+    private final List<UUID> ledgerIds = new ArrayList<>();
+    private CompletableFuture<WithdrawalPurge.Result> purge;
+
+    /** 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 장부, 그다음 재설정 토큰, 동의 기록, 계열과 사용자 순이다. */
+    @AfterEach
+    void deleteCommittedRows() {
+        if (purge != null) {
+            purge.handle((result, error) -> null).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+        }
+        for (UUID ledgerId : ledgerIds) {
+            jdbc.update("delete from change_log where ledger_id = ?", ledgerId);
+            jdbc.update("delete from transaction where ledger_id = ?", ledgerId);
+            jdbc.update("delete from account where ledger_id = ?", ledgerId);
+            jdbc.update("delete from category where ledger_id = ? and parent_id is not null", ledgerId);
+            jdbc.update("delete from category where ledger_id = ?", ledgerId);
+            jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
+            jdbc.update("delete from ledger where id = ?", ledgerId);
+        }
+        userIds.forEach(userId -> {
+            jdbc.update("delete from password_reset_token where user_id = ?", userId);
+            jdbc.update("delete from user_consent where user_id = ?", userId);
+            RefreshTokenRows.deleteUser(jdbc, userId);
+        });
+    }
+
+    /** 서울 날짜로 마지막 취소 가능일 당일(23:59:59)까지는 아직 취소할 수 있어 두고, 다음 날 0시부터 지운다(P-110). */
+    @ParameterizedTest
+    @CsvSource({"2026-12-31T14:59:59Z, false", "2026-12-31T15:00:00Z, true"})
+    void 마지막_취소_가능일이_서울_날짜로_오늘보다_앞인_계정만_지운다(Instant now, boolean purged) {
+        User withdrawn = signUp("boundary");
+        UUID ledgerId = fixtures.personalLedgerId(withdrawn);
+        User active = signUp("active");
+        withdraw(withdrawn, LAST_DAY);
+
+        WithdrawalPurge.Result result = purgeAt(now).purgeDue();
+
+        assertThat(result).isEqualTo(new WithdrawalPurge.Result(purged ? 1 : 0, 0, List.of()));
+        assertThat(exists("users", withdrawn.getId())).isEqualTo(!purged);
+        assertThat(exists("ledger", ledgerId)).isEqualTo(!purged);
+        assertThat(exists("users", active.getId())).as("탈퇴하지 않은 사용자").isTrue();
+    }
+
+    /**
+     * 변경 이력 → 거래(라인은 FK cascade) → 계좌 → 카테고리(하위 먼저) → 구성원 → 장부, 그다음 refresh 토큰과 계열, 비밀번호
+     * 재설정 토큰, 가입 때 넣은 약관 동의 기록(FK cascade 없음), 마지막으로 사용자다. 처리방침상 동의 기록은 탈퇴 때 지운다.
+     * 지운 뒤 information_schema의 FK 목록을 돌며 사용자와 장부를 가리키는 행이 어느 표에도 없는지 본다.
+     */
+    @Test
+    void 혼자_쓰던_장부의_모든_행과_계열과_사용자를_지우고_가리키는_행이_남지_않는다() {
+        User user = signUp("solo");
+        UUID ledgerId = fixtures.personalLedgerId(user);
+        UUID second = soloLedger(user, "두 번째 장부");
+        Account cash = fixtures.account(user, ledgerId, "현금", AccountType.CASH, 10_000, DAY);
+        Account bank = fixtures.account(user, ledgerId, "통장", AccountType.BANK, 0, DAY);
+        Category food = categoryService.create(user.getId(), ledgerId,
+                new CategoryCommand("모임비", CategoryKind.EXPENSE, null));
+        Category lunch = categoryService.create(user.getId(), ledgerId,
+                new CategoryCommand("점심", CategoryKind.EXPENSE, food.getId()));
+        fixtures.expense(user, ledgerId, cash.getId(), lunch.getId(), DAY, 9_000);
+        fixtures.transfer(user, ledgerId, cash.getId(), bank.getId(), DAY, 1_000);
+        fixtures.delete(user, fixtures.expense(user, ledgerId, cash.getId(), lunch.getId(), DAY, 500));
+        fixtures.purgeRecord(UUID.randomUUID(), ledgerId, ChangeAction.PURGE, user.getId());
+        refreshTokens.issue(user.getId());
+        refreshTokens.issue(user.getId());
+        resetToken(user);
+        withdraw(user, LAST_DAY);
+        List<UUID> families = jdbc.queryForList("select id from refresh_token_family where user_id = ?", UUID.class,
+                user.getId());
+        assertThat(count("transaction_line", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(4);
+        assertThat(count("change_log", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(5);
+        assertThat(families).as("지우기 전").hasSize(2);
+        assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
+        assertThat(count("user_consent", "user_id", user.getId())).as("지우기 전: 이용약관과 개인정보 처리방침").isEqualTo(2);
+
+        try (CapturedLogs logs = CapturedLogs.start()) {
+            purgeAt(NEXT_DAY).run();
+
+            assertThat(logs.text()).contains("withdrawal purge: 1 purged, 0 skipped, failed users []")
+                    .doesNotContain(user.getEmail(), NAME);
+        }
+
+        List<Reference> toUser = references("users");
+        assertThat(toUser).extracting(Reference::table)
+                .contains("ledger_member", "transaction", "refresh_token_family", "password_reset_token",
+                        "user_consent");
+        toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
+        assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
+        List<Reference> toLedger = references("ledger");
+        assertThat(toLedger).extracting(Reference::table)
+                .contains("ledger_member", "account", "category", "transaction", "change_log");
+        for (UUID deleted : List.of(ledgerId, second)) {
+            toLedger.forEach(ref -> assertThat(count(ref.table(), ref.column(), deleted)).as(ref.toString()).isZero());
+            tablesWithLedgerId().forEach(table -> assertThat(count(table, "ledger_id", deleted)).as(table).isZero());
+            assertThat(exists("ledger", deleted)).isFalse();
+        }
+        families.forEach(family -> assertThat(count("refresh_token", "family_id", family)).isZero());
+        assertThat(count("change_log", "actor_id", user.getId())).isZero();
+        assertThat(exists("users", user.getId())).isFalse();
+    }
+
+    /** 지운 뒤에는 이메일이 비어 같은 이메일로 다시 가입할 수 있다(F-020). 새 사용자는 새 id와 새 개인 장부를 받는다. */
+    @Test
+    void 지운_뒤에는_같은_이메일로_다시_가입할_수_있다() {
+        User user = signUp("again");
+        withdraw(user, LAST_DAY);
+        purgeAt(NEXT_DAY).purgeDue();
+
+        User again = userService.createUser(user.getEmail(), PASSWORD, NAME, Fixtures.AGREED);
+        userIds.add(again.getId());
+        ledgerIds.add(fixtures.personalLedgerId(again));
+
+        assertThat(again.getId()).isNotEqualTo(user.getId());
+        assertThat(exists("users", user.getId())).isFalse();
+    }
+
+    /** 다른 구성원이 있는 장부(내가 OWNER든 MEMBER든)에 속한 계정은 공유 장부 처리(#109) 전까지 지우지 않는다. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 다른_구성원이_있는_장부에_속하면_지우지_않고_사용자_id만_WARN으로_남긴다(boolean ownsShared) {
+        User user = signUp("shared");
+        User other = signUp("other");
+        UUID shared = fixtures.personalLedgerId(ownsShared ? user : other);
+        fixtures.addMember(shared, ownsShared ? other : user, LedgerRole.MEMBER);
+        withdraw(user, LAST_DAY);
+
+        WithdrawalPurge.Result result;
+        try (CapturedLogs logs = CapturedLogs.start()) {
+            result = purgeAt(NEXT_DAY).purgeDue();
+
+            assertThat(logs.events())
+                    .filteredOn(event -> event.getLevel() == Level.WARN && from(event, WithdrawnUsers.class))
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .containsExactly("탈퇴 영구 삭제 건너뜀: 사용자 " + user.getId() + ", 다른 구성원이 있는 장부가 있음");
+            assertThat(logs.text()).doesNotContain(user.getEmail(), other.getEmail(), NAME);
+        }
+
+        assertThat(result).isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
+        assertThat(exists("users", user.getId())).isTrue();
+        assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
+        assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
+                user.getId())).as("유예는 그대로다").isEqualTo(LAST_DAY);
+    }
+
+    /**
+     * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고 다음 계정은 지운다. 실패는 다른 장부의 거래가 지울
+     * 사용자를 가리키게 해 만든다(2단계 전에는 생기지 않는 행). 로그에는 실패한 사용자 id만 남는다.
+     */
+    @Test
+    void 한_계정이_실패해도_나머지는_지우고_실패한_사용자_id를_남긴다() {
+        User failing = signUp("failing");
+        User next = signUp("next");
+        User other = signUp("other");
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        Account cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY);
+        TransactionView paid = fixtures.expense(other, othersLedger, cash.getId(), null, DAY, 1_000);
+        jdbc.update("update transaction set created_by = ? where id = ?", failing.getId(), paid.id());
+        withdraw(failing, LAST_DAY.minusDays(1));
+        withdraw(next, LAST_DAY);
+
+        try (CapturedLogs logs = CapturedLogs.start()) {
+            purgeAt(NEXT_DAY).run();
+
+            assertThat(logs.events())
+                    .filteredOn(event -> event.getLevel() == Level.ERROR && from(event, WithdrawalPurge.class))
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .containsExactly("withdrawal purge failed: user " + failing.getId());
+            assertThat(logs.text())
+                    .contains("withdrawal purge: 1 purged, 0 skipped, failed users [" + failing.getId() + "]")
+                    .doesNotContain(failing.getEmail(), next.getEmail(), NAME);
+        }
+
+        assertThat(exists("users", next.getId())).isFalse();
+        assertThat(exists("users", failing.getId())).isTrue();
+        assertThat(exists("ledger", fixtures.personalLedgerId(failing))).as("실패한 계정은 장부까지 되돌아간다").isTrue();
+    }
+
+    /**
+     * 대상을 읽은 뒤 다른 트랜잭션이 사용자 행을 바꾸면, 삭제는 그 커밋을 기다린 뒤 잠근 행에서 아직 유예 중인지와 마지막 취소
+     * 가능일이 오늘(서울 날짜)보다 앞인지를 다시 보고, 하나라도 아니면 건너뛴다. 첫째는 취소다: 마지막 취소 가능일이 지났어도 영구
+     * 삭제 전 로그인(#505)은 탈퇴를 취소하고 유예를 비운다. 둘째는 유예 중이지만 마지막 취소 가능일이 오늘인 경우다(다시 신청한
+     * 모양). 테스트가 그 트랜잭션을 쥔 채 삭제가 사용자 행 잠금에서 기다리는 것을 확인하고 커밋한다.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 사용자_행을_잠근_뒤_유예_중인지와_마지막_취소_가능일을_다시_보고_아니면_건너뛴다(boolean cancelled) {
+        User user = signUp("cancel");
+        withdraw(user, LAST_DAY);
+        LocalDate today = LocalDate.ofInstant(NEXT_DAY, SEOUL);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            if (cancelled) {
+                jdbc.update("update users set withdrawal_requested_at = null, withdrawal_last_day = null where id = ?",
+                        user.getId());
+            } else {
+                withdraw(user, today);
+            }
+            purge = CompletableFuture.supplyAsync(() -> purgeAt(NEXT_DAY).purgeDue());
+            awaitTrue(BLOCKED_BY_THIS);
+        });
+
+        assertThat(purge.orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join())
+                .isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
+        assertThat(exists("users", user.getId())).isTrue();
+        assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
+        assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
+                user.getId())).as("다른 트랜잭션이 남긴 값 그대로다").isEqualTo(cancelled ? null : today);
+    }
+
+    private static boolean from(ILoggingEvent event, Class<?> type) {
+        return event.getLoggerName().equals(type.getName());
+    }
+
+    private WithdrawalPurge purgeAt(Instant now) {
+        return new WithdrawalPurge(withdrawnUsers, jdbcClient, transactionTemplate, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    /** 가입한 사용자: 사용자, 개인 장부, OWNER 구성원, 기본 카테고리가 커밋된다. */
+    private User signUp(String label) {
+        User user = userService.createUser("marker-purge-" + label + "-" + UUID.randomUUID() + "@example.com",
+                PASSWORD, NAME, Fixtures.AGREED);
+        userIds.add(user.getId());
+        ledgerIds.add(fixtures.personalLedgerId(user));
+        return user;
+    }
+
+    /** 장부 만들기 기능 전이라 그 사용자만 있는 장부를 직접 넣는다. */
+    private UUID soloLedger(User owner, String name) {
+        UUID ledgerId = UUID.randomUUID();
+        jdbc.update("insert into ledger (id, name, created_at) values (?, ?, now())", ledgerId, name);
+        ledgerIds.add(ledgerId);
+        jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) values (?, ?, ?, 'OWNER', now())",
+                UUID.randomUUID(), ledgerId, owner.getId());
+        return ledgerId;
+    }
+
+    /** 재설정 요청(#503)이 남긴 쓰지 않은 토큰 한 행. 값은 아무 32바이트다. */
+    private void resetToken(User user) {
+        jdbc.update("""
+                insert into password_reset_token (id, user_id, token_hash, created_at, expires_at)
+                values (?, ?, ?, now(), now() + interval '30 minutes')
+                """, UUID.randomUUID(), user.getId(), RefreshTokenRows.sha256(UUID.randomUUID().toString()));
+    }
+
+    /** 탈퇴 신청(#502)과 같은 모양으로 접수 시각과 마지막 취소 가능일을 적는다. */
+    private void withdraw(User user, LocalDate lastDay) {
+        jdbc.update("update users set withdrawal_requested_at = ?, withdrawal_last_day = ? where id = ?",
+                Timestamp.from(lastDay.minusDays(30).atStartOfDay(SEOUL).toInstant()), lastDay, user.getId());
+    }
+
+    private boolean exists(String table, UUID id) {
+        return id != null && count(table, "id", id) > 0;
+    }
+
+    private long count(String table, String column, Object value) {
+        return jdbc.queryForObject("select count(*) from \"" + table + "\" where \"" + column + "\" = ?", Long.class,
+                value);
+    }
+
+    private List<Reference> references(String table) {
+        return jdbc.query(REFERENCES, (rs, row) -> new Reference(rs.getString(1), rs.getString(2)), table);
+    }
+
+    /** ledger_id 칸이 있는 모든 표. FK가 장부가 아니라 거래·계좌·카테고리를 가리키는 칸(라인)도 본다. */
+    private List<String> tablesWithLedgerId() {
+        return jdbc.queryForList("""
+                select table_name from information_schema.columns
+                 where table_schema = current_schema() and column_name = 'ledger_id'
+                """, String.class);
+    }
+
+    /** 같은 스레드에서 물어야 이 트랜잭션의 연결을 기준으로 본다. */
+    private void awaitTrue(String sql) {
+        await().pollInSameThread().pollInterval(Duration.ofMillis(20)).atMost(TIMEOUT)
+                .until(() -> jdbc.queryForObject(sql, Boolean.class));
+    }
+
+    private record Reference(String table, String column) {
+    }
+}

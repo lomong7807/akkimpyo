@@ -1,5 +1,6 @@
 package app.accountbook.api;
 
+import app.accountbook.auth.LoginResult;
 import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordChangeService;
 import app.accountbook.auth.PasswordResetConfirmService;
@@ -51,7 +52,8 @@ class AuthController {
 
     /**
      * produces와 consumes를 적어 줄 수 없는 형식의 응답과 JSON이 아닌 본문을 비밀번호를 확인하기 전에 거절한다(ADR 002 5절).
-     * 요청의 refresh 쿠키가 가리키던 계열은 로그인이 성공할 때만 폐기한다(ADR 001 결정 3).
+     * 요청의 refresh 쿠키가 가리키던 계열은 로그인이 성공할 때만 폐기한다(ADR 001 결정 3). 탈퇴 유예 중이었으면 탈퇴를
+     * 취소하고 본문의 withdrawalCancelled로 그 한 번만 알린다(F-019, #505).
      */
     @SecurityRequirements
     @ResponseStatus(HttpStatus.OK)
@@ -59,9 +61,10 @@ class AuthController {
     @ApiResponse(responseCode = "429", ref = "#/components/responses/Error429")
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    ResponseEntity<AccessTokenResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return refreshCookie.respond(HttpStatus.OK,
-                loginService.login(request.email(), request.password(), refreshCookie.read(http)));
+    ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        LoginResult result = loginService.login(request.email(), request.password(), refreshCookie.read(http));
+        return refreshCookie.respond(HttpStatus.OK, result.tokens(),
+                new LoginResponse(result.tokens().accessToken(), result.withdrawalCancelled()));
     }
 
     /** 가입(F-002)하고 로그인과 같은 토큰을 준다. api는 auth만 부른다(ModuleBoundaryTest). */

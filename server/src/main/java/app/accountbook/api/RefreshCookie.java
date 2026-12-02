@@ -51,10 +51,15 @@ final class RefreshCookie {
 
     /** access token을 본문으로, refresh token을 쿠키로 담은 응답. refresh token은 본문에 넣지 않는다. */
     ResponseEntity<AccessTokenResponse> respond(HttpStatus status, LoginTokens tokens) {
+        return respond(status, tokens, new AccessTokenResponse(tokens.accessToken()));
+    }
+
+    /** body를 본문으로, refresh token을 쿠키로 담은 응답. 로그인(#505)처럼 access token에 더 알릴 것이 있을 때 쓴다. */
+    <T> ResponseEntity<T> respond(HttpStatus status, LoginTokens tokens, T body) {
         return ResponseEntity.status(status)
                 .header(HttpHeaders.SET_COOKIE, cookie(tokens.refreshToken().value(),
                         Duration.between(clock.instant(), tokens.refreshToken().expiresAt())))
-                .body(new AccessTokenResponse(tokens.accessToken()));
+                .body(body);
     }
 
     /** 로그아웃의 응답: 본문 없는 204와 브라우저의 refresh 쿠키를 지우는 쿠키. */

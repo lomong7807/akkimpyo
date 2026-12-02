@@ -44,6 +44,10 @@
   font: var(--text-label);
 }
 
+.caption {
+  font: var(--text-caption);
+}
+
 /* 글자처럼 줄 안에 놓아, 줄의 높이는 글자가 올 때와 같고 막대만 글자 크기다 */
 .bar {
   display: inline-block;

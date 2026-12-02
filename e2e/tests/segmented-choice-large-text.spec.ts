@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { fixBrowserClock } from './support/clock'
-import { newUser, signUp } from './support/ledger'
+import { createFirstBankAccount, newUser, signUp } from './support/ledger'
 
 /*
  * 유형 고르기(SegmentedChoice)의 칸 글자가 글자 200%에서도 칸 안에 든다(#387).
@@ -9,6 +9,7 @@ import { newUser, signUp } from './support/ledger'
  * 상자가 좁으면 칸을 세로로 쌓는다(한 줄에 한 칸, 폭 전체). 쌓여도 고른 칸은 알약이고 칸마다 44px 이상이다(#500).
  * 글자 100%에서는 지금 모양(상자 높이 48px, 글자 한 줄, 칸이 가로 한 줄) 그대로다.
  * 쓰는 화면 K-01 기간·형식, D-04 유형, G-02 계좌 종류, H-01 구분을 실제 서버로 연다.
+ * 그리기 전의 자리(SegmentedChoiceSpace)도 칸 수만큼 같은 규칙으로 쌓여, H-01 뼈대가 목록으로 바뀔 때 아래가 밀리지 않는다(#531).
  */
 
 /** 칸 하나. 위치는 화면 px */
@@ -231,3 +232,78 @@ for (const [width, height] of [
     })
   })
 }
+
+/** 고르기(그리기 전의 자리도)의 상자 높이와 그 아래 첫 요소의 위. 문서 기준 px를 반올림한다 */
+interface BelowChoice {
+  boxHeight: number
+  belowTop: number
+}
+
+/**
+ * 화면의 첫 고르기 상자(radiogroup, 아직 그리지 않았으면 보이지 않는 자리)에서 위로 올라가며 뒤에 놓인 요소를 찾아,
+ * 그 첫 요소(흐름 밖의 화면 읽기 알림은 빼고)의 위를 잰다. 아래 요소가 아직 없으면 null이다
+ */
+async function measureBelowChoice(page: Page): Promise<BelowChoice | null> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main')
+    if (!main) return null
+    // 자리는 고르기 상자와 같은 크기로 보이지 않게(visibility: hidden) 둔다
+    const box =
+      main.querySelector<HTMLElement>('[role="radiogroup"]') ??
+      Array.from(main.querySelectorAll<HTMLElement>('*')).find((element) => getComputedStyle(element).visibility === 'hidden') ??
+      null
+    if (!box) return null
+    const inFlow = (element: Element) => {
+      const { position } = getComputedStyle(element)
+      return position !== 'absolute' && position !== 'fixed' && element.getBoundingClientRect().height > 0
+    }
+    for (let at: Element | null = box; at && at !== main; at = at.parentElement) {
+      for (let next = at.nextElementSibling; next; next = next.nextElementSibling) {
+        if (inFlow(next)) {
+          return {
+            boxHeight: Math.round(box.getBoundingClientRect().height),
+            belowTop: Math.round(next.getBoundingClientRect().top + window.scrollY),
+          }
+        }
+      }
+    }
+    return null
+  })
+}
+
+test.describe('H-01 화면 코드를 받는 동안의 뼈대(#531)', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('폭 390px·글자 200%에서 뼈대가 목록으로 바뀌어도 고르기 아래 첫 요소가 그 자리에 있다', async ({ page }) => {
+    await fixBrowserClock(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+
+    // 카테고리 화면의 코드를 붙잡아 두어 그동안의 틀(유형 고르기 자리와 목록 뼈대)을 본다
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(/\/src\/features\/categories\/CategoriesPage\.tsx/, async (route) => {
+      await released
+      await route.continue()
+    })
+    await page.goto('/categories')
+    await expect(page.getByRole('heading', { level: 1, name: '카테고리' })).toBeVisible()
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    await expect(page.getByRole('radiogroup')).toHaveCount(0)
+    // 목록 뼈대는 300ms 뒤에 나온다
+    await expect.poll(() => measureBelowChoice(page)).not.toBeNull()
+    const skeleton = await measureBelowChoice(page)
+
+    release()
+    const group = page.getByRole('radiogroup', { name: '구분', exact: true })
+    await expect(page.getByRole('main').getByRole('list').first()).toBeVisible()
+    // 이 폭과 글자 크기에서 고르기는 세로로 쌓인다(#500). 쌓이지 않으면 이 테스트가 보려는 경우가 아니다
+    const radios = await group.getByRole('radio').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().top))
+    expect(radios[1]).toBeGreaterThan(radios[0])
+    expect(await measureBelowChoice(page)).toEqual(skeleton)
+  })
+})

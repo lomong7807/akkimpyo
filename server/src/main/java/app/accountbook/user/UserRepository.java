@@ -16,11 +16,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
-    /** 사용자 행을 FOR SHARE로 잠그고 저장값을 읽는다. 엔터티가 아니라 값을 받아, 영속성 컨텍스트가 아닌 잠근 뒤의 값이다. */
-    @Query(value = "select password_hash from users where id = :id for share", nativeQuery = true)
-    Optional<String> lockPasswordHash(@Param("id") UUID id);
+    /** 그 이메일의 사용자가 탈퇴 유예 중인가(#505). 그 이메일의 사용자가 없으면 빈 값이다. 칸이 엔터티에 없어 값으로 본다. */
+    @Query(value = "select withdrawal_last_day is not null from users where email = :email", nativeQuery = true)
+    Optional<Boolean> findWithdrawalPendingByEmail(@Param("email") String email);
 
-    /** 비밀번호 바꾸기(#31): 사용자 행을 FOR NO KEY UPDATE로 잠그고 저장값을 읽는다. 로그인의 FOR SHARE와 서로 기다린다. */
+    /**
+     * 사용자 행을 FOR NO KEY UPDATE로 잠그고 저장값을 읽는다. 로그인(#505), 비밀번호 바꾸기(#31), 탈퇴 신청(#502)이 쓰며 서로
+     * 기다린다. 엔터티가 아니라 값을 받아, 영속성 컨텍스트가 아닌 잠근 뒤의 값이다.
+     */
     @Query(value = "select password_hash from users where id = :id for no key update", nativeQuery = true)
     Optional<String> lockPasswordHashForChange(@Param("id") UUID id);
 
@@ -61,6 +64,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     int requestWithdrawal(@Param("id") UUID id, @Param("requestedAt") Instant requestedAt,
                           @Param("lastDay") LocalDate lastDay);
 
+    /**
+     * 탈퇴를 취소한다(#505). 고친 행의 수다. 유예 중이 아니거나 없는 사용자면 0이고 아무것도 바꾸지 않는다. 사용자 행을 잠근
+     * 트랜잭션에서 불러, 잠근 뒤의 값으로 유예 여부를 본다.
+     */
+    @Modifying
+    @Query(value = """
+            update users set withdrawal_requested_at = null, withdrawal_last_day = null
+             where id = :id and withdrawal_last_day is not null
+            """, nativeQuery = true)
+    int cancelWithdrawal(@Param("id") UUID id);
+
     /** 사용자가 속한 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다). */
     @Query("""
             select new app.accountbook.user.WithdrawalLedger(l.id, l.name, m.role, count(o))
@@ -70,4 +84,33 @@ public interface UserRepository extends JpaRepository<User, UUID> {
              order by m.createdAt, l.id
             """)
     List<WithdrawalLedger> findLedgersForWithdrawal(@Param("userId") UUID userId);
+
+    /** 탈퇴 영구 삭제(#506)의 대상. 마지막 취소 가능일이 {@code today}보다 앞인 사용자를 오래된 순으로 읽는다. */
+    @Query(value = "select id from users where withdrawal_last_day < :today order by withdrawal_last_day, id",
+            nativeQuery = true)
+    List<UUID> findWithdrawalsDue(@Param("today") LocalDate today);
+
+    /**
+     * 탈퇴 영구 삭제(#506): 사용자 행을 FOR UPDATE로 잠그고, 아직 유예 중이고 마지막 취소 가능일이 {@code today}보다 앞일 때만
+     * id를 준다. 유예 중이 아니면 마지막 취소 가능일이 null이라(ck_users_withdrawal_pair) 비교가 참이 아니다. 다른 트랜잭션이
+     * 잠근 행이면 그 커밋을 기다린 뒤 바뀐 행으로 조건을 다시 보므로, 그사이 취소(#505)됐거나 마지막 취소 가능일이 오늘 이후로
+     * 바뀌었으면 빈 값이다.
+     */
+    @Query(value = "select id from users where id = :id and withdrawal_last_day < :today for update",
+            nativeQuery = true)
+    Optional<UUID> lockDueWithdrawal(@Param("id") UUID id, @Param("today") LocalDate today);
+
+    /** 탈퇴 영구 삭제(#506): 사용자가 속한 장부 행을 id 순으로 FOR UPDATE로 잠그고 그 id를 준다. 구성원 수를 세기 전에 부른다. */
+    @Query(value = """
+            select l.id from ledger l join ledger_member m on m.ledger_id = l.id
+             where m.user_id = :userId
+             order by l.id
+               for update of l
+            """, nativeQuery = true)
+    List<UUID> lockLedgersOf(@Param("userId") UUID userId);
+
+    /** 탈퇴 영구 삭제(#506): 유예 중인 사용자 행을 지운다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from users where id = :id and withdrawal_last_day is not null", nativeQuery = true)
+    int deleteWithdrawn(@Param("id") UUID id);
 }
