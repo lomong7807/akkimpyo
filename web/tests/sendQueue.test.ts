@@ -5,6 +5,7 @@ import { setDeviceClock } from './support/clock'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { credentials } from './support/sessionTab'
+import type { SendResult } from '../src/features/sync/sendQueue'
 import { savedOf, startTransactions, type Transactions } from './support/transactions'
 import { createFakeLocks, installLocks, removeLocks } from './support/webLocks'
 
@@ -483,6 +484,57 @@ describe('보내기 한 번의 결과(B-05 지금 보내기, #236)', () => {
       [id(3), 'waiting'],
       [id(4), 'waiting'],
     ])
+  })
+
+  describe('응답이 없으면 첫 지연에서 멈춘다(#650, planner 2026-12-02)', () => {
+    /** 4건을 쌓고 어느 요청에도 답하지 않는 서버로 보내기를 시작한다. 첫 요청이 서버에 닿을 때까지 기다린다 */
+    async function sendUnanswered(tab: Tab) {
+      for (const n of [1, 2, 3, 4]) await tab.pending.queueTransaction(item(n))
+      const firstArrived = Promise.withResolvers<void>()
+      transactions.response = () => {
+        firstArrived.resolve()
+        return delayed().respond()
+      }
+      const finished = vi.fn()
+      tab.onSendFinished(finished)
+      let settled: SendResult | undefined
+      void tab.sendQueue().then((result) => (settled = result))
+      await firstArrived.promise
+      return { finished, settled: () => settled }
+    }
+
+    it('4건이 모두 응답하지 않아도 첫 건의 15초가 지나면 멈추고 trouble로 끝난다. 남은 건은 보내지 않고 대기로 남는다', async () => {
+      const tab = await openTab()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const { finished, settled } = await sendUnanswered(tab)
+        await vi.advanceTimersByTimeAsync(14_999)
+        expect(finished).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
+        const result = { noticed: 0, sent: 0, rejected: 0, unsent: 4, stopped: 'trouble' }
+        expect(settled()).toEqual(result)
+        expect(finished).toHaveBeenCalledExactlyOnceWith(result, false)
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(sentIds()).toEqual([id(1)])
+      expect(await states(tab)).toEqual([1, 2, 3, 4].map((n) => [id(n), 'waiting']))
+    })
+
+    it('다음 보내기는 첫 건부터 오래된 순서로 다시 보낸다. 서버가 이미 저장한 첫 건은 200을 받고 지운다(ADR 006 결정 3)', async () => {
+      const tab = await openTab()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await sendUnanswered(tab)
+        await vi.advanceTimersByTimeAsync(15_000)
+      } finally {
+        vi.useRealTimers()
+      }
+      transactions.response = (sent) => HttpResponse.json(savedOf(sent.body), { status: sent.body.id === id(1) ? 200 : 201 })
+      expect(await tab.sendQueue()).toEqual({ noticed: 0, sent: 4, rejected: 0, unsent: 0 })
+      expect(sentIds()).toEqual([id(1), id(1), id(2), id(3), id(4)])
+      expect(await states(tab)).toEqual([])
+    })
   })
 
   it('서버 오류(5xx)면 그 줄은 대기로 남고 다음 줄을 보낸다. 까닭은 trouble이다', async () => {
