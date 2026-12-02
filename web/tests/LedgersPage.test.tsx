@@ -75,6 +75,7 @@ describe('L-01 장부 목록', () => {
   it('다른 장부의 줄을 누르면 그 장부로 바꾸고 이 화면에 머물며 토스트를 띄운다. 순서는 그대로다', async () => {
     const { user, router } = await open(1280)
     await user.click(row(/데이트 장부/))
+    // 같은 화면: 장부를 바꿔도 이 화면에 머문다
     await waitFor(() => expect(toastRegion().textContent).toBe("'데이트 장부'로 바꿨어요"))
     expect(within(sidebar()).getByRole('button', { name: '장부 바꾸기, 지금 데이트 장부' })).toBeTruthy()
     expect(router.state.location.pathname).toBe('/ledgers')
