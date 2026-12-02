@@ -196,7 +196,10 @@ const splits: Split[] = [
     module: '../src/features/ledgers/LedgerSettingsPage',
     path: `/ledgers/${ledgerIdOf('user-1')}`,
     drawn: () => screen.findByLabelText('장부 이름'),
-    seed: async () => void startLedgers(server, started.backend),
+    seed: async () => {
+      startLedgers(server, started.backend)
+      startInvites(server, started.backend)
+    },
   },
   {
     name: '더보기',

@@ -2,6 +2,8 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
+import { goOffline, goOnline } from './support/connection'
+import { untilOpened } from './support/dialog'
 import { deviceStorageText, inviteOf, startInvites, type Invites } from './support/invites'
 import { otherLedgerId, startLedgers, type Ledgers } from './support/ledgers'
 import { startMockServer } from './support/mockServer'
@@ -43,6 +45,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  goOnline()
   cleanup()
   resetViewport()
   vi.unstubAllGlobals()
@@ -65,13 +68,23 @@ async function openList() {
   return opened
 }
 
+async function askCancel(user: Awaited<ReturnType<typeof open>>['user'], code: string) {
+  await user.click(rowOf(code).getByRole('button', { name: '초대 취소' }))
+  await untilOpened()
+  return within(screen.getByRole('dialog', { name: '이 초대를 취소할까요?' }))
+}
+
+const closeIn = (dialog: ReturnType<typeof within>) =>
+  dialog.getAllByRole('button', { name: '닫기' }).find((button) => button.textContent === '닫기')!
+
 describe('L-07 초대 줄', () => {
-  it('서버 순서(만료가 가까운 순)로 권한, 코드, 만료(다른 해면 연도), 들어온 인원, 복사 버튼 둘이다', async () => {
+  it('서버 순서(만료가 가까운 순)로 권한과 초대 취소, 코드, 만료(다른 해면 연도), 들어온 인원, 복사 버튼 둘이다', async () => {
     await openList()
     expect(rows().map((row) => row.textContent)).toEqual([
-      '편집 가능코드 TESTC00112월 9일 (수) 14:30 만료2명 들어옴링크 복사코드 복사',
-      '보기 전용코드 TESTC0022027년 1월 1일 12:00 만료0명 들어옴링크 복사코드 복사',
+      '편집 가능초대 취소코드 TESTC00112월 9일 (수) 14:30 만료2명 들어옴링크 복사코드 복사',
+      '보기 전용초대 취소코드 TESTC0022027년 1월 1일 12:00 만료0명 들어옴링크 복사코드 복사',
     ])
+    expect(rowOf('TESTC001').getByRole('button', { name: '초대 취소' }).className).toMatch(/_textDanger_/)
   })
 
   it.each([
@@ -126,6 +139,63 @@ describe('L-07 초대 줄', () => {
     const { router } = await openList()
     expect(JSON.stringify(router.state.location)).not.toMatch(/TestToken|TESTC/)
     expect(await deviceStorageText()).not.toMatch(/TestToken|TESTC/)
+  })
+})
+
+describe('L-07 초대 취소(5)', () => {
+  it('확인 창의 글, 첫 초점은 "닫기". 취소하면 줄을 빼고 토스트다', async () => {
+    const { user } = await openList()
+    const dialog = await askCancel(user, 'TESTC001')
+    expect(dialog.getByText('링크와 코드를 바로 쓸 수 없게 돼요. 이미 들어온 구성원은 그대로예요.')).toBeTruthy()
+    expect(document.activeElement).toBe(closeIn(dialog))
+    await user.click(dialog.getByRole('button', { name: '초대 취소' }))
+    expect(await within(toastRegion()).findByText('초대를 취소했어요')).toBeTruthy()
+    expect(invites.canceled).toEqual([[DATE, first().id]])
+    expect(screen.queryByText('TESTC001')).toBeNull()
+  })
+
+  it.each([
+    ['서버 오류', () => problem(500, 'INTERNAL_ERROR'), '문제가 생겨 초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.'],
+    ['연결 끊김', () => Response.error(), '연결이 끊겨 초대를 취소하지 못했어요. 연결되면 다시 시도해 주세요.'],
+  ])('%s면 버튼 바로 위에 문구, 실행 버튼은 "다시 시도"다', async (_, respond, text) => {
+    invites.cancelResponse = respond
+    const { user } = await openList()
+    const dialog = await askCancel(user, 'TESTC001')
+    await user.click(dialog.getByRole('button', { name: '초대 취소' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe(text)
+    expect(dialog.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+  })
+
+  it('그사이 쓸 수 없게 됐으면(409) "이미 쓸 수 없는 초대예요"이고 실행 버튼을 숨긴다. "닫기"는 그 줄을 뺀다', async () => {
+    const { user } = await openList()
+    invites.byLedger.set(DATE, [second()])
+    const dialog = await askCancel(user, 'TESTC001')
+    await user.click(dialog.getByRole('button', { name: '초대 취소' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe('이미 쓸 수 없는 초대예요')
+    expect(dialog.queryByRole('button', { name: /초대 취소|다시 시도/ })).toBeNull()
+    await user.click(closeIn(dialog))
+    await waitFor(() => expect(screen.queryByText('TESTC001')).toBeNull())
+  })
+
+  it('연결이 없으면 "초대 취소"는 비활성이고 복사는 된다. 창이 열린 채 끊기면 실행 버튼 위에 이유다', async () => {
+    const { user } = await openList()
+    const dialog = await askCancel(user, 'TESTC001')
+    goOffline()
+    expect(await dialog.findByText('연결되면 초대를 취소할 수 있어요')).toBeTruthy()
+    expect(dialog.getByRole('button', { name: '초대 취소' }).getAttribute('aria-disabled')).toBe('true')
+    await user.click(closeIn(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(rowOf('TESTC002').getByRole('button', { name: '초대 취소' }).getAttribute('aria-disabled')).toBe('true')
+    await user.click(rowOf('TESTC002').getByRole('button', { name: '코드 복사' }))
+    expect(await navigator.clipboard.readText()).toBe('TESTC002')
+  })
+
+  it('그사이 소유자가 아니게 됐으면(403) N-02 "이 동작을 할 권한이 없어요."다', async () => {
+    invites.cancelResponse = () => problem(403, 'FORBIDDEN')
+    const { user } = await openList()
+    const dialog = await askCancel(user, 'TESTC001')
+    await user.click(dialog.getByRole('button', { name: '초대 취소' }))
+    expect(await screen.findByText('이 동작을 할 권한이 없어요.')).toBeTruthy()
   })
 })
 
