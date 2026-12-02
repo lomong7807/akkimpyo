@@ -51,7 +51,7 @@ const item = (n: number, { userId = 'user-1', ledgerId = LEDGER, queuedAt = T + 
 async function openTab({ signIn = true } = {}) {
   vi.resetModules()
   const session = await import('../src/api/session')
-  const pending = await import('../src/device/pendingQueue')
+  const pending = { ...(await import('../src/device/pendingQueue')), ...(await import('../src/device/pendingWrites')) }
   const synced = await import('../src/device/syncedAt')
   const { sendQueue, onSendFinished } = await import('../src/features/sync/sendQueue')
   const { discardPending } = await import('../src/features/pending/discardPending')
@@ -425,7 +425,7 @@ describe('탭 사이(architect #235 B, C)', () => {
     transactions.response = () => first.respond()
     const sending = tab.sendQueue()
     await first.arrived
-    const other = await import('../src/device/pendingQueue')
+    const other = await import('../src/device/pendingWrites')
     await other.queueTransaction({ ...item(1), body: expense(1, { amount: 777 }) })
     first.answer(HttpResponse.json(savedOf(expense(1)), { status: 201 }))
     await sending

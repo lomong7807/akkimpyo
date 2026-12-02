@@ -9,7 +9,7 @@ import { useConnection } from '../connection/useConnection'
 import { duplicateQueryOf, findDuplicates, type DuplicateQuery } from './duplicates'
 import { choiceListsOf } from './choiceLists'
 import { KEPT_TOAST, RESEND_NOTICE, SAVE_FAILED, SAVE_LOST, type Choice } from './IdConflictChoice'
-import { isConnectionLoss, QUEUED_TOAST, queueNewTransaction } from './pendingTransactions'
+import { isConnectionLoss, QUEUED_TOAST, queueNewTransaction } from './offlineSave'
 import {
   hasSameContent,
   toNewTransaction,

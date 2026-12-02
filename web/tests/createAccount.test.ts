@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../src/api/apiError'
-import { createAccount, type NewAccount } from '../src/features/accounts/accounts'
+import { createAccount } from '../src/features/accounts/accountAdd'
+import type { NewAccount } from '../src/features/accounts/accounts'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 

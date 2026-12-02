@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
+import { createAccount } from './accountAdd'
 import { isDuplicateName } from './accountRejection'
-import { createAccount, type Account, type NewAccount } from './accounts'
+import type { Account, NewAccount } from './accounts'
 import { accountsKey } from './useAccounts'
 
 /**
