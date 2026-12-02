@@ -2,9 +2,10 @@ import { formatDate } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
 import { normalizeTime } from '../../lib/timeInput'
 import type { NameBook } from './listedText'
-import { refundOf, typeTextOf } from './refundText'
+import { refundOf } from './refundText'
 import { normalizePayee, transactionFields, type TransactionValues } from './transactionForm'
 import type { RefundKind, TransactionType } from './transactions'
+import { typeTextOf } from './typeText'
 
 /*
  * 수정 충돌 안내(N-04 (1)~(3), F-909)와 같은 거래를 다시 보낸 결과의 선택 판(ADR 006 결정 3)이 보이는 값.

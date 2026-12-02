@@ -11,7 +11,6 @@ import {
   type RefObject,
 } from 'react'
 import { useNavigate } from 'react-router'
-import { sessionUserId } from '../../api/session'
 import Amount from '../../components/Amount'
 import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
@@ -32,8 +31,6 @@ import { parseCategories, type Category } from '../categories/categories'
 import { useConnection } from '../connection/useConnection'
 import { useLedgerCopy } from '../me/ledgerCopy'
 import { ledgerScope } from '../me/ledgerKey'
-import { useMeCopy } from '../me/meCopy'
-import { useMe } from '../me/useMe'
 import { onSendFinished, sendQueue, type SendResult } from '../sync/sendQueue'
 import { resendNoticeText } from '../sync/useAutoSend'
 import { NEVER_SYNCED, syncedMoment } from '../sync/syncedText'
@@ -45,6 +42,7 @@ import { pendingRow, usePendingRead } from '../transactions/pendingTransactions'
 import { choosableOf } from './choosePending'
 import { discardPending } from './discardPending'
 import { fixOpeningOf } from './fixOpening'
+import { moveTargetsOf, useMyLedgers } from './ledgerMove'
 import { rejectionText } from './rejectionText'
 import { usePendingChoice, type ChoiceEnd, type ChoiceTarget } from './usePendingChoice'
 import styles from './Pending.module.css'
@@ -336,7 +334,8 @@ function PendingRow({ item, busy, discardRef, chooseRef, onDiscard, onChoose }: 
   const id = useId()
   const navigate = useNavigate()
   const { names, categories, lists } = useNameBook(item.ledgerId)
-  const ledgerName = useLedgerName(item.ledgerId)
+  const ledgers = useMyLedgers()
+  const ledgerName = ledgers?.find(({ id: ledgerId }) => ledgerId === item.ledgerId)?.name
   // 카테고리를 비운 입력은 그 장부의 미분류다(제목 "미분류")
   const shown = useMemo(() => pendingRow(item, categories), [item, categories])
   const { type } = item.body
@@ -345,7 +344,10 @@ function PendingRow({ item, busy, discardRef, chooseRef, onDiscard, onChoose }: 
   const transfer = shown?.type === 'TRANSFER' ? detailOf(shown, names) : undefined
   const meta = [ledgerName, date, typeNames[type]].filter(Boolean).join(' · ')
   const rejected = item.state.kind === 'rejected' ? item.state : undefined
-  const fixable = useMemo(() => fixOpeningOf(item) !== undefined, [item])
+  // 장부 거부는 고를 다른 장부(편집 이상)가 있을 때만 고쳐서 보낸다. 없으면 버리기만 있다(designer #102)
+  const movable = moveTargetsOf(ledgers, item.ledgerId).length > 0
+  const opening = useMemo(() => fixOpeningOf(item), [item])
+  const fixable = opening !== undefined && (opening.moveLedger !== true || movable)
   const choosable = useMemo(() => choosableOf(item), [item])
   const target = choosable && lists ? { ...choosable, seen: item, lists } : undefined
   const pressable = fixable || target !== undefined
@@ -406,7 +408,7 @@ function PendingRow({ item, busy, discardRef, chooseRef, onDiscard, onChoose }: 
           </Button>
         </span>
       </div>
-      {rejected && <p className={styles.reason}>{rejectionText(rejected)}</p>}
+      {rejected && <p className={styles.reason}>{rejectionText(rejected, movable)}</p>}
     </li>
   )
 }
@@ -446,12 +448,6 @@ function useNameBook(ledgerId: string): { names: NameBook; categories: Category[
 
 const NO_CATEGORIES: Category[] = []
 
-/** 장부 이름. 이 탭이 받은 내 정보가 있으면 그것을, 없으면 기기 사본을 쓴다. 목록에 없는 장부면 없다 */
-function useLedgerName(ledgerId: string): string | undefined {
-  const me = useMe({ enabled: false }).data
-  const copy = useMeCopy(sessionUserId()).data
-  return (me ?? copy ?? undefined)?.ledgers.find(({ id }) => id === ledgerId)?.name
-}
 
 /** (5)의 확인 창. 기기 안의 동작이라 연결과 관계없이 열리고 실행된다(F-109, 4.6) */
 interface DiscardDialogProps {

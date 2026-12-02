@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import FullScreenFormShell from '../components/FullScreenFormShell'
-import { TitleBar } from '../components/Screen'
+import { SubScreen, TitleBar } from '../components/Screen'
 import styles from './screenFrames.module.css'
 
 /* 따로 싣는 화면(screens.tsx)의 틀 가운데 주소나 배치가 다른 것 */
@@ -13,6 +13,36 @@ export function TransactionEditFrame({ children }: { children: ReactNode }) {
     <FullScreenFormShell title="거래 수정" parent={`/transactions/${id}`}>
       {children}
     </FullScreenFormShell>
+  )
+}
+
+/** 초대 만들기(L-06, #625)를 닫으면 그 장부의 설정(L-04)으로 간다 */
+export function InviteNewFrame({ children }: { children: ReactNode }) {
+  const { ledgerId } = useParams()
+  return (
+    <FullScreenFormShell title="초대 만들기" parent={`/ledgers/${ledgerId}`}>
+      {children}
+    </FullScreenFormShell>
+  )
+}
+
+/** L-07 대기 중인 초대(#625). 앞 화면이 없으면 "뒤로"가 주소의 장부 설정(L-04)으로 간다 */
+export function InvitesFrame({ children }: { children: ReactNode }) {
+  const { ledgerId } = useParams()
+  return (
+    <SubScreen title="대기 중인 초대" parent={`/ledgers/${ledgerId}`}>
+      {children}
+    </SubScreen>
+  )
+}
+
+/** L-05 구성원 목록(#624). 앞 화면이 없으면 "뒤로"가 주소의 장부 설정(L-04)으로 간다 */
+export function MembersFrame({ children }: { children: ReactNode }) {
+  const { ledgerId } = useParams()
+  return (
+    <SubScreen title="구성원" parent={`/ledgers/${ledgerId}`}>
+      {children}
+    </SubScreen>
   )
 }
 

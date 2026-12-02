@@ -12,6 +12,7 @@ import {
   eventsItem,
   exportItem,
   homeItem,
+  ledgersItem,
   moreItem,
   statsItem,
   transactionsItem,
@@ -24,9 +25,17 @@ import {
   accountEditScreen,
   categoriesScreen,
   eventDetailScreen,
+  eventEditScreen,
+  eventNewScreen,
   eventsScreen,
   exportScreen,
+  inviteNewScreen,
+  invitesScreen,
+  ledgerNewScreen,
+  ledgerSettingsScreen,
+  ledgersScreen,
   loginScreen,
+  membersScreen,
   monthlyStatsScreen,
   moreScreen,
   newPasswordScreen,
@@ -152,13 +161,37 @@ export const routes: RouteObject[] = [
                   { path: '/categories', element: <categoriesScreen.Screen />, handle: { navigationItem: categoriesItem } },
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
+                  // L-01(#623). 넓은 화면은 고르기 전에는 목록 한 칸이다. L-02는 오른쪽 칸이 아니라 가운데 전체 화면이라 형제다
+                  // L-04는 넓은 화면에서 목록 오른쪽 칸이다. 고르기 전에는 목록만 보인다
+                  {
+                    path: '/ledgers',
+                    element: <ListDetailLayout list={<ledgersScreen.Screen />} />,
+                    handle: { navigationItem: ledgersItem },
+                    children: [{ path: ':ledgerId', element: <ledgerSettingsScreen.Screen /> }],
+                  },
+                  {
+                    path: '/ledgers/new',
+                    element: <ledgerNewScreen.Screen />,
+                    handle: { navigationItem: ledgersItem, fullScreen: true, followsOpener: true },
+                  },
+                  // L-05(#624). 장부 설정(L-04)에서 연다. 지금 장부가 아닌 장부의 구성원도 본다
+                  { path: '/ledgers/:ledgerId/members', element: <membersScreen.Screen />, handle: { navigationItem: ledgersItem } },
+                  // L-07(#625). L-04의 "대기 중인 초대"에서 연다. 소유자가 아니면 화면이 열고 나서 막는다
+                  { path: '/ledgers/:ledgerId/invites', element: <invitesScreen.Screen />, handle: { navigationItem: ledgersItem } },
+                  // L-06(#625). 소유자가 아니면 화면이 열고 나서 막는다(주소의 장부가 지금 장부가 아닐 수 있다)
+                  {
+                    path: '/ledgers/:ledgerId/invites/new',
+                    element: <inviteNewScreen.Screen />,
+                    handle: { navigationItem: ledgersItem, fullScreen: true, followsOpener: true },
+                  },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
                   // 목록에서 연 고쳐서 보내기(planner #237 P1)는 넓은 화면에서 목록 옆 오른쪽 칸이고, 고르기 전에는 목록 한 칸이다
-                  // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다
+                  // (B-05 넓은 화면, 00-common 5.5, #647). 주소로 바로 열거나 휴대폰 배치면 전체 화면이다.
+                  // 보기 전용도 다른 장부로 바꿔 보낼 수 있어(F-108, #623) editOnly 대신 화면이 열고 나서 막는다
                   {
                     path: '/pending',
                     element: <ListDetailLayout list={<pendingScreen.Screen />} />,
-                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true, editOnly: true } }],
+                    children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } }],
                   },
                   // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
                   { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
@@ -203,7 +236,25 @@ export const routes: RouteObject[] = [
                     path: '/events',
                     element: <ListDetailLayout list={<eventsScreen.Screen />} empty="이벤트를 고르면 여기에 자세히 보여요" />,
                     handle: { navigationItem: eventsItem },
-                    children: [{ path: ':id', element: <eventDetailScreen.Screen /> }],
+                    children: [
+                      {
+                        path: 'new',
+                        element: <eventNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                      { path: ':id', element: <eventDetailScreen.Screen /> },
+                      {
+                        path: ':id/edit',
+                        element: <eventEditScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                      // 복제(F-412)는 만들기 화면이 원본을 채워 연다
+                      {
+                        path: ':id/copy',
+                        element: <eventNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
+                    ],
                   },
                   { path: '*', element: <notFoundScreen.Screen /> },
                 ],

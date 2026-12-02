@@ -11,6 +11,13 @@
   }
 }
 
+/* (3) "+ 이벤트 만들기". 목록 위 주된 버튼 */
+.create {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-8) var(--space-16);
+}
+
 /* 불러온 뒤 연결이 끊겼을 때 목록 위 오른쪽의 "10:42 기준"(F-01 네트워크 오류, 보조 글자 13px) */
 .basis {
   margin: var(--space-8) 0 0;

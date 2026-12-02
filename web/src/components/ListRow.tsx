@@ -15,13 +15,14 @@ interface ListRowProps {
   children: ReactNode
 }
 
-/** 누르면 다른 화면으로 가는 줄 */
-export function ListLink({ icon, to, children }: ListRowProps & { to: string }) {
+/** 누르면 다른 화면으로 가는 줄. value는 화살표 앞의 보조 글자다(예: L-04 구성원 줄의 "6명") */
+export function ListLink({ icon, to, value, children }: ListRowProps & { to: string; value?: ReactNode }) {
   return (
     <li>
       <Link to={to} className={styles.row}>
         <RowIcon icon={icon} />
         <span className={styles.name}>{children}</span>
+        {value !== undefined && <span className={styles.value}>{value}</span>}
         <RowIcon icon={CaretRight} />
       </Link>
     </li>

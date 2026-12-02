@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../src/api/apiError'
 import {
-  endDateRange,
+  copiedValues,
+  eventDateRange,
   eventDays,
+  eventValuesOf,
+  followedEnd,
   isOverlap,
   newEventValues,
   overlappingEvents,
+  periodMinutes,
   rejectedEventFields,
   startDateChanged,
   toEventRequest,
@@ -59,6 +63,7 @@ describe('입력값 검사(P-402)', () => {
     ['', '이름을 입력해 주세요'],
     ['   ', '이름을 입력해 주세요'],
     ['가'.repeat(31), '이름은 30자까지 쓸 수 있어요'],
+    ['제주\u0000여행', '쓸 수 없는 글자가 있어요. 모두 지우고 다시 써 주세요.'],
   ])('이름 "%s"는 "%s"', (name, message) => {
     expect(validateEvent({ ...valid, name })).toEqual({ name: message })
   })
@@ -106,10 +111,49 @@ describe('일수와 보내는 값', () => {
   })
 })
 
-describe('종료일 달력(planner #629)', () => {
-  it('고를 수 있는 마지막 날은 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
-    expect(endDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
-    expect(endDateRange('2026-01-01')).toEqual({ first: '2000-01-01', last: '2026-12-31' })
+describe('복제(F-412)', () => {
+  const trip = eventOf('제주 여행', '2026-12-14 10:00', '2026-12-19 16:00', { excludeRecurring: false })
+
+  it('이름과 반복 거래 제외만 채우고 시작·종료는 비운다', () => {
+    expect(copiedValues(trip)).toEqual({ name: '제주 여행', startDate: '', startTime: '', endDate: '', endTime: '', excludeRecurring: false })
+  })
+
+  it('원본 길이는 분으로 센다', () => {
+    expect(periodMinutes(trip)).toBe(5 * 24 * 60 + 6 * 60)
+    expect(periodMinutes(eventOf('등산', '2026-12-05 07:00', '2026-12-05 15:30'))).toBe(8 * 60 + 30)
+  })
+
+  it('시작 일시가 모두 맞으면 종료를 원본 길이만큼 뒤로 채운다(달·해·윤일·자정 경계)', () => {
+    const start = (startDate: string, startTime: string) => ({ ...copiedValues(trip), startDate, startTime })
+    const length = periodMinutes(trip)
+    expect(followedEnd(start('2026-12-28', '10:00'), length)).toEqual({ endDate: '2027-01-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-11-28', '20:00'), length)).toEqual({ endDate: '2026-12-04', endTime: '02:00' })
+    expect(followedEnd(start('2028-02-25', '10:00'), length)).toEqual({ endDate: '2028-03-01', endTime: '16:00' })
+    expect(followedEnd(start('2027-02-25', '10:00'), length)).toEqual({ endDate: '2027-03-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-12-31', '23:00'), 60)).toEqual({ endDate: '2027-01-01', endTime: '00:00' })
+  })
+
+  it('시작 날짜나 시각이 비었거나 틀리면 종료를 건드리지 않는다', () => {
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28', startTime: '25:00' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startTime: '10:00' }, 60)).toEqual({})
+  })
+})
+
+describe('시작·종료 날짜 달력(planner #629)', () => {
+  it('고를 수 있는 마지막 날은 둘 다 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
+    expect(eventDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
+    expect(eventDateRange('2026-01-01')).toEqual({ first: '2000-01-01', last: '2026-12-31' })
+  })
+})
+
+describe('기기에 남긴 쓰던 값(00-common 4.1)', () => {
+  it('모양이 맞으면 그대로 쓰고, 칸이 빠졌거나 글자가 아니면 버린다', () => {
+    const values = { ...newEventValues({ date: TODAY, time: '09:41' }), name: '제주 여행' }
+    expect(eventValuesOf(values)).toEqual(values)
+    expect(eventValuesOf({ ...values, endDate: 3 })).toBeUndefined()
+    expect(eventValuesOf({ ...values, excludeRecurring: 'true' })).toBeUndefined()
+    expect(eventValuesOf(null)).toBeUndefined()
   })
 })
 
@@ -117,9 +161,10 @@ describe('서버가 거부한 칸', () => {
   it.each([
     ['name', 'REQUIRED', { name: '이름을 입력해 주세요' }],
     ['name', 'TOO_LONG', { name: '이름은 30자까지 쓸 수 있어요' }],
+    ['name', 'INVALID_FORMAT', { name: '쓸 수 없는 글자가 있어요. 모두 지우고 다시 써 주세요.' }],
     ['startTime', 'INVALID_FORMAT', { startTime: '시작 일시를 입력해 주세요' }],
     ['endDate', 'NOT_ALLOWED', { endDate: '종료는 시작보다 뒤여야 해요' }],
-    ['startDate', 'OUT_OF_RANGE', { startDate: '2000년 1월 1일부터 2027년 12월 2일까지 고를 수 있어요' }],
+    ['startDate', 'OUT_OF_RANGE', { startDate: '2000년 1월 1일부터 2027년 12월 1일까지 고를 수 있어요' }],
     ['endDate', 'OUT_OF_RANGE', { endDate: '2000년 1월 1일부터 2027년 12월 1일까지 고를 수 있어요' }],
   ])('%s의 %s', (field, code, messages) => {
     expect(rejectedEventFields(rejected([field, code]), TODAY)).toEqual(messages)

@@ -1,19 +1,12 @@
 import { ApiError } from '../../api/apiError'
 import { connection } from '../../api/connection'
-import {
-  isSameRow,
-  readPending,
-  refilePending,
-  settlePending,
-  type PendingBody,
-  type PendingTransaction,
-  type Rejection,
-} from '../../device/pendingQueue'
+import { isSameRow, type PendingBody, type PendingTransaction, type Rejection } from '../../device/pendingQueue'
+import { readPending, refilePending, settlePending } from '../../device/pendingWrites'
 import { withQueueLock } from '../sync/queueLock'
 import { isRefusal, rejectionOf } from '../sync/sendQueue'
 import type { ChoiceLists } from '../transactions/choiceLists'
 import { KEPT_TOAST, RESEND_NOTICE, SAVE_FAILED, SAVE_LOST } from '../transactions/IdConflictChoice'
-import { isConnectionLoss } from '../transactions/pendingTransactions'
+import { isConnectionLoss } from '../transactions/offlineSave'
 import { isSameId, isTransactionDetail } from '../transactions/transactionDetail'
 import {
   hasSameContent,
