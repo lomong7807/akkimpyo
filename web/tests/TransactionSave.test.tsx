@@ -39,6 +39,7 @@ import {
 import { holdClock, passTime } from './support/testClock'
 import { startTransactionDetail } from './support/transactionDetail'
 import { savedOf, type Transactions } from './support/transactions'
+import { untilShown } from './support/shownScreen'
 import { resetViewport } from './support/viewport'
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -142,9 +143,9 @@ describe('저장에 성공', () => {
     const opened = await openFromMore()
     await saveAmount(opened.user)
     await waitFor(() => expect(path(opened)).toBe('/more'))
-    // 첫 저장이 시작한 요청(다시 받기 등)이 다 끝난 뒤에 두 번째 입력을 연다. 겹치면 두 번째 저장의 요청이 그 요청들과 같은
-    // 실제 I/O 줄에 서서 waitFor 한도(1초) 안에 가짜 서버에 닿지 않을 수 있다(#476, CI 1회 실패)
-    await waitFor(() => expect(server.unanswered()).toBe(0))
+    // 주소는 화면보다 먼저 바뀐다(8절 8번). 더보기가 그려지기 전에 옮기면 리액트가 첫 입력 화면을 그대로 이어 써서, 저장을 마친
+    // 그 화면(칸 잠김, 저장 눌러도 보내지 않음)에서 두 번째 저장을 누르게 된다(#710, #476과 같은 실패)
+    await untilShown(opened.router)
     await act(() => opened.router.navigate('/transactions/new'))
     // 제목은 코드를 받는 동안의 틀에도 있다. 기본 계좌가 채워진 뒤에 저장한다(8절 9번)
     await untilDefaultAccount()

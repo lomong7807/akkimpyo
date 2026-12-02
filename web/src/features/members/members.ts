@@ -23,9 +23,16 @@ export function membersKey(ledgerId: string) {
   return ledgerKey(ledgerId, 'members')
 }
 
-/** 장부의 구성원 목록. 기기에 남기지 않는다(L-05 네트워크 오류). 404이면 그 장부를 볼 수 없게 된 것이다 */
-export function membersQuery(ledgerId: string) {
-  return queryOptions({ queryKey: membersKey(ledgerId), queryFn: () => fetchMembers(ledgerId), meta: LEDGER_LIST })
+/**
+ * 장부의 구성원 목록. 기기에 남기지 않는다(L-05 네트워크 오류). 404이면 그 장부를 볼 수 없게 된 것이다.
+ * 지금 장부가 아니면(`current`가 아니면) 볼 수 없게 된 것(403 NO_LONGER_MEMBER)을 화면이 그 자리에 알린다(meta.otherLedger, #711)
+ */
+export function membersQuery(ledgerId: string, current: boolean) {
+  return queryOptions({
+    queryKey: membersKey(ledgerId),
+    queryFn: () => fetchMembers(ledgerId),
+    meta: current ? LEDGER_LIST : { ...LEDGER_LIST, otherLedger: true },
+  })
 }
 
 /** 서버는 소유자를 맨 위에, 나머지는 들어온 순으로 준다. 그 순서를 그대로 쓴다. 실패하면 ApiError를 던진다 */

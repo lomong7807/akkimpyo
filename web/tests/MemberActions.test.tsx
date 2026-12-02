@@ -5,6 +5,7 @@ import { setDeviceClock } from './support/clock'
 import { readCssRule } from './support/cssRule'
 import { goOffline, goOnline } from './support/connection'
 import { untilOpened } from './support/dialog'
+import { otherLedgerId, startLedgers } from './support/ledgers'
 import { memberId, memberOf, startMembers, type Members } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
@@ -43,8 +44,8 @@ const owner = () => memberOf('user-1', '정민서', 'OWNER', 'minseo@example.com
 const editor = () => memberOf(JIWOO, '한지우', 'MEMBER', 'jiwoo@example.com')
 const viewer = () => memberOf(SEOYEON, '이서연', 'VIEWER', 'seoyeon@example.com')
 
-async function openMembers() {
-  const opened = await openApp(`/ledgers/${ledgerIdOf('user-1')}/members`)
+async function openMembers(ledgerId = ledgerIdOf('user-1')) {
+  const opened = await openApp(`/ledgers/${ledgerId}/members`)
   await screen.findByRole('list', { name: '구성원' })
   return opened
 }
@@ -220,6 +221,45 @@ describe('내보내기(L-05 (7))', () => {
     await user.click(dialog.getByRole('button', { name: '내보내기' }))
     expect((await dialog.findByRole('alert')).textContent).toBe('문제가 생겨 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')
     expect(dialog.getByRole('button', { name: '다시 시도' })).toBeTruthy()
+  })
+})
+
+describe('그사이 그 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER, #711)', () => {
+  const ACTIONS = [
+    ['권한 바꾸기', 'roleResponse', '한지우', '한지우 님을 보기 전용으로 바꿀까요?', '바꾸기'],
+    ['소유권 넘기기', 'transferResponse', '한지우', '한지우 님에게 소유권을 넘길까요?', '넘기기'],
+    ['내보내기', 'removeResponse', '이서연', '이서연 님을 내보낼까요?', '내보내기'],
+  ] as const
+
+  it.each(ACTIONS)('지금 장부가 아닌 장부에서 %s: 창을 닫고 화면 안에 N-02 문구와 "장부 목록으로"다', async (button, response, name, title, run) => {
+    const other = otherLedgerId(1)
+    const ledgers = startLedgers(server, backend)
+    ledgers.items.push({ id: other, name: '데이트 장부', role: 'OWNER', memberCount: 3 })
+    members[response] = () => {
+      ledgers.items = ledgers.items.filter(({ id }) => id !== other)
+      members.response = () => problem(403, 'NO_LONGER_MEMBER')
+      return problem(403, 'NO_LONGER_MEMBER')
+    }
+    const { user, router } = await openMembers(other)
+    const dialog = await ask(user, name, button, title)
+    await user.click(dialog.getByRole('button', { name: run }))
+    expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '이 장부를 볼 수 없어요.' })))
+    expect(screen.getByRole('heading', { level: 1, name: '구성원' })).toBeTruthy()
+    expect(screen.queryByRole('list', { name: '구성원' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '장부 목록으로' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/ledgers'))
+  })
+
+  it('지금 장부에서는 다른 화면처럼 앱 전체의 N-02다', async () => {
+    members.roleResponse = () => problem(403, 'NO_LONGER_MEMBER')
+    const { user } = await openMembers()
+    const dialog = await ask(user, '한지우', '권한 바꾸기', '한지우 님을 보기 전용으로 바꿀까요?')
+    await user.click(dialog.getByRole('button', { name: '바꾸기' }))
+    expect(await screen.findByRole('button', { name: '다른 장부로 가기' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '장부 목록으로' })).toBeNull()
   })
 })
 
