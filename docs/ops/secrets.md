@@ -60,7 +60,7 @@ BotFather에서 새 토큰을 받고 옛 토큰을 폐기한 뒤 `telegram.env`�
 
 ### 레포 배포 키
 
-서버에서 새 키를 만들고(`server-setup.md` 4.2), GitHub Deploy keys에 새 공개키를 넣고(쓰기 권한 끔), 옛 공개키를 지운다. 다음 실행이 가져오는지 `journalctl -u akkimpyo-deploy.service`로 본다.
+서버에서 새 키를 만들고(`server-setup.md` 4.2), GitHub Deploy keys에 새 공개키를 넣고(쓰기 권한 끔), 옛 공개키를 지운다. main을 받는 것은 배포 서비스가 아니라 배포 명령(`sudo akkimpyo-deploy <버전>`)이다(확인, `deploy/bin/deploy`의 `fetch_main`). 지금 도는 커밋으로 명령을 실행하면 main을 받은 뒤 '이미 그 버전이 돌고 있다'로 끝나고 배포하지 않는다(추정, `is_current`를 읽고). 받지 못하면 `main 를 받아 오지 못했다. 배포 키(…)와 GitHub 호스트 키, 네트워크를 본다`로 멈춘다(확인).
 
 ### 이미지 받기 토큰
 

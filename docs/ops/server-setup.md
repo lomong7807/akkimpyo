@@ -1,6 +1,6 @@
 # 첫 배포용 서버 설치 절차
 
-- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 머지되기 전의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR은 그 뒤 머지됐고, 가입 허용 목록은 [PR #411](https://github.com/lomong7807/akkimpyo/pull/411)로 더해졌다(2026-11-30 확인, main `4ff4524`). 5.4를 그에 맞췄다. 나머지 절을 머지된 파일과 줄 단위로 다시 대조하지는 않았다(미확인).
+- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 머지되기 전의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR은 그 뒤 머지됐고, 가입 허용 목록은 [PR #411](https://github.com/lomong7807/akkimpyo/pull/411)로 더해졌다(2026-11-30 확인, main `4ff4524`). 5.4를 그에 맞췄다. 2026-12-02(#52 마무리)에 main `f277267`과 3.3(메타데이터 차단과 재부팅 뒤 확인), 4.2(배포 키), 6.3(배포 타이머 없음), 10절(owner 결정)을 다시 대조했다. 나머지 절을 머지된 파일과 줄 단위로 다시 대조하지는 않았다(미확인).
 - 하는 사람: owner. 서버 접속, 설치, 첫 배포는 owner가 따로 OK한 뒤에 한다(#54 공통 규칙).
 - 다루는 것: owner가 첫 배포 전에 처음 한 번 하는 일, 첫 배포, 배포 뒤 확인. 평소의 배포 운영은 [`deploy/deploy.md`](../../deploy/deploy.md)(#311), 백업은 [`deploy/backup.md`](../../deploy/backup.md), 주소는 [`domain.md`](domain.md)다.
 - 표기
@@ -335,8 +335,8 @@ cat /etc/akkimpyo/deploy-key.pub
 ```
 
 - 나온 공개키를 GitHub 레포의 Settings > Deploy keys에 넣는다. **"Allow write access"는 켜지 않는다.** 화면은 미확인이다. 제목에 IP를 넣지 않는다(예: `akkimpyo-deploy 춘천 VM`).
-- 타이머가 사람 없이 쓰므로 암호(passphrase)를 두지 않는다. 개인키는 서버 밖으로 옮기지 않는다.
-- 이 키로 받아지는지는 6.3의 첫 실행에서 본다.
+- 배포 명령이 ssh를 `BatchMode=yes`로 불러 암호를 묻지 않으므로(확인, `deploy/bin/deploy`의 `git_repo`) 암호(passphrase)를 두지 않는다. 개인키는 서버 밖으로 옮기지 않는다.
+- 이 키로 받아지는지는 첫 배포 명령(7.1)이 main을 받을 때 처음 본다(6.3).
 
 ### 4.3 이미지 받기 토큰
 

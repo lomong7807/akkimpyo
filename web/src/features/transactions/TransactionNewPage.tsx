@@ -13,7 +13,7 @@ import { useRestoredDraft } from '../drafts/restoreDraft'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { useCategorySuggestion } from './categorySuggestion'
 import { EntryCopiesContext, useEntryAccounts, useEntryCategories } from './entryLists'
-import { defaultAccountOf } from './formDefaults'
+import { refreshedDefaultAccount } from './formDefaults'
 import { useListMemory } from './listMemory'
 import { entryHandoffOf, returnToOneLine } from './oneLineHandoff'
 import { QUEUED_TOAST } from './pendingTransactions'
@@ -52,7 +52,9 @@ export default function TransactionNewPage() {
   // 홈의 한 줄 입력이 넘긴 값. 방문 기록에는 표시만 있어 새로고침하면 없다(architect #233 5)
   const [handoff] = useState(() => entryHandoffOf(location.state, owner))
   const [defaultAccountId, setDefaultAccountId] = useState<string>()
-  if (defaultAccountId === undefined && accounts.data) setDefaultAccountId(defaultAccountOf(owner, accounts.data))
+  // 사본으로 연 뒤 서버의 목록에서 그 계좌가 숨겨졌거나 지워졌으면 다시 정한다(F-102)
+  const nextDefault = accounts.data && refreshedDefaultAccount(owner, accounts.data, defaultAccountId)
+  if (nextDefault !== undefined && nextDefault !== defaultAccountId) setDefaultAccountId(nextDefault)
   // 달력(D-02)의 데이터 없음 자리에서 열면 날짜를 고른 날로 채운다(D-04 들어오는 길, architect #300). 주소에는 담지 않는다.
   // 한 줄 입력이 넘긴 값은 그 위에 채운다
   const form = useTransactionForm(defaultAccountId ?? '', () => ({ ...valuesOnDate(location.state), ...handoff?.values }))
