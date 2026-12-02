@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Documented
 @SpringBootTest(properties = {"WEB_ORIGIN=" + HttpServerTest.ORIGIN, HttpServerTest.SIGNUP_ALLOWLIST,
         HttpServerTest.NO_SCHEDULED_JOBS, HttpServerTest.NO_REFRESH_TOKEN_CLEANUP,
-        HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP, HttpServerTest.CONSENT_TERMS_VERSION,
-        HttpServerTest.CONSENT_PRIVACY_VERSION})
+        HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP, HttpServerTest.NO_WITHDRAWAL_PURGE,
+        HttpServerTest.CONSENT_TERMS_VERSION, HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         Fixtures.class})
 @Transactional

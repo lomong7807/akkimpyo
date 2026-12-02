@@ -9,7 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * 거래 완전 삭제(F-231)와 30일 자동 삭제(#9)만 쓰는 저장소. 이력 행을 지우는 앱 경로는 여기뿐이다(ADR 007 결정 2).
+ * 거래 완전 삭제(F-231), 30일 자동 삭제(#9), 탈퇴 영구 삭제의 장부 삭제(#506)만 쓰는 저장소. 이력 행을 지우는 앱 경로는
+ * 여기뿐이다(ADR 007 결정 2).
  * 일반 경로의 {@link ChangeLogRepository}는 더하고 읽기만 한다. 라인은 거래를 지우면 FK(ON DELETE CASCADE)로 같이 지워진다.
  */
 interface TransactionPurgeRepository extends Repository<ChangeLog, UUID> {
@@ -40,6 +41,16 @@ interface TransactionPurgeRepository extends Repository<ChangeLog, UUID> {
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from transaction where id in (:ids)", nativeQuery = true)
     int deleteTransactions(Collection<UUID> ids);
+
+    /** 장부 삭제(#506)만 쓴다. 장부 한 개의 이력을 모두 지운다(휴지통에서 지운 거래의 기록 행 포함). 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from change_log where ledger_id = :ledgerId", nativeQuery = true)
+    int deleteLogsOfLedger(UUID ledgerId);
+
+    /** 장부 삭제(#506)만 쓴다. 장부 한 개의 거래를 모두 지운다. 라인은 FK cascade로 같이 지워진다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from transaction where ledger_id = :ledgerId", nativeQuery = true)
+    int deleteTransactionsOfLedger(UUID ledgerId);
 
     /** 지울 거래. 기록 행에는 거래 id, 장부 id, 거래 version + 1만 쓴다. */
     interface Expired {
