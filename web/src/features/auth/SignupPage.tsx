@@ -28,6 +28,8 @@ import { consentMessages, rejectionOf, type ConsentRejection } from './signupRej
 import { useSignup, type SignUp } from './useSignup'
 import styles from './SignupPage.module.css'
 
+const NONE_AGREED: Consents = { terms: false, privacy: false, age: false }
+
 interface SignupPageProps {
   signUp: SignUp
   /** 가입했고 이 화면을 아직 떠나지 않았다 */
@@ -39,7 +41,8 @@ interface SignupPageProps {
 /**
  * A-03 가입. 연결이 없으면 가입 버튼을 비활성으로 두고 바로 위에 "연결되면 가입할 수 있어요"를 보인다(공통 틀이 없어 띠가 없는
  * 화면, 00-common 4.3). 요청 중에 끊기면 그 줄 대신 "연결이 끊겨 가입하지 못했어요."와 "다시 시도"(연결이 없는 동안 비활성)다.
- * 필수 약관 둘에 동의하기 전에도 가입은 비활성이고 그 까닭 줄을 보인다(F-004, 00-common 4.4). 버튼 위에는 한 줄만 둔다.
+ * 필수 세 확인란(약관 둘, 만 14세 이상 #663)을 켜기 전에도 가입은 비활성이고 그 까닭 줄을 보인다(F-004, 00-common 4.4).
+ * 버튼 위에는 한 줄만 둔다.
  */
 export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupPageProps) {
   const signup = useSignup(signUp)
@@ -53,7 +56,7 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
   const [failure, setFailure] = useState<{ count: number; text: string; lost: boolean }>()
   // 보내는 동안 도는 표시를 둘 버튼. 누른 버튼만 돌고 다른 버튼은 누를 수 없다(00-common 4.5, designer 규칙 #102)
   const [sender, setSender] = useState<Sender>('signup')
-  const [consents, setConsents] = useState<Consents>({ terms: false, privacy: false })
+  const [consents, setConsents] = useState<Consents>(NONE_AGREED)
   const [consentRejection, setConsentRejection] = useState<ConsentRejection>()
   // "보기"로 연 문서. 닫는 동안에도 내용을 그대로 두도록 연 문서를 남긴다
   const [reading, setReading] = useState<{ document: LegalDocument; open: boolean }>()
@@ -61,7 +64,7 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
   const consentErrorId = useId()
 
   const busy = signup.isPending || signup.isSuccess
-  const agreed = consents.terms && consents.privacy
+  const agreed = consents.terms && consents.privacy && consents.age
   // 연결이 끊기면 안내 줄이 앞선 실패 문구를 대신하고 다시 연결돼도 되살리지 않는다. 한 버튼 위에는 한 줄만(designer #238)
   if (!online && failure && !failure.lost) setFailure(undefined)
 
@@ -78,7 +81,7 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
     // 버전이 다르면 다시 동의해도 소용없으므로 새로고침 문구는 남긴다
     if (consentRejection === 'required') setConsentRejection(undefined)
     // 동의를 끄면 그 까닭 줄이 앞선 실패 문구를 대신한다. 한 버튼 위에는 한 줄만(00-common 4.3)
-    if (!next.terms || !next.privacy) setFailure(undefined)
+    if (!next.terms || !next.privacy || !next.age) setFailure(undefined)
   }
 
   function submit(from: Sender = 'signup') {
@@ -98,8 +101,8 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
     if (rejected) {
       reject(rejected.fields)
       setConsentRejection(rejected.consent)
-      // 바뀐 문서에 다시 동의하게 둘 다 끈다(frontend 결정 #102)
-      if (rejected.consent === 'changed') setConsents({ terms: false, privacy: false })
+      // 바뀐 문서에 다시 동의하게 약관 둘을 끈다(frontend 결정 #102). 만 14세 이상 확인은 문서가 아니라 그대로 둔다(#663)
+      if (rejected.consent === 'changed') setConsents((last) => ({ ...last, terms: false, privacy: false }))
       // 위에서부터 첫 오류로 초점을 옮긴다. 묶음은 칸들 아래에 있다
       if (rejected.consent && Object.keys(rejected.fields).length === 0) consentGroup.current?.querySelector('input')?.focus()
     }
@@ -167,7 +170,7 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
                 <Checkbox
                   label="모두 동의"
                   checked={agreed}
-                  onChange={() => changeConsents({ terms: !agreed, privacy: !agreed })}
+                  onChange={() => changeConsents({ terms: !agreed, privacy: !agreed, age: !agreed })}
                 />
                 <Checkbox
                   label="이용약관 동의 (필수)"
@@ -180,6 +183,12 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
                   checked={consents.privacy}
                   onChange={() => changeConsents({ ...consents, privacy: !consents.privacy })}
                   trailing={<ViewButton document={privacyDocument} onView={setReading} />}
+                />
+                {/* 생년월일은 받지 않는다. 확인만 하고 서버로 보내지 않는다(owner 결정 #102, #663) */}
+                <Checkbox
+                  label="만 14세 이상입니다 (필수)"
+                  checked={consents.age}
+                  onChange={() => changeConsents({ ...consents, age: !consents.age })}
                 />
               </div>
               {consentRejection && <ErrorMessage id={consentErrorId}>{consentMessages[consentRejection]}</ErrorMessage>}
@@ -201,7 +210,7 @@ export default function SignupPage({ signUp, onSignedUp, initialEmail }: SignupP
             {/* 한 버튼 위에는 한 줄만 둔다. 실패 문구가 있으면 덧붙이지 않고, 연결 없음이 동의보다 앞선다(00-common 4.3·4.4) */}
             {failure === undefined && !online && <DisabledReason>{offlineReasonOf(SIGN_UP)}</DisabledReason>}
             {failure === undefined && online && !agreed && (
-              <DisabledReason>필수 약관에 모두 동의하면 가입할 수 있어요</DisabledReason>
+              <DisabledReason>필수 항목에 모두 동의하면 가입할 수 있어요</DisabledReason>
             )}
             <Button
               kind="primary"
