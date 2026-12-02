@@ -1,3 +1,4 @@
+import { onConnectionChange } from '../api/connection'
 import { noticeLogout, recheckUnconfirmed, resendLogout, resumeSession, suspendSession } from '../api/session'
 
 /**
@@ -47,7 +48,13 @@ export function watchSession(onResumed: () => void): () => void {
     },
     { signal },
   )
+  // 서버에 닿지 못한 로그아웃은 연결이 돌아오면 다른 요청보다 먼저 다시 보낸다(P-106, #568). 브라우저의 신호 없이 앱의 연결
+  // 확인 요청으로 돌아와도 보낸다(api/connection). 연결이 있는 동안 온 브라우저의 신호에도 보낸다. 함께 와도 한 번만 나간다
   window.addEventListener('online', resendLogout, { signal })
+  const stopConnection = onConnectionChange((next) => {
+    if (next === 'online') resendLogout()
+  })
+  signal.addEventListener('abort', stopConnection)
 
   return () => watching.abort()
 }
