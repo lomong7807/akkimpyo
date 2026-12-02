@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, meOf } from './support/backend'
 import { seedPending } from './support/device'
 import { startLedgers } from './support/ledgers'
+import { startMembers } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { detailPath, editPath, lunch, startEditServer, untilDetail, untilEditForm } from './support/transactionEdit'
 import { amount, openApp, resetGlobals, type Opened } from './support/transactionScreen'
@@ -153,6 +154,13 @@ const splits: Split[] = [
     module: '../src/features/export/ExportPage',
     path: '/export',
     drawn: () => screen.findByRole('radiogroup', { name: '기간' }),
+  },
+  {
+    name: '구성원',
+    module: '../src/features/members/MembersPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/members`,
+    drawn: () => screen.findByRole('list', { name: '구성원' }),
+    seed: async () => void startMembers(server, started.backend),
   },
   {
     name: '장부 목록',

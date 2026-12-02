@@ -1,0 +1,100 @@
+/* L-05 구성원 목록. 휴대폰 배치에서는 줄 사이의 선이 화면 끝까지 닿게 내용의 좌우 여백만큼 넓힌다(장부 목록과 같다) */
+.list {
+  --bleed: var(--space-16);
+
+  margin: 0 calc(-1 * var(--bleed));
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 768px) {
+  .list {
+    --bleed: 0px;
+  }
+}
+
+/* 구성원 줄: 첫 줄 이름(1)과 오른쪽 권한(2), 둘째 줄 이메일(3) */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-8);
+  row-gap: var(--space-4);
+  min-height: var(--size-row);
+  padding: var(--space-12) var(--bleed);
+  color: var(--color-text);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font: var(--text-body);
+}
+
+.nameText {
+  overflow-wrap: anywhere;
+}
+
+.role {
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+}
+
+.email {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+/* 불러온 뒤 연결이 끊겼을 때 목록 위 오른쪽의 "10:42 기준"(이벤트 목록과 같다) */
+.basis {
+  margin: var(--space-8) 0;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+  text-align: end;
+}
+
+/* 넓은 화면의 구성원 표. 열 머리는 보조 글자, 줄 사이는 선이다 */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--color-text);
+  font: var(--text-body);
+}
+
+.table th {
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+  text-align: start;
+}
+
+.table td {
+  height: var(--size-row);
+  padding: var(--space-8) var(--space-12);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-inline-start: 0;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: 0;
+}
+
+.emailCell {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
