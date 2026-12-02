@@ -1,0 +1,67 @@
+/* L-07 대기 중인 초대 목록. 휴대폰 배치에서는 줄 사이의 선이 화면 끝까지 닿게 내용의 좌우 여백만큼 넓힌다(구성원 목록과 같다) */
+.list {
+  --bleed: var(--space-16);
+
+  margin: 0 calc(-1 * var(--bleed));
+  padding: 0;
+  list-style: none;
+}
+
+@media (width >= 768px) {
+  .list {
+    --bleed: 0px;
+  }
+}
+
+/* 초대 줄: 첫 줄 권한(1)과 오른쪽 위 초대 취소(5), 그 아래 코드(2), 만료(3), 들어온 인원(4), 맨 아래 복사(6)(7) */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: var(--size-row);
+  padding: var(--space-12) var(--bleed);
+  color: var(--color-text);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.row p {
+  margin: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.role,
+.code {
+  font: var(--text-body);
+}
+
+/* 코드는 L-06 (7)처럼 글자 간격을 넓힌다. 복사하거나 선택해도 사이에 빈칸이 들지 않는다 */
+.codeText {
+  letter-spacing: var(--letter-spacing-code);
+}
+
+.meta {
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+}
+
+/* 클립보드를 쓸 수 없을 때만 펼치는 링크. 넘치면 줄을 바꾼다(designer 결정 2026-12-02, #102) */
+.link {
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.copies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+}

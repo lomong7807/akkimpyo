@@ -33,7 +33,7 @@ export function inviteOf(index: number, fields: Partial<InviteItem> = {}): Invit
 }
 
 /**
- * 장부의 초대 만들기(POST)가 되는 가짜 서버(계약 3절, S7). 장부마다 목록이 따로다.
+ * 장부의 초대 목록(GET)과 만들기(POST)가 되는 가짜 서버(계약 3절, S7). 장부마다 목록이 따로다.
  * 만들면 기기 시계의 지금에 고른 일수를 더한 만료로 목록에 더한다.
  */
 export function startInvites(server: SetupServer, backend: Backend) {
@@ -42,6 +42,8 @@ export function startInvites(server: SetupServer, backend: Backend) {
     byLedger: new Map<string, InviteItem[]>(),
     /** 받은 만들기 요청: [장부 id, 본문] */
     created: [] as [string, unknown][],
+    listRequests: 0,
+    listResponse: undefined as Respond | undefined,
     createResponse: undefined as Respond | undefined,
   }
   const listOf = (ledgerId: string) => {
@@ -49,6 +51,11 @@ export function startInvites(server: SetupServer, backend: Backend) {
     return invites.byLedger.get(ledgerId)!
   }
   server.use(
+    http.get('/api/v1/ledgers/:ledgerId/invites', ({ params, request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      invites.listRequests++
+      return invites.listResponse?.() ?? HttpResponse.json({ items: listOf(params.ledgerId as string) })
+    }),
     http.post('/api/v1/ledgers/:ledgerId/invites', async ({ params, request }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
       const ledgerId = params.ledgerId as string

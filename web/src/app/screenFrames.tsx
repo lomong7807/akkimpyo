@@ -26,6 +26,16 @@ export function InviteNewFrame({ children }: { children: ReactNode }) {
   )
 }
 
+/** L-07 대기 중인 초대(#625). 앞 화면이 없으면 "뒤로"가 주소의 장부 설정(L-04)으로 간다 */
+export function InvitesFrame({ children }: { children: ReactNode }) {
+  const { ledgerId } = useParams()
+  return (
+    <SubScreen title="대기 중인 초대" parent={`/ledgers/${ledgerId}`}>
+      {children}
+    </SubScreen>
+  )
+}
+
 /** L-05 구성원 목록(#624). 앞 화면이 없으면 "뒤로"가 주소의 장부 설정(L-04)으로 간다 */
 export function MembersFrame({ children }: { children: ReactNode }) {
   const { ledgerId } = useParams()
