@@ -15,6 +15,17 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
 
     List<LedgerMember> findByUserId(UUID userId);
 
+    /**
+     * 장부 경로의 인터셉터가 요청마다 읽는 역할(#11). 장부 기본 키에서 시작해 구성원을 (ledger_id, user_id) 고유 인덱스로
+     * LEFT JOIN 하는 문장 하나다(dba 결정, ADR 009 결정 2). 장부가 없거나 구성원이 아니면 비어 있다.
+     */
+    @Query("""
+            select m.role
+              from Ledger l left join LedgerMember m on m.ledgerId = l.id and m.userId = :userId
+             where l.id = :ledgerId
+            """)
+    Optional<LedgerRole> findRole(UUID ledgerId, UUID userId);
+
     /** 사용자가 구성원인 장부의 이름과 권한을 한 번에 읽는다. 먼저 속한 장부가 앞이고, 같은 시각이면 장부 id 순이다. */
     @Query("""
             select new app.accountbook.ledger.LedgerMembership(l.id, l.name, m.role)

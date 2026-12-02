@@ -4,6 +4,7 @@ import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -66,7 +67,8 @@ class OpenApiDocConfig {
                     .description("code: " + codes)
                     .content(new Content().addMediaType(PROBLEM_JSON, new MediaType()
                             .schema(new Schema<>().$ref("#/components/schemas/Problem"))))));
-            openApi.getPaths().forEach((path, item) -> item.readOperations().forEach(op -> attach(path, op)));
+            openApi.getPaths().forEach((path, item) -> item.readOperationsMap()
+                    .forEach((method, op) -> attach(path, method, op)));
             listNullInNullableEnums(openApi);
         };
     }
@@ -152,12 +154,17 @@ class OpenApiDocConfig {
     }
 
     /** 표의 조건으로 붙는 오류 응답(ADR 003 결정 7). 동작에 어노테이션으로 적은 것은 그대로 둔다. */
-    private static void attach(String path, Operation op) {
+    private static void attach(String path, PathItem.HttpMethod method, Operation op) {
         ApiResponses responses = op.getResponses();
         add(responses, 400);
         add(responses, 500);
         if (op.getSecurity() == null) {
             add(responses, 401);
+        }
+        // 장부 경로의 기본 규칙(ADR 009 결정 2, #11): GET·HEAD가 아니면 편집 이상이라 보기 전용은 403이다.
+        if (path.startsWith("/api/v1/ledgers/{ledgerId}")
+                && method != PathItem.HttpMethod.GET && method != PathItem.HttpMethod.HEAD) {
+            add(responses, 403);
         }
         if (path.startsWith("/api/v1/auth/")) {
             add(responses, 403);

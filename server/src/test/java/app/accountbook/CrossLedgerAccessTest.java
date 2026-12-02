@@ -23,6 +23,7 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
+import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.stats.BalanceQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
@@ -225,17 +226,23 @@ class CrossLedgerAccessTest {
         return Stream.concat(
                 rows().map(row -> dynamicTest(row.label(), () -> verify(row))),
                 Stream.of(
-                        dynamicTest("구성원 확인: 예외 없이 답하는 isMember", this::verifyIsMember),
+                        dynamicTest("구성원 확인: 예외 없이 답하는 isMember와 role", this::verifyIsMember),
                         dynamicTest("내 정보: 대상 없이 호출자의 것만 답한다", this::verifyOwnInfo),
                         dynamicTest("표시 이름 바꾸기: 대상 없이 호출자의 것만 바꾼다", this::verifyOwnDisplayName),
                         dynamicTest("표가 호출자를 받는 공개 메서드를 모두 다룬다", this::verifyTableCoversInventory)));
     }
 
-    /** {@code isMember}는 거부를 예외가 아니라 false로 답해 표의 줄 모양에 맞지 않는다. 같은 것을 값으로 본다. */
+    /**
+     * {@code isMember}와 {@code role}(#11)은 거부를 예외가 아니라 false와 빈 값으로 답해 표의 줄 모양에 맞지 않는다.
+     * 같은 것을 값으로 본다.
+     */
     void verifyIsMember() {
         assertThat(asA(() -> ledgerAccess.isMember(a, ledgerB))).as("A가 B의 장부").isFalse();
         assertThat(ledgerAccess.isMember(a, missing)).as("A가 없는 장부").isFalse();
         assertThat(ledgerAccess.isMember(b, ledgerB)).as("대조: B가 자기 장부").isTrue();
+        assertThat(asA(() -> ledgerAccess.role(a, ledgerB))).as("A가 B의 장부의 역할").isEmpty();
+        assertThat(ledgerAccess.role(a, missing)).as("A가 없는 장부의 역할").isEmpty();
+        assertThat(ledgerAccess.role(b, ledgerB)).as("대조: B가 자기 장부의 역할").contains(LedgerRole.OWNER);
         assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
