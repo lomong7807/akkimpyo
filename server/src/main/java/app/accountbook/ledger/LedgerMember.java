@@ -47,4 +47,9 @@ public class LedgerMember extends BaseEntity {
     public LedgerRole getRole() {
         return role;
     }
+
+    /** 권한 바꾸기(#613). 소유자 여부의 판단은 {@link LedgerService#changeRole}이 한다. */
+    void changeRole(LedgerRole role) {
+        this.role = role;
+    }
 }
