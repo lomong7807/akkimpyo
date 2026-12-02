@@ -120,7 +120,7 @@ describe('들어가는 길(M-01 (6), B-01 5-6)', () => {
     const rows = within(content())
       .getAllByRole('link')
       .map((link) => link.textContent)
-    expect(rows).toEqual(['계좌', '카테고리', '내보내기'])
+    expect(rows).toEqual(['계좌', '카테고리', '내보내기', '회원 탈퇴'])
     const row = within(content()).getByRole('link', { name: '내보내기' })
     expect(row.querySelectorAll('svg')).toHaveLength(2)
     await opened.user.click(row)
