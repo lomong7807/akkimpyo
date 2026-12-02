@@ -9,7 +9,7 @@ import { openApp } from './support/openApp'
 import { toastRegion } from './support/toast'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
-/* L-01 장부 목록(#623). 장부 줄의 전환(F-803). (8) 장부 만들기는 L-02와 함께 더한다. 삭제한 장부(5)~(7)는 W6 #614, (9)는 W5 #626이다 */
+/* L-01 장부 목록(#623). 장부 줄의 전환(F-803)과 장부 만들기로 가는 길. 삭제한 장부(5)~(7)는 W6 #614, (9)는 W5 #626이다 */
 
 const server = startMockServer()
 let backend: Backend
@@ -95,6 +95,13 @@ describe('L-01 장부 목록', () => {
     expect(toastRegion().textContent).toBe('')
   })
 
+  it('"장부 만들기"를 누르면 장부 만들기(L-02)를 연다', async () => {
+    const { user, router } = await open()
+    await user.click(main().getByRole('link', { name: '장부 만들기' }))
+    expect(await screen.findByRole('heading', { name: '장부 만들기' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/ledgers/new')
+  })
+
   it('넓은 화면의 사이드바 더보기 항목에서 "장부와 공유"는 내보내기 다음이고 이 화면에서 강조한다', async () => {
     await open(1280)
     const link = within(sidebar()).getByRole('link', { name: '장부와 공유' })
@@ -105,7 +112,7 @@ describe('L-01 장부 목록', () => {
     expect(names.slice(names.indexOf('내보내기'), names.indexOf('내보내기') + 2)).toEqual(['내보내기', '장부와 공유'])
   })
 
-  it('연결이 없을 때 처음 들어오면 목록 자리에 불러오지 못했다고 보인다', async () => {
+  it('연결이 없을 때 처음 들어오면 목록 자리에 불러오지 못했다고 보이고 "장부 만들기"는 남는다', async () => {
     const { user } = await openApp('/more')
     await moreShown()
     const link = main().getByRole('link', { name: '장부와 공유' })
@@ -113,5 +120,6 @@ describe('L-01 장부 목록', () => {
     await user.click(link)
     expect(await main().findByText('불러오지 못했어요.')).toBeTruthy()
     expect(main().getByText('연결되면 자동으로 불러올게요.')).toBeTruthy()
+    expect(main().getByRole('link', { name: '장부 만들기' })).toBeTruthy()
   })
 })

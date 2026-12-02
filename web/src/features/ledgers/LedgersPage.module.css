@@ -13,6 +13,13 @@
   }
 }
 
+/* (8) 목록 위 주 버튼 */
+.create {
+  display: flex;
+  flex-direction: column;
+  margin-block: var(--space-8) var(--space-16);
+}
+
 /* 장부 줄: 첫 줄 이름, 둘째 줄 권한과 구성원 수, 오른쪽에 지금 장부 배지 */
 .row {
   display: grid;

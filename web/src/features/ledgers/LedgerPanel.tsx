@@ -45,6 +45,11 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
     if (denied || afterSwitch !== pathname + search) void navigate(afterSwitch, { replace: denied })
   }
 
+  function create() {
+    onClose()
+    void navigate('/ledgers/new')
+  }
+
   return (
     <>
       <p role="status" className={styles.announcement}>
@@ -86,6 +91,11 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
               ))}
             </Skeleton>
           )}
+          {/* 1-4 장부 만들기(L-02). 화면이 아직 없는 1-3, 1-5 줄은 두지 않는다(designer #623, 00-common 6.3) */}
+          <hr className={styles.divider} />
+          <button type="button" className={styles.row} onClick={create}>
+            <span className={styles.action}>장부 만들기</span>
+          </button>
         </div>
         <div className={styles.scrim} aria-hidden="true" />
       </Overlay>
