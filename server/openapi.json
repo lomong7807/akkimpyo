@@ -3896,6 +3896,11 @@
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
           },
+          "paidBy" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "결제한 사람(수입에서는 받은 사람)의 사용자 id. 지출·수입에만. 지금 그 장부의 구성원(보기 전용 포함)이어야 한다. 없거나 null이면 입력한 사람"
+          },
           "payee" : {
             "type" : [ "string", "null" ],
             "description" : "지출·수입에만."
@@ -4097,6 +4102,11 @@
             "type" : [ "string", "null" ],
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "paidBy" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "결제한 사람(수입에서는 받은 사람)의 사용자 id. 지출·수입에만. 지금 그 장부의 구성원(보기 전용 포함)이어야 한다. 없거나 null이면 저장된 값을 둔다"
           },
           "payee" : {
             "type" : [ "string", "null" ],
