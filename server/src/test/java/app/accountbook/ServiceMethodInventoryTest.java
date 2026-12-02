@@ -104,6 +104,9 @@ class ServiceMethodInventoryTest {
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
             "CategoryLedgerPurge.purge",
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "CategoryLedgerSeed.seed",
+            "장부 만들기용 포트(LedgerContentSeed) 구현(#610). LedgerService.create가 장부와 호출자의 소유자 행을 만든 같은 "
+                    + "트랜잭션에서 그 새 장부에만 부른다. 기본 카테고리를 넣을 뿐 읽어 돌려주는 것이 없다",
             "WithdrawnUsers.due",
             "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
             "WithdrawnUsers.lockDue",
@@ -143,7 +146,7 @@ class ServiceMethodInventoryTest {
     void 대상_클래스를_찾는다() {
         // 찾는 방법이 조용히 깨져 아무것도 검사하지 않는 일을 막는다. 새 클래스가 생겨도 고칠 필요는 없다.
         assertThat(inventory()).extracting(ServiceMethod::name)
-                .contains("AccountService.list", "CategoryService.createDefaults", "TransactionService.get",
+                .contains("AccountService.list", "LedgerService.create", "TransactionService.get",
                         "BalanceQuery.balance", "MonthlyStatsQuery.monthly", "LedgerAccess.requireMember");
     }
 

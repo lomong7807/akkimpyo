@@ -28,12 +28,13 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
- * 장부 경로의 권한 표(docs/dev/phase2-contract.md 4.2절, ADR 009 결정 2)와 장부 경로의 모든 핸들러를 견준다(#11).
+ * 장부 경로의 권한 표(docs/dev/phase2-contract.md 4절, ADR 009 결정 2)와 장부 경로의 모든 핸들러를 견준다(#11).
  * 핸들러는 손으로 나열하지 않고 스프링의 매핑에서 모은다. 표에 없는 경로가 생기거나 표의 경로가 사라지면 실패한다.
- * 경로마다 보기 전용은 표의 단계대로 열리거나 403이고, 편집 가능과 소유자는 어느 경로에서도 403을 받지 않는다.
+ * 경로마다 보기 전용과 편집 가능은 표의 단계대로 열리거나 403이고, 소유자는 어느 경로에서도 403을 받지 않는다.
  *
- * <p>권한 단계는 기본 규칙(GET·HEAD는 구성원 전체, 그 밖은 편집 이상)만 있다. 기본과 다른 표시와 소유자만 단계는
- * 처음 쓰는 경로(S2·S4)가 더한다. 그때 이 표에 줄과 단계를 더한다.
+ * <p>단계는 기본 규칙(GET·HEAD는 구성원 전체, 그 밖은 편집 이상)과, 핸들러의 표시({@link OwnerOnly})로 정하는 소유자만이다
+ * (#610). 표의 소유자만인 줄과 표시가 있는 핸들러가 같은지도 본다. 다른 표시(GET이 아닌데 구성원 전체, 삭제된 장부에서도
+ * 되는 경로)는 처음 쓰는 경로(S5·S6)가 더한다. 그때 이 표에 줄과 단계를 더한다.
  */
 @LedgerApiTest
 class LedgerPermissionTableTest {
@@ -43,9 +44,13 @@ class LedgerPermissionTableTest {
     private static final String VARIABLE = "\\{[^}]+}";
     private static final String ALL_MEMBERS = "구성원 전체";
     private static final String EDITORS = "편집 이상";
+    private static final String OWNER_ONLY = "소유자만";
+    /** 계약 3절의 "장부 자신"({@value #PREFIX} 그대로). */
+    private static final String SELF = "(장부 자신)";
 
-    /** 계약 4.2절의 표 그대로다. 키는 "메서드 경로"이고 경로는 {@value #PREFIX} 아래다. 줄을 바꾸면 계약의 표도 바꾼다. */
+    /** 계약 4.1절과 4.2절의 표 그대로다. 키는 "메서드 경로"이고 경로는 {@value #PREFIX} 아래다. 줄을 바꾸면 계약의 표도 바꾼다. */
     static final Map<String, String> TABLE = table(
+            "PUT " + SELF, OWNER_ONLY,
             "GET /accounts", ALL_MEMBERS,
             "POST /accounts", EDITORS,
             "PUT /accounts/{accountId}", EDITORS,
@@ -107,23 +112,30 @@ class LedgerPermissionTableTest {
     }
 
     @Test
-    void 보기_전용은_구성원_전체_경로만_열리고_편집_이상_경로는_403이다() throws Exception {
-        for (Route route : ledgerRoutes()) {
-            Reply reply = send(viewer, route);
+    void 소유자만_표시가_있는_핸들러는_표에서_소유자만인_경로와_같다() {
+        assertThat(ledgerRoutes().stream().filter(Route::ownerOnly).map(Route::key).toList())
+                .as("@OwnerOnly가 있는 핸들러. 표시를 더하거나 빼면 계약 4절과 이 표의 단계를 같이 바꾼다")
+                .containsExactlyInAnyOrderElementsOf(TABLE.entrySet().stream()
+                        .filter(row -> row.getValue().equals(OWNER_ONLY)).map(Map.Entry::getKey).toList());
+    }
 
-            if (TABLE.get(route.key()).equals(EDITORS)) {
-                assertThat(reply.status()).as(route.key()).isEqualTo(403);
-                reply.assertProblem(403, "Forbidden", "FORBIDDEN");
-            } else {
-                assertThat(reply.status()).as(route.key()).isNotEqualTo(403);
-            }
+    @Test
+    void 보기_전용은_구성원_전체_경로만_열리고_편집_이상과_소유자만_경로는_403이다() throws Exception {
+        for (Route route : ledgerRoutes()) {
+            assertAllowed(send(viewer, route), route, TABLE.get(route.key()).equals(ALL_MEMBERS));
         }
     }
 
     @Test
-    void 편집_가능과_소유자는_어느_경로에서도_403을_받지_않는다() throws Exception {
+    void 편집_가능은_소유자만_경로만_403이다() throws Exception {
         for (Route route : ledgerRoutes()) {
-            assertThat(send(member, route).status()).as("편집 가능: " + route.key()).isNotEqualTo(403);
+            assertAllowed(send(member, route), route, !TABLE.get(route.key()).equals(OWNER_ONLY));
+        }
+    }
+
+    @Test
+    void 소유자는_어느_경로에서도_403을_받지_않는다() throws Exception {
+        for (Route route : ledgerRoutes()) {
             assertThat(send(owner, route).status()).as("소유자: " + route.key()).isNotEqualTo(403);
         }
     }
@@ -170,6 +182,15 @@ class LedgerPermissionTableTest {
         viewer.postJson(missing, "{").assertProblem(404, "Not Found", "NOT_FOUND");
     }
 
+    private static void assertAllowed(Reply reply, Route route, boolean allowed) {
+        if (allowed) {
+            assertThat(reply.status()).as(route.key()).isNotEqualTo(403);
+        } else {
+            assertThat(reply.status()).as(route.key()).isEqualTo(403);
+            reply.assertProblem(403, "Forbidden", "FORBIDDEN");
+        }
+    }
+
     private User joined(LedgerRole role) {
         User user = fixtures.user(email());
         fixtures.addMember(ledgerId, user, role);
@@ -183,15 +204,20 @@ class LedgerPermissionTableTest {
         return client.send(route.method(), path, "{", "Content-Type", route.consumes(), "Accept", route.produces());
     }
 
-    /** 장부 경로의 핸들러. 테스트용 탐침({@link LedgerProbeController})은 뺀다. */
+    /** 장부 경로(장부 자신 포함)의 핸들러. 테스트용 탐침({@link LedgerProbeController})은 뺀다. */
     private List<Route> ledgerRoutes() {
-        return mappings.getHandlerMethods().keySet().stream()
-                .flatMap(info -> info.getPathPatternsCondition().getPatternValues().stream()
-                        .filter(pattern -> pattern.startsWith(PREFIX + "/")
-                                && !pattern.equals(LedgerProbeController.PATH))
-                        .flatMap(pattern -> methods(info).map(method -> new Route(method, pattern,
-                                first(info.getConsumesCondition().getConsumableMediaTypes(), "application/json"),
-                                first(info.getProducesCondition().getProducibleMediaTypes(), "*/*")))))
+        return mappings.getHandlerMethods().entrySet().stream()
+                .flatMap(handler -> {
+                    RequestMappingInfo info = handler.getKey();
+                    boolean ownerOnly = handler.getValue().hasMethodAnnotation(OwnerOnly.class);
+                    return info.getPathPatternsCondition().getPatternValues().stream()
+                            .filter(pattern -> (pattern.equals(PREFIX) || pattern.startsWith(PREFIX + "/"))
+                                    && !pattern.equals(LedgerProbeController.PATH))
+                            .flatMap(pattern -> methods(info).map(method -> new Route(method, pattern,
+                                    first(info.getConsumesCondition().getConsumableMediaTypes(), "application/json"),
+                                    first(info.getProducesCondition().getProducibleMediaTypes(), "*/*"),
+                                    ownerOnly)));
+                })
                 .toList();
     }
 
@@ -220,10 +246,11 @@ class LedgerPermissionTableTest {
         return UUID.randomUUID().toString().substring(0, 18) + "@example.com";
     }
 
-    private record Route(String method, String pattern, String consumes, String produces) {
+    private record Route(String method, String pattern, String consumes, String produces, boolean ownerOnly) {
 
         String key() {
-            return method + " " + pattern.substring(PREFIX.length());
+            String below = pattern.substring(PREFIX.length());
+            return method + " " + (below.isEmpty() ? SELF : below);
         }
     }
 }

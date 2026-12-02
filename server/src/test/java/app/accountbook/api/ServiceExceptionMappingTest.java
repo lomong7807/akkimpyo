@@ -19,7 +19,7 @@ class ServiceExceptionMappingTest {
      * {@link TransactionIdConflict}, {@link TransactionStaleVersion}으로 바꿔 던지므로 여기 남는다(#14, #36).
      */
     private static final List<String> NOT_MAPPED_YET = List.of(
-            "IdConflictException", "InUseException", "NotLedgerOwnerException", "StaleVersionException");
+            "IdConflictException", "InUseException", "StaleVersionException");
 
     private final ExceptionHandlerMethodResolver resolver =
             new ExceptionHandlerMethodResolver(ApiExceptionHandler.class);

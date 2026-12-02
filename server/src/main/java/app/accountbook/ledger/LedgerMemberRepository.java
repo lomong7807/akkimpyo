@@ -35,6 +35,21 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
             """)
     List<LedgerMembership> findMemberships(UUID userId);
 
+    /**
+     * 사용자가 구성원인 장부와 그 사용자의 역할, 장부의 구성원 수(계약 2절 {@code Ledger}). 순서는 {@link #findMemberships}와 같다.
+     * 구성원 수는 장부마다 (ledger_id, user_id) 고유 인덱스로 센다. 장부 수와 무관하게 문장 하나다.
+     */
+    @Query("""
+            select new app.accountbook.ledger.LedgerSummary(l.id, l.name, m.role,
+                   (select count(c) from LedgerMember c where c.ledgerId = l.id))
+              from LedgerMember m join Ledger l on l.id = m.ledgerId
+             where m.userId = :userId
+             order by m.createdAt, l.id
+            """)
+    List<LedgerSummary> findSummaries(UUID userId);
+
+    long countByLedgerId(UUID ledgerId);
+
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수다. */
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from ledger_member where ledger_id = :ledgerId", nativeQuery = true)

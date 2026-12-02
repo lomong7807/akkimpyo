@@ -7,6 +7,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import app.accountbook.account.AccountUsage;
 import app.accountbook.category.CategoryUsage;
 import app.accountbook.ledger.LedgerContentPurge;
+import app.accountbook.ledger.LedgerContentSeed;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -65,7 +66,8 @@ class ModuleBoundaryTest {
             "WithdrawnUsers.delete");
 
     /**
-     * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge와 그 구현), {@link #NOT_FOR_API}를
+     * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge와 그 구현), 장부 만들기용 포트
+     * (LedgerContentSeed와 그 구현), {@link #NOT_FOR_API}를
      * 직접 쓰지 않는다.
      * 이것들은 구성원 확인을 하지 않으므로 서비스가 확인한 뒤에 부른다(security, PR #142 검토).
      */
@@ -76,6 +78,7 @@ class ModuleBoundaryTest {
                     .orShould().dependOnClassesThat().areAssignableTo(AccountUsage.class)
                     .orShould().dependOnClassesThat().areAssignableTo(CategoryUsage.class)
                     .orShould().dependOnClassesThat().areAssignableTo(LedgerContentPurge.class)
+                    .orShould().dependOnClassesThat().areAssignableTo(LedgerContentSeed.class)
                     .orShould().accessTargetWhere(DescribedPredicate.describe("권한을 확인하지 않는 " + NOT_FOR_API,
                             (JavaAccess<?> access) -> NOT_FOR_API.contains(
                                     access.getTargetOwner().getSimpleName() + "." + access.getName())));

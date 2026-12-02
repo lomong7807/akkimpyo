@@ -25,6 +25,7 @@ import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
+import app.accountbook.ledger.LedgerSummary;
 import app.accountbook.stats.BalanceQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
 import app.accountbook.stats.MonthlySummary;
@@ -80,7 +81,6 @@ import org.junit.jupiter.api.TestFactory;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -229,6 +229,7 @@ class CrossLedgerAccessTest {
                         dynamicTest("구성원 확인: 예외 없이 답하는 isMember와 role", this::verifyIsMember),
                         dynamicTest("내 정보: 대상 없이 호출자의 것만 답한다", this::verifyOwnInfo),
                         dynamicTest("표시 이름 바꾸기: 대상 없이 호출자의 것만 바꾼다", this::verifyOwnDisplayName),
+                        dynamicTest("장부 만들기: 대상 없이 호출자의 장부만 만든다", this::verifyOwnLedgerCreate),
                         dynamicTest("표가 호출자를 받는 공개 메서드를 모두 다룬다", this::verifyTableCoversInventory)));
     }
 
@@ -259,6 +260,10 @@ class CrossLedgerAccessTest {
         assertThat(ledgers.toString()).doesNotContain(secretsOfB);
         assertThat(ledgerService.memberships(b)).as("대조: B는 자기 장부").extracting(LedgerMembership::ledgerId)
                 .containsExactly(ledgerB);
+        List<LedgerSummary> summaries = asA(() -> ledgerService.list(a, false));
+        assertThat(summaries).extracting(LedgerSummary::id).containsExactly(ledgerA);
+        assertThat(summaries.toString()).doesNotContain(secretsOfB);
+        assertThat(asA(() -> ledgerService.list(a, true))).as("삭제된 장부(#614 전에는 없다)").isEmpty();
         // 비밀번호 바꾸기(#31)도 대상 없이 호출자의 것만 본다. 틀린 현재 비밀번호로는 아무것도 바꾸지 않는다.
         assertThat(asA(() -> userService.checkPasswordChange(a, "password1", "password2")).userId()).isEqualTo(a);
         assertThat(asA(() -> catchThrowable(() -> passwordChangeService.changePassword(a, "wrong-pass1", "password2",
@@ -285,6 +290,23 @@ class CrossLedgerAccessTest {
             assertThat(profile).isEqualTo(new UserProfile("a@example.com", "A새이름"));
             assertThat(jdbc.queryForList("select display_name from users where id in (?, ?) order by email",
                     String.class, a, b)).containsExactly("A새이름", "b");
+        });
+        assertThat(failure).isNull();
+        assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
+    }
+
+    /**
+     * 장부 만들기(#610)도 대상 id를 받지 않는다. A가 부르면 A가 소유자인 새 장부만 생기고 B의 장부와 구성원은 그대로다.
+     * 만든 것은 SAVEPOINT로 되돌린다.
+     */
+    void verifyOwnLedgerCreate() {
+        Throwable failure = rolledBack(() -> {
+            LedgerSummary created = asA(() -> ledgerService.create(a, "A새장부"));
+            assertThat(created.toString()).doesNotContain(secretsOfB);
+            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class,
+                    created.id())).containsExactly(a);
+            assertThat(ledgerService.list(b, false)).as("대조: B의 장부는 그대로").extracting(LedgerSummary::id)
+                    .containsExactly(ledgerB);
         });
         assertThat(failure).isNull();
         assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
@@ -431,10 +453,6 @@ class CrossLedgerAccessTest {
                 denied("생성: B의 장부에 하위 카테고리", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> categoryService.create(actor, ledger,
                                 new CategoryCommand("새하위", CategoryKind.EXPENSE, bFood))),
-                // 대조: B의 장부에는 이미 기본 카테고리(미분류)가 있어 B도 DB 유일 제약에 걸린다.
-                denied("생성: B의 장부에 기본 카테고리", NotLedgerOwnerException.class, ledgerB,
-                        DataIntegrityViolationException.class,
-                        (actor, ledger) -> categoryService.createDefaults(actor, ledger)),
                 denied("생성: B의 장부에 지출", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> transactionService.create(actor, ledger,
                                 entry(UUID.randomUUID(), bBank, bFood, 1_000), DEVICE)),
@@ -498,6 +516,8 @@ class CrossLedgerAccessTest {
     /** 수정·취소. version은 지금 값이고 요청 내용은 B가 보내면 통과하는 것이다. */
     Stream<Row> changeRows() {
         return Stream.of(
+                denied("수정: B의 장부 이름", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> ledgerService.rename(actor, ledger, "바꾼장부")),
                 denied("수정: B의 계좌", NotLedgerMemberException.class, bBank,
                         (actor, account) -> accountService.update(actor, ledgerB, account, accountCommand("바꾼이름"))),
                 foreign("수정: A의 장부로 B의 계좌", NotLedgerMemberException.class, bBank, aCash,

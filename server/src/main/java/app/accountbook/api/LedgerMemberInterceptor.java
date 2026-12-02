@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import org.springframework.http.server.PathContainer;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.util.ServletRequestPathUtils;
 import org.springframework.web.util.pattern.PathPattern;
@@ -23,7 +24,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * 서비스의 구성원 확인은 그대로 둔다.
  *
  * <p>권한은 기본 규칙으로 정한다: {@code GET}·{@code HEAD}는 구성원 전체, 그 밖의 메서드는 편집 이상({@code OWNER},
- * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 경로마다의 단계는
+ * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 기본과 다른 경로만 핸들러에 표시한다:
+ * {@link OwnerOnly}는 메서드와 무관하게 소유자만이다(#610). 경로마다의 단계는
  * {@code docs/dev/phase2-contract.md} 4절의 표이고 {@code LedgerPermissionTableTest}가 견준다.
  *
  * <p>빈으로 두지 않는다. 빈이면 공개 메서드가 서비스 목록({@code ServiceMethodInventoryTest})에 든다.
@@ -53,15 +55,18 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return false;
         }
-        if (!allows(role.get(), request.getMethod())) {
+        if (!allows(role.get(), request.getMethod(), handler)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return false;
         }
         return true;
     }
 
-    /** 기본 규칙(ADR 009 결정 2). 역할이 늘면 컴파일이 여기서 멈춰 그 역할의 권한을 정하게 한다. */
-    private static boolean allows(LedgerRole role, String method) {
+    /** 표시가 있으면 그것을, 없으면 기본 규칙(ADR 009 결정 2). 역할이 늘면 컴파일이 여기서 멈춰 그 역할의 권한을 정하게 한다. */
+    private static boolean allows(LedgerRole role, String method, Object handler) {
+        if (handler instanceof HandlerMethod handlerMethod && handlerMethod.hasMethodAnnotation(OwnerOnly.class)) {
+            return role == LedgerRole.OWNER;
+        }
         return switch (role) {
             case OWNER, MEMBER -> true;
             case VIEWER -> "GET".equals(method) || "HEAD".equals(method);
