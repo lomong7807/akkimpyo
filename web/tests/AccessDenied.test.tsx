@@ -1,9 +1,10 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountOf, accountsBody, startAccounts, type Accounts } from './support/accounts'
 import { ledgerIdOf, meOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
+import { goOffline, goOnline } from './support/connection'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
 import { problem } from './support/problem'
@@ -235,10 +236,10 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
   })
 
   it.each([
-    ['서버 오류', () => problem(500, 'INTERNAL_ERROR'), '문제가 생겨 다른 장부로 가지 못했어요. 잠시 후 다시 시도해 주세요.'],
-    ['연결 끊김', () => HttpResponse.error(), '연결이 끊겨 다른 장부로 가지 못했어요. 연결되면 다시 시도해 주세요.'],
-  ])('내 정보를 받지 못하면(%s) 문구와 "다시 시도"를 보이고, 다시 시도가 되면 남은 장부로 간다', async (_, failure, text) => {
-    answerLedgers(here('OWNER'), other)
+    ['서버 오류', [other], () => problem(500, 'INTERNAL_ERROR'), '문제가 생겨 다른 장부로 가지 못했어요. 잠시 후 다시 시도해 주세요.'],
+    ['기기에 다른 장부가 없을 때 연결 끊김', [], () => HttpResponse.error(), '연결이 끊겨 다른 장부로 가지 못했어요. 연결되면 다시 시도해 주세요.'],
+  ])('내 정보를 받지 못하면(%s) 문구와 "다시 시도"를 보이고, 다시 시도가 되면 남은 장부로 간다', async (_, others, failure, text) => {
+    answerLedgers(here('OWNER'), ...others)
     loseHere()
     const { user } = await openApp('/accounts')
     await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
@@ -246,8 +247,53 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     await user.click(screen.getByRole('button', { name: '다른 장부로 가기' }))
     expect((await screen.findByRole('alert')).textContent).toBe(text)
     answerLedgers(other)
+    // 연결이 끊겨 실패했으면 연결이 돌아올 때까지 다시 시도를 누를 수 없다
+    act(() => goOnline())
     await user.click(screen.getByRole('button', { name: '다시 시도' }))
     await screen.findByText('데이트 통장')
     expect(heading(ledgerGone)).toBeNull()
+  })
+
+  it('장부 전환기는 장부 이름 대신 "장부 고르기"를 보인다(N-02 (1))', async () => {
+    answerLedgers(here('OWNER'), other)
+    loseHere()
+    await openApp('/accounts')
+    await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: '장부 고르기' }).textContent).toBe('장부 고르기')
+  })
+
+  it('받다 연결이 끊기면 기기에 있는 다른 장부로 간다', async () => {
+    answerLedgers(here('OWNER'), other)
+    loseHere()
+    const { user, router } = await openApp('/accounts')
+    await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
+    backend.meResponse = () => HttpResponse.error()
+    await user.click(screen.getByRole('button', { name: '다른 장부로 가기' }))
+    await screen.findByText('데이트 통장')
+    expect(heading(ledgerGone)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(router.state.location.pathname).toBe('/accounts')
+  })
+
+  it('연결이 없으면 내 정보를 받지 않고 기기에 있는 다른 장부로 가고, 다른 장부가 없으면 누를 수 없다', async () => {
+    answerLedgers(here('OWNER'), other)
+    loseHere()
+    const first = await openApp('/accounts')
+    await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
+    await act(async () => {})
+    act(() => goOffline())
+    const asked = backend.requests.me.length
+    await first.user.click(screen.getByRole('button', { name: '다른 장부로 가기' }))
+    await waitFor(() => expect(heading(ledgerGone)).toBeNull())
+    expect(backend.requests.me.length).toBe(asked)
+    cleanup()
+    act(() => goOnline())
+    answerLedgers(here('OWNER'))
+    await openApp('/accounts')
+    await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
+    await act(async () => {})
+    act(() => goOffline())
+    await waitFor(() => expect(screen.getByRole('button', { name: '다른 장부로 가기' }).getAttribute('aria-disabled')).toBe('true'))
+    act(() => goOnline())
   })
 })
