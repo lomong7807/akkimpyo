@@ -249,8 +249,8 @@ describe('내역(D-01)', () => {
     expect(screen.getByText('보낼 국수')).toBeTruthy()
     expect(totalsText()).toBe('수입+100,000원지출205,000원')
     expect(screen.getByText(receivedBasis)).toBeTruthy()
-    // 11월 1일이 저장 범위(10-27부터) 안이라 끝에 안내가 없다
-    expect(screen.queryByText(outOfRange)).toBeNull()
+    // 11월 1일은 저장 범위(10-27부터) 안이지만 이번 달의 오늘(11-26) 뒤가 범위 밖이라 끝에 안내가 하나 있다(planner #333)
+    expect(screen.getAllByText(outOfRange)).toHaveLength(1)
     expect(screen.queryByText(failed)).toBeNull()
   })
 
@@ -286,6 +286,49 @@ describe('내역(D-01)', () => {
     }
     await waitFor(() => expect(main().querySelector('dl')).not.toBeNull())
     expect(screen.queryByText(outOfRange) !== null).toBe(shown === 'end')
+  })
+
+  /** from ~ to의 최근 한 달. 첫날과 끝날에 지출이 하나씩 있고, 걸친 달마다 받아 둔 합계가 있다 */
+  function copyOf(from: string, to: string) {
+    const first = expenseOf({ occurredOn: from, accountId: id.card, categoryId: id.food, amount: 1000, payee: '사본의 첫날' })
+    const last = expenseOf({ occurredOn: to, accountId: id.card, categoryId: id.food, amount: 2000, payee: '사본의 끝날' })
+    const months = [...new Set([from.slice(0, 7), to.slice(0, 7)])]
+    return {
+      from,
+      to,
+      items: [last, first],
+      days: [
+        { date: to, income: 0, expense: 2000 },
+        { date: from, income: 0, expense: 1000 },
+      ],
+      months: months.map((month) => ({ month, totals: { income: 0, expense: 50000 } })),
+      truncated: false,
+    }
+  }
+
+  // 이번 달 보기에서는 오늘(사본의 끝날) 뒤 날짜도 저장 범위 밖이라 목록 끝에 안내를 붙인다. 지난달 이전 달은 앞쪽만 본다
+  it.each([
+    ['이번 달에 오늘 뒤 하루가 남았다', '2026-11-29', ['2026-10-30', '2026-11-29'], '2026-11', 'end'],
+    ['오늘이 이번 달 끝날이다', '2026-11-30', ['2026-10-31', '2026-11-30'], '2026-11', 'none'],
+    ['오늘이 이번 달 끝날인데 사본은 어제 받았다', '2026-11-30', ['2026-10-30', '2026-11-29'], '2026-11', 'end'],
+    ['새 달 첫날의 이번 달', '2026-12-01', ['2026-11-01', '2026-12-01'], '2026-12', 'end'],
+    ['새 달 첫날의 지난달은 지금과 같다', '2026-12-01', ['2026-11-01', '2026-12-01'], '2026-11', 'none'],
+    ['앞쪽과 오늘 뒤가 함께 범위 밖이어도 안내는 하나다', '2026-11-26', ['2026-11-10', '2026-11-26'], '2026-11', 'end'],
+  ])('%s(planner #333)', async (_, day, [from, to], month, shown) => {
+    setDeviceClock(`${day}T09:00:00+09:00`)
+    await seedDevice()
+    await seedLedgerCopy('user-1', LEDGER, 'transactions', copyOf(from, to), received)
+    await openMonth(month)
+    // 목록의 맨 아래 줄은 그 달에서 가장 앞 날짜의 줄이다
+    const lastRow = await screen.findByText(from.startsWith(month) ? '사본의 첫날' : '사본의 끝날')
+    expect(totalsText()).toBe('수입0원지출50,000원')
+    if (shown === 'none') {
+      expect(screen.queryByText(outOfRange)).toBeNull()
+      return
+    }
+    const [end, ...more] = screen.getAllByText(outOfRange)
+    expect(more).toEqual([])
+    expect(end.compareDocumentPosition(lastRow) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
   })
 
   it('기기에 남은 최근 한 달이 없으면 "불러오지 못했어요."와 "연결되면 자동으로 불러올게요."이고 버튼이 없다', async () => {
