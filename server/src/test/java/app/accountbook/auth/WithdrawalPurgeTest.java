@@ -9,6 +9,10 @@ import app.accountbook.category.Category;
 import app.accountbook.category.CategoryCommand;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionLog;
+import app.accountbook.common.deletionlog.DeletionRecord;
+import app.accountbook.common.deletionlog.TestDeletionLog;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.Fixtures;
@@ -93,6 +97,7 @@ class WithdrawalPurgeTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JdbcClient jdbcClient;
     @Autowired TransactionTemplate transactionTemplate;
+    @Autowired DeletionLog deletionLog;
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<String> emails = new ArrayList<>();
@@ -138,6 +143,9 @@ class WithdrawalPurgeTest {
         assertThat(exists("users", withdrawn.getId())).isEqualTo(!purged);
         assertThat(exists("ledger", ledgerId)).isEqualTo(!purged);
         assertThat(exists("users", active.getId())).as("탈퇴하지 않은 사용자").isTrue();
+        assertThat(TestDeletionLog.writtenFor(withdrawn.getId())).as("지운 계정만 커밋 뒤에 기록한다(#140)")
+                .isEqualTo(purged ? List.of(new DeletionRecord(DeletionKind.WITHDRAWAL_PURGE, withdrawn.getId(), now))
+                        : List.of());
     }
 
     /**
@@ -305,6 +313,9 @@ class WithdrawalPurgeTest {
         assertThat(exists("users", next.getId())).isFalse();
         assertThat(exists("users", failing.getId())).isTrue();
         assertThat(exists("ledger", fixtures.personalLedgerId(failing))).as("실패한 계정은 장부까지 되돌아간다").isTrue();
+        assertThat(TestDeletionLog.writtenFor(failing.getId())).as("되돌아간 계정은 기록하지 않는다(#140)").isEmpty();
+        assertThat(TestDeletionLog.writtenFor(next.getId()))
+                .containsExactly(new DeletionRecord(DeletionKind.WITHDRAWAL_PURGE, next.getId(), NEXT_DAY));
     }
 
     /**
@@ -345,7 +356,7 @@ class WithdrawalPurgeTest {
 
     private WithdrawalPurge purgeAt(Instant now) {
         return new WithdrawalPurge(withdrawnUsers, userService, audit, jdbcClient, transactionTemplate,
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(now, ZoneOffset.UTC), deletionLog);
     }
 
     /** 가입한 사용자: 사용자, 개인 장부, OWNER 구성원, 기본 카테고리가 커밋된다. */

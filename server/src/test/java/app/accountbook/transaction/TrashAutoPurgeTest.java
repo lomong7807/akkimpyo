@@ -3,6 +3,9 @@ package app.accountbook.transaction;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.accountbook.account.AccountType;
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionRecord;
+import app.accountbook.common.deletionlog.TestDeletionLog;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.user.User;
@@ -98,6 +101,9 @@ class TrashAutoPurgeTest {
         });
         assertThat(exists(live)).isTrue();
         assertThat(logs(live)).hasSize(1);
+        assertThat(TestDeletionLog.pending()).as("커밋되면 쓸 삭제 기록(#140)")
+                .filteredOn(record -> record.targetId().equals(id) || record.targetId().equals(live))
+                .containsExactly(new DeletionRecord(DeletionKind.TRANSACTION_AUTO_PURGE, id, now));
     }
 
     @Test
@@ -111,6 +117,9 @@ class TrashAutoPurgeTest {
         assertThat(ids).noneMatch(this::exists)
                 .allSatisfy(id -> assertThat(logs(id)).extracting(log -> log.get("action"))
                         .containsExactly("AUTO_PURGE"));
+        assertThat(TestDeletionLog.pending()).as("묶음마다 커밋되면 쓸 삭제 기록(#140)")
+                .allMatch(record -> record.kind() == DeletionKind.TRANSACTION_AUTO_PURGE)
+                .extracting(DeletionRecord::targetId).containsAll(ids);
     }
 
     // ---------------------------------------------------------------- 도우미
