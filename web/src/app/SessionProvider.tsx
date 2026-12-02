@@ -3,6 +3,7 @@ import { onConnectionChange, watchConnection } from '../api/connection'
 import { TIMEOUT_MS } from '../api/http'
 import {
   confirmSession,
+  leaveAfterWithdrawal,
   login,
   onSessionConfirmed,
   onSessionEnded,
@@ -129,7 +130,12 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     void checkSession().then(dispatch)
   }
 
-  return <SessionContext value={{ session, signIn, signUp, retry }}>{children}</SessionContext>
+  function withdrew(lastDay: string) {
+    leaveAfterWithdrawal()
+    dispatch({ type: 'withdrawn', lastDay })
+  }
+
+  return <SessionContext value={{ session, signIn, signUp, retry, withdrew }}>{children}</SessionContext>
 }
 
 /**

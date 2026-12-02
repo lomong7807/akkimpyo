@@ -11,6 +11,8 @@ interface SessionControl {
   signUp: SignUp
   /** 로그인 상태를 다시 확인한다. 진행 중인 확인이 있으면 같이 기다린다. */
   retry: () => void
+  /** 탈퇴를 신청했다(M-05). 로그아웃을 보내지 않고 기기 데이터를 지운 뒤 로그인 화면에 lastDay를 알린다 */
+  withdrew: (lastDay: string) => void
 }
 
 export const SessionContext = createContext<SessionControl | undefined>(undefined)

@@ -100,12 +100,25 @@ async function startSession(requestToken: (lost: AbortSignal) => Promise<string>
  * 마지막으로 확인한 로그인 기록을 가장 먼저 지우고, 그 사용자의 기기 데이터(사본, 보내지 않은 입력, 쓰던 값)를 지운다(F-016).
  */
 export function logout(): void {
+  void sendLogout(leaveDevice(), 'pressed')
+}
+
+/**
+ * 탈퇴를 신청한 뒤(M-05). 서버가 이미 모든 로그인을 끊고 refresh 쿠키를 지웠으므로 로그아웃을 보내지 않는다. 기기 데이터는
+ * 로그아웃처럼 지운다(F-016). 다른 탭에는 로그아웃으로 알린다.
+ */
+export function leaveAfterWithdrawal(): void {
+  settleLogout(leaveDevice())
+}
+
+/** 로그인 기록과 그 계정의 기기 데이터를 지우고 이 탭과 다른 탭의 로그인을 끝낸다. 로그아웃 표시의 값이다 */
+function leaveDevice(): string {
   const user = sessionUserId()
   void forgetLoginRecord().catch(ignore)
   const value = recordLogout()
   endSession('logged-out')
   if (user !== undefined) void forgetUserData(user).catch(ignore)
-  void sendLogout(value, 'pressed')
+  return value
 }
 
 /** 닿지 못한 로그아웃이 있으면 한 번 다시 보낸다. 실패해도 되풀이하지 않는다. */

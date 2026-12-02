@@ -24,6 +24,7 @@ export { default as MagnifyingGlass } from '../assets/icons/phosphor/magnifying-
 export { default as Plus } from '../assets/icons/phosphor/plus.svg?raw'
 export { default as SignOut } from '../assets/icons/phosphor/sign-out.svg?raw'
 export { default as Tag } from '../assets/icons/phosphor/tag.svg?raw'
+export { default as UserMinus } from '../assets/icons/phosphor/user-minus.svg?raw'
 export { default as Wallet } from '../assets/icons/phosphor/wallet.svg?raw'
 export { default as WarningCircle } from '../assets/icons/phosphor/warning-circle.svg?raw'
 export { default as WifiSlash } from '../assets/icons/phosphor/wifi-slash.svg?raw'

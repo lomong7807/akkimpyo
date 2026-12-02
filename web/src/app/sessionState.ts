@@ -30,6 +30,8 @@ export interface Session {
    * 서버의 값이 올 때까지 사본을 이어 보인다.
    */
   deviceUser?: string
+  /** 탈퇴를 신청해 로그아웃했다(M-05). 계정이 지워지기 전 마지막 날이다. end가 logged-out일 때만 뜻이 있다 */
+  withdrawalLastDay?: string
 }
 
 export type SessionEvent =
@@ -41,6 +43,8 @@ export type SessionEvent =
   | { type: 'unconfirmed'; user: string }
   // 로그인이 풀렸고 쓰던 값을 남기려 했다(남겼는지)
   | { type: 'ended'; draftKept: boolean }
+  // 탈퇴를 신청해 로그아웃했다(logged-out 다음에 온다)
+  | { type: 'withdrawn'; lastDay: string }
   // 사용자가 한 것
   | 'retried'
   | 'login-submitted'
@@ -58,6 +62,9 @@ export function nextSession(session: Session, event: SessionEvent): Session {
   const anew = { ...initialSession, id: session.id + 1 }
   if (typeof event === 'object' && event.type === 'ended') {
     return { ...anew, status: 'signed-out', end: 'ended', draftKept: event.draftKept }
+  }
+  if (typeof event === 'object' && event.type === 'withdrawn') {
+    return session.end === 'logged-out' ? { ...session, withdrawalLastDay: event.lastDay } : session
   }
   if (typeof event === 'object') {
     // 확인하는 사이에 로그인했으면 늦게 온 결과는 쓰지 않는다

@@ -119,7 +119,7 @@ describe('화면 폭에 따른 배치', () => {
 
   it.each([1024, 1280])('%dpx은 왼쪽 사이드바 240px이고 상단 바가 없으며 내용은 가운데 720px이다', (width) => {
     open('/home', { width })
-    expect(menuNames()).toEqual(['홈', '내역', '계좌', '휴지통'])
+    expect(menuNames()).toEqual(['홈', '내역', '계좌', '휴지통', '회원 탈퇴'])
     expect(styleOf(menu().parentElement!).width).toBe('var(--width-sidebar)')
     expect(screen.queryByRole('banner')).toBeNull()
     const main = styleOf(screen.getByRole('main'))
@@ -545,7 +545,7 @@ describe('전체 화면 입력', () => {
 
   it('넓은 화면에는 사이드바가 그대로 있고 화면이 속한 항목을 강조한다', () => {
     open('/accounts/new', { width: 1280 })
-    expect(menuNames()).toEqual(['홈', '내역', '계좌', '휴지통'])
+    expect(menuNames()).toEqual(['홈', '내역', '계좌', '휴지통', '회원 탈퇴'])
     expect(currentNames()).toEqual(['계좌'])
   })
 })

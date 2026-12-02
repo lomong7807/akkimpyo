@@ -57,17 +57,17 @@ describe('더보기(M-01)', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('1B에는 계좌, 카테고리, 내보내기 묶음과 맨 아래의 로그아웃 묶음만 있고 자리 표시가 없다', async () => {
+  it('1B에는 계좌, 카테고리, 내보내기 묶음과 로그아웃 묶음, 맨 아래의 회원 탈퇴(#509) 묶음만 있고 자리 표시가 없다', async () => {
     await open('/more')
     // 더보기는 따로 싣는다. 틀(상단 바와 불러오는 중)이 아니라 화면이 그려진 뒤에 센다
     await screen.findByRole('button', { name: '로그아웃' })
     const groups = content()
       .getAllByRole('list')
       .map((list) => within(list).getAllByRole('listitem').map((item) => item.textContent))
-    expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['로그아웃']])
-    expect(content().getAllByRole('link')).toHaveLength(3)
+    expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['로그아웃'], ['회원 탈퇴']])
+    expect(content().getAllByRole('link')).toHaveLength(4)
     expect(content().getAllByRole('button')).toHaveLength(1)
-    expect(screen.getByRole('main').textContent).toBe('계좌카테고리내보내기로그아웃')
+    expect(screen.getByRole('main').textContent).toBe('계좌카테고리내보내기로그아웃회원 탈퇴')
   })
 
   it('계좌 줄은 아이콘과 화살표가 있고 누르면 계좌 목록으로 간다', async () => {
