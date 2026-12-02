@@ -121,7 +121,7 @@ jobs:
       - name: Test
         env:
           SHARD: ${{ matrix.shard }}/${{ matrix.total }}
-        run: npm test -- --shard="$SHARD"
+        run: npm test -- --shard="$SHARD" --sequence.shuffle --sequence.seed=7
 
   # 새 취약점 공개로 빨개진 것과 코드 때문에 빨개진 것을 구분하려고 web과 따로 둔다.
   web-audit:
