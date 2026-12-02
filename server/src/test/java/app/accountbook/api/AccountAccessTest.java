@@ -20,8 +20,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -251,13 +249,7 @@ class AccountAccessTest {
 
     /** flyway 이력을 뺀 모든 테이블의 모든 행. */
     private Map<String, List<Map<String, Object>>> snapshot() {
-        List<String> tables = jdbc.queryForList("""
-                select table_name from information_schema.tables
-                 where table_schema = 'public' and table_type = 'BASE TABLE'
-                   and table_name <> 'flyway_schema_history'
-                """, String.class);
-        return tables.stream().collect(Collectors.toMap(Function.identity(),
-                table -> jdbc.queryForList("select * from \"" + table + "\" order by id")));
+        return TableRows.snapshot(jdbc);
     }
 
     private static String accounts(UUID ledger) {

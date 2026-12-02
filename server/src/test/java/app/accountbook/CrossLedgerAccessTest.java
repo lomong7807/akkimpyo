@@ -30,6 +30,7 @@ import app.accountbook.stats.MonthlySummary;
 import app.accountbook.stats.YearlyStatsQuery;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
+import app.accountbook.support.TableRows;
 import app.accountbook.transaction.CategorySuggestionQuery;
 import app.accountbook.transaction.IdConflictException;
 import app.accountbook.transaction.StaleVersionException;
@@ -65,7 +66,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.BeforeEach;
@@ -232,7 +232,7 @@ class CrossLedgerAccessTest {
         assertThat(asA(() -> ledgerAccess.isMember(a, ledgerB))).as("A가 B의 장부").isFalse();
         assertThat(ledgerAccess.isMember(a, missing)).as("A가 없는 장부").isFalse();
         assertThat(ledgerAccess.isMember(b, ledgerB)).as("대조: B가 자기 장부").isTrue();
-        assertThat(snapshot()).isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /**
@@ -261,7 +261,7 @@ class CrossLedgerAccessTest {
                 .isInstanceOf(InvalidRequestException.class);
         assertThat(asA(() -> catchThrowable(() -> withdrawalService.withdraw(a, "wrong-pass1"))))
                 .isInstanceOf(InvalidRequestException.class);
-        assertThat(snapshot()).isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /**
@@ -276,7 +276,7 @@ class CrossLedgerAccessTest {
                     String.class, a, b)).containsExactly("A새이름", "b");
         });
         assertThat(failure).isNull();
-        assertThat(snapshot()).isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /**
@@ -311,7 +311,7 @@ class CrossLedgerAccessTest {
         IdConflictException ownIdOtherContent = catchThrowableOfType(IdConflictException.class,
                 () -> transactionService.create(a, ledgerA, entry(aExpense.id(), aBank, aFood, 9_999), DEVICE));
         assertThat(ownIdOtherContent.current()).contains(aExpense);
-        assertThat(snapshot()).isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /** 거부와 별개로, A가 자기 장부를 조회한 결과에 B의 것이 섞이지 않는다. */
@@ -646,7 +646,7 @@ class CrossLedgerAccessTest {
         assertThat(absent).as("A가 없는 id로 요청").isNotNull();
         assertSameAnswer(denied, absent);
 
-        assertThat(snapshot()).as("거부한 뒤 DB").isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("거부한 뒤 DB: 어긋난 표와 행(#481)").isEmpty();
 
         Throwable control = rolledBack(() -> row.call().run(row.controlActor(), row.controlTarget()));
         if (row.controlExpected() == null) {
@@ -654,7 +654,7 @@ class CrossLedgerAccessTest {
         } else {
             assertThat(control).as("대조: 권한이 있는 쪽이 받는 오류").isExactlyInstanceOf(row.controlExpected());
         }
-        assertThat(snapshot()).as("대조 요청을 되돌린 뒤 DB").isEqualTo(baseline);
+        assertThat(TableRows.differences(baseline, snapshot())).as("대조 요청을 되돌린 뒤 DB: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /** P-903: 예외의 종류와 메시지가 같아 둘을 구분할 수 없다. */
@@ -712,13 +712,7 @@ class CrossLedgerAccessTest {
     /** flyway 이력을 뺀 모든 테이블의 모든 행. 새 테이블이 생겨도 자동으로 들어간다. */
     Map<String, List<Map<String, Object>>> snapshot() {
         entityManager.flush();
-        List<String> tables = jdbc.queryForList("""
-                select table_name from information_schema.tables
-                 where table_schema = 'public' and table_type = 'BASE TABLE'
-                   and table_name <> 'flyway_schema_history'
-                """, String.class);
-        return tables.stream().collect(Collectors.toMap(Function.identity(),
-                table -> jdbc.queryForList("select * from \"" + table + "\" order by id")));
+        return TableRows.snapshot(jdbc);
     }
 
     // ---------------------------------------------------------------- 도우미
