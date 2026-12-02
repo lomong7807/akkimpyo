@@ -36,13 +36,15 @@ interface EventFormScreenProps {
   selfId?: string
   /** 저장 버튼 바로 위에 실패 줄 대신 보이는 것(수정 중 지워짐) */
   notice?: ReactNode
+  /** 복제(F-412)면 원본 길이(분). 종료가 시작을 따라온다 */
+  follow?: number
 }
 
 /**
  * F-02 이벤트 만들기·수정의 칸과 저장. 연결이 없어도 열리고 값을 쓸 수 있지만 저장은 비활성이고 바로 위에 "연결되면 저장할 수 있어요"를 보인다.
  * 겹침을 미리 묻는 경로가 없어 저장이 겹침(OVERLAP)으로 거부되면 목록을 다시 받아 겹친 이벤트를 찾는다. 기간을 바꾸면 안내가 사라진다.
  */
-export default function EventFormScreen({ title, form, guard, save, selfId, notice }: EventFormScreenProps) {
+export default function EventFormScreen({ title, form, guard, save, selfId, notice, follow }: EventFormScreenProps) {
   const events = useEvents()
   const online = useConnection() === 'online'
   const [failure, setFailure] = useState<{ count: number; text: string; lost: boolean }>()
@@ -109,7 +111,7 @@ export default function EventFormScreen({ title, form, guard, save, selfId, noti
         </>
       }
     >
-      <EventFields form={form} readOnly={busy} />
+      <EventFields form={form} readOnly={busy} follow={follow} />
     </FullScreenForm>
   )
 }

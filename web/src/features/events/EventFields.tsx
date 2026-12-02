@@ -1,9 +1,9 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import DateField from '../../components/DateField'
 import { TextField } from '../../components/TextField'
 import TimeField from '../../components/TimeField'
 import Toggle from '../../components/Toggle'
-import { eventDateRange, eventDays, startDateChanged } from './eventForm'
+import { eventDateRange, eventDays, followedEnd, startDateChanged, type EventValues } from './eventForm'
 import { ledgerNow } from './eventPeriod'
 import type { EventForm } from './useEventForm'
 import styles from './EventFields.module.css'
@@ -11,10 +11,29 @@ import styles from './EventFields.module.css'
 /** 달력이 여는 순간의 장부 시간대 오늘로 범위를 정한다. 서버가 거부한 문구의 오늘과 같다(qa·architect #674) */
 const range = () => eventDateRange(ledgerNow().date)
 
+interface EventFieldsProps {
+  form: EventForm
+  readOnly: boolean
+  /** 복제(F-412)면 원본 길이(분). 시작 일시를 정하면 종료가 이만큼 뒤로 따라오고, 처음 초점은 시작 날짜다 */
+  follow?: number
+}
+
 /** F-02 (2)~(5) 이름, 시작 일시, 종료 일시와 일수, 반복 거래 제외 */
-export default function EventFields({ form, readOnly }: { form: EventForm; readOnly: boolean }) {
+export default function EventFields({ form, readOnly, follow }: EventFieldsProps) {
   const { values, change, control, fieldProps, check } = form
   const days = eventDays(values)
+  // 사용자가 종료를 직접 바꾸면 더는 따라오지 않는다(F-02 (4))
+  const [following, setFollowing] = useState(follow)
+
+  function changeStart(start: Partial<EventValues>) {
+    if (following !== undefined) change({ ...start, ...followedEnd({ ...values, ...start }, following) })
+    else change(start.startDate === undefined ? start : startDateChanged(values, start.startDate))
+  }
+
+  function changeEnd(end: Partial<EventValues>) {
+    setFollowing(undefined)
+    change(end)
+  }
   return (
     <>
       <TextField
@@ -22,7 +41,7 @@ export default function EventFields({ form, readOnly }: { form: EventForm; readO
         readOnly={readOnly}
         label="이름"
         placeholder="예: 제주 여행"
-        autoFocus
+        autoFocus={follow === undefined}
         autoComplete="off"
         spellCheck={false}
       />
@@ -33,14 +52,15 @@ export default function EventFields({ form, readOnly }: { form: EventForm; readO
           labelHidden
           readOnly={readOnly}
           range={range}
-          onChange={(startDate) => change(startDateChanged(values, startDate))}
+          autoFocus={follow !== undefined}
+          onChange={(startDate) => changeStart({ startDate })}
         />
         <TimeField
           {...control('startTime')}
           label="시작 시각"
           labelHidden
           readOnly={readOnly}
-          onChange={(startTime) => change({ startTime })}
+          onChange={(startTime) => changeStart({ startTime })}
           onBlur={() => check('startTime')}
         />
       </DateTime>
@@ -51,14 +71,14 @@ export default function EventFields({ form, readOnly }: { form: EventForm; readO
           labelHidden
           readOnly={readOnly}
           range={range}
-          onChange={(endDate) => change({ endDate })}
+          onChange={(endDate) => changeEnd({ endDate })}
         />
         <TimeField
           {...control('endTime')}
           label="종료 시각"
           labelHidden
           readOnly={readOnly}
-          onChange={(endTime) => change({ endTime })}
+          onChange={(endTime) => changeEnd({ endTime })}
           onBlur={() => check('endTime')}
         />
       </DateTime>
