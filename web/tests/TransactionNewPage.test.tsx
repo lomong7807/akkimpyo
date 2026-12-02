@@ -3,6 +3,7 @@ import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Accounts } from './support/accounts'
 import { ledgerIdOf, type Backend } from './support/backend'
+import type { Categories } from './support/categories'
 import { untilOpened, untilUnshielded } from './support/dialog'
 import { setDeviceClock } from './support/clock'
 import { goOnline } from './support/connection'
@@ -44,12 +45,13 @@ import { resetViewport, setViewportWidth } from './support/viewport'
 const server = startMockServer()
 let backend: Backend
 let accounts: Accounts
+let categories: Categories
 let transactions: Transactions
 
 beforeEach(() => {
   setDeviceClock('2026-11-26T12:30:00+09:00')
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, accounts, transactions } = startServer(server))
+  ;({ backend, accounts, categories, transactions } = startServer(server))
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -544,7 +546,11 @@ describe('계좌', () => {
     })
 
     it('연결 오류이고 기기 사본도 없으면 판에 버튼 없이 "연결되면 자동으로 불러올게요."이고, 연결이 돌아오면 저절로 받는다(#238)', async () => {
+      // 로그인 뒤 연결이 끊겨 입력 화면의 요청(계좌, 카테고리)이 모두 서버에 닿지 못한다. 함께 보낸 카테고리에 답이 오면 앱은
+      // 연결이 있다고 보고, 그 답이 계좌의 실패보다 조금 늦으면 연결이 돌아와 다시 받을 때를 실패한 계좌 조회가 끝나기 전에
+      // 지나 버린다. 그러면 판이 연결 있음의 실패("다시 시도")가 된다. 그 순서는 앞서 돈 테스트에 따라 바뀌었다(#272)
       accounts.response = () => HttpResponse.error()
+      categories.response = () => HttpResponse.error()
       const opened = await openApp('/transactions/new')
       await screen.findByRole('heading', { level: 1, name: '거래 입력' })
       await waitFor(() => expect(accounts.requests.length).toBeGreaterThan(0))
@@ -554,6 +560,7 @@ describe('계좌', () => {
       expect(screen.getByText('연결되면 자동으로 불러올게요.')).toBeTruthy()
       expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
       accounts.response = undefined
+      categories.response = undefined
       act(() => goOnline())
       expect(await screen.findByRole('option', { name: '지갑' })).toBeTruthy()
     })

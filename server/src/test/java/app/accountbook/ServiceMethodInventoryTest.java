@@ -132,12 +132,24 @@ class ServiceMethodInventoryTest {
             "비밀번호 재설정(#507). 호출자가 없다(로그인 전이다). 토큰과 새 비밀번호만 받아 그 토큰의 사용자만 바꾸고 아무것도 "
                     + "돌려주지 않는다",
             "SecurityAudit.originRejected",
-            "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 기록 한 줄만 더하며 아무것도 "
-                    + "돌려주지 않는다",
+            "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 메모리의 지금 1분의 수만 "
+                    + "하나 더하며(#598, 1분마다 한 줄로 저장) 아무것도 돌려주지 않는다",
             "ForwardedClientAddress.current",
-            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"))
+            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다",
+            "DeletionLog.record",
+            "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
+                    + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
+            replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
+                    "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
+                    "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",
+                    "WithdrawalDeletionReplay.holds", "WithdrawalDeletionReplay.apply"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
+    private static Map<String, String> replay(String... names) {
+        return Stream.of(names).collect(Collectors.toMap(name -> name, name -> "삭제 기록의 다시 적용(#140). 복원 뒤 웹 없이 "
+                + "띄운 명령이 서명을 확인하고 owner가 yes를 준 줄에 대해서만 부른다. api는 참조할 수 없다"));
+    }
 
     @Test
     void 대상_클래스를_찾는다() {

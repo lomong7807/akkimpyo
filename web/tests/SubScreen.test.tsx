@@ -3,6 +3,7 @@ import { createBrowserRouter, Link, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MainScreen, SubScreen } from '../src/components/Screen'
+import { untilShown, withShownLocation } from './support/shownScreen'
 
 const routes: RouteObject[] = [
   {
@@ -30,7 +31,7 @@ const routes: RouteObject[] = [
 // "뒤로"는 브라우저 방문 기록을 보므로 실제 history를 쓰는 라우터로 확인한다.
 function open(path: string) {
   window.history.replaceState(null, '', path)
-  const router = createBrowserRouter(routes)
+  const router = withShownLocation(routes, createBrowserRouter)
   render(<RouterProvider router={router} />)
   return router
 }
@@ -77,6 +78,8 @@ describe('하위 화면의 "뒤로"', () => {
     const router = open('/accounts/1')
     fireEvent.click(screen.getByRole('link', { name: '이전 달' }))
     await vi.waitFor(() => expect(router.state.location.search).toBe('?month=2026-10'))
+    // 주소는 화면보다 먼저 바뀐다. 바뀐 달이 그려진 뒤에 누른다(8절 8)
+    await untilShown(router)
     back()
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/accounts'))
     router.dispose()

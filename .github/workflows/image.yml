@@ -3,6 +3,8 @@ name: Image
 # main에 머지될 때 서버·웹 이미지를 한 번 빌드해 커밋 SHA 태그로 ghcr.io에 올린다.
 # 문서만 바뀐 머지에서는 만들지 않는다. revision 라벨과 시각만 다른 같은 내용이기 때문이다.
 # 배포(#52)는 실행 요약에 출력한 digest를 쓴다.
+# 두 digest에 빌드 증명(Sigstore 서명)을 붙여 ghcr.io에 함께 올린다. 서버의 배포 명령이 이 워크플로(main)의 증명인지
+# 확인한 뒤에만 받는다(#477). 증명은 이미지 옆에 따로 올라가 이미지의 digest는 바뀌지 않는다.
 on:
   push:
     branches: [main]
@@ -32,6 +34,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # 빌드 증명: Sigstore 인증서를 받을 OIDC 토큰, GitHub에 증명을 남기는 권한(#477).
+      id-token: write
+      attestations: write
     env:
       REVISION: ${{ github.sha }}
       # image-check.yml과 같은 값을 쓴다. Dependabot이 갱신하지 않는다.
@@ -66,6 +71,7 @@ jobs:
             --metadata-file "$RUNNER_TEMP/image.json"
 
       - name: Summary (아키텍처 확인, digest 출력)
+        id: summary
         run: |
           {
             echo "## 이미지"
@@ -86,3 +92,26 @@ jobs:
               exit 1
             fi
           done
+          {
+            echo "server_digest=$(jq -er '.server."containerimage.digest"' "$RUNNER_TEMP/image.json")"
+            echo "web_digest=$(jq -er '.web."containerimage.digest"' "$RUNNER_TEMP/image.json")"
+          } >> "$GITHUB_OUTPUT"
+
+      # 플랫폼 확인을 통과한 digest에만 증명을 붙인다. 서버는 이 워크플로 파일, refs/heads/main, 커밋 SHA로 확인한다
+      # (deploy/bin/deploy의 verify_provenance). 증명이 없거나 다른 곳에서 만든 이미지는 배포하지 않는다.
+      # 저장 기록(create-storage-record)은 쓰지 않는다. artifact-metadata 권한이 더 필요하고 확인에 쓰지 않는다.
+      - name: Attest server
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/lomong7807/akkimpyo-server
+          subject-digest: ${{ steps.summary.outputs.server_digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest web
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/lomong7807/akkimpyo-web
+          subject-digest: ${{ steps.summary.outputs.web_digest }}
+          push-to-registry: true
+          create-storage-record: false

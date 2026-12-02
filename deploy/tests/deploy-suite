@@ -78,6 +78,14 @@ request() {
   cat "$LOG" >>"$ALL_LOG"
 }
 
+# provenance_call 커밋 이미지: 배포 명령이 빌드 증명을 확인하려고 cosign에 줘야 하는 인자(가짜 cosign이 남긴 한 줄).
+provenance_call() {
+  printf 'verify-attestation --type slsaprovenance1 --certificate-oidc-issuer https://token.actions.githubusercontent.com'
+  printf ' --certificate-identity https://github.com/lomong7807/akkimpyo/.github/workflows/image.yml@refs/heads/main'
+  printf ' --certificate-github-workflow-repository lomong7807/akkimpyo --certificate-github-workflow-ref refs/heads/main'
+  printf ' --certificate-github-workflow-sha %s -- %s\n' "$1" "$2"
+}
+
 # wait_for 초 명령...: 명령이 성공할 때까지 기다린다.
 wait_for() {
   local limit=$1 i
@@ -141,17 +149,18 @@ section 'shellcheck'
 : >"$LOG"
 : >"$ALERTS"
 assert 'shellcheck' shellcheck --external-sources --source-path="$REPO" \
-  "$REPO"/deploy/bin/deploy "$REPO"/deploy/bin/block-metadata "$REPO"/deploy/tests/deploy-run "$REPO"/deploy/tests/deploy-suite
+  "$REPO"/deploy/bin/deploy "$REPO"/deploy/bin/block-metadata "$REPO"/deploy/bin/trim-container-logs \
+  "$REPO"/deploy/tests/deploy-run "$REPO"/deploy/tests/deploy-suite
 
 section '설치(운영과 같은 경로)'
 install -d -m 755 "$BIN" /opt/akkimpyo/deploy
-install -m 755 "$REPO/deploy/bin/deploy" "$REPO/deploy/bin/block-metadata" "$BIN/"
+install -m 755 "$REPO/deploy/bin/deploy" "$REPO/deploy/bin/block-metadata" "$REPO/deploy/bin/trim-container-logs" "$BIN/"
 ln -s "$BIN/deploy" "$CMD"
 install -m 644 "$FIX/compose.yaml" /opt/akkimpyo/deploy/compose.yaml
 install -m 644 "$REPO/deploy/github-known-hosts" "$REPO/deploy/env.allowlist" /opt/akkimpyo/deploy/
 install -d -m 700 /etc/akkimpyo
 install -m 644 "$REPO"/deploy/systemd/akkimpyo-deploy.service "$REPO"/deploy/systemd/akkimpyo-block-metadata.service \
-  /etc/systemd/system/
+  "$REPO"/deploy/systemd/akkimpyo-trim-logs.service "$REPO"/deploy/systemd/akkimpyo-trim-logs.timer /etc/systemd/system/
 # 서버에는 Docker의 단위가 있다. 단위 파일 검사가 의존을 찾도록 빈 자리를 둔다.
 printf '[Service]\nExecStart=/bin/true\n' >/etc/systemd/system/docker.service
 # 이번 시험에서만 쓰는 값. 끝나면 컨테이너와 함께 사라진다.
@@ -279,7 +288,21 @@ case $op in
 esac
 SH
 ln -s iptables /tmp/fake-bin/ip6tables
-chmod 755 "$BIN/notify-telegram" "$BIN/backup" /tmp/fake-bin/ssh /tmp/fake-bin/systemctl /tmp/fake-bin/iptables
+# 가짜 cosign(빌드 증명 확인, #477). 부를 때마다 인자를 한 줄 남긴다. 마지막 인자(이미지)가 /tmp/cosign-rejects에 있으면
+# 증명이 없는 이미지처럼 실패한다. 진짜 cosign으로 증명을 확인하는 것은 머지 뒤 서버에서 본다(server-setup.md 10절).
+cat >/tmp/fake-bin/cosign <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>/tmp/cosign-calls
+if grep -qxF -- "${!#}" /tmp/cosign-rejects 2>/dev/null; then
+  echo 'Error: no matching attestations: ' >&2
+  echo 'error during command execution: no matching attestations' >&2
+  exit 1
+fi
+echo '{"payloadType":"application/vnd.in-toto+json"}'
+echo 'The following checks were performed on each of these signatures:' >&2
+SH
+chmod 755 "$BIN/notify-telegram" "$BIN/backup" /tmp/fake-bin/ssh /tmp/fake-bin/systemctl /tmp/fake-bin/iptables \
+  /tmp/fake-bin/cosign
 export PATH=/tmp/fake-bin:$PATH
 : >/tmp/backup-calls
 : >/tmp/systemctl-calls
@@ -288,7 +311,8 @@ export PATH=/tmp/fake-bin:$PATH
 
 section 'systemd 단위 파일'
 assert '형식이 맞다' systemd-analyze verify /etc/systemd/system/akkimpyo-deploy.service \
-  /etc/systemd/system/akkimpyo-block-metadata.service
+  /etc/systemd/system/akkimpyo-block-metadata.service /etc/systemd/system/akkimpyo-trim-logs.service \
+  /etc/systemd/system/akkimpyo-trim-logs.timer
 assert '배포 서비스는 대기 중인 배포만 처리한다(--run)' \
   grep -qx 'ExecStart=/opt/akkimpyo/bin/deploy --run' /etc/systemd/system/akkimpyo-deploy.service
 assert '배포 서비스는 스스로 켜지지 않는다([Install]이 없다)' \
@@ -329,6 +353,69 @@ assert '--check가 통과한다' equal 0 "$rc"
 bm --check
 assert 'IPv6 규칙이 빠지면 --check가 실패한다' [ "$rc" -ne 0 ]
 unset CHAIN_WAIT_SECONDS
+
+# ---------------------------------------------------------------------------
+section '컨테이너 로그 정리(trim-container-logs, 진짜 Docker json-file)'
+LOG_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+LOG_PROJECT=$TEST_ID-logs
+log_path() { docker inspect --format '{{.LogPath}}' "$1"; }
+# trim 초: 지금을 그 초의 12일 뒤로 두어 그 초보다 앞선 줄을 지우게 한다.
+trim() {
+  : >"$ALERTS"
+  rc=0
+  LOG_TRIM_PROJECT=$LOG_PROJECT LOG_TRIM_NOW="@$(($1 + 12 * 86400))" "$BIN/trim-container-logs" >"$LOG" 2>&1 || rc=$?
+}
+no_nul() { [[ $(cat -- "$@" | tr -dc '\000' | wc -c) == 0 ]]; }
+# 파일의 줄 가운데 시각(초까지)이 CUT보다 앞선 줄이 없다.
+no_old_line() { cat -- "$@" | grep -aoE '"time":"[^"]{19}' | cut -c9- | awk -v c="$CUT" '$0 < c { exit 1 }'; }
+# docker logs --timestamps의 줄: 모두 CUT 이후이고, 번호가 빠짐없이 이어진다.
+after_cut() { awk -v c="$CUT" 'substr($1, 1, 19) < c { exit 1 }' "$1"; }
+consecutive() { awk 'NR > 1 && $3 != prev + 1 { exit 1 } { prev = $3 } END { exit NR == 0 }' "$1"; }
+logs_opts=(--label "com.docker.compose.project=$LOG_PROJECT" --log-driver json-file --log-opt max-size=8k --log-opt max-file=3)
+# 멈춘 컨테이너, 다른 프로젝트의 컨테이너, 계속 쓰는 컨테이너(1초에 20줄쯤, 8KB마다 나눈다).
+docker run --name "$TEST_ID-logs-stopped" "${logs_opts[@]}" --entrypoint sh "$LOG_IMAGE" -c 'echo s1; echo s2' >/dev/null
+docker run --name "$TEST_ID-logs-other" --label "com.docker.compose.project=$TEST_ID-other" --log-driver json-file \
+  --entrypoint sh "$LOG_IMAGE" -c 'echo o1' >/dev/null
+docker run --detach --name "$TEST_ID-logs-live" "${logs_opts[@]}" --entrypoint sh "$LOG_IMAGE" \
+  -c 'i=0; while :; do i=$((i + 1)); echo "line $i"; sleep 0.05; done' >/dev/null
+LIVE=$(log_path "$TEST_ID-logs-live")
+STOPPED=$(log_path "$TEST_ID-logs-stopped")
+OTHER=$(log_path "$TEST_ID-logs-other")
+assert '쓰는 컨테이너의 로그가 한 번 나뉘었다(그 뒤 파일은 O_APPEND 없이 열린다)' wait_for 30 test -e "$LIVE.1"
+sleep 2
+stopped_size=$(stat -c %s "$STOPPED")
+other_sum=$(sha256sum <"$OTHER")
+now=$(date +%s)
+CUT=$(date -u -d "@$now" +%Y-%m-%dT%H:%M:%S)
+# 기준 초에 찍힌 줄이 파일에 다 쓰이도록 1초 뒤에 돌린다.
+sleep 1
+trim "$now"
+assert '0으로 끝난다' equal 0 "$rc"
+assert '  기준 시각을 남긴다' logged "기준: $CUT(UTC)"
+assert '  Docker가 쓰고 있는 파일에서 지웠다' logged "^$(basename "$LIVE"): "
+assert '  멈춘 컨테이너의 파일에서 지웠다' logged "^$(basename "$STOPPED"): 1구간"
+assert '  알림이 없다' no_alert
+sleep 1
+docker kill "$TEST_ID-logs-live" >/dev/null
+assert '기준보다 앞선 줄이 파일에 없다' no_old_line "$LIVE"* "$STOPPED"
+assert 'NUL이 없다(Docker가 덮은 파일의 제자리에 이어 썼다)' no_nul "$LIVE"* "$STOPPED"
+rc=0
+docker logs --timestamps "$TEST_ID-logs-live" >/tmp/live-logs 2>/tmp/live-logs-err || rc=$?
+assert 'docker logs가 오류 없이 읽는다' equal '0 ' "$rc $(cat /tmp/live-logs-err)"
+assert '  남은 줄은 모두 기준 이후다' after_cut /tmp/live-logs
+assert '  번호가 빠짐없이 이어진다(지운 뒤 온 줄을 잃지 않았다)' consecutive /tmp/live-logs
+assert '멈춘 컨테이너: docker logs가 비었고 파일 크기는 그대로다' \
+  equal "0 $stopped_size" "$(docker logs "$TEST_ID-logs-stopped" 2>&1 | wc -l) $(stat -c %s "$STOPPED")"
+assert '다른 프로젝트의 로그는 그대로다' equal "$other_sum" "$(sha256sum <"$OTHER")"
+trim "$now"
+assert '다시 돌리면 지울 것이 없다' equal '0 ' "$rc $(grep '지웠다' "$LOG" || true)"
+docker run --detach --name "$TEST_ID-logs-local" --label "com.docker.compose.project=$LOG_PROJECT" --log-driver local \
+  --entrypoint sh "$LOG_IMAGE" -c 'echo l1' >/dev/null
+trim "$now"
+assert 'json-file이 아닌 컨테이너가 있으면 실패한다' [ "$rc" -ne 0 ]
+assert '  이유를 남긴다' logged 'json-file이 아니라 정리할 수 없다'
+assert '  텔레그램으로 알린다' alerted '\[아낌표 로그 정리\]'
+docker rm --force "$TEST_ID-logs-local" "$TEST_ID-logs-live" "$TEST_ID-logs-stopped" "$TEST_ID-logs-other" >/dev/null
 
 # ---------------------------------------------------------------------------
 section '준비: 시험 레지스트리(호스트 네트워크의 127.0.0.1), 시험 레포, 커밋마다 이미지'
@@ -435,10 +522,42 @@ assert '알림이 없다' no_alert
 assert '서비스를 시작하지 않았다' no_service
 assert '컨테이너가 없다' equal '' "$(cid server)"
 
+section 'cosign이 없으면 배포 명령은 레포를 읽기 전에 멈춘다. 상태 보기는 된다'
+mv /tmp/fake-bin/cosign /tmp/cosign.off
+rm -f /tmp/ssh-args
+request "$C1"
+assert '0이 아닌 코드' [ "$rc" -ne 0 ]
+assert '이유를 남긴다' logged '명령이 없다: cosign'
+assert '레포를 읽지 않았다' not test -e /tmp/ssh-args
+assert '알림이 없다' no_alert
+assert '서비스를 시작하지 않았다' no_service
+cmd
+assert '상태 보기는 0으로 끝난다' equal 0 "$rc"
+mv /tmp/cosign.off /tmp/fake-bin/cosign
+
+section '빌드 증명을 확인하지 못하면 교체하지 않고 알린다(#477)'
+printf '%s\n' "$W1" >/tmp/cosign-rejects
+: >/tmp/cosign-calls
+request "$C1"
+rm /tmp/cosign-rejects
+assert '0이 아닌 코드' [ "$rc" -ne 0 ]
+assert '알렸다' alerted '^\[아낌표 배포\] 교체하지 않았다: 웹 이미지의 빌드 증명을 확인하지 못했다'
+assert '  커밋' alerted "^커밋: ${C1:0:12} 첫 커밋 (#1)$"
+assert '  이미지' alerted "^이미지: $W1$"
+assert '  cosign이 낸 이유' alerted '^cosign: error during command execution: no matching attestations$'
+assert '서버 이미지를 먼저 확인했다' equal "$(provenance_call "$C1" "$S1")" "$(head -n 1 /tmp/cosign-calls)"
+assert 'yes를 묻기 전에 멈췄다' not logged '진행하려면 yes'
+assert '대기 중인 배포가 없다' not waiting
+assert '서비스를 시작하지 않았다' no_service
+assert '컨테이너가 없다' equal '' "$(cid server)"
+
 # ---------------------------------------------------------------------------
 section '첫 배포(커밋 앞 12자, 바로 가기 이름으로): 미리 알리고 서비스가 교체한다. DB가 없어 백업하지 않는다'
+: >/tmp/cosign-calls
 request "${C1:0:12}"
 assert '0으로 끝난다' equal 0 "$rc"
+assert '두 이미지의 빌드 증명을 확인했다(이 레포 main의 Image 워크플로, 그 커밋)' \
+  equal "$(provenance_call "$C1" "$S1")"$'\n'"$(provenance_call "$C1" "$W1")" "$(cat /tmp/cosign-calls)"
 assert '미리 알렸다' alerted '서버에서 배포 명령을 받았다'
 assert '  PR 번호' alerted '^PR: #1$'
 assert '  새 서버 digest' alerted "^서버: 없음(첫 배포) → ${S1#*@}$"
@@ -458,6 +577,9 @@ assert '웹이 digest 이름으로 돈다' equal "$W1" "$(image_of proxy)"
 assert 'SW_DISABLE 기본값 no' equal no "$(env_of proxy SW_DISABLE)"
 assert 'compose가 서버의 env 파일에서 WEB_ORIGIN을 읽었다' equal https://akkimpyo.test "$(env_of proxy SITE_ADDRESS)"
 assert '백업을 부르지 않았다' equal 0 "$(backups)"
+assert '가입 허용 목록이 비어 있으면 막지 않고 미리 알림과 완료 알림에 적는다' \
+  equal 2 "$(grep -c '^가입 허용 목록: 비어 있음' "$ALERTS")"
+assert '  확인 전 화면에도' logged '^가입 허용 목록: 비어 있음'
 assert '  첫 배포라고 남겼다' logged '첫 배포라 백업할 DB가 없다'
 assert '완료를 알렸다' alerted '^\[아낌표 배포\] 배포가 끝났다'
 assert '이력: 성공' equal 성공 "$(last_result)"
@@ -483,7 +605,11 @@ assert '알림이 없다' no_alert
 assert '서비스를 시작하지 않았다' no_service
 
 section '웹 digest로 v1 → v2: 백업 뒤 교체, 앞 판 assets를 남긴다. 레포의 compose는 쓰지 않는다'
+write_app_env "SIGNUP_ALLOWLIST=$SECRET_MARK@example.com"
 request "${W2#*@}" --rollback-safe yes
+write_app_env
+assert '가입 허용 목록에 값이 있으면 비어 있다고 적지 않는다' not alerted '가입 허용 목록'
+assert '  그 값은 알림에도 로그에도 없다' not grep -q -- "$SECRET_MARK" "$ALERTS" "$LOG"
 assert '0으로 끝난다' equal 0 "$rc"
 assert '미리 알림에 새 마이그레이션' alerted '^마이그레이션: 있음 — 새로 적용: V2__add_column.sql$'
 assert '  서버 digest도 같은 커밋으로 골랐다' alerted "^서버: ${S1#*@} → ${S2#*@}$"

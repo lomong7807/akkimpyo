@@ -9,10 +9,11 @@
 **배포는 owner가 서버에서 버전을 골라 `sudo akkimpyo-deploy <버전>`을 실행하는 것이다.** main 머지는 이미지를 빌드해 ghcr.io에 올리기까지만 한다(확인, `.github/workflows/image.yml`). 서버에 배포 타이머가 없고 GitHub가 서버에 신호를 보내지 않는다(확인, `deploy/systemd/`, `deploy/tests/deploy-suite` '단위 파일'). 되돌리기도 같은 명령에 앞 버전을 준다.
 
 ```
-머지(main) ──> Image 실행: 서버·웹 이미지 빌드, ghcr.io에 커밋 SHA 태그로 올림 ──> 끝(서버는 그대로)
+머지(main) ──> Image 실행: 서버·웹 이미지 빌드, ghcr.io에 커밋 SHA 태그로 올림, 두 digest에 빌드 증명 ──> 끝(서버는 그대로)
 
 owner가 서버에 SSH ──> sudo akkimpyo-deploy <SHA|digest>
    ├─ main 받기(읽기 전용 배포 키) → 커밋이 main에 있나, 두 이미지가 있나, 이미지 안의 커밋 표시가 같은가
+   ├─ 빌드 증명 확인(cosign): main의 Image 워크플로가 그 커밋에서 만든 이미지인가. 아니면 알리고 멈춤
    ├─ digest, 마이그레이션, ROLLBACK_SAFE를 보여 줌 → owner가 yes
    ├─ 텔레그램 미리 알림(보내지 못하면 멈춤)
    └─ akkimpyo-deploy.service 시작 ──> 10분 기다림(--cancel로 취소 가능)
@@ -36,6 +37,8 @@ owner가 서버에 SSH ──> sudo akkimpyo-deploy <SHA|digest>
    ```
    gh run list --workflow image.yml --branch main --status success --limit 20 --json headSha,displayTitle,url
    ```
+
+   배포할 커밋의 `main-commit-from-pr` 검사가 통과했는지 Actions에서 먼저 본다(Security 워크플로의 그 커밋 push 실행, `gh run list --workflow security.yml --commit <커밋 SHA> --event push`). 빌드 증명은 main의 Image 워크플로가 만든 이미지인지만 보여 주고, 그 커밋이 PR을 거쳐 main에 들어왔는지는 이 검사가 본다(security, #477 댓글).
 
 2. 그 실행의 요약(Summary)에서 서버·웹 digest를 적어 둔다. 서버의 명령이 보여 주는 digest와 견준다.
 3. 마이그레이션이 들었는지 본다. 운영 커밋은 `sudo akkimpyo-deploy`나 완료 알림에서 본다. 명령도 같은 것을 보여 준다.
@@ -99,7 +102,7 @@ sudo akkimpyo-deploy --cancel
 sudo akkimpyo-deploy            # 대기 중인 배포: 없음
 ```
 
-그 명령은 서버에 root로 들어온 사람만 실행할 수 있다. 내가 실행하지 않았다면 서버 접속 자격이 샌 것이다. [secrets.md](secrets.md)의 SSH 키 교체를 한다.
+그 명령은 서버에 root로 들어온 사람만 실행할 수 있다. 내가 실행하지 않았다면 서버 접속 자격이 샌 것이다. [secrets.md](secrets.md) 3절 '서버 접속 키'로 키를 바꾼다.
 
 ## 6. 마이그레이션 규칙 (확인, `docs/db/migration-standards.md`)
 
@@ -127,5 +130,5 @@ sudo akkimpyo-deploy            # 대기 중인 배포: 없음
 
 ## 9. 아직 없는 것
 
-- 토큰이 든 주소(`/invite`, `/view`)를 access log에서 가리는 설정. `deploy/Caddyfile`에 자리 주석만 있다. 2단계·3단계 기능을 배포하기 **전에** 더한다(아직 없음, #52).
+- 토큰이 든 주소(`/invite`, `/view`)를 access log에서 가리는 설정. `deploy/Caddyfile`에 자리 주석만 있다. 2단계·3단계 기능을 배포하기 **전에** 그 기능의 작업에서 더한다(아직 없음, ADR 005 결정 6. 그 기능의 이슈는 아직 없다). 지금 main에는 경로에 토큰이 든 주소가 없다. 비밀번호 재설정 링크는 토큰을 `#` 뒤에 둬 서버와 접근 로그로 가지 않는다(확인, `PasswordResetService`의 `LINK_PATH`).
 - ghcr.io의 옛 이미지 정리. 안만 있다(`deploy/deploy.md` 'ghcr.io의 옛 이미지').

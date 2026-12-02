@@ -13,7 +13,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.IntStream;
 
 /**
  * 내보내기 파일의 한 행(F-701 열 구성, #57). 파일 형식은 모른다. 지출·수입은 라인마다 한 행이고, 이체는 한 행에 보내는 계좌
@@ -40,13 +39,8 @@ record ExportRow(LocalDate date, LocalTime time, String type, long amount, Strin
     private static final Map<RefundKind, String> REFUND_KINDS = Map.of(
             RefundKind.REFUND, "환불", RefundKind.REIMBURSEMENT, "돌려받음");
 
-    static List<ExportRow> of(List<ExportedTransaction> transactions, Names names) {
-        return IntStream.range(0, transactions.size()).boxed()
-                .flatMap(index -> of(transactions.get(index), index + 1, names).stream())
-                .toList();
-    }
-
-    private static List<ExportRow> of(ExportedTransaction tx, int number, Names names) {
+    /** 거래 하나의 행. 지출·수입은 라인마다, 이체는 한 행이다. */
+    static List<ExportRow> of(ExportedTransaction tx, int number, Names names) {
         if (tx.type() == TransactionType.TRANSFER) {
             // 받는 계좌는 잔액이 늘어 양수, 보내는 계좌는 음수다(P-203).
             Line to = tx.lines().stream().filter(line -> line.amount() > 0).findFirst().orElseThrow();

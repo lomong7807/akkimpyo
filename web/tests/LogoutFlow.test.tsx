@@ -9,6 +9,7 @@ import { startMockServer } from './support/mockServer'
 import { addScreens, openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { recordDom } from './support/recordDom'
+import { otherTabMarks } from './support/sessionTab'
 import { passTime } from './support/testClock'
 import { installMatchMedia } from './support/viewport'
 import { createFakeLocks, createStuckLocks, installLocks, removeLocks, SESSION_LOCK } from './support/webLocks'
@@ -503,8 +504,7 @@ describe('로그인하는 동안 다른 탭에서 로그아웃하면', () => {
     await loginHeading()
     await logIn(opened.user, 'user-1')
     await login.arrived
-    vi.resetModules()
-    const other = await import('../src/api/sessionMarks')
+    const other = await otherTabMarks()
     other.recordLogout()
     const dom = recordDom()
     login.answer(backend.issue('user-1'))

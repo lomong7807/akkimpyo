@@ -23,6 +23,7 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
+import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.stats.BalanceQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
@@ -32,6 +33,8 @@ import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.TableRows;
 import app.accountbook.transaction.CategorySuggestionQuery;
+import app.accountbook.transaction.ExportSink;
+import app.accountbook.transaction.ExportedTransaction;
 import app.accountbook.transaction.IdConflictException;
 import app.accountbook.transaction.StaleVersionException;
 import app.accountbook.transaction.TransactionCommand;
@@ -56,6 +59,8 @@ import app.accountbook.user.UserService;
 import app.accountbook.user.WithdrawalLedger;
 import app.accountbook.user.WithdrawalPreview;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
@@ -221,17 +226,23 @@ class CrossLedgerAccessTest {
         return Stream.concat(
                 rows().map(row -> dynamicTest(row.label(), () -> verify(row))),
                 Stream.of(
-                        dynamicTest("구성원 확인: 예외 없이 답하는 isMember", this::verifyIsMember),
+                        dynamicTest("구성원 확인: 예외 없이 답하는 isMember와 role", this::verifyIsMember),
                         dynamicTest("내 정보: 대상 없이 호출자의 것만 답한다", this::verifyOwnInfo),
                         dynamicTest("표시 이름 바꾸기: 대상 없이 호출자의 것만 바꾼다", this::verifyOwnDisplayName),
                         dynamicTest("표가 호출자를 받는 공개 메서드를 모두 다룬다", this::verifyTableCoversInventory)));
     }
 
-    /** {@code isMember}는 거부를 예외가 아니라 false로 답해 표의 줄 모양에 맞지 않는다. 같은 것을 값으로 본다. */
+    /**
+     * {@code isMember}와 {@code role}(#11)은 거부를 예외가 아니라 false와 빈 값으로 답해 표의 줄 모양에 맞지 않는다.
+     * 같은 것을 값으로 본다.
+     */
     void verifyIsMember() {
         assertThat(asA(() -> ledgerAccess.isMember(a, ledgerB))).as("A가 B의 장부").isFalse();
         assertThat(ledgerAccess.isMember(a, missing)).as("A가 없는 장부").isFalse();
         assertThat(ledgerAccess.isMember(b, ledgerB)).as("대조: B가 자기 장부").isTrue();
+        assertThat(asA(() -> ledgerAccess.role(a, ledgerB))).as("A가 B의 장부의 역할").isEmpty();
+        assertThat(ledgerAccess.role(a, missing)).as("A가 없는 장부의 역할").isEmpty();
+        assertThat(ledgerAccess.role(b, ledgerB)).as("대조: B가 자기 장부의 역할").contains(LedgerRole.OWNER);
         assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
     }
 
@@ -390,9 +401,9 @@ class CrossLedgerAccessTest {
                 denied("조회: 날짜별 합계(달력)", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> transactionListQuery.dailyTotals(actor, ledger, NOVEMBER)),
                 denied("조회: 내보내기", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> transactionExportQuery.transactions(actor, ledger, DAY, DAY)),
+                        (actor, ledger) -> export(actor, ledger, DAY)),
                 denied("조회: 내보내기(장부 전체)", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> transactionExportQuery.allTransactions(actor, ledger)),
+                        (actor, ledger) -> export(actor, ledger, null)),
                 denied("조회: 계좌 잔액", NotLedgerMemberException.class, bBank,
                         (actor, account) -> balanceQuery.balance(actor, account)),
                 denied("조회: 장부의 모든 잔액", NotLedgerMemberException.class, ledgerB,
@@ -745,6 +756,28 @@ class CrossLedgerAccessTest {
     Row denied(String label, Class<? extends Throwable> expected, UUID target,
                Class<? extends Throwable> controlExpected, Call call) {
         return new Row(label, expected, target, call, b, target, controlExpected);
+    }
+
+    /** 내보내기 조회를 끝까지 돌리고 받은 거래는 버린다(#354). {@code on}이 없으면 장부 전체다. */
+    void export(UUID actorId, UUID ledgerId, LocalDate on) {
+        ExportSink discard = new ExportSink() {
+            @Override
+            public void begin(LocalDate first, LocalDate last) {
+            }
+
+            @Override
+            public void write(ExportedTransaction transaction) {
+            }
+        };
+        try {
+            if (on == null) {
+                transactionExportQuery.exportAll(actorId, ledgerId, discard);
+            } else {
+                transactionExportQuery.export(actorId, ledgerId, on, on, discard);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** A가 자기 장부의 요청에 B의 것을 넣는다. 대조는 A가 자기 것(own)을 넣는 것이다. */

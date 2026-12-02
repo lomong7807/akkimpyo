@@ -217,13 +217,39 @@ describe('상단 바', () => {
     expect(menuNames()).toEqual(['홈', '내역', '더보기'])
   })
 
-  it('하위 화면 이름은 한 줄이고 넘치면 말줄임표로 줄인다', () => {
+  // 글자를 키우거나 폭이 좁아 이름이 길면 두 줄까지 보이고, 넘으면 말줄임표다(designer #286)
+  it('하위 화면 이름은 두 줄까지 줄을 바꾸고 넘치면 말줄임표로 줄인다', () => {
     open('/accounts')
     const title = styleOf(screen.getByRole('heading', { level: 1, name: '계좌' }))
-    expect(title.whiteSpace).toBe('nowrap')
+    expect(title.whiteSpace).not.toBe('nowrap')
     expect(title.textOverflow).toBe('ellipsis')
     expect(title.overflow).toBe('hidden')
+    // jsdom이 계산하지 않는 줄 수 자르기는 CSS 글자로 본다
+    const clamp = readCssRule('src/components/Screen.module.css', '.titleBar > .title')
+    expect(clamp).toContain('display: -webkit-box;')
+    expect(clamp).toContain('-webkit-box-orient: vertical;')
+    expect(clamp).toContain('-webkit-line-clamp: 2;')
   })
+
+  it.each([
+    [390, 'calc(var(--size-topbar) - 1px)'],
+    [1280, 'var(--size-topbar)'],
+  ])('%dpx: 이름이 두 줄이면 바가 높아지고 "뒤로"는 첫 줄 가운데에 남는다. 첫 줄은 지금의 바 높이(선 제외)다', (width, row) => {
+    open('/accounts', { width })
+    const bar = screen.getByRole('banner')
+    expect(styleOf(bar).alignItems).toBe('flex-start')
+    expect(styleOf(bar).minHeight).toContain('var(--size-topbar)')
+    expect(styleOf(bar).getPropertyValue('--title-row')).toBe(row)
+    const back = styleOf(within(bar).getByRole('button', { name: '뒤로' }).parentElement!)
+    expect(back.display).toBe('flex')
+    expect(back.alignItems).toBe('center')
+    expect(back.minHeight).toBe('var(--title-row)')
+    // 이름도 첫 줄 가운데다. 한 줄이면 바 가운데라 예전과 같은 자리다
+    expect(readCssRule('src/components/Screen.module.css', '.titleBar > .title')).toContain(
+      'margin-block: calc((var(--title-row) - 1lh) / 2);',
+    )
+  })
+
 
   it('넓은 화면의 하위 화면은 바탕과 선이 없는 줄로 내용 맨 위에 "뒤로"와 화면 이름을 둔다', () => {
     open('/accounts', { width: 1280, ledgerName: '내 가계부' })

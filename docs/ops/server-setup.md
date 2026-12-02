@@ -1,6 +1,6 @@
 # 첫 배포용 서버 설치 절차
 
-- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 머지되기 전의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR은 그 뒤 머지됐고, 가입 허용 목록은 [PR #411](https://github.com/lomong7807/akkimpyo/pull/411)로 더해졌다(2026-11-30 확인, main `4ff4524`). 5.4를 그에 맞췄다. 나머지 절을 머지된 파일과 줄 단위로 다시 대조하지는 않았다(미확인).
+- 상태: 안(2026-11-27, devops). [PR #306](https://github.com/lomong7807/akkimpyo/pull/306)(운영 compose와 프록시)과 [PR #311](https://github.com/lomong7807/akkimpyo/pull/311)(배포 스크립트와 타이머)이 머지되기 전의 내용을 기준으로 썼다. 기준 커밋은 #306 `72bc85a`, #311 `6f4a893`이다. 두 PR은 그 뒤 머지됐고, 가입 허용 목록은 [PR #411](https://github.com/lomong7807/akkimpyo/pull/411)로 더해졌다(2026-11-30 확인, main `4ff4524`). 5.4를 그에 맞췄다. 2026-12-02(#52 마무리)에 main `f277267`과 3.3(메타데이터 차단과 재부팅 뒤 확인), 4.2(배포 키), 6.3(배포 타이머 없음), 10절(owner 결정)을 다시 대조했다. 나머지 절을 머지된 파일과 줄 단위로 다시 대조하지는 않았다(미확인).
 - 하는 사람: owner. 서버 접속, 설치, 첫 배포는 owner가 따로 OK한 뒤에 한다(#54 공통 규칙).
 - 다루는 것: owner가 첫 배포 전에 처음 한 번 하는 일, 첫 배포, 배포 뒤 확인. 평소의 배포 운영은 [`deploy/deploy.md`](../../deploy/deploy.md)(#311), 백업은 [`deploy/backup.md`](../../deploy/backup.md), 주소는 [`domain.md`](domain.md)다.
 - 표기
@@ -115,10 +115,21 @@ git --version; ssh -V; flock --version; timeout --version | head -n 1
 openssl version; curl --version | head -n 1
 iptables --version; ip6tables --version                 # 메타데이터 차단(3절)
 TZ=Asia/Seoul date +%z                                  # +0900 (tzdata가 있다)
+cosign version 2>&1 | grep GitVersion                   # v3.1.6 (빌드 증명 확인, 아래)
 ```
 
 - 배포 스크립트에는 docker(compose 플러그인), git, openssh-client, util-linux(flock), coreutils(timeout), tzdata가 필요하다(`deploy/deploy.md`). 백업에는 docker, openssl, tzdata, util-linux, curl이 필요하다(`deploy/backup.md`). 메타데이터 차단(`deploy/bin/block-metadata`)에는 iptables가 필요하고, 컨테이너에 IPv6가 있으면 ip6tables도 쓴다. 없는 것은 `apt-get install <패키지>`로 넣는다. docker 패키지는 1.2의 이유로 올리지 않는다.
 - `Firewall Backend`가 `iptables`가 아니면(nftables) `DOCKER-USER` 체인이 없다(`deploy/backup.md`). 3절을 하지 않고 devops와 security에게 알린다.
+- 배포 명령에는 cosign도 필요하다(#477). 이미지에 붙은 빌드 증명이 main의 Image 워크플로가 그 커밋에서 만든 것인지 확인한다. 없으면 배포 명령이 `명령이 없다: cosign`으로 멈춘다. apt 패키지가 아니므로 릴리스 파일을 받아 체크섬을 맞춘 뒤 넣는다(판과 SHA-256은 이 문서에 고정한 값, 2026-12-02 릴리스의 `cosign_checksums.txt`와 대조).
+
+  ```
+  curl -fsSLo /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-arm64
+  echo 'bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334  /tmp/cosign' | sha256sum -c -   # /tmp/cosign: OK
+  install -m 755 /tmp/cosign /usr/local/bin/cosign && rm /tmp/cosign
+  ```
+
+  - `OK`가 아니면 넣지 않고 devops에게 알린다. 판을 올릴 때도 같은 방법으로 받고, 이 문서의 판과 SHA-256을 함께 바꾸는 PR을 먼저 낸다.
+  - 서버에 GitHub 토큰을 두지 않는다. 증명은 ghcr.io에 이미지와 함께 있고 서명은 공개 Sigstore로 확인한다. 배포 명령이 ghcr.io와 `tuf-repo-cdn.sigstore.dev`(Sigstore 신뢰 루트)에 닿아야 한다.
 
 ### 1.8 journal 보존 기간
 
@@ -135,7 +146,7 @@ grep -h -E '^(Storage|SystemMaxUse|MaxRetentionSec)=' /etc/systemd/journald.conf
 - journald 설정은 바꾸지 않는다. 다른 서비스의 로그 보관도 같이 바뀐다. 바꿀지는 owner가 정한다.
 - **접근 로그 14일(owner 결정 2026-12-01)과 어긋나지 않는다.** journald를 35일 이상 남겨도 사용자 IP가 그만큼 남지 않는 근거는 이렇다.
   - IP가 남는 프록시 접근 로그는 journald가 아니라 프록시 볼륨의 파일(`/data/access-log/access.log`)이다. `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`로 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(확인: 설정과 `deploy/tests/proxy-suite`). 한계: 나누기와 지우기는 로그를 쓸 때 일어난다. 요청이 하나도 없으면 미뤄진다.
-  - 아낌표의 세 컨테이너(프록시, 서버, DB) 로그는 Docker json-file로 간다(`deploy/compose.yaml`의 `x-logging`, 10MB × 5개, 확인). journald로 가지 않는다. 크기 기준이라 날짜로 지워지지 않지만, 배포 때 컨테이너를 다시 만들면 함께 지워진다(추정).
+  - 아낌표의 세 컨테이너(프록시, 서버, DB) 로그는 Docker json-file로 간다(`deploy/compose.yaml`의 `x-logging`, 10MB × 5개, 확인). journald로 가지 않는다. json-file은 크기로만 나누므로 `akkimpyo-trim-logs.timer`(6.1)가 매일 12일 지난 줄을 지운다. 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(#600, 확인: `deploy/tests/deploy-suite`). 서버 로그에는 사용자 id와 로그인·재설정 시각이 있다.
   - 프록시 자체 로그는 IP, 포트, 헤더, 쿼리를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인). Go 표준 라이브러리가 내는 TLS 오류 줄에는 IP가 들어갈 수 있다(추정). 이 줄도 위 json-file에만 남는다.
   - 서버 앱 코드는 요청 IP를 로그에 쓰지 않는다(확인: `server/` 코드 검색). 배포·백업 단위가 journald에 쓰는 것은 버전, digest, 백업 이름이다(확인: `deploy/bin/`).
   - journald에 남는 IP는 owner 자신의 SSH 접속(sshd) 정도다(추정). 서비스 사용자의 IP가 아니다. 첫 배포 뒤 아래로 본다.
@@ -253,6 +264,7 @@ journalctl -u akkimpyo-block-metadata -o cat
 - 한계(추정): 재부팅 때 Docker가 컨테이너를 다시 띄운 뒤에 이 단위가 돈다. 그 사이 몇 초는 막히지 않는다. Docker를 다시 시작할 때 `DOCKER-USER`를 비우는지는 미확인이다. 어느 쪽이든 `PartOf=docker.service`라 단위가 다시 돌아 규칙을 확인한다.
 - `netfilter-persistent save`로 저장하는 방법은 쓰지 않는다. Docker가 만든 규칙까지 같이 저장된다(추정).
 - 일부러 재부팅하지 않는다. 다음 재부팅 뒤 `/opt/akkimpyo/bin/block-metadata --check`로 규칙이 있는지 본다.
+- 규칙이 빠지면(방화벽을 다시 읽음, 단위 실패 등) 백업 점검(`akkimpyo-backup-check.timer`, 매시간)이 `block-metadata --check`로 보고 텔레그램으로 알린다(#477, 같은 문제는 6시간마다). 점검은 규칙을 넣지 않는다. 이 점검은 8절에서 백업 타이머를 켠 뒤부터 돈다.
 
 ### 3.4 막지 못하는 것과 owner가 볼 것
 
@@ -317,6 +329,16 @@ docker run --rm --network host --entrypoint python3 "$image" -c "$probe"   # 호
 - 브라우저나 텔레그램에서 받는 값은 `read -rs`로 붙여 넣는다. 화면에 나오지 않고 셸 기록에는 명령만 남는다. 값을 `echo 값`이나 `--password 값`처럼 명령줄에 쓰지 않는다.
 - 값을 채팅(봇 포함), 이슈, PR, 메모 앱, 텔레그램의 다른 대화에 붙이지 않는다. 맥에서 클립보드 기록 앱을 쓰면 그 기록에서 지운다.
 - 서버 접속 키는 GitHub에 두지 않는다(#54).
+- **서버 접속 키를 봇이 쓰지 못하게 한다(#477).** 봇은 owner의 맥에서 owner 사용자로 돈다. 접속 키를 암호구 없이 쓸 수 있고 서버의 sudo가 암호 없이 되면, 봇이 `ssh -t … sudo akkimpyo-deploy <버전>`에 `yes`를 넣어 배포를 일으킬 수 있다. 그때 막는 것은 미리 알림 뒤 10분 안의 `--cancel`뿐이다. 아래 셋 중 하나 이상을 owner가 고른다. 고른 것은 레포에 적지 않아도 된다.
+
+  | 방법 | 할 일(owner) | 확인 |
+  |---|---|---|
+  | 키 암호구 + 쓸 때마다 확인 | 키에 암호구를 둔다(`ssh-keygen -p -f <키 파일>`). agent에는 `ssh-add -c <키 파일>`로만 넣는다. `~/.ssh/config`에 `UseKeychain yes`나 `AddKeysToAgent yes`가 있으면 확인 없이 쓰이므로 지우거나 `AddKeysToAgent confirm`으로 바꾼다 | 새 터미널에서 서버에 접속할 때 확인 창이나 암호구를 묻는다. macOS에는 확인 창 프로그램(ssh-askpass)이 기본으로 없어 `-c`로 넣은 키가 거부될 수 있다(미확인). 그러면 다른 방법을 고른다 |
+  | 하드웨어 키 | 누를 때만 서명하는 보안 키로 키를 만든다(`ssh-keygen -t ed25519-sk`). 공개키를 서버 `~/.ssh/authorized_keys`에 넣고 옛 키 줄을 지운다 | 접속할 때 키를 눌러야 한다. macOS 기본 ssh가 `-sk` 키를 지원하는지는 미확인이다 |
+  | 서버 sudo에 암호 | 서버 사용자에 암호를 둔다(`sudo passwd <사용자>`). `/etc/sudoers.d/`에서 그 사용자의 `NOPASSWD` 줄을 `visudo -f <파일>`로 지운다(Oracle 이미지는 클라우드 초기화가 넣은 파일에 있다, 추정) | 다른 접속을 하나 열어 둔 채 새 접속에서 `sudo -k; sudo true`가 암호를 묻는지 본다. 막히면 열어 둔 접속에서 되돌린다 |
+
+  - sudo 암호는 터미널마다 따로 묻는다(Ubuntu 기본, 추정). owner가 한 번 입력해도 봇이 새로 연 접속에서는 다시 묻는다.
+  - 서버 접속 키를 바꾸는 절차는 [secrets.md](secrets.md) 3절 '서버 접속 키'다. 봇은 서버에 접속하지 않으므로 이 설정은 owner만 할 수 있다.
 
 먼저 폴더를 만든다.
 
@@ -335,8 +357,8 @@ cat /etc/akkimpyo/deploy-key.pub
 ```
 
 - 나온 공개키를 GitHub 레포의 Settings > Deploy keys에 넣는다. **"Allow write access"는 켜지 않는다.** 화면은 미확인이다. 제목에 IP를 넣지 않는다(예: `akkimpyo-deploy 춘천 VM`).
-- 타이머가 사람 없이 쓰므로 암호(passphrase)를 두지 않는다. 개인키는 서버 밖으로 옮기지 않는다.
-- 이 키로 받아지는지는 6.3의 첫 실행에서 본다.
+- 배포 명령이 ssh를 `BatchMode=yes`로 불러 암호를 묻지 않으므로(확인, `deploy/bin/deploy`의 `git_repo`) 암호(passphrase)를 두지 않는다. 개인키는 서버 밖으로 옮기지 않는다.
+- 이 키로 받아지는지는 첫 배포 명령(7.1)이 main을 받을 때 처음 본다(6.3).
 
 ### 4.3 이미지 받기 토큰
 
@@ -485,6 +507,24 @@ install -m 755 deploy/db-init.sh /opt/akkimpyo/deploy/
 - 약관·처리방침의 버전이 바뀌면 `app.env`의 두 `ACCOUNTBOOK_CONSENT_*_VERSION` 값을 바꾸고, 서버의 `/opt/akkimpyo/deploy/compose.yaml`도 레포의 새 판으로 다시 설치한다(위 첫 `install` 줄). 그다음 배포한다.
 - compose는 `Caddyfile`과 `db-init.sh`를 자기와 같은 폴더(`./`)에서 붙인다. 셋을 같은 폴더에 둔다.
 
+컨테이너 실행 로그 정리(#600). 세 컨테이너의 로그(json-file)에서 12일 지난 줄을 매일 04:10에 지운다. 처리방침의 보관 14일에 맞춘다.
+
+```
+install -d -m 755 /opt/akkimpyo/bin
+install -m 755 deploy/bin/trim-container-logs /opt/akkimpyo/bin/
+install -m 644 deploy/systemd/akkimpyo-trim-logs.service deploy/systemd/akkimpyo-trim-logs.timer /etc/systemd/system/
+systemctl daemon-reload
+docker info --format '{{.DockerRootDir}}'                # /var/lib/docker
+systemctl enable --now akkimpyo-trim-logs.timer
+systemctl start akkimpyo-trim-logs.service
+journalctl -u akkimpyo-trim-logs -o cat -n 3             # '기준: …(UTC)보다 앞선 줄을 지운다'. 첫 배포 전에는 지울 것이 없다
+```
+
+- Docker 데이터 폴더가 `/var/lib/docker`가 아니면 서비스 파일의 `ReadWritePaths=`를 `<그 폴더>/containers`로 바꿔 설치한다. 다르면 정리가 `Read-only file system`으로 실패한다.
+- journald 설정과 Docker 데몬 설정(`daemon.json`)은 바꾸지 않는다(1.2, 1.8). akkimpyo 프로젝트의 컨테이너만 본다.
+- 파일 크기를 줄이지 않고 지난 줄을 공백으로 덮는다. Docker가 연 채로 쓰는 파일을 줄이면 로그가 깨지기 때문이다(이유는 스크립트 머리말). 디스크 사용량은 그대로다(컨테이너마다 최대 50MB).
+- 실패하면 `notify-telegram`(6.2)으로 `[아낌표 로그 정리]` 알림이 온다(`docs/ops/monitoring.md` 3절).
+
 ### 6.2 백업(`deploy/backup.md`)
 
 `deploy/backup.md`를 따른다. 여기에는 그 문서와 다르게 하는 것만 적는다.
@@ -522,7 +562,7 @@ sudo akkimpyo-deploy                               # 인자 없이: 지금 도�
 
 - 배포 서비스(`akkimpyo-deploy.service`)에는 `[Install]`이 없어 켜 두지 않는다. 배포 명령이 owner의 `yes`를 받은 뒤에만 시작한다.
 - 배포 키와 GitHub 호스트 키는 첫 배포 명령이 main을 받을 때 처음 쓴다(7.1). 실패하면 `main 를 받아 오지 못했다. 배포 키(…)와 GitHub 호스트 키, 네트워크를 본다`가 나온다. ssh가 `Permission denied`면 4.2의 공개키가 GitHub에 없거나 다른 레포에 들어간 것이다(추정).
-- 그 밖에 날 만한 실패 문구: `… 이 root 소유, 권한 700이 아니다`, `명령이 없다: …`, `시간대 자료(tzdata)가 없다`.
+- 그 밖에 날 만한 실패 문구: `… 이 root 소유, 권한 700이 아니다`, `명령이 없다: …`(버전을 주면 `명령이 없다: cosign`도, 1.7), `시간대 자료(tzdata)가 없다`.
 - 서비스의 격리 설정(`ProtectSystem=strict`, `ProtectHome=yes`) 아래의 docker는 첫 배포(7.2)에서 처음 쓴다.
 - 배포 스크립트는 같은 폴더의 `notify-telegram`과 `/opt/akkimpyo/bin/backup`을 부른다. 그래서 6.2를 먼저 한다.
 
@@ -543,7 +583,8 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 | `/etc/akkimpyo/docker`(비공개 패키지일 때) | root 700. 안의 `config.json`은 600(추정) |
 | `/opt/akkimpyo/deploy/compose.yaml`, `Caddyfile`, `env.allowlist`, `github-known-hosts` | root 644 |
 | `/opt/akkimpyo/deploy/db-init.sh` | root 755 |
-| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `notify-telegram` | root 755 |
+| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `block-metadata`, `notify-telegram`, `trim-container-logs` | root 755 |
+| `/usr/local/bin/cosign` | root 755 |
 | `/opt/akkimpyo/bin/backup-lib.sh` | root 644 |
 
 - compose 검사는 필수 변수(`${이름:?}`)가 모두 있는지만 본다. `--quiet`라 값을 내지 않는다(추정). 이미지 자리의 `x`는 검사용이고 아무것도 띄우지 않는다.
@@ -553,13 +594,14 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 ### 7.1 첫 배포 명령
 
 - 배포할 버전은 main에 머지돼 Image 워크플로가 성공한 커밋이다. 고르는 법은 [deploy.md](deploy.md) 2절이다. devops가 후보(커밋, PR, digest, 마이그레이션)를 정리할 수 있지만 고르고 실행하는 것은 owner다.
+- **첫 배포 커밋은 #477을 고친 PR의 머지 커밋이나 그 뒤의 main 커밋이다.** 그 앞의 이미지(예: `2bd3d68`)에는 빌드 증명이 없어 배포 명령이 받지 않는다(예외 플래그는 없다). 그 커밋의 Image 실행에서 `Attest server`·`Attest web`이 성공했는지도 본다. 문서만 바꾼 커밋은 이미지를 만들지 않으므로, 머지 뒤 이미지를 만든 첫 main 커밋을 고른다.
 - 실행하기 전에 1~6절이 끝났는지 본다. 특히 2.3(이름이 서버를 가리킨다), 3.3(메타데이터 차단), 6.2(알림 시험이 왔다), 6.3(상태가 나온다), 5.4(가입 허용 목록)다.
 
   ```
   sudo akkimpyo-deploy <main 커밋 SHA>
   ```
 
-- 명령은 그 커밋이 main에 있는지, 두 이미지의 커밋 표시가 그 커밋인지 본 뒤 커밋, PR 번호, 서버·웹 digest(`없음(첫 배포) → sha256:…`), `SW_DISABLE`, 마이그레이션(`첫 배포라 모두 적용된다: …`), `ROLLBACK_SAFE`를 보인다. digest를 Image 실행 요약과 대조한 뒤 `yes`를 입력한다.
+- 명령은 그 커밋이 main에 있는지, 두 이미지의 커밋 표시가 그 커밋인지, 두 이미지의 빌드 증명이 main의 Image 워크플로와 그 커밋의 것인지 본 뒤 커밋, PR 번호, 서버·웹 digest(`없음(첫 배포) → sha256:…`), `SW_DISABLE`, 마이그레이션(`첫 배포라 모두 적용된다: …`), `ROLLBACK_SAFE`를 보인다. digest를 Image 실행 요약과 대조한 뒤 `yes`를 입력한다.
 - 첫 배포에는 되돌아갈 이전 이미지가 없다. 상태 확인이 실패하면 `ROLLBACK_SAFE`와 상관없이 멈춘다.
 
 ### 7.2 `yes` 뒤에 일어나는 일
@@ -700,7 +742,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
   systemctl start akkimpyo-backup.service
   journalctl -u akkimpyo-backup -o cat              # '올렸다: daily/akkimpyo-…KST.tar.age' 줄이 있다
   systemctl enable --now akkimpyo-backup.timer akkimpyo-backup-check.timer
-  systemctl list-timers 'akkimpyo*'                 # backup, backup-check 두 타이머(배포 타이머는 없다)
+  systemctl list-timers 'akkimpyo*'                 # backup, backup-check, trim-logs 세 타이머(배포 타이머는 없다)
   ```
 
   그다음 `deploy/backup.md` '권한 확인'의 여섯 명령을 한다. 첫째만 성공하고 나머지는 거부돼야 한다. 이 권한 확인은 DB가 필요 없으므로, 정책을 넣은 뒤라면 첫 배포 전에 해도 된다. 파일 권한은 6.4의 표로 다시 본다.
@@ -716,6 +758,16 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
      처리 시간에는 해시 시간이 들어 있으므로, 처리 시간이 0.5초 이하면 해시도 0.5초 이하다. 접근 로그 줄에는 IP가 있으니 처리 시간만 꺼내 본다.
   3. 0.5초를 넘으면 security와 perf에게 값을 알린다. 값을 바꾸는 판단은 두 봇이 한다. 네트워크 시간이 섞여 판단이 안 되면, 서버 안에서 해시만 따로 재는 방법은 owner OK를 받아 그때 정한다(#54 댓글).
 - [ ] **접근 로그가 나뉘고 지워진다**(서버, 첫 배포 15일쯤 뒤). `docker exec akkimpyo-proxy-1 ls -l /data/access-log/`에 나뉜 파일이 날마다 생기고, 이름의 시각이 13일보다 오래된 파일이 없다(추정: Caddy가 나눈 시각을 이름에 붙인다). 오래된 것이 남아 있으면 devops에게 알린다(owner 결정 14일).
+- [ ] **컨테이너 로그가 날짜로 지워진다**(서버, 첫 배포 14일쯤 뒤, #600). 가장 오래된 줄의 시각(UTC)만 꺼내 본다. 줄 내용에는 사용자 id가 있다.
+
+  ```
+  for c in akkimpyo-proxy-1 akkimpyo-server-1 akkimpyo-db-1; do
+    printf '%s ' "$c"; docker logs --timestamps "$c" 2>&1 | head -n 1 | cut -d ' ' -f 1
+  done                                                  # 셋 다 13일보다 오래되지 않았다
+  journalctl -u akkimpyo-trim-logs -o cat --since -3d   # 날마다 '기준:' 줄이 있고 '오류:'가 없다
+  ```
+
+  오래된 것이 남아 있거나 '오류:'가 있으면 devops에게 알린다.
 - [ ] **알림이 온다.** 미리 알림과 완료 알림(7.2), 6.2의 알림 시험이 왔다. 백업은 실패할 때만 알린다(`deploy/backup.md` '알림').
 - [ ] **배포 서비스가 격리 아래에서 돌았다.** `journalctl -u akkimpyo-deploy -o cat`에 첫 배포가 오류 없이 "배포가 끝났다"까지 있다. 격리 설정 아래의 docker는 여기서 처음 확인된다(#311의 남은 위험).
 - [ ] **첫 복원 훈련.** owner가 실제 지출을 넣기 전에 운영 백업으로 한 번 통과한다(#54 댓글). `deploy/backup.md`의 '복원 훈련'과 '서버 설치 전 조건' 2(훈련 전용 읽기 사용자)를 따른다.
@@ -766,6 +818,8 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 - 서버: grafana·prometheus 포트가 밖에 열려 있는지, 공인 IP의 종류, 스왑, journal 보존 기간, Docker의 방화벽 방식
 - ghcr.io 패키지의 공개 여부, classic 토큰만 받는지
 - DuckDNS, GitHub(Deploy keys, 토큰, 패키지 설정), 텔레그램(BotFather) 화면
-- 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅과 Docker 다시 시작 뒤 `akkimpyo-block-metadata.service`가 규칙을 다시 넣는지(3.3), IPv6 체인과 규칙, grafana·prometheus가 메타데이터를 쓰는지(3.4), 접근 로그가 14일 안에 지워지는지(8절), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지
+- 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅과 Docker 다시 시작 뒤 `akkimpyo-block-metadata.service`가 규칙을 다시 넣는지(3.3), IPv6 체인과 규칙, grafana·prometheus가 메타데이터를 쓰는지(3.4), 접근 로그가 14일 안에 지워지는지(8절), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지, 로그 정리 서비스가 격리(`ProtectSystem=strict`, `ReadWritePaths`) 아래에서 로그 파일을 덮는지(8절)
 - 아이폰 실기기에서 경고 없이 열리는지, 운영 VM의 로그인 해시 시간
 - `docker compose config --quiet`가 값을 전혀 내지 않는지(6.4), 텔레그램 `getUpdates` 응답의 모양(4.4)
+- 빌드 증명(#477): main의 Image 실행이 증명을 ghcr.io에 올리는지, 서버의 cosign이 그 증명을 받아들이는지(7.1의 첫 배포 명령), 서버에서 `tuf-repo-cdn.sigstore.dev`에 닿는지(1.7). 백업 점검 단위의 격리(`ProtectSystem=strict`) 아래에서 `block-metadata --check`가 도는지(3.3. 알림이 오는데 셸에서 `sudo /opt/akkimpyo/bin/block-metadata --check`는 통과하면 격리 때문이다. devops에게 알린다)
+- 서버 접속 키 보호(4.1): macOS에서 `ssh-add -c`의 확인 창, 기본 ssh의 `-sk` 키 지원, Oracle 이미지의 sudo 설정 파일 이름

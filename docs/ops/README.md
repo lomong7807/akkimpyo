@@ -1,7 +1,7 @@
 # 운영 문서
 
 - 상태: 안(2026-11-30, devops). [#54](https://github.com/lomong7807/akkimpyo/issues/54)의 문서다.
-- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. 배포 방식은 2026-12-01에 바뀌었다(#52): owner가 서버에서 버전을 골라 명령할 때만 배포한다([deploy.md](deploy.md)).
+- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. 배포 방식은 2026-12-01에 바뀌었다(#52): owner가 서버에서 버전을 골라 명령할 때만 배포한다([deploy.md](deploy.md)). #52를 닫으며 2026-12-02에 main `f277267`의 `deploy/`와 이 디렉터리의 배포·키·주소 줄을 다시 대조했다.
 - 서버는 "춘천 리전 VM"이라고만 쓴다. 서버 IP, 주소 후보, 이메일, 비밀값은 적지 않는다. 예시는 `example.com`과 `<...>` 자리 표시만 쓴다.
 
 ## 표기
@@ -29,6 +29,7 @@
 
 - 배포: [`deploy/deploy.md`](../../deploy/deploy.md), [`deploy/bin/deploy`](../../deploy/bin/deploy)(서버의 `akkimpyo-deploy` 명령), [`deploy/systemd/akkimpyo-deploy.service`](../../deploy/systemd/akkimpyo-deploy.service)
 - 메타데이터 차단: [`deploy/bin/block-metadata`](../../deploy/bin/block-metadata), [`deploy/systemd/akkimpyo-block-metadata.service`](../../deploy/systemd/akkimpyo-block-metadata.service)
+- 컨테이너 로그 정리: [`deploy/bin/trim-container-logs`](../../deploy/bin/trim-container-logs), [`deploy/systemd/akkimpyo-trim-logs.timer`](../../deploy/systemd/akkimpyo-trim-logs.timer)
 - 백업: [`deploy/backup.md`](../../deploy/backup.md), [`docs/db/backup-restore.md`](../db/backup-restore.md), [`docs/db/restore-runbook.md`](../db/restore-runbook.md)
 - 결정: [ADR 005](../adr/005-deployment-topology.md)(배포 구성), [ADR 008](../adr/008-backup-restore.md)(백업·복원), [`docs/db/migration-standards.md`](../db/migration-standards.md)
 
@@ -43,14 +44,19 @@ flowchart LR
       server --> db[(db: PostgreSQL 17)]
     end
     other[owner의 prometheus, grafana]
-    timers[systemd 타이머: deploy, backup, backup-check]
+    cmd[배포 명령 akkimpyo-deploy와 akkimpyo-deploy.service: owner가 실행할 때만]
+    timers[systemd 타이머: backup, backup-check, trim-logs]
   end
-  timers -->|읽기 전용 배포 키| gh[GitHub main]
-  timers -->|이미지 받기| ghcr[ghcr.io]
-  timers -->|암호화한 백업| oci[(Object Storage)]
-  timers -->|알림| tg[텔레그램]
+  owner[owner의 SSH] -->|sudo akkimpyo-deploy 버전| cmd
+  cmd -->|읽기 전용 배포 키| gh[GitHub main]
+  cmd -->|이미지 받기| ghcr[ghcr.io]
+  cmd -->|직전 백업| oci[(Object Storage)]
+  timers -->|암호화한 백업| oci
+  cmd -->|알림| tg[텔레그램]
+  timers -->|알림| tg
 ```
 
+- 배포 타이머는 없다. GitHub에서 서버로 가는 길도 없다(확인, `deploy/systemd/`, `deploy/tests/deploy-suite` 'systemd 단위 파일').
 - 컨테이너: `akkimpyo-proxy-1`, `akkimpyo-server-1`, `akkimpyo-db-1`. 볼륨: `db-data`, `caddy-data`, `caddy-config`, `assets-prev`(`deploy/compose.yaml`).
 - 같은 VM의 prometheus, grafana와 그 컨테이너·네트워크·볼륨·Docker 데몬 설정은 건드리지 않는다(ADR 005, `server-setup.md` 1.2).
 - 서버에서 `docker image prune`, `docker system prune`을 돌리지 않는다. 되돌리기에 쓸 앞 판 이미지와 owner의 다른 서비스 이미지가 지워진다.
@@ -64,14 +70,14 @@ flowchart LR
 | 다른 봇 | 이슈와 PR | 서버, 비밀값, 운영 DB |
 | CI(GitHub Actions) | main 머지 때 이미지 빌드·푸시(`image.yml`), 테스트 | 배포하지 않는다. main 머지는 배포를 일으키지 않고, 배포 workflow는 없다. 서버에 접속하지 않는다 |
 | 서버(배포 명령) | owner가 실행했을 때만: main 커밋과 이미지 확인, owner의 `yes`, 미리 알림, 10분 뒤 교체 | 레포에 쓰지 않는다(배포 키는 읽기 전용) |
-| 서버(타이머·서비스) | 매일 백업, 무소식 점검, Docker가 뜰 때 메타데이터 차단 규칙 넣기 | 배포하지 않는다(배포 타이머는 없다) |
+| 서버(타이머·서비스) | 매일 백업, 무소식 점검, 매일 컨테이너 로그의 12일 지난 줄 지우기, Docker가 뜰 때 메타데이터 차단 규칙 넣기 | 배포하지 않는다(배포 타이머는 없다) |
 
 ## 보관 기간
 
 | 무엇 | 어디 | 기간 | 근거 |
 |---|---|---|---|
 | 프록시 접근 로그(IP 포함) | 프록시 볼륨의 `/data/access-log/` | 최대 14일 | owner 결정 2026-12-01(ADR 005 결정 6). `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`(확인. 줄은 최대 13일 남짓) |
-| 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 크기 기준(10MB × 5개) | `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
+| 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 최대 14일(크기 10MB × 5개 안에서) | #600. `deploy/bin/trim-container-logs`가 매일 12일 지난 줄을 지운다(확인. 줄은 최대 13일 남짓). 크기는 `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
 | journald | 서버 | 35일 이상 | 백업 이름을 찾는 데 쓴다(`server-setup.md` 1.8). 아낌표 사용자의 IP는 journald로 가지 않는다(추정, `server-setup.md` 1.8) |
 | 백업 | Object Storage | 최대 35일 | ADR 008, P-229 |
 | 삭제 기록 | 운영 DB(2단계 전에 만든다, #140) | 40일 | owner 결정 2026-12-01. 백업보다 길어야 복원 뒤 다시 지울 수 있다 |

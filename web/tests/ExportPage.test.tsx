@@ -101,6 +101,7 @@ async function pick(user: Opened['user'], field: HTMLElement, day: string) {
   await user.click(screen.getByRole('gridcell', { name: day }))
 }
 
+// 같은 화면: 내보내기는 화면을 옮기지 않는다. 이것을 기다린 뒤 같은 화면을 읽는다(8절 8)
 async function untilSaved() {
   await waitFor(() => expect(within(toastRegion()).queryByText(saved)).not.toBeNull())
 }

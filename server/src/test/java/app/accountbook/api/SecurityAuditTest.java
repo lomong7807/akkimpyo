@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.accountbook.api.ServerClient.Reply;
 import app.accountbook.auth.SecurityAudit;
+import app.accountbook.auth.SecurityAuditFlush;
 import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
 import ch.qos.logback.classic.Level;
@@ -18,6 +19,10 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,12 +31,14 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 보안 감사 기록(#567): 로그인 실패, 비밀번호 재설정(요청과 저장), 탈퇴(신청과 로그인으로 한 취소), 인증 경로의 출처 거부를
- * 한 줄씩 남긴다. 행에는 이메일 원문, 비밀번호, 토큰이 없고 이메일은 맞춘 값의 SHA-256 16진수만 있다. 기록은 요청의
- * 트랜잭션과 따로 커밋하고, 기록이 실패해도 응답은 그대로다.
+ * 보안 감사 기록(#567): 로그인 실패, 비밀번호 재설정(요청과 저장), 탈퇴(신청과 로그인으로 한 취소)를 한 줄씩 남기고, 인증
+ * 경로의 출처 거부는 1분마다 한 줄에 개수를 남긴다(#598). 행에는 이메일 원문, 비밀번호, 토큰이 없고 이메일은 맞춘 값의
+ * SHA-256 16진수만 있다. 기록은 요청의 트랜잭션과 따로 커밋하고, 기록이 실패해도 응답은 그대로다.
  *
  * <p>요청마다 TEST-NET-2의 주소를 X-Forwarded-For로 보낸다. 테스트 서버에 연결하는 쪽은 루프백(믿는 앞 주소)이라 그 값이
- * 기록의 IP가 되고, 이 테스트는 그 IP로 자기 행만 고른다.
+ * 기록의 IP가 되고, 이 테스트는 그 IP로 자기 행만 고른다. 출처 거부의 1분 묶음은 서버가 매분 저장하지만 테스트 설정은 그
+ * 작업을 끄고, 이 테스트가 {@link SecurityAuditFlush}로 저장시킨다. 같은 서버를 쓰는 다른 테스트가 남긴 묶음은 시작할 때
+ * 먼저 저장해 비운다.
  */
 @AccessTest
 class SecurityAuditTest {
@@ -55,15 +62,19 @@ class SecurityAuditTest {
     private static final String UNKNOWN_TOKEN = "markerUnknownToken_0123456789_abcdefghijklm";
     /** 이 테스트의 요청이 보내는 클라이언트 IP(TEST-NET-2). */
     private static final String IP = "198.51.100.67";
+    /** 출처 거부의 첫 IP를 가리려고 첫 요청 뒤에 보내는 다른 IP(TEST-NET-2). */
+    private static final String LATER_IP = "198.51.100.68";
 
     @LocalServerPort int port;
     @Autowired StoppedClock clock;
     @Autowired JdbcTemplate jdbc;
+    @Autowired SecurityAudit audit;
 
     private ServerClient anyone;
 
     @BeforeEach
     void setUp() {
+        SecurityAuditFlush.all(audit);
         clock.stopAt(NOW);
         anyone = ServerClient.anonymous(port);
         jdbc.update("insert into users (id, email, password_hash, display_name, created_at) values (?, ?, ?, '감사', now())",
@@ -72,7 +83,8 @@ class SecurityAuditTest {
 
     @AfterEach
     void cleanUp() {
-        jdbc.update("delete from security_audit_event where ip = ?::inet", IP);
+        SecurityAuditFlush.all(audit);
+        jdbc.update("delete from security_audit_event where ip in (?::inet, ?::inet)", IP, LATER_IP);
         jdbc.update("delete from password_reset_token where user_id = ?", USER_ID);
         jdbc.update("delete from refresh_token where family_id in"
                 + " (select id from refresh_token_family where user_id = ?)", USER_ID);
@@ -134,17 +146,76 @@ class SecurityAuditTest {
                 event("WITHDRAWAL_CANCEL", "SUCCEEDED", EMAIL));
     }
 
+    /** 출처 거부는 1분이 끝난 뒤 그 1분의 거부를 한 줄로 저장한다. 그 1분이 끝나기 전에는 저장하지 않는다. */
     @Test
-    void 인증_경로의_출처_거부를_한_줄씩_남기고_다른_경로의_거절은_남기지_않는다() throws Exception {
+    void 인증_경로의_출처_거부는_1분마다_한_줄에_개수를_남기고_다른_경로의_거절은_남기지_않는다() throws Exception {
         anyone.send("POST", LOGIN, loginBody(EMAIL, PASSWORD), "Content-Type", "application/json",
                 "X-Forwarded-For", IP).assertProblem(403, "Forbidden", "ORIGIN_NOT_ALLOWED");
         anyone.send("POST", "/api/v1/auth/refresh", null, "X-Akkimpyo-Client", "web", "Origin", "https://evil.example",
                 "X-Forwarded-For", IP).assertProblem(403, "Forbidden", "ORIGIN_NOT_ALLOWED");
         anyone.get("/api/v1/me", "X-Forwarded-For", IP).assertProblem(401, "Unauthorized", "UNAUTHENTICATED");
 
-        assertThat(events()).containsExactly(
-                event("ORIGIN_CHECK", "REJECTED", null),
-                event("ORIGIN_CHECK", "REJECTED", null));
+        SecurityAuditFlush.endedMinutes(audit);
+        assertThat(events()).as("그 1분이 끝나지 않았다").isEmpty();
+
+        clock.stopAt(NOW.plusSeconds(60));
+        SecurityAuditFlush.endedMinutes(audit);
+        assertThat(events()).containsExactly(originRejected(NOW, 2));
+    }
+
+    /**
+     * #598의 수용 기준. 첫 요청을 보낸 뒤 나머지 999번을 다른 IP로 8곳에서 동시에 보낸다. 서버의 요청 스레드들이 같은 1분의
+     * 개수를 함께 올려도 하나도 빠지지 않고, 줄에는 첫 요청의 IP 하나만 있다.
+     */
+    @Test
+    void 출처_거부를_1분에_1000번_동시에_보내도_그_1분에_한_줄이고_개수와_첫_IP가_있다() throws Exception {
+        rejectedFrom(IP);
+        ExecutorService senders = Executors.newFixedThreadPool(8);
+        try {
+            List<CompletableFuture<Void>> sent = IntStream.range(0, 999)
+                    .mapToObj(i -> CompletableFuture.runAsync(() -> rejectedFrom(LATER_IP), senders))
+                    .toList();
+            CompletableFuture.allOf(sent.toArray(CompletableFuture[]::new)).get();
+        } finally {
+            senders.shutdownNow();
+        }
+
+        clock.stopAt(NOW.plusSeconds(60));
+        SecurityAuditFlush.endedMinutes(audit);
+
+        assertThat(events()).containsExactly(originRejected(NOW, 1000));
+        assertThat(jdbc.queryForObject("select count(*) from security_audit_event where ip = ?::inet", Integer.class,
+                LATER_IP)).isZero();
+    }
+
+    /**
+     * 1분은 저장하는 시각(UTC)을 분에서 자른 것이고 줄의 시각은 그 1분의 시작이다. 서울은 UTC와 시만 달라 서울의 분과 같다.
+     * 59.999999초의 거부와 0초의 거부는 다른 줄이다.
+     */
+    @Test
+    void 분이_바뀌는_순간의_출처_거부는_다음_1분의_줄로_간다() throws Exception {
+        clock.stopAt(NOW.plusSeconds(59).plusNanos(999_999_000));
+        rejectedFrom(IP);
+        clock.stopAt(NOW.plusSeconds(60));
+        rejectedFrom(IP);
+        rejectedFrom(IP);
+        SecurityAuditFlush.endedMinutes(audit);
+        assertThat(events()).as("00:01의 1분은 아직 끝나지 않았다").containsExactly(originRejected(NOW, 1));
+
+        clock.stopAt(NOW.plusSeconds(120));
+        SecurityAuditFlush.endedMinutes(audit);
+        assertThat(events()).containsExactly(originRejected(NOW, 1), originRejected(NOW.plusSeconds(60), 2));
+    }
+
+    /** 서버가 내려갈 때는 끝나지 않은 1분의 거부도 저장한다. */
+    @Test
+    void 내려갈_때는_끝나지_않은_1분의_출처_거부도_저장한다() throws Exception {
+        clock.stopAt(NOW.plusSeconds(30));
+        rejectedFrom(IP);
+
+        SecurityAuditFlush.all(audit);
+
+        assertThat(events()).containsExactly(originRejected(NOW, 1));
     }
 
     /** 행 전체를 글로 바꿔 본다. 열이 늘어도 그 값까지 본다. */
@@ -167,13 +238,14 @@ class SecurityAuditTest {
         login(EMAIL, NEW_PASSWORD);
         anyone.send("POST", LOGIN, loginBody(EMAIL, NEW_PASSWORD), "Content-Type", "application/json",
                 "X-Forwarded-For", IP);
+        SecurityAuditFlush.all(audit);
 
         assertThat(jdbc.queryForList("""
                 select column_name from information_schema.columns
                  where table_schema = 'public' and table_name = 'security_audit_event'
                 """, String.class))
                 .as("열이 늘었으면 원문이 들어가지 않는지 이 테스트로 보고 목록을 고친다")
-                .containsExactlyInAnyOrder("id", "kind", "outcome", "occurred_at", "ip", "email_hash");
+                .containsExactlyInAnyOrder("id", "kind", "outcome", "occurred_at", "ip", "email_hash", "occurrences");
         List<String> rows = jdbc.queryForList(
                 "select row_to_json(e)::text from security_audit_event e where ip = ?::inet", String.class, IP);
         assertThat(rows).hasSize(10);
@@ -203,12 +275,16 @@ class SecurityAuditTest {
             assertThat(login(EMAIL, NEW_PASSWORD).json().get("withdrawalCancelled").asBoolean()).isTrue();
             anyone.send("POST", LOGIN, loginBody(EMAIL, NEW_PASSWORD), "Content-Type", "application/json",
                     "X-Forwarded-For", IP).assertProblem(403, "Forbidden", "ORIGIN_NOT_ALLOWED");
+            SecurityAuditFlush.all(audit);
 
             assertThat(auditLogs(logs)).hasSize(8).allSatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getThrowableProxy()).as("예외 객체(문구에 값이 있을 수 있다)는 싣지 않는다").isNull();
                 assertThat(event.getFormattedMessage()).startsWith("보안 감사 기록 실패: ");
             });
+            assertThat(auditLogs(logs)).extracting(ILoggingEvent::getFormattedMessage)
+                    .as("출처 거부는 1분 묶음을 저장할 때 실패한다")
+                    .anySatisfy(message -> assertThat(message).startsWith("보안 감사 기록 실패: ORIGIN_CHECK REJECTED ("));
             assertThat(logs.text()).doesNotContainIgnoringCase("marker").doesNotContain(PASSWORD, "eyJ", IP);
         } finally {
             jdbc.execute("alter table security_audit_event drop constraint ck_security_audit_event_test_failure");
@@ -220,21 +296,40 @@ class SecurityAuditTest {
 
     // ---------------------------------------------------------------- 도우미
 
-    /** 기록 한 줄. 시각은 멈춘 시계의 지금이다. */
-    private record Event(String kind, String outcome, String emailHash, String ip, Instant occurredAt) {
+    /** 기록 한 줄. occurrences는 그 줄이 센 수로, 출처 거부의 1분 묶음 밖에서는 1이다. */
+    private record Event(String kind, String outcome, String emailHash, String ip, Instant occurredAt,
+                         long occurrences) {
     }
 
+    /** 한 번의 기록. 시각은 멈춘 시계의 지금이다. */
     private static Event event(String kind, String outcome, String email) {
-        return new Event(kind, outcome, email == null ? null : sha256Hex(email), IP, NOW);
+        return new Event(kind, outcome, email == null ? null : sha256Hex(email), IP, NOW, 1);
+    }
+
+    /** 출처 거부의 1분 묶음. 시각은 그 1분의 시작이고 IP는 그 1분의 첫 거부의 것이다. 이메일은 보지 않는다. */
+    private static Event originRejected(Instant minute, long occurrences) {
+        return new Event("ORIGIN_CHECK", "REJECTED", null, IP, minute, occurrences);
     }
 
     private List<Event> events() {
         return jdbc.query("""
-                        select kind, outcome, email_hash, host(ip) as ip, occurred_at from security_audit_event
+                        select kind, outcome, email_hash, host(ip) as ip, occurred_at, occurrences
+                          from security_audit_event
                          where ip = ?::inet order by occurred_at, kind, outcome
                         """,
                 (rs, row) -> new Event(rs.getString("kind"), rs.getString("outcome"), rs.getString("email_hash"),
-                        rs.getString("ip"), rs.getTimestamp("occurred_at").toInstant()), IP);
+                        rs.getString("ip"), rs.getTimestamp("occurred_at").toInstant(), rs.getLong("occurrences")),
+                IP);
+    }
+
+    /** 우리 화면의 표시 없이 로그인을 보내 출처 검사가 거부하게 한다. */
+    private void rejectedFrom(String ip) {
+        try {
+            anyone.send("POST", LOGIN, loginBody(EMAIL, PASSWORD), "Content-Type", "application/json",
+                    "X-Forwarded-For", ip).assertProblem(403, "Forbidden", "ORIGIN_NOT_ALLOWED");
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static List<ILoggingEvent> auditLogs(CapturedLogs logs) {

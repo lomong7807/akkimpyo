@@ -9,8 +9,13 @@ import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.user.User;
+import jakarta.persistence.EntityManager;
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -19,6 +24,7 @@ class LedgerAccessTest {
 
     @Autowired LedgerAccess ledgerAccess;
     @Autowired Fixtures fixtures;
+    @Autowired EntityManager entityManager;
 
     @Test
     void requireMember_rejectsOutsider() {
@@ -61,5 +67,46 @@ class LedgerAccessTest {
         assertThatCode(() -> ledgerAccess.requireMember(member.getId(), ledgerId)).doesNotThrowAnyException();
         assertThatThrownBy(() -> ledgerAccess.requireOwner(member.getId(), ledgerId))
                 .isInstanceOf(NotLedgerOwnerException.class);
+    }
+    /** 장부 경로의 인터셉터가 요청마다 부른다(#11). 구성원이 아니거나 장부가 없으면 비어 있고, 어느 쪽이든 문장 하나다. */
+    @Test
+    void role_readsTheRoleInOneStatement() {
+        User owner = fixtures.user("owner@example.com");
+        User member = fixtures.user("member@example.com");
+        User viewer = fixtures.user("viewer@example.com");
+        User outsider = fixtures.user("outsider@example.com");
+        UUID ledgerId = fixtures.personalLedgerId(owner);
+        fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, viewer, LedgerRole.VIEWER);
+
+        assertThat(role(owner.getId(), ledgerId)).contains(LedgerRole.OWNER);
+        assertThat(role(member.getId(), ledgerId)).contains(LedgerRole.MEMBER);
+        assertThat(role(viewer.getId(), ledgerId)).contains(LedgerRole.VIEWER);
+        assertThat(role(outsider.getId(), ledgerId)).as("구성원이 아니다").isEmpty();
+        assertThat(role(owner.getId(), UUID.randomUUID())).as("장부가 없다").isEmpty();
+        // 다른 장부의 역할이 섞이지 않는다. outsider는 자기 장부의 OWNER다.
+        assertThat(role(outsider.getId(), fixtures.personalLedgerId(outsider))).contains(LedgerRole.OWNER);
+    }
+
+    /** 역할을 읽고, 그 조회가 문장 하나인지 같이 본다. */
+    private Optional<LedgerRole> role(UUID actorId, UUID ledgerId) {
+        assertThat(statements(() -> ledgerAccess.role(actorId, ledgerId))).as("문장 수").isOne();
+        return ledgerAccess.role(actorId, ledgerId);
+    }
+
+    /** 요청 하나가 DB에 보낸 문장 수. 통계는 이 동안만 켠다. */
+    private long statements(Supplier<Optional<LedgerRole>> query) {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        statistics.setStatisticsEnabled(true);
+        try {
+            query.get();
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(false);
+            statistics.clear();
+        }
     }
 }

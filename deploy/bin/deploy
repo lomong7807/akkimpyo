@@ -28,6 +28,12 @@ START_CHECK_SECONDS=60
 # 교체 뒤 env 파일에 꼭 있어야 하는 이름(범위 보강 6, 13, 15, 17). compose가 ${이름:?}로 요구하는 이름 중 이 스크립트가 직접 넘기지 않는 것과 같아야 한다(proxy-suite가 견준다).
 REQUIRED_ENV=(DB_URL DB_USERNAME DB_PASSWORD ACCESS_TOKEN_SIGNING_KEY WEB_ORIGIN
   ACCOUNTBOOK_CONSENT_TERMS_VERSION ACCOUNTBOOK_CONSENT_PRIVACY_VERSION)
+# 빌드 증명(#477): 이 레포 main의 Image 워크플로가 그 커밋에서 서명한 이미지만 받는다. 설정 파일로 바꾸지 않는다.
+PROVENANCE_IDENTITY=https://github.com/lomong7807/akkimpyo/.github/workflows/image.yml@refs/heads/main
+PROVENANCE_ISSUER=https://token.actions.githubusercontent.com
+PROVENANCE_REPOSITORY=lomong7807/akkimpyo
+PROVENANCE_REF=refs/heads/main
+PROVENANCE_SECONDS=120
 LIMIT_NOTE='이전 이미지로 돌아가도 이미 적용된 마이그레이션은 그대로다(스키마는 되돌리지 않는다). 이전 이미지가 새 스키마에서 뜨지 않으면 백업 복구가 필요하고, 자동으로 복구하지 않는다.'
 
 log() {
@@ -318,6 +324,7 @@ check_app_env() {
   local -A allowed=() seen=() values=()
   local -a unknown=() duplicate=() empty=()
   env_problems=()
+  signup_note=''
   if ! root_file "$APP_ENV_FILE" 600; then
     env_problems+=("$APP_ENV_FILE 이 root 소유, 권한 600인 파일이 아니다")
     return 1
@@ -358,6 +365,8 @@ check_app_env() {
     [[ -n ${values[$name]:-} ]] || empty+=("$name")
   done
   ((${#empty[@]} == 0)) || env_problems+=("없거나 빈 값: ${empty[*]}")
+  # 가입 허용 목록은 비어 있어도 막지 않는다. 알림에는 비어 있다는 것만 적고 값은 적지 않는다(범위 보강 23).
+  [[ -n ${values[SIGNUP_ALLOWLIST]:-} ]] || signup_note=$'\n가입 허용 목록: 비어 있음(아무도 가입할 수 없다)'
   if [[ -n ${values[WEB_ORIGIN]:-} && ${values[WEB_ORIGIN]} != https://* ]]; then
     env_problems+=('WEB_ORIGIN이 https://로 시작하지 않는다')
   fi
@@ -444,6 +453,26 @@ resolve_version() {
     [[ $rev == "$image_commit" ]] ||
       die "$kind 이미지의 커밋 표시($rev)가 ${image_commit:0:12}…이 아니다. 이미지를 믿을 수 없어 배포하지 않는다"
   done
+}
+
+# verify_provenance 이미지 종류: 이미지에 붙은 빌드 증명이 이 레포 main의 Image 워크플로가 image_commit에서 서명한 것인지 본다(#477).
+# 증명은 레지스트리에 이미지와 함께 있다(Sigstore). cosign으로 GitHub 토큰 없이 확인한다. 통과하지 못하면 알리고 멈춘다.
+verify_provenance() {
+  local ref=$1 kind=$2 out reason
+  if out=$(timeout "$PROVENANCE_SECONDS" cosign verify-attestation --type slsaprovenance1 \
+    --certificate-oidc-issuer "$PROVENANCE_ISSUER" --certificate-identity "$PROVENANCE_IDENTITY" \
+    --certificate-github-workflow-repository "$PROVENANCE_REPOSITORY" \
+    --certificate-github-workflow-ref "$PROVENANCE_REF" \
+    --certificate-github-workflow-sha "$image_commit" -- "$ref" 2>&1 >/dev/null); then
+    log "$kind 이미지 증명 확인: main의 Image 워크플로, 커밋 ${image_commit:0:12}"
+    return 0
+  fi
+  reason=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c 1-300) || true
+  alert "교체하지 않았다: $kind 이미지의 빌드 증명을 확인하지 못했다. main의 Image 워크플로가 그 커밋에서 만든 이미지가 아니거나, 증명이 없거나(#477 앞의 이미지), 증명을 받아 오지 못했다.
+커밋: ${image_commit:0:12} $subject
+이미지: $ref
+cosign: ${reason:-출력 없음}"
+  die "$kind 이미지의 빌드 증명을 확인하지 못해 배포하지 않는다"
 }
 
 # migration_summary 지금 서버 이미지 새 서버 이미지: 두 이미지의 커밋 사이에 바뀐 마이그레이션 파일.
@@ -769,7 +798,7 @@ $(printf -- '- %s\n' "${env_problems[@]}")"
   alert "배포가 끝났다.
 $(describe)
 직전 백업: $backup_object
-걸린 시간: $(($(date +%s) - started))초"
+걸린 시간: $(($(date +%s) - started))초$signup_note"
 }
 
 # --- 배포 서비스 ---
@@ -860,6 +889,7 @@ main_request() {
   local version=$1 opt_rollback=$2 opt_sw=$3 migration answer text at
   # yes는 사람이 터미널에서 직접 입력한다. 파이프나 스크립트로 넣은 입력으로는 배포하지 않는다.
   [[ -t 0 ]] || die 'yes는 터미널에서 직접 입력한다. 파이프나 스크립트로 넣은 입력으로는 배포하지 않는다'
+  command -v cosign >/dev/null || die '명령이 없다: cosign(빌드 증명 확인, docs/ops/server-setup.md 1.7)'
   step='잠금'
   exec 8>"$DEPLOY_STATE_DIR/lock"
   flock --nonblock 8 || die "다른 배포가 기다리거나 진행 중이다. 상태는 sudo akkimpyo-deploy, 취소는 sudo akkimpyo-deploy --cancel"
@@ -876,6 +906,9 @@ main_request() {
   step='버전 확인'
   resolve_version "$version"
   read_subject
+  step='증명 확인'
+  verify_provenance "$D_SERVER" 서버
+  verify_provenance "$D_WEB" 웹
 
   step='지금 상태'
   read_current
@@ -902,9 +935,9 @@ main_request() {
 배포할 버전
 $(describe)
 마이그레이션: $migration
-ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)$signup_note
 
-digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
+두 이미지의 빌드 증명(main의 Image 워크플로, 이 커밋)은 확인했다. digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지도 본다.
 yes를 입력하면 텔레그램으로 미리 알리고 $((WAIT_SECONDS / 60))분 뒤($at쯤) 교체한다. DB가 있으면 교체 직전에 백업한다.
 진행하려면 yes를 입력한다:"
   answer=''
@@ -917,7 +950,7 @@ yes를 입력하면 텔레그램으로 미리 알리고 $((WAIT_SECONDS / 60))�
   text="서버에서 배포 명령을 받았다. $((WAIT_SECONDS / 60))분 뒤($(date -d "@$((noticed_at + WAIT_SECONDS))" +%H:%M)) 교체한다.
 $(describe)
 마이그레이션: $migration
-ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)$signup_note
 내가 실행한 것이 아니면 그 안에 서버에서 sudo akkimpyo-deploy --cancel 한다."
   log "알림: $text"
   # 알림을 보내기 시작한 뒤에 끊기면(SIGHUP 등) 취소로 남기고 알린다(on_exit).
@@ -1079,7 +1112,7 @@ set_defaults
 phase=prepare
 step='시작'
 image_commit='' subject='' pr='' started=0 backup_object='-' health_result='-' noticed_at=0 refusal=''
-request_written=0 cancel_reason=''
+request_written=0 cancel_reason='' signup_note=''
 D_SERVER='' D_WEB='' D_ROLLBACK='' D_SW='' P_SERVER='' P_WEB='' P_SW=''
 trap on_exit EXIT
 trap 'exit 129' HUP
