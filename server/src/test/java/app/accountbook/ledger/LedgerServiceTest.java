@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
+import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.support.Fixtures;
@@ -14,6 +17,7 @@ import app.accountbook.user.UserService;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -166,6 +170,87 @@ class LedgerServiceTest {
         entityManager.flush();
         assertThat(jdbc.queryForObject("select name from ledger where id = ?", String.class, ledgerId))
                 .isEqualTo("우리집");
+    }
+
+    // --- 구성원 권한 바꾸기(#613) ---
+
+    @Test
+    void 권한_바꾸기는_구성원_소유자_대상_값_상태_순으로_본다() {
+        User owner = fixtures.user("role-owner@example.com");
+        UUID ledgerId = fixtures.personalLedgerId(owner);
+        User member = fixtures.user("role-member@example.com");
+        User viewer = fixtures.user("role-viewer@example.com");
+        fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, viewer, LedgerRole.VIEWER);
+        User outsider = fixtures.user("role-outsider@example.com");
+        UUID elsewhere = fixtures.personalLedgerId(outsider);
+
+        assertThatThrownBy(() -> ledgerService.changeRole(outsider.getId(), ledgerId, member.getId(), null))
+                .as("구성원이 아님").isInstanceOf(NotLedgerMemberException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), UUID.randomUUID(), member.getId(), null))
+                .as("없는 장부").isInstanceOf(NotLedgerMemberException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(member.getId(), ledgerId, viewer.getId(), null))
+                .as("편집 가능").isInstanceOf(NotLedgerOwnerException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(viewer.getId(), ledgerId, member.getId(), null))
+                .as("보기 전용").isInstanceOf(NotLedgerOwnerException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), ledgerId, outsider.getId(), null))
+                .as("다른 장부의 사용자는 값보다 먼저 없는 대상").isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), ledgerId, UUID.randomUUID(), null))
+                .as("없는 사용자").isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), ledgerId, owner.getId(), null))
+                .as("값이 상태보다 먼저").isInstanceOfSatisfying(InvalidRequestException.class, e -> {
+                    assertThat(e.field()).isEqualTo("role");
+                    assertThat(e.code()).isEqualTo(FieldErrorCode.REQUIRED);
+                });
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), ledgerId, member.getId(), LedgerRole.OWNER))
+                .as("소유자로는 바꾸지 않는다(소유권 넘기기는 따로다)")
+                .isInstanceOfSatisfying(InvalidRequestException.class, e -> {
+                    assertThat(e.field()).isEqualTo("role");
+                    assertThat(e.code()).isEqualTo(FieldErrorCode.NOT_ALLOWED);
+                });
+        assertThatThrownBy(() -> ledgerService.changeRole(owner.getId(), ledgerId, owner.getId(), LedgerRole.MEMBER))
+                .as("대상이 소유자 자신").isInstanceOf(InvalidStateException.class);
+        entityManager.flush();
+        assertThat(roles(ledgerId)).containsExactlyInAnyOrderEntriesOf(Map.of(owner.getId(), "OWNER",
+                member.getId(), "MEMBER", viewer.getId(), "VIEWER"));
+        assertThat(roles(elsewhere)).containsExactlyEntriesOf(Map.of(outsider.getId(), "OWNER"));
+    }
+
+    @Test
+    void 소유자가_다른_구성원을_바꾸면_그_장부의_그_행만_바뀐다() {
+        User owner = fixtures.user("change-owner@example.com");
+        UUID ledgerId = fixtures.personalLedgerId(owner);
+        User member = fixtures.user("change-member@example.com");
+        fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        // 같은 사용자가 다른 장부에서는 편집 가능이다.
+        UUID other = fixtures.personalLedgerId(fixtures.user("change-other@example.com"));
+        fixtures.addMember(other, member, LedgerRole.MEMBER);
+
+        LedgerMember changed = ledgerService.changeRole(owner.getId(), ledgerId, member.getId(), LedgerRole.VIEWER);
+
+        assertThat(changed.getLedgerId()).isEqualTo(ledgerId);
+        assertThat(changed.getUserId()).isEqualTo(member.getId());
+        assertThat(changed.getRole()).isEqualTo(LedgerRole.VIEWER);
+        assertThat(ledgerService.changeRole(owner.getId(), ledgerId, member.getId(), LedgerRole.VIEWER).getRole())
+                .as("같은 권한도 성공").isEqualTo(LedgerRole.VIEWER);
+        entityManager.flush();
+        assertThat(roles(ledgerId).get(member.getId())).isEqualTo("VIEWER");
+        assertThat(roles(other).get(member.getId())).as("다른 장부의 권한은 그대로").isEqualTo("MEMBER");
+
+        assertThat(ledgerService.changeRole(owner.getId(), ledgerId, member.getId(), LedgerRole.MEMBER).getRole())
+                .isEqualTo(LedgerRole.MEMBER);
+        entityManager.flush();
+        assertThat(roles(ledgerId).get(member.getId())).isEqualTo("MEMBER");
+    }
+
+    /** 장부의 구성원(사용자 id → 역할). */
+    Map<UUID, String> roles(UUID ledgerId) {
+        Map<UUID, String> roles = new HashMap<>();
+        jdbc.query("select user_id, role from ledger_member where ledger_id = ?",
+                row -> {
+                    roles.put(row.getObject("user_id", UUID.class), row.getString("role"));
+                }, ledgerId);
+        return roles;
     }
 
     /** 카테고리를 "구분 이름[ system]"으로 만든 순서대로. 상위가 있으면 앞에 붙인다. */
