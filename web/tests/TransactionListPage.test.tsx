@@ -106,7 +106,7 @@ function putNovember() {
 }
 
 const main = () => screen.getByRole('main')
-const monthHeading = () => screen.getByRole('heading', { level: 1 })
+const monthHeading = () => screen.getByRole('heading', { level: 2, name: /^\d+월$|^\d{4}년 \d+월$/ })
 const monthButton = (name: '이전 달' | '다음 달') => within(main()).queryByRole('button', { name })
 const addressOf = ({ router }: Opened) => router.state.location.pathname + router.state.location.search
 const styleOf = (element: Element) => getComputedStyle(element)
@@ -115,19 +115,20 @@ const texts = (elements: Element[]) => elements.map((element) => element.textCon
 const totals = () => main().querySelector('dl')!
 const totalOf = (name: '수입' | '지출') =>
   [...totals().querySelectorAll('dt')].find((term) => term.textContent === name)!.nextElementSibling!
-const dayHeadings = () => texts(screen.queryAllByRole('heading', { level: 2 }))
+const dayHeadings = () => texts(screen.queryAllByRole('heading', { level: 2 }).filter((heading) => heading !== monthHeadingOrNull()))
+const monthHeadingOrNull = () => screen.queryByRole('heading', { level: 2, name: /^(\d{4}년 )?\d+월$/ })
 const dayHeading = (date: string) => screen.getByRole('heading', { level: 2, name: date })
 /** 날짜 묶음 머리의 그날 합계. 없으면 빈 글자 */
 const dayTotalsOf = (date: string) => dayHeading(date).nextElementSibling?.textContent ?? ''
 const rowsOf = (date: string) => within(screen.getByRole('list', { name: date })).getAllByRole('link')
 const allRows = () => within(main()).queryAllByRole('listitem').flatMap((item) => within(item).queryAllByRole('link'))
-const announcement = () => main().querySelector('[aria-live="polite"]:not(h1)')!
+const announcement = () => main().querySelector('[aria-live="polite"]:not(h1):not(h2)')!
 const pageRequests = () => list.requests.filter(({ month }) => month !== null)
 
 /** 내역을 열고 첫 쪽을 다 그릴 때까지 기다린다. */
 async function openList(path = '/transactions?month=2026-11') {
   const opened = await openApp(path)
-  await screen.findByRole('heading', { level: 1 })
+  await screen.findByRole('heading', { level: 1, name: '내역' })
   await waitFor(() => expect(screen.queryAllByText('수입').length + screen.queryAllByText(failed).length).toBeGreaterThan(0))
   return opened
 }
@@ -142,12 +143,34 @@ describe('주소와 고른 달', () => {
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeTruthy()
   })
 
+  it('휴대폰 배치에서 화면 이름 "내역"은 내용 맨 위 h1이고 text-title로 보이며 달 이름은 h2다(시안 D D-2, #529)', async () => {
+    putNovember()
+    await openList()
+    setViewportWidth(390)
+    const title = screen.getByRole('heading', { level: 1, name: '내역' })
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
+    expect(styleOf(title).font).toBe('var(--text-title)')
+    expect(styleOf(title).position).not.toBe('absolute')
+    expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
+    expect(main().firstElementChild).toBe(title)
+    expect(monthHeading().textContent).toBe('11월')
+  })
+
+  it('넓은 화면의 배치는 그대로라 화면 이름 "내역"은 화면 읽기에만 있다', async () => {
+    putNovember()
+    await openList()
+    setViewportWidth(1280)
+    const title = screen.getByRole('heading', { level: 1, name: '내역' })
+    expect(styleOf(title).position).toBe('absolute')
+    expect(styleOf(title).clipPath).toBe('inset(50%)')
+  })
+
   it('달이 없으면 기기의 오늘이 속한 달로 바꿔 간다(방문 기록을 쌓지 않는다)', async () => {
     const opened = await openApp('/transactions')
     await waitFor(() => expect(addressOf(opened)).toBe('/transactions?month=2026-11'))
     expect(opened.router.state.historyAction).toBe('REPLACE')
     // 라우터의 주소가 바뀐 뒤 화면이 그려질 때까지 기다린다
-    expect(await screen.findByRole('heading', { level: 1, name: '11월' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: '11월' })).toBeTruthy()
   })
 
   it.each(['2026-13', '2026-1', 'abc', '1999-12', '2027-12'])(

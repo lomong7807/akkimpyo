@@ -112,7 +112,24 @@ class ServiceMethodInventoryTest {
             "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
                     + "없다",
             "WithdrawnUsers.delete",
-            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자의 동의 기록과 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"))
+            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자의 동의 기록과 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"),
+            Map.of(
+            "UserService.checkNewPassword",
+            "비밀번호 재설정(#507)의 새 비밀번호를 규칙으로만 본다. 사용자를 받지 않고 데이터를 읽지 않는다",
+            "UserService.hashNewPassword",
+            "비밀번호 재설정(#507)의 새 해시를 만든다. 사용자를 받지 않고 데이터를 읽지 않으며, 해시는 user 밖에서 꺼낼 수 없다",
+            "UserService.lockForPasswordReset",
+            "비밀번호 재설정(#507)이 auth의 트랜잭션에서 부른다. 사용자 id는 쓸 수 있는 재설정 토큰의 행에서 읽은 것이다. "
+                    + "사용자 행을 잠그고 참거짓만 답한다",
+            "UserService.resetPassword",
+            "비밀번호 재설정(#507)의 저장. auth가 쓸 수 있는 재설정 토큰을 같은 트랜잭션에서 쓴 뒤 그 토큰의 사용자에게만 "
+                    + "hashNewPassword가 준 해시를 저장한다",
+            "PasswordResetConfirmService.check",
+            "비밀번호 재설정 링크의 확인(#507). 호출자가 없다(로그인 전이다). 토큰만 받아 아무것도 돌려주지 않고, 쓸 수 없는 "
+                    + "토큰은 이유와 무관하게 같은 예외다",
+            "PasswordResetConfirmService.confirm",
+            "비밀번호 재설정(#507). 호출자가 없다(로그인 전이다). 토큰과 새 비밀번호만 받아 그 토큰의 사용자만 바꾸고 아무것도 "
+                    + "돌려주지 않는다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 

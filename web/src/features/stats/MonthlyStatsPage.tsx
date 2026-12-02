@@ -68,8 +68,7 @@ export default function MonthlyStatsPage() {
   const switchItems: SwitchItem[] = [{ label: MONTHLY, to: monthlyStatsAddressOf(month) }]
 
   return (
-    <MainScreen>
-      <h1 className={styles.title}>통계</h1>
+    <MainScreen title="통계">
       <div className={styles.stats}>
         <SwitchRow label="통계 화면" items={switchItems} current={MONTHLY} />
         <div className={styles.monthNavigation}>

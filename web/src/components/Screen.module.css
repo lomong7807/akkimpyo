@@ -51,6 +51,16 @@
   margin-inline-start: 0;
 }
 
+/*
+ * 탭 첫 화면의 이름(시안 D D-2). 상단 바 아래 내용 맨 위에 text-title로 두고, 내용과 함께 스크롤된다.
+ * 넓은 화면은 배치를 바꾸지 않으므로 화면 읽기에만 두고, 홈만 아래에서 내용 맨 위에 보인다.
+ */
+.screenTitle {
+  margin-top: var(--space-16);
+  margin-bottom: var(--space-8);
+  font: var(--text-title);
+}
+
 .content {
   display: flex;
   flex: 1;
@@ -74,6 +84,34 @@
     padding-block: 0;
     border-bottom: 0;
     background-color: transparent;
+  }
+}
+
+@media (width >= 1024px) {
+  .screenTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin-top: 0;
+    margin-bottom: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* 상단 바가 없어 내용 맨 위에 화면 이름을 둔다(하위 화면의 제목 줄과 같은 높이, 판단 55). 아래 8px 뒤에 카드가 온다(L-18) */
+  .screenTitle.titleOnWide {
+    position: static;
+    display: flex;
+    align-items: center;
+    width: auto;
+    height: auto;
+    min-height: var(--size-topbar);
+    margin-top: 0;
+    margin-bottom: var(--space-8);
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
   }
 }
 
