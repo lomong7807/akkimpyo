@@ -13,7 +13,7 @@
   }
 }
 
-/* 구성원 줄: 첫 줄 이름(1)과 오른쪽 권한(2), 둘째 줄 이메일(3) */
+/* 구성원 줄: 첫 줄 이름(1)과 오른쪽 권한(2), 둘째 줄 이메일(3), 소유자에게는 그 아래 버튼(4)~(6) */
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -42,13 +42,16 @@
   overflow-wrap: anywhere;
 }
 
+/* 권한(2)은 휴대폰 줄과 표 모두 보조 글자다(designer #705) */
 .role {
+  margin: 0;
   color: var(--color-text-secondary);
   font: var(--text-label);
 }
 
 .email {
   grid-column: 1 / -1;
+  margin: 0;
   color: var(--color-text-secondary);
   font: var(--text-caption);
   overflow-wrap: anywhere;
@@ -97,4 +100,28 @@
 .emailCell {
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+/* (4)~(6): 권한 바꾸기와 소유권 넘기기(또는 넘길 수 없는 까닭) */
+.actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+}
+
+.manage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.reason {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
 }

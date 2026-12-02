@@ -21,8 +21,15 @@ interface ConfirmDialogProps {
   description: string
   /** 왼쪽의 물러나는 버튼 */
   closeLabel: string
-  /** 오른쪽의 지우거나 없애는 버튼. 동작 이름을 그대로 쓴다. 실패한 뒤의 글자("다시 시도" 등)도 화면이 준다. */
+  /** 오른쪽의 실행 버튼. 동작 이름을 그대로 쓴다. 실패한 뒤의 글자("다시 시도" 등)도 화면이 준다. */
   actionLabel: string
+  /**
+   * 실행 버튼 모양. 지우거나 없애는 동작은 위험 버튼이고 첫 초점이 "닫기"다. 그 밖(권한 바꾸기 등)은 주 버튼이고 첫 초점이
+   * 실행 버튼이다(00-common 5.6). 기본은 위험 버튼이다
+   */
+  actionKind?: 'danger' | 'primary'
+  /** 실행 버튼을 숨긴다. 그사이 대상이 바뀌어 더 할 수 없을 때다(L-05). 까닭은 `failure`로 보인다 */
+  actionHidden?: boolean
   /** 실행 중. 실행 버튼에 도는 표시를 두고, 다른 버튼도 누를 수 없으며, 닫히지 않는다(5.6). */
   busy?: boolean
   failure?: ConfirmFailure
@@ -55,13 +62,16 @@ function useOpenings(open: boolean): number {
 }
 
 /**
- * 확인 창의 내용: 설명, 실패 문구, "닫기"와 실행 버튼. 열 때마다 새로 그린다(key). 처음 초점은 "닫기"다.
+ * 확인 창의 내용: 설명, 실패 문구, "닫기"와 실행 버튼. 열 때마다 새로 그린다(key). 처음 초점은 위험 버튼이면 "닫기",
+ * 주 버튼이면 실행 버튼이다.
  * 틀(DialogFrame)을 따로 두는 화면이 쓴다(삭제 확인이 그 자리에서 충돌 판으로 바뀌는 거래 상세).
  */
 export function ConfirmQuestion({
   description,
   closeLabel,
   actionLabel,
+  actionKind = 'danger',
+  actionHidden = false,
   busy,
   failure,
   actionDisabled = false,
@@ -72,12 +82,13 @@ export function ConfirmQuestion({
   const closeButton = useRef<HTMLButtonElement>(null)
   const actionButton = useRef<HTMLButtonElement>(null)
   const failures = useChanges(failure)
-  useEffect(() => closeButton.current!.focus(), [])
+  // 실행 버튼 모양은 열려 있는 동안 바뀌지 않아 열 때 한 번 옮긴다
+  useEffect(() => (actionKind === 'primary' ? actionButton : closeButton).current!.focus(), [actionKind])
 
   // 실패마다 정한 버튼으로 초점을 옮긴다. 손가락이나 Safari의 마우스로 누른 버튼은 초점을 받지 않으므로 늘 옮긴다
   useEffect(() => {
-    if (failure) (failure.focus === 'close' ? closeButton : actionButton).current!.focus()
-  }, [failure])
+    if (failure) (failure.focus === 'close' || actionHidden ? closeButton : actionButton).current!.focus()
+  }, [failure, actionHidden])
 
   return (
     <>
@@ -98,11 +109,13 @@ export function ConfirmQuestion({
             {closeLabel}
           </Button>
         </div>
-        <div>
-          <Button ref={actionButton} kind="danger" busy={busy} disabled={actionDisabled} onClick={onAction}>
-            {actionLabel}
-          </Button>
-        </div>
+        {!actionHidden && (
+          <div>
+            <Button ref={actionButton} kind={actionKind} busy={busy} disabled={actionDisabled} onClick={onAction}>
+              {actionLabel}
+            </Button>
+          </div>
+        )}
       </div>
     </>
   )
