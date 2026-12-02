@@ -142,7 +142,8 @@ const takenId = { status: 409, code: 'ID_CONFLICT' }
 async function seedRejected(item: Item, { status = 400, code = 'VALIDATION_FAILED', fieldErrors = [], current }: Refusal = {}) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   const rejection = { kind: 'rejected' as const, status, code, fieldErrors, at: now, ...(current !== undefined && { current }) }
   await settlePending(seen, rejection)
@@ -650,7 +651,7 @@ describe('저장', () => {
     await seedRejected(expense({ payee: '남는 것' }), accountGone)
     const opened = await openFix(item)
     await pickAccount(opened.user, '비상금')
-    const { removePending } = await import('../src/device/pendingQueue')
+    const { removePending } = await import('../src/device/pendingWrites')
     await act(() => removePending('user-1', item.body.id))
     await opened.user.click(saveButton())
     await backToList(opened)
@@ -662,7 +663,7 @@ describe('저장', () => {
   it('그사이 다른 탭이 먼저 고쳐 대기로 넣었으면 덮어쓰지 않는다', async () => {
     const item = await seedRejected(expense({ payee: '먼저 고침' }), accountGone)
     const opened = await openFix(item)
-    const { readPending, refilePending } = await import('../src/device/pendingQueue')
+    const { readPending, refilePending } = await import('../src/device/pendingWrites')
     const seen = (await readPending('user-1', item.body.id))!
     await act(() => refilePending(seen, { ...item.body, accountId: id.wallet }))
     await pickAccount(opened.user, '비상금')

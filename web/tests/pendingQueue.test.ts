@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 async function openQueue() {
   vi.resetModules()
   return {
-    queue: await import('../src/device/pendingQueue'),
+    // 읽기(pendingQueue)와 쓰기(pendingWrites, #692)를 한 대기열로 본다
+    queue: { ...(await import('../src/device/pendingQueue')), ...(await import('../src/device/pendingWrites')) },
     db: await import('../src/device/deviceDb'),
   }
 }

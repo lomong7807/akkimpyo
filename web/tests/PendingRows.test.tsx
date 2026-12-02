@@ -108,7 +108,8 @@ const rejectedChipIn = (row: HTMLElement) => within(row).queryByText('보낼 수
 async function seedRejected(item: ReturnType<typeof pendingExpense>) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: now })
 }

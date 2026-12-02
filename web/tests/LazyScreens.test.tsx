@@ -81,7 +81,7 @@ async function seedRejected() {
   }
   await seedPending(pending)
   vi.resetModules()
-  const { readPending, settlePending } = await import('../src/device/pendingQueue')
+  const { readPending, settlePending } = await import('../src/device/pendingWrites')
   const seen = (await readPending('user-1', rejectedId))!
   await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: pending.queuedAt })
 }

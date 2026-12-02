@@ -73,14 +73,15 @@ function pending(userId = 'user-1', ledgerId = LEDGER) {
 async function seedRejected(item = pending()) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: now })
 }
 
 /** 앱이 불러 둔 대기열 모듈(앱을 연 뒤에 쌓는다. seedPending은 모듈을 다시 읽어 앱의 보내기 조각이 엇갈린다) */
 async function appQueue() {
-  return import('../src/device/pendingQueue')
+  return { ...(await import('../src/device/pendingQueue')), ...(await import('../src/device/pendingWrites')) }
 }
 
 async function open(path = '/home', width = 390) {
