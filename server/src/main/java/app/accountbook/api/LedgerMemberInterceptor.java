@@ -2,6 +2,7 @@ package app.accountbook.api;
 
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerRole;
+import app.accountbook.ledger.LedgerStanding;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -18,10 +19,14 @@ import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
- * 장부 경로({@value #PATH})의 구성원 확인과 권한 확인(ADR 002 5절, #13, ADR 009 결정 2, #11). 컨트롤러가 인자(본문,
+ * 장부 경로({@value #PATH})의 구성원 확인과 권한 확인(ADR 002 5절, #13, ADR 009 결정 2·3, #11, #612). 컨트롤러가 인자(본문,
  * {@code @Valid})를 읽기 전에 돌아, 구성원이 아닌 사람은 요청이 틀려도 404를, 권한이 모자란 구성원은 403을 받는다.
  * 본문 검증이 먼저면 400이 나가 장부가 있다는 것이 드러난다. 형식이 틀린 장부 id도 없는 장부와 같은 404다.
  * 서비스의 구성원 확인은 그대로 둔다.
+ *
+ * <p>판정 순서(ADR 009 결정 3): 지금 구성원이면 역할대로, 아니고 그 장부의 지난 구성원 기록이 있으면
+ * {@code 403 NO_LONGER_MEMBER}, 아니면 404다. 응답에 장부의 값을 넣지 않는다. 역할과 지난 기록은 문장 하나로 읽는다.
+ * 삭제된 장부의 구성원도 {@code NO_LONGER_MEMBER}를 받는 판정은 {@code ledger.deleted_at}과 함께 #614가 더한다.
  *
  * <p>권한은 기본 규칙으로 정한다: {@code GET}·{@code HEAD}는 구성원 전체, 그 밖의 메서드는 편집 이상({@code OWNER},
  * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 기본과 다른 경로만 핸들러에 표시한다:
@@ -46,13 +51,23 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
         this.ledgerAccess = ledgerAccess;
     }
 
-    /** 본문은 {@link ApiErrorController}가 쓴다. 404는 없는 경로와 같은 응답이고 403은 {@code FORBIDDEN}이다. */
+    /**
+     * 본문은 {@link ApiErrorController}가 쓴다. 404는 없는 경로와 같은 응답이고, 권한이 모자란 구성원의 403은
+     * {@code FORBIDDEN}, 지난 구성원의 403은 {@code NO_LONGER_MEMBER}다.
+     */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws IOException {
-        Optional<LedgerRole> role = ledgerId(request).flatMap(ledgerId -> ledgerAccess.role(actorId(), ledgerId));
+        LedgerStanding standing = ledgerId(request)
+                .map(ledgerId -> ledgerAccess.standing(actorId(), ledgerId))
+                .orElse(LedgerStanding.NONE);
+        Optional<LedgerRole> role = standing.role();
         if (role.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            if (standing.pastMember()) {
+                ApiErrorController.send(ErrorCode.NO_LONGER_MEMBER, request, response);
+            } else {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
             return false;
         }
         if (!allows(role.get(), request.getMethod(), handler)) {

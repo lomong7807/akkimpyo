@@ -186,6 +186,34 @@ class LedgerMemberHttpTest {
         assertThat(signedIn(otherOwner).get(members(otherLedger)).body()).doesNotContain(owner.getId().toString());
     }
 
+    /**
+     * 지난 구성원(#612, ADR 009 결정 3)은 지금 구성원이 아니라 목록에 없고, 권한 바꾸기의 대상으로는 없는 사용자와 같은 404다.
+     * 지난 기록은 그대로다. 지난 구성원이 이 경로를 부르면 403 {@code NO_LONGER_MEMBER}인 것은 LedgerPastMemberTest가 모든
+     * 장부 경로로 본다.
+     */
+    @Test
+    void 지난_구성원은_목록에_없고_권한을_바꾸려_하면_없는_사용자와_같은_404다() throws Exception {
+        User left = joined(LedgerRole.MEMBER);
+        User removed = joined(LedgerRole.VIEWER);
+        fixtures.endMembership(ledgerId, left, "LEFT");
+        fixtures.endMembership(ledgerId, removed, "REMOVED");
+
+        Reply list = asOwner.get(members());
+        assertThat(list.status()).as(list.body()).isEqualTo(200);
+        assertThat(list.json().get("items").valueStream().map(item -> item.get("id").asString()))
+                .containsExactly(owner.getId().toString());
+        Reply missing = changeRole(asOwner, UUID.randomUUID(), "MEMBER");
+        for (User past : List.of(left, removed)) {
+            Reply reply = changeRole(asOwner, past.getId(), "MEMBER");
+            reply.assertProblem(404, "Not Found", "NOT_FOUND");
+            assertThat(reply.json().get("detail")).isEqualTo(missing.json().get("detail"));
+        }
+        assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class, ledgerId))
+                .containsExactly(owner.getId());
+        assertThat(jdbc.queryForList("select user_id from ledger_past_member where ledger_id = ?", UUID.class,
+                ledgerId)).containsExactlyInAnyOrder(left.getId(), removed.getId());
+    }
+
     @ParameterizedTest
     @MethodSource
     void 권한이_MEMBER나_VIEWER가_아니면_400이고_그대로다(String body, String expected) throws Exception {

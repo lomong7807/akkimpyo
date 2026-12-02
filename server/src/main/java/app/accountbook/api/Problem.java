@@ -47,6 +47,7 @@ record Problem(String type, String title, int status, String detail, ErrorCode c
                 case KIND_MISMATCH -> "상위와 구분(kind)이 다르다";
                 case INCORRECT -> "저장된 값과 맞지 않는다";
                 case WITHDRAWAL_PENDING -> "탈퇴 유예 중인 계정이 쓰고 있는 값이다";
+                case OVERLAP -> "같은 장부의 다른 이벤트와 기간이 겹친다";
             };
         }
     }
