@@ -250,4 +250,12 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     await screen.findByText('데이트 통장')
     expect(heading(ledgerGone)).toBeNull()
   })
+
+  it('장부 전환기는 장부 이름 대신 "장부 고르기"를 보인다(N-02 (1))', async () => {
+    answerLedgers(here('OWNER'), other)
+    loseHere()
+    await openApp('/accounts')
+    await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: '장부 고르기' }).textContent).toBe('장부 고르기')
+  })
 })

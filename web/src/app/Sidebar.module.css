@@ -20,14 +20,11 @@
   }
 }
 
-.ledgerName {
+.ledger {
+  display: flex;
   flex: none;
-  margin: 0;
+  min-width: 0;
   padding-inline: var(--space-8);
-  overflow: hidden;
-  font: var(--text-body-strong);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .menu {
