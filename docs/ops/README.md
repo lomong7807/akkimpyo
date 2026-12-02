@@ -1,7 +1,7 @@
 # 운영 문서
 
 - 상태: 안(2026-11-30, devops). [#54](https://github.com/lomong7807/akkimpyo/issues/54)의 문서다.
-- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. 배포 방식은 2026-12-01에 바뀌었다(#52): owner가 서버에서 버전을 골라 명령할 때만 배포한다([deploy.md](deploy.md)).
+- 기준: main `4ff4524`(2026-11-30)의 `deploy/`, `.github/`, `docs/db/`, `docs/adr/`, `scripts/`. 첫 배포는 아직 하지 않았다. 배포 방식은 2026-12-01에 바뀌었다(#52): owner가 서버에서 버전을 골라 명령할 때만 배포한다([deploy.md](deploy.md)). #52를 닫으며 2026-12-02에 main `f277267`의 `deploy/`와 이 디렉터리의 배포·키·주소 줄을 다시 대조했다.
 - 서버는 "춘천 리전 VM"이라고만 쓴다. 서버 IP, 주소 후보, 이메일, 비밀값은 적지 않는다. 예시는 `example.com`과 `<...>` 자리 표시만 쓴다.
 
 ## 표기
@@ -43,14 +43,19 @@ flowchart LR
       server --> db[(db: PostgreSQL 17)]
     end
     other[owner의 prometheus, grafana]
-    timers[systemd 타이머: deploy, backup, backup-check]
+    cmd[배포 명령 akkimpyo-deploy와 akkimpyo-deploy.service: owner가 실행할 때만]
+    timers[systemd 타이머: backup, backup-check]
   end
-  timers -->|읽기 전용 배포 키| gh[GitHub main]
-  timers -->|이미지 받기| ghcr[ghcr.io]
-  timers -->|암호화한 백업| oci[(Object Storage)]
-  timers -->|알림| tg[텔레그램]
+  owner[owner의 SSH] -->|sudo akkimpyo-deploy 버전| cmd
+  cmd -->|읽기 전용 배포 키| gh[GitHub main]
+  cmd -->|이미지 받기| ghcr[ghcr.io]
+  cmd -->|직전 백업| oci[(Object Storage)]
+  timers -->|암호화한 백업| oci
+  cmd -->|알림| tg[텔레그램]
+  timers -->|알림| tg
 ```
 
+- 배포 타이머는 없다. GitHub에서 서버로 가는 길도 없다(확인, `deploy/systemd/`, `deploy/tests/deploy-suite` 'systemd 단위 파일').
 - 컨테이너: `akkimpyo-proxy-1`, `akkimpyo-server-1`, `akkimpyo-db-1`. 볼륨: `db-data`, `caddy-data`, `caddy-config`, `assets-prev`(`deploy/compose.yaml`).
 - 같은 VM의 prometheus, grafana와 그 컨테이너·네트워크·볼륨·Docker 데몬 설정은 건드리지 않는다(ADR 005, `server-setup.md` 1.2).
 - 서버에서 `docker image prune`, `docker system prune`을 돌리지 않는다. 되돌리기에 쓸 앞 판 이미지와 owner의 다른 서비스 이미지가 지워진다.
