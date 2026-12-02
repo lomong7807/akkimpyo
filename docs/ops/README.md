@@ -45,7 +45,7 @@ flowchart LR
     end
     other[owner의 prometheus, grafana]
     cmd[배포 명령 akkimpyo-deploy와 akkimpyo-deploy.service: owner가 실행할 때만]
-    timers[systemd 타이머: backup, backup-check]
+    timers[systemd 타이머: backup, backup-check, trim-logs]
   end
   owner[owner의 SSH] -->|sudo akkimpyo-deploy 버전| cmd
   cmd -->|읽기 전용 배포 키| gh[GitHub main]
@@ -70,14 +70,14 @@ flowchart LR
 | 다른 봇 | 이슈와 PR | 서버, 비밀값, 운영 DB |
 | CI(GitHub Actions) | main 머지 때 이미지 빌드·푸시(`image.yml`), 테스트 | 배포하지 않는다. main 머지는 배포를 일으키지 않고, 배포 workflow는 없다. 서버에 접속하지 않는다 |
 | 서버(배포 명령) | owner가 실행했을 때만: main 커밋과 이미지 확인, owner의 `yes`, 미리 알림, 10분 뒤 교체 | 레포에 쓰지 않는다(배포 키는 읽기 전용) |
-| 서버(타이머·서비스) | 매일 백업, 무소식 점검, Docker가 뜰 때 메타데이터 차단 규칙 넣기 | 배포하지 않는다(배포 타이머는 없다) |
+| 서버(타이머·서비스) | 매일 백업, 무소식 점검, 매일 컨테이너 로그의 12일 지난 줄 지우기, Docker가 뜰 때 메타데이터 차단 규칙 넣기 | 배포하지 않는다(배포 타이머는 없다) |
 
 ## 보관 기간
 
 | 무엇 | 어디 | 기간 | 근거 |
 |---|---|---|---|
 | 프록시 접근 로그(IP 포함) | 프록시 볼륨의 `/data/access-log/` | 최대 14일 | owner 결정 2026-12-01(ADR 005 결정 6). `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`(확인. 줄은 최대 13일 남짓) |
-| 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 크기 기준(10MB × 5개) | `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
+| 컨테이너 로그(프록시, 앱, DB) | Docker json-file | 최대 14일(크기 10MB × 5개 안에서) | #600. `deploy/bin/trim-container-logs`가 매일 12일 지난 줄을 지운다(확인. 줄은 최대 13일 남짓). 크기는 `deploy/compose.yaml`(확인). 프록시 로그는 IP를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인) |
 | journald | 서버 | 35일 이상 | 백업 이름을 찾는 데 쓴다(`server-setup.md` 1.8). 아낌표 사용자의 IP는 journald로 가지 않는다(추정, `server-setup.md` 1.8) |
 | 백업 | Object Storage | 최대 35일 | ADR 008, P-229 |
 | 삭제 기록 | 운영 DB(2단계 전에 만든다, #140) | 40일 | owner 결정 2026-12-01. 백업보다 길어야 복원 뒤 다시 지울 수 있다 |
