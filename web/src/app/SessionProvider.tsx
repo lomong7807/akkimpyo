@@ -114,8 +114,9 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn: SignIn = async (values) => {
     dispatch('login-submitted')
-    await login(values)
+    const { withdrawalCancelled } = await login(values)
     dispatch('signed-in')
+    if (withdrawalCancelled) dispatch('withdrawal-cancelled')
   }
 
   const signUp: SignUp = async (account) => {
@@ -129,7 +130,13 @@ export default function SessionProvider({ children }: { children: ReactNode }) {
     void checkSession().then(dispatch)
   }
 
-  return <SessionContext value={{ session, signIn, signUp, retry }}>{children}</SessionContext>
+  function withdrawalNoticeShown() {
+    dispatch('withdrawal-notice-shown')
+  }
+
+  return (
+    <SessionContext value={{ session, signIn, signUp, retry, withdrawalNoticeShown }}>{children}</SessionContext>
+  )
 }
 
 /**

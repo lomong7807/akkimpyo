@@ -11,9 +11,16 @@ export interface Credentials {
   password: string
 }
 
+export interface LoginAnswer {
+  accessToken: string
+  /** 탈퇴 유예 중인 계정이라 이 로그인이 탈퇴를 취소했다(F-019, P-110, #505) */
+  withdrawalCancelled: boolean
+}
+
 /** 새 access token을 돌려준다. refresh token은 서버가 HttpOnly 쿠키로 준다. */
-export async function requestLogin({ email, password }: Credentials, signal: AbortSignal): Promise<string> {
-  return accessTokenIn(await send('/auth/login', { method: 'POST', body: { email, password }, signal }))
+export async function requestLogin({ email, password }: Credentials, signal: AbortSignal): Promise<LoginAnswer> {
+  const body = await send('/auth/login', { method: 'POST', body: { email, password }, signal })
+  return { accessToken: accessTokenIn(body), withdrawalCancelled: withdrawalCancelledIn(body) }
 }
 
 export interface Registration {
@@ -53,4 +60,9 @@ function accessTokenIn(body: unknown): string {
   const token = (body as { accessToken?: unknown } | null | undefined)?.accessToken
   if (typeof token !== 'string' || !bearerToken.test(token)) throw ApiError.unreadable()
   return token
+}
+
+/** 알림을 보일지만 정하므로 읽을 수 없는 값은 취소하지 않은 것으로 보고 로그인은 그대로 둔다. */
+function withdrawalCancelledIn(body: unknown): boolean {
+  return (body as { withdrawalCancelled?: unknown } | null | undefined)?.withdrawalCancelled === true
 }

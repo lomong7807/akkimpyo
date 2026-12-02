@@ -43,6 +43,8 @@ export function startBackend(server: SetupServer) {
     loginUser: 'user-1',
     /** 다음에 가입할 사용자 */
     signupUser: 'new-user',
+    /** 다음 로그인이 탈퇴 유예를 취소하는지(F-019, #505). 취소한 뒤로는 서버처럼 false로 돌아간다. */
+    withdrawalCancelled: false,
     /** 정해 두면 그 응답을 준다. 없으면 위의 상태대로 답한다. */
     refreshResponse: undefined as Respond | undefined,
     loginResponse: undefined as Respond | undefined,
@@ -62,11 +64,11 @@ export function startBackend(server: SetupServer) {
     expireTokens: () => tokens.clear(),
     /** 요청을 보낸 사용자. 토큰이 없거나 만료됐으면 없다. */
     userOf: (request: Request) => tokens.get(request.headers.get('Authorization')?.replace('Bearer ', '') ?? ''),
-    issue(user: string, status = 200) {
+    issue(user: string, status = 200, extra: Record<string, unknown> = {}) {
       issued += 1
       const token = accessTokenNamed(`token-${issued}`, { sub: user })
       tokens.set(token, user)
-      return HttpResponse.json({ accessToken: token }, { status })
+      return HttpResponse.json({ accessToken: token, ...extra }, { status })
     },
   }
 
@@ -80,7 +82,9 @@ export function startBackend(server: SetupServer) {
       backend.requests.login.push(request)
       if (backend.loginResponse) return backend.loginResponse()
       backend.cookieUser = backend.loginUser
-      return backend.issue(backend.loginUser)
+      const withdrawalCancelled = backend.withdrawalCancelled
+      backend.withdrawalCancelled = false
+      return backend.issue(backend.loginUser, 200, { withdrawalCancelled })
     }),
     http.post('/api/v1/auth/signup', ({ request }) => {
       backend.requests.signup.push(request)

@@ -65,9 +65,20 @@ const endedListeners = new Set<(end: SessionEnd) => void>()
 const endingListeners = new Set<(userId: string) => void>()
 const confirmedListeners = new Set<() => void>()
 
+export interface LoginResult {
+  /** 이 로그인이 탈퇴 유예를 취소했다(F-019, #510) */
+  withdrawalCancelled: boolean
+}
+
 /** 실패하면 ApiError를 던진다. */
-export function login(credentials: Credentials): Promise<void> {
-  return startSession((lost) => requestLogin(credentials, lost))
+export async function login(credentials: Credentials): Promise<LoginResult> {
+  let withdrawalCancelled = false
+  await startSession(async (lost) => {
+    const answer = await requestLogin(credentials, lost)
+    withdrawalCancelled = answer.withdrawalCancelled
+    return answer.accessToken
+  })
+  return { withdrawalCancelled }
 }
 
 /** 가입하고 그 사용자로 로그인한 상태가 된다. 실패하면 ApiError를 던진다. */
