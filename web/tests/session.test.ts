@@ -1221,3 +1221,149 @@ describe('지금 로그인한 사용자', () => {
     expect(tab.currentUserId()).toBeUndefined()
   })
 })
+
+// 두 탭에서 만료가 두 번 겹친 뒤 한 탭이 갱신하고 다시 보낸 요청이 또 401이라 "불러오지 못했어요"로 끝난 적이 있다(#649).
+// 원인을 확인하지 못해, 다시 그러면 서버 로그와 맞춰 볼 재현 기록을 console에 한 줄 남긴다(qa 2026-12-02). 기록은 그 401의
+// 요청 id와, 보낸 토큰이 원래 요청을 보낸 뒤 이 탭이 갱신으로 받은 것인지뿐이다. 토큰, 사용자, 이메일, 경로는 남기지 않는다.
+// 타이머를 멈춰 두므로 요청 지연(15초)이나 잠금 대기(15초)에 기대면 끝나지 않는다. 시각은 바꾸지 않는다(8절 3)
+describe('갱신 뒤 다시 보낸 요청도 401일 때의 재현 기록(#649)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** console에 남은 줄. 경고 말고 다른 곳에는 남기지 않는다 */
+  function watchConsole() {
+    const others = (['log', 'info', 'error', 'debug', 'trace'] as const).map((method) => vi.spyOn(console, method))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    return {
+      lines: () => {
+        for (const spy of others) expect(spy).not.toHaveBeenCalled()
+        return warn.mock.calls.map((args) => args.map(String).join(' '))
+      },
+    }
+  }
+
+  /** 지금부터 /ledgers는 401이고 요청 id는 차례대로 `ids`다 */
+  function rejectLedgersWith(...ids: string[]) {
+    const tokens: (string | null)[] = []
+    server.use(
+      http.get('/api/v1/ledgers', ({ request }) => {
+        tokens.push(tokenNameIn(request.headers.get('Authorization')))
+        return problem(401, 'UNAUTHENTICATED', { requestId: ids[tokens.length - 1] })
+      }),
+    )
+    return tokens
+  }
+
+  it('다시 보낸 요청의 요청 id와, 그 요청에 갱신으로 받은 토큰을 실었는지 남긴다', async () => {
+    const output = watchConsole()
+    const { backend, tab } = await openTabWithExpiredToken()
+    const sent = rejectLedgersWith('req-first', 'req-retry')
+
+    expect(await errorOf(tab.request('/ledgers'))).toMatchObject({ status: 401, requestId: 'req-retry' })
+    expect(sent).toEqual(['token-1', 'token-2'])
+    expect(backend.requests.refresh).toHaveLength(1)
+    const lines = output.lines()
+    expect(lines).toEqual([expect.stringContaining('요청 id: req-retry')])
+    expect(lines[0]).toContain('갱신으로 받은 토큰: 예')
+    expect(lines[0]).not.toContain('req-first')
+    // 화면의 결과는 그대로다. 로그인은 남는다
+    expect(tab.currentUserId()).toBe('user-1')
+  })
+
+  it('토큰, 사용자, 이메일, 비밀번호, 경로는 남기지 않는다', async () => {
+    const output = watchConsole()
+    const backend = startBackend()
+    backend.makeToken = (name) => accessTokenNamed(name, { sub: 'user-7', email: credentials.email })
+    const tab = await openTab()
+    await tab.login(credentials)
+    backend.expireToken()
+    rejectLedgersWith('req-first', 'req-retry')
+
+    await errorOf(tab.request('/ledgers'))
+    const [line] = output.lines()
+    expect(line).toContain('req-retry')
+    expect(line).not.toMatch(/token-\d|eyJ|user-7|name@example\.com|pass1234|ledgers|Bearer/)
+  })
+
+  // 원래 요청이 401을 받기 전에 다른 요청이 이미 갱신했으면 다시 갱신하지 않고 그 토큰을 싣는다. 그것도 원래 요청을 보낸 뒤
+  // 갱신으로 받은 토큰이다
+  it('늦게 온 401이 다른 요청의 갱신으로 받은 토큰을 실어 다시 보냈을 때도 예다', async () => {
+    const output = watchConsole()
+    const { backend, tab } = await openTabWithExpiredToken()
+    const answerLate = delayNextLedgersResponse()
+    const late = errorOf(tab.request('/ledgers'))
+    await answerLate.arrived
+    await tab.request('/ledgers')
+    expect(backend.requests.ledgers).toEqual(['token-1', 'token-2'])
+
+    const sent = rejectLedgersWith('req-retry')
+    answerLate.with(problem(401, 'UNAUTHENTICATED', { requestId: 'req-late' }))
+    expect(await late).toMatchObject({ status: 401, requestId: 'req-retry' })
+    expect(sent).toEqual(['token-2'])
+    expect(backend.requests.refresh).toHaveLength(1)
+    expect(output.lines()).toEqual([expect.stringMatching(/요청 id: req-retry.*갱신으로 받은 토큰: 예/)])
+  })
+
+  // 갱신을 기다리는 동안 이 탭에서 다시 로그인하면 갱신의 답은 버리고 로그인으로 받은 토큰을 싣는다(잠금 없이 겹칠 때)
+  it('다시 보낸 요청에 로그인으로 받은 토큰을 실었으면 아니오다', async () => {
+    const output = watchConsole()
+    const { backend, tab } = await openTabWithExpiredToken()
+    const answer = Promise.withResolvers<Response>()
+    backend.refreshResponse = () => answer.promise
+    const waiting = errorOf(tab.request('/ledgers'))
+    await vi.waitFor(() => expect(backend.requests.refresh).toHaveLength(1))
+    await tab.login(credentials)
+    const sent = rejectLedgersWith('req-retry')
+    answer.resolve(HttpResponse.json({ accessToken: accessTokenNamed('late-token') }))
+
+    expect(await waiting).toMatchObject({ status: 401, requestId: 'req-retry' })
+    expect(sent).toEqual(['token-2'])
+    expect(output.lines()).toEqual([expect.stringMatching(/요청 id: req-retry.*갱신으로 받은 토큰: 아니오/)])
+  })
+
+  it.each([
+    ['problem+json이 아닌 401', () => new HttpResponse('<html>', { status: 401 })],
+    ['요청 id가 없는 401', () => problem(401, 'UNAUTHENTICATED', { requestId: undefined })],
+    ['약속과 다른 모양의 요청 id', () => problem(401, 'UNAUTHENTICATED', { requestId: 'a b<script>' })],
+    ['64자보다 긴 요청 id', () => problem(401, 'UNAUTHENTICATED', { requestId: 'r'.repeat(65) })],
+  ])('다시 보낸 요청이 %s이면 요청 id는 없음으로 남긴다', async (_, retried) => {
+    const output = watchConsole()
+    const { tab } = await openTabWithExpiredToken()
+    server.use(http.get('/api/v1/ledgers', retried))
+    server.use(http.get('/api/v1/ledgers', () => problem(401, 'UNAUTHENTICATED'), { once: true }))
+
+    expect(await errorOf(tab.request('/ledgers'))).toMatchObject({ status: 401 })
+    expect(output.lines()).toEqual([expect.stringMatching(/요청 id: 없음,.*갱신으로 받은 토큰: 예/)])
+  })
+
+  it('다시 보낸 요청이 401이 아니면 남기지 않는다', async () => {
+    const output = watchConsole()
+    const { tab } = await openTabWithExpiredToken()
+    server.use(http.get('/api/v1/ledgers', () => problem(403, 'FORBIDDEN')))
+    server.use(http.get('/api/v1/ledgers', () => problem(401, 'UNAUTHENTICATED'), { once: true }))
+    await tab.request('/ledgers').catch(() => {})
+    expect(output.lines()).toEqual([])
+  })
+
+  it.each([
+    ['처음 보낸 요청이 401이고 갱신이 401이면', (backend: ReturnType<typeof startBackend>) => {
+      backend.refreshResponse = () => problem(401, 'UNAUTHENTICATED')
+    }],
+    ['처음 보낸 요청이 401이고 갱신이 실패하면', (backend: ReturnType<typeof startBackend>) => {
+      backend.refreshResponse = () => problem(500, 'INTERNAL_ERROR')
+    }],
+    ['처음 보낸 요청이 401이어도 UNAUTHENTICATED가 아니면', () => {
+      server.use(http.get('/api/v1/ledgers', () => problem(401, 'INVALID_CREDENTIALS')))
+    }],
+  ])('%s 다시 보내지 않으므로 남기지 않는다', async (_, arrange) => {
+    const output = watchConsole()
+    const { backend, tab } = await openTabWithExpiredToken()
+    arrange(backend)
+    await tab.request('/ledgers').catch(() => {})
+    expect(output.lines()).toEqual([])
+  })
+})
