@@ -251,11 +251,15 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     expect(heading(ledgerGone)).toBeNull()
   })
 
-  it('장부 전환기는 장부 이름 대신 "장부 고르기"를 보인다(N-02 (1))', async () => {
+  it('장부 전환기는 장부 이름 대신 "장부 고르기"를 보이고, 판에는 볼 수 없게 된 장부를 빼고 보인다(N-02 (1))', async () => {
     answerLedgers(here('OWNER'), other)
     loseHere()
-    await openApp('/accounts')
+    const { user } = await openApp('/accounts')
     await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: '장부 고르기' }).textContent).toBe('장부 고르기')
+    const switcher = within(screen.getByRole('banner')).getByRole('button', { name: '장부 고르기' })
+    expect(switcher.textContent).toBe('장부 고르기')
+    await user.click(switcher)
+    const panel = await screen.findByRole('dialog', { name: '장부 바꾸기' })
+    await waitFor(() => expect(within(panel).getAllByRole('button').map((row) => row.textContent)).toEqual(['데이트 장부소유자']))
   })
 })

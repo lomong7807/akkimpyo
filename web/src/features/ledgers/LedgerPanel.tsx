@@ -32,7 +32,8 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
   const { pathname, search } = useLocation()
   const user = sessionUserId()
   const me = queryClient.getQueryData<Me>(['me']) ?? queryClient.getQueryData<Me>(deviceKey(user, 'me'))
-  const ledgers = me?.ledgers ?? [current]
+  // 볼 수 없게 된 지금 장부는 고를 수 없으므로 빼고 보인다(N-02 (1), 판단 65)
+  const ledgers = (me?.ledgers ?? [current]).filter(({ id }) => !denied || id !== current.id)
 
   function choose(ledger: Ledger) {
     onClose()
