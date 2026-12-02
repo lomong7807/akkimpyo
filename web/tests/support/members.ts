@@ -34,12 +34,42 @@ export function startMembers(server: SetupServer, backend: Backend) {
     requests: [] as string[],
     /** 정해 두면 목록에 그 응답을 준다 */
     response: undefined as Respond | undefined,
+    /** 권한 바꾸기로 받은 사용자 id와 본문 */
+    roleChanges: [] as { id: string; body: unknown }[],
+    /** 정해 두면 권한 바꾸기에 그 응답을 준다. 없으면 그 사람의 권한을 바꾸고 200으로 돌려준다 */
+    roleResponse: undefined as Respond | undefined,
+    /** 소유권 넘기기로 받은 본문 */
+    transfers: [] as unknown[],
+    /** 정해 두면 넘기기에 그 응답을 준다. 없으면 받는 사람이 소유자, 소유자였던 사람이 편집 가능이 되고 204다 */
+    transferResponse: undefined as Respond | undefined,
   }
+  const ownerFirst = () => members.items.sort((a, b) => Number(b.role === 'OWNER') - Number(a.role === 'OWNER'))
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/members', ({ request, params }) => {
       members.requests.push(String(params.ledgerId))
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
       return members.response?.() ?? HttpResponse.json({ items: members.items })
+    }),
+    http.put('/api/v1/ledgers/:ledgerId/members/:userId/role', async ({ request, params }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const body = (await request.json()) as { role: MemberItem['role'] }
+      members.roleChanges.push({ id: String(params.userId), body })
+      if (members.roleResponse) return members.roleResponse()
+      const member = members.items.find(({ id }) => id === params.userId)!
+      member.role = body.role
+      return HttpResponse.json(member)
+    }),
+    http.post('/api/v1/ledgers/:ledgerId/transfer-ownership', async ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const body = (await request.json()) as { userId: string }
+      members.transfers.push(body)
+      if (members.transferResponse) return members.transferResponse()
+      for (const member of members.items) {
+        if (member.role === 'OWNER') member.role = 'MEMBER'
+        if (member.id === body.userId) member.role = 'OWNER'
+      }
+      ownerFirst()
+      return new HttpResponse(null, { status: 204 })
     }),
   )
   return members
