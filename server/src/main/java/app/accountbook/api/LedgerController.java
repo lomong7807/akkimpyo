@@ -5,6 +5,7 @@ import app.accountbook.common.InvalidRequestException;
 import app.accountbook.ledger.LedgerService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -65,6 +66,37 @@ class LedgerController {
     LedgerResponse renameLedger(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId,
                                 @RequestBody LedgerRequest request) {
         return LedgerResponse.of(ledgerService.rename(actorId, ledgerId, request.name()));
+    }
+
+    /**
+     * 나가기(F-812). 보기 전용을 포함한 구성원 전체이고 본문이 없다. 204다. 소유자면 409 {@code OWNER_MUST_TRANSFER},
+     * 살아 있는 마지막 장부면 409 {@code LAST_LEDGER}다. 나간 뒤 이 장부 경로는 403 {@code NO_LONGER_MEMBER}다.
+     */
+    @PostMapping("/{ledgerId}/leave")
+    @AllMembers
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    void leaveLedger(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId) {
+        ledgerService.leave(actorId, ledgerId);
+    }
+
+    /**
+     * 소유권 넘기기(F-811). 소유자만이고 204다. 받는 사람은 본문의 {@code userId}라, 이 장부의 구성원이 아니면(다른 장부의
+     * 사용자여도) 404가 아니라 400 {@code userId} {@code NOT_FOUND}다. 받는 사람이 편집 가능({@code MEMBER})이 아니면 409
+     * {@code INVALID_STATE}다. 소유자가 아닌 구성원은 본문이 틀려도 403이다(장부 경로의 인터셉터).
+     */
+    @PostMapping(path = "/{ledgerId}/transfer-ownership", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @OwnerOnly
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    void transferOwnership(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId,
+                           @RequestBody OwnershipTransferRequest request) {
+        OwnershipTransferRequest.Read read = request.read();
+        try {
+            ledgerService.transferOwnership(actorId, ledgerId, read.userId());
+        } catch (InvalidRequestException e) {
+            throw read.explain(e);
+        }
     }
 
     private static boolean deleted(String deleted) {
