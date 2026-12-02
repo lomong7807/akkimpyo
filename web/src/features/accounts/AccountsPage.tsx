@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import Amount from '../../components/Amount'
-import AmountRow, { AmountRowButton, AmountRowLink } from '../../components/AmountRow'
+import AmountRow from '../../components/AmountRow'
+import { AmountRowButton, AmountRowLink } from '../../components/AmountRowPress'
 import { amountText } from '../../components/amountDisplay'
 import EmptyState from '../../components/EmptyState'
 import { CaretDown, CaretUp } from '../../components/icons'
