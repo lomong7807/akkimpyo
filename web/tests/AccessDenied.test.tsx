@@ -263,7 +263,8 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     expect(switcher.textContent).toBe('장부 고르기')
     await user.click(switcher)
     const panel = await screen.findByRole('dialog', { name: '장부 바꾸기' })
-    await waitFor(() => expect(within(panel).getAllByRole('button').map((row) => row.textContent)).toEqual(['데이트 장부소유자']))
+    // 장부 줄 뒤에는 장부 만들기(L-02) 줄이 있다
+    await waitFor(() => expect(within(panel).getAllByRole('button').map((row) => row.textContent)).toEqual(['데이트 장부소유자', '장부 만들기']))
   })
 
   it('받다 연결이 끊기면 기기에 있는 다른 장부로 간다', async () => {
