@@ -6,6 +6,7 @@ import LedgerLayout from './LedgerLayout'
 import ListDetailLayout from './ListDetailLayout'
 import { accountsItem, categoriesItem, exportItem, homeItem, moreItem, statsItem, transactionsItem } from './navigation'
 import PlainLayout from './PlainLayout'
+import ResetLinkAddress from './ResetLinkAddress'
 import ScreenError from './ScreenError'
 import {
   accountAddScreen,
@@ -16,6 +17,7 @@ import {
   loginScreen,
   monthlyStatsScreen,
   moreScreen,
+  newPasswordScreen,
   notFoundScreen,
   passwordResetRequestScreen,
   pendingFixScreen,
@@ -76,8 +78,16 @@ export const routes: RouteObject[] = [
           { path: '/signup', element: <signupScreen.Screen /> },
         ],
       },
-      // 로그인 여부와 상관없이 연다(A-05)
+      // 로그인 여부와 상관없이 연다(A-05, A-06)
       { path: '/password-reset', element: <passwordResetRequestScreen.Screen /> },
+      {
+        path: '/password-reset/new',
+        element: (
+          <ResetLinkAddress>
+            <newPasswordScreen.Screen />
+          </ResetLinkAddress>
+        ),
+      },
       {
         element: <SignedInArea />,
         children: [
