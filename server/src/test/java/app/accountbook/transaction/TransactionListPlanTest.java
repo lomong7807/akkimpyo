@@ -28,8 +28,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -39,16 +42,22 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 거래 목록의 쪽 질의가 장부 크기에 비례해 읽지 않는다(#15, docs/db/schema-standards.md 4절). 장부 1,000개가 섞인 DB의
  * 큰 장부(거래 2만 건, 10년치)에서 앱이 보낸 문장을 그 값 그대로 {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다.
  * 계획을 흔들리지 않게 하는 방법은 {@code LookupIndexPlanTest}와 같다: 고정 id를 SQL로 만들고, 테이블마다 3만 행 이하라
- * ANALYZE가 모든 행을 읽으며, ANALYZE를 테스트 트랜잭션 안에서 한다. 계획은 "[plan] " 줄로 빌드 로그에 남는다.
+ * ANALYZE가 모든 행을 읽는다. 계획은 "[plan] " 줄로 빌드 로그에 남는다.
  *
- * <p>seed 뒤, ANALYZE 앞에 라인·거래 테이블을 {@code REINDEX}한다({@code BalancePlanTest}와 같은 이유). 테스트들은 DB 하나를
- * 같이 쓰고 저마다 넣은 행을 롤백해, 롤백된 행의 인덱스 항목이 인덱스 파일을 키운다. 플래너는 인덱스 경로의 비용을 그 실제
- * 페이지 수로 내므로 앞서 돈 테스트에 따라 계획이 바뀐다. #535의 CI 측정에서 REINDEX 전 장부·계좌 인덱스는 1,785쪽, 뒤는
- * 286쪽이었고, 확장 통계가 없을 때 필터 합계의 generic 계획이 REINDEX 전에는 라인 2만 행을 바깥에 두는 계획(4.3초), 뒤에는
- * 그 달의 거래를 바깥에 두는 계획(0.4ms)이었다. 다시 만든 인덱스도 테스트의 롤백으로 원래대로 돌아간다.
+ * <p>seed는 클래스당 한 번, 트랜잭션 밖에서 넣고 커밋한다(#520). 순서는 seed → {@code REINDEX} → {@code VACUUM ANALYZE}이고,
+ * 그 뒤 각 테스트(트랜잭션을 열고 롤백한다)는 읽기만 한다. 테스트마다 2만 행을 넣고 되돌리면 테스트 사이에 시간이 들고
+ * (#485 뒤 main CI가 10분 시간 초과로 취소됐다) 롤백된 행이 쌓여 계획이 앞선 테스트에 따라 바뀌었다. VACUUM은 가시성 맵을
+ * 채워 Index Only Scan의 모습과 읽은 행 수를 고정한다. 트랜잭션 밖이라 ANALYZE도 VACUUM도 자기 잠금을 롤백까지 쥐지 않는다.
+ * seed는 클래스가 끝나면 지운다. 같은 DB를 쓰는 접근 테스트들의 스냅샷({@code TableRows})에 남지 않게 하려는 것이다.
+ *
+ * <p>REINDEX는 {@code BalancePlanTest}와 같은 이유다. 다른 테스트가 넣고 롤백한 행의 인덱스 항목이 인덱스 파일을 키우고, 플래너는
+ * 인덱스 경로의 비용을 그 실제 페이지 수로 내므로 앞서 돈 테스트에 따라 계획이 바뀐다. #535의 CI 측정에서 REINDEX 전 장부·계좌
+ * 인덱스는 1,785쪽, 뒤는 286쪽이었고, 확장 통계가 없을 때 필터 합계의 generic 계획이 REINDEX 전에는 라인 2만 행을 바깥에 두는
+ * 계획(4.3초), 뒤에는 그 달의 거래를 바깥에 두는 계획(0.4ms)이었다.
  */
 @IntegrationTest
 @Import(StoppedClockConfig.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TransactionListPlanTest {
 
     private static final int LEDGERS = 1_000;
@@ -56,6 +65,9 @@ class TransactionListPlanTest {
     private static final int BIG = 20_000;
     /** 나머지 장부마다의 거래 수. 큰 장부와 같은 10년에 흩어 둔다. 한 달에 몰면 날짜 통계가 운영과 달라진다. */
     private static final int SMALL = 10;
+
+    /** 중복 경고 테스트가 읽는 날. 큰 장부의 이날 거래에 seed가 가맹점을 넣는다(테스트는 읽기만 한다). */
+    private static final LocalDate DUPLICATE_DAY = LocalDate.of(2026, 11, 18);
 
     private static final int USER = 1;
     private static final int LEDGER = 2;
@@ -93,8 +105,14 @@ class TransactionListPlanTest {
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void seedManyLedgersAndAnalyze() {
+    void stopClock() {
         clock.stopAt(Instant.parse("2026-11-27T03:00:00Z"));
+    }
+
+    /** 클래스당 한 번, 트랜잭션 밖에서(커밋한다) seed를 넣고 REINDEX, VACUUM ANALYZE까지 끝낸다. */
+    @BeforeAll
+    void seedManyLedgersOnce() {
+        deleteSeed();
         jdbc.update("""
                 insert into users (id, email, password_hash, display_name, created_at)
                 select %s, 'list-plan-' || g || '@example.com', 'hash', 'u' || g, now() from generate_series(1, %d) g
@@ -118,12 +136,26 @@ class TransactionListPlanTest {
                 "date '2026-11-27' - mod(t, 3650)");
         insertTransactions("l", "generate_series(2, %d) l, generate_series(1, %d) t".formatted(LEDGERS, SMALL),
                 "%d + (l - 2) * %d + t".formatted(BIG, SMALL), "date '2026-11-27' - mod(l * 37 + t * 365, 3650)");
-        // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다. REINDEX도 테스트의 롤백으로 되돌아간다.
+        jdbc.update("update transaction set payee = 'P 7' where ledger_id = ? and occurred_on = ?", BIG_LEDGER,
+                DUPLICATE_DAY);
+        // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다.
         print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 전", pages());
         jdbc.execute("reindex table transaction_line");
         jdbc.execute("reindex table transaction");
         print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 뒤", pages());
-        jdbc.execute("analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+        jdbc.execute(
+                "vacuum analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+    }
+
+    /** 다른 테스트 클래스(접근 테스트의 DB 스냅샷)에 seed가 남지 않게 한다. 시작에도 불러 앞선 실행이 남긴 것을 치운다. */
+    @AfterAll
+    void deleteSeed() {
+        String seeded = "ledger_id::text like '00000002-0000-4000-8000-%'";
+        for (String table : List.of("transaction_line", "transaction", "category", "account", "ledger_member")) {
+            jdbc.update("delete from " + table + " where " + seeded);
+        }
+        jdbc.update("delete from ledger where id::text like '00000002-0000-4000-8000-%'");
+        jdbc.update("delete from users where id::text like '00000001-0000-4000-8000-%'");
     }
 
     /** 라인·거래 테이블과 그 인덱스가 디스크에서 차지하는 페이지 수. 플래너는 인덱스 비용을 이 실제 크기로 낸다. */
@@ -305,8 +337,7 @@ class TransactionListPlanTest {
      */
     @Test
     void 중복_경고는_큰_장부에서_그날의_거래만_읽는다() {
-        LocalDate day = LocalDate.of(2026, 11, 18);
-        jdbc.update("update transaction set payee = 'P 7' where ledger_id = ? and occurred_on = ?", BIG_LEDGER, day);
+        LocalDate day = DUPLICATE_DAY;
         List<Statement> found = statements("중복 경고 " + day, () -> assertThat(
                 listQuery.duplicates(BIG_OWNER, BIG_LEDGER, day, 1_000, "p7", null)).isNotEmpty());
 
