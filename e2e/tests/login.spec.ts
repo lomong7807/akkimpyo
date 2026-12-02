@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // A-02 로그인. 화면설계서 05-screen-spec/01-auth-home-settings.md "A-02 로그인"
 // 로그인 버튼을 누르는 흐름은 서버의 로그인 API(#12)가 생긴 뒤에 더한다.

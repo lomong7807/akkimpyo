@@ -112,12 +112,23 @@ describe.each(layouts)('확인 창: %s', (_, width) => {
     expect(row.gap).toBe('var(--space-8)')
     expect(row.marginTop).toBe('var(--space-24)')
     for (const slot of [keepSlot, discardSlot]) {
-      expect(styleOf(slot).flex).toBe('1 1 calc(50% - var(--space-8) / 2)')
+      // 기본 폭은 글자 한 줄이고 반보다 좁으면 반으로 는다. 반보다 넓은 칸이 있으면 쌓인다
+      expect(styleOf(slot).flex).toBe('1 1 auto')
+      expect(styleOf(slot).width).toBe('max-content')
+      expect(styleOf(slot).minWidth).toBe('calc(50% - var(--space-8) / 2)')
       expect(styleOf(slot).minHeight).toBe('var(--size-button)')
       expect(styleOf(slot).display).toBe('grid')
-      // 글자보다 좁아지지 않아야 한 줄에 들어가지 않을 때 쌓인다
-      expect(styleOf(slot).getPropertyValue('grid-template-columns')).toBe('minmax(max-content, 1fr)')
     }
+  })
+
+  // 비교 판(ConflictPanel, #398)과 같은 규칙이다. 버튼의 줄바꿈은 공통 Button이 한다(designer #472)
+  it('쌓여도 창 폭보다 긴 버튼 글자는 칸을 넘지 않고 버튼 안에서 줄을 바꾼다(글자 200% 등, #472)', async () => {
+    await ask(width)
+    for (const slot of [keep().parentElement!, discard().parentElement!]) {
+      expect(styleOf(slot).maxWidth).toBe('100%')
+      expect(styleOf(slot).getPropertyValue('grid-template-columns')).toBe('minmax(0, 1fr)')
+    }
+    expect(styleOf(discard()).whiteSpace).not.toBe('nowrap')
   })
 
   it('왼쪽은 보조 버튼, 오른쪽은 위험 버튼이다', async () => {

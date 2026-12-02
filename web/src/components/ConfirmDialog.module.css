@@ -21,10 +21,17 @@
   margin-top: var(--space-8);
 }
 
-/* 칸의 최소 폭은 버튼의 글자와 안쪽 여백이다 */
+/*
+ * 칸의 기본 폭은 버튼 글자 한 줄과 안쪽 여백이다(width: max-content). 창의 반보다 좁으면 반으로 늘어 둘이 같은 폭으로 한 줄에
+ * 놓이고, 하나라도 반보다 넓으면 쌓인다. 쌓인 칸은 창 폭까지만 넓어지고 그보다 긴 글자는 버튼 안에서 줄을 바꾼다
+ * (글자 200% 등, 공통 Button. 비교 판과 같은 규칙, #398·#472)
+ */
 .actions > div {
   display: grid;
-  flex: 1 1 calc(50% - var(--space-8) / 2);
-  grid-template-columns: minmax(max-content, 1fr);
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
+  min-width: calc(50% - var(--space-8) / 2);
+  max-width: 100%;
   min-height: var(--size-button);
 }

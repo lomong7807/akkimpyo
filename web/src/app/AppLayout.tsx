@@ -9,6 +9,7 @@ import Sidebar from './Sidebar'
 import TabBar from './TabBar'
 import { useCurrentTab } from './useCurrentTab'
 import { useScreenHandle } from './useScreenHandle'
+import { useSidebarItem } from './useSidebarItem'
 import styles from './AppLayout.module.css'
 
 interface AppLayoutProps {
@@ -31,7 +32,8 @@ interface AppLayoutProps {
  */
 export default function AppLayout({ navigation, ledgerName, canWrite = false, onLogout, shell = {} }: AppLayoutProps) {
   const { band, syncStatus, sidebarBottom } = shell
-  const { navigationItem: screenItem, fullScreen, entryInPane } = useScreenHandle()
+  const { navigationItem: screenItem, fullScreen, entryInPane, followsOpener } = useScreenHandle()
+  const sidebarItem = useSidebarItem(screenItem, followsOpener)
   const { state } = useLocation()
   const screenTabs = navigation.tabs.filter((tab): tab is MainNavigationItem => tab !== QUICK_ENTRY)
   const currentTab = useCurrentTab({ tabs: screenTabs, fallbackTab: navigation.fallbackTab }, screenItem)
@@ -44,7 +46,7 @@ export default function AppLayout({ navigation, ledgerName, canWrite = false, on
     <div className={tabs ? `${styles.frame} ${styles.withTabs}` : styles.frame}>
       <Sidebar
         items={navigation.sidebar}
-        current={screenItem}
+        current={sidebarItem}
         ledgerName={ledgerName}
         quickEntry={quickEntry}
         quickEntryInPane={quickEntryInPane}

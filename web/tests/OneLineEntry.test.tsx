@@ -46,9 +46,9 @@ import { installMatchMedia, resetViewport, setViewportWidth } from './support/vi
 
 const NOW = '2026-11-26T12:30:00+09:00'
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const EMPTY = '입력할 내용을 적어 주세요. 예: 점심 12000'
+const EMPTY = '입력할 내용을 적어 주세요'
 const TOO_LONG = '100자까지 쓸 수 있어요'
-const NOT_FOUND = '금액을 찾지 못했어요. 예: 점심 12000'
+const NOT_FOUND = '금액을 찾지 못했어요'
 const FAILED = '문제가 생겨 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
 const QUEUED = '기기에 저장했어요. 연결되면 보낼게요.'
 const RESULT = '한 줄 입력 확인'
@@ -233,6 +233,21 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
     const section = enterButton().closest('form')!
     expect(section.contains(error)).toBe(true)
     expect(section.contains(link)).toBe(true)
+  })
+
+  // 도움말을 숨기지 않고 오류 문구에서 예시를 뺀다. 공통 칸(Field)의 규칙은 그대로다(designer #351)
+  it.each([
+    ['', EMPTY],
+    ['점심', NOT_FOUND],
+  ])('"%s"의 오류 문구에는 예시가 없고 도움말 "예: 점심 12000"은 그대로 한 번만 보인다', async (text, message) => {
+    const { user } = await openHome()
+    await submitLine(user, text)
+    await waitFor(() => expect(errorOf(oneLine())).toBe(message))
+    expect(screen.getAllByText(/예: 점심 12000/)).toHaveLength(1)
+    // 칸의 설명은 도움말과 오류 둘 다다
+    const described = oneLine().getAttribute('aria-describedby')!.split(' ')
+    const texts = described.map((id) => document.getElementById(id)!.textContent)
+    expect(texts).toEqual(['예: 점심 12000', message])
   })
 
   it('보인 문구는 그 까닭을 고치면 바로 지운다. 쓰는 동안 새 문구를 띄우지 않는다(00-common 4.4)', async () => {

@@ -105,6 +105,18 @@ cat >"$BIN/notify-telegram" <<'SH'
 cat >>/tmp/alerts
 SH
 chmod 755 "$BIN/notify-telegram"
+# 가짜 메타데이터 차단 점검. 진짜(block-metadata)는 deploy-suite가 가짜 iptables로 시험한다.
+# /tmp/metadata-missing이 있으면 규칙이 없다고 1로 끝난다.
+cat >"$BIN/block-metadata" <<'SH'
+#!/bin/sh
+[ "$*" = --check ] || { echo "모르는 인자: $*" >&2; exit 2; }
+if [ -e /tmp/metadata-missing ]; then
+  echo 'IPv4: 규칙이 없다' >&2
+  exit 1
+fi
+echo 'IPv4: 규칙이 있다' >&2
+SH
+chmod 755 "$BIN/block-metadata"
 mkdir -p "$STORE"
 config "BACKUP_LOCAL_DIR=$STORE"
 
@@ -494,6 +506,45 @@ assert '알림을 못 보내면 보낸 것으로 치지 않는다' not test -e "
 rm "$STATE/last-success"
 run_check
 assert '기록이 없어도 알린다' alerted '기록이 없다'
+
+section '메타데이터 차단 점검(block-metadata --check, 매시간, #477)'
+ago 3600 >"$STATE/last-success"
+rm -f "$STATE/last-stale-alert"
+run_check
+assert '규칙이 있으면 조용히 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+touch /tmp/metadata-missing
+run_check
+assert '규칙이 없으면 알리고 1로 끝난다' equal 1 "$rc"
+assert "  알림이 간다($(head -n 1 "$ALERTS"))" alerted '^\[아낌표 백업\] 메타데이터 차단 규칙을 확인하지 못했다'
+assert '  점검이 낸 이유를 붙인다' alerted '^IPv4: 규칙이 없다$'
+run_check
+assert '6시간 안에는 다시 알리지 않는다' no_alert
+assert '  그래도 1로 끝난다' equal 1 "$rc"
+ago $((6 * 3600)) >"$STATE/last-metadata-alert"
+run_check
+assert '6시간이 지나면 다시 알린다' alerted '메타데이터 차단 규칙'
+rm "$STATE/last-metadata-alert"
+touch /tmp/notify-fails
+run_check
+rm /tmp/notify-fails
+assert '알림을 못 보내면 보낸 것으로 치지 않는다' not test -e "$STATE/last-metadata-alert"
+ago $((27 * 3600)) >"$STATE/last-success"
+run_check
+assert '백업이 오래돼도 둘 다 알린다' alerted '메타데이터 차단 규칙'
+assert '  백업 무소식' alerted '27시간째 없다'
+rm /tmp/metadata-missing "$STATE/last-stale-alert"
+ago 3600 >"$STATE/last-success"
+run_check
+assert '규칙이 돌아오면 0으로 끝난다' equal 0 "$rc"
+assert '  알림이 없다' no_alert
+assert '  알린 기록을 지운다' not test -e "$STATE/last-metadata-alert"
+mv "$BIN/block-metadata" /tmp/block-metadata.off
+run_check
+mv /tmp/block-metadata.off "$BIN/block-metadata"
+assert '점검 명령이 없어도 알린다' alerted "^명령이 없다: $BIN/block-metadata$"
+assert '  1로 끝난다' equal 1 "$rc"
+rm "$STATE/last-metadata-alert"
 
 # ---------------------------------------------------------------------------
 section '텔레그램 전송기: 토큰이 명령줄과 출력에 나오지 않는다'

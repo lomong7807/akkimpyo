@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from './support/test'
 
 /*
  * 컴포넌트 카탈로그(/dev/components, #449)의 화면 사진 비교(#450). 공통 컴포넌트의 모양이 바뀌면 실패하고,

@@ -206,12 +206,12 @@ const OUT_OF_RANGE = '연결되면 볼 수 있어요'
  * 보일 것은 이 순서로 고른다(00-common 4.3, 4.5, F-908).
  * - 서버의 그 달. 연결이 없거나 다시 받지 못했으면 기준 시각을 붙인다. 다음 쪽이 남았는데 연결이 없으면 기기의 최근 한 달이
  *   그 달에 걸칠 때 그것을 보이고, 아니면 목록 끝에 "연결되면 볼 수 있어요".
- * - 기기의 최근 한 달. 연결이 있고 받는 중이면 그 달을 다 덮을 때만 뼈대 대신 먼저 보인다. 연결이 없으면 앞쪽 일부가 저장
- *   범위 밖이어도 보이고 목록 끝에 "연결되면 볼 수 있어요"를, 연결된 채 받지 못했으면 다 덮을 때만 보인다.
+ * - 기기의 최근 한 달. 연결이 있고 받는 중이면 그 달을 다 덮을 때만 뼈대 대신 먼저 보인다. 연결이 없으면 일부(앞쪽, 이번
+ *   달의 오늘 뒤)가 저장 범위 밖이어도 보이고 목록 끝에 "연결되면 볼 수 있어요"를, 연결된 채 받지 못했으면 다 덮을 때만 보인다.
  * - 연결이 없고 그 달이 저장 범위 밖이면 목록 자리에 "연결되면 볼 수 있어요", 기기에 남은 것이 없으면 불러오지 못함이다.
  */
 function MonthTransactions(props: MonthTransactionsProps) {
-  const { month } = props
+  const { month, today } = props
   const ledger = useCurrentLedger()
   const list = useTransactionList(month)
   const accountsQuery = useAccounts()
@@ -228,7 +228,7 @@ function MonthTransactions(props: MonthTransactionsProps) {
     () => accountList && categoryList && nameBookOf(accountList, categoryList),
     [accountList, categoryList],
   )
-  const keptMonth = useMemo(() => lastMonth && keptMonthOf(lastMonth.value, month), [lastMonth, month])
+  const keptMonth = useMemo(() => lastMonth && keptMonthOf(lastMonth.value, month, today), [lastMonth, month, today])
 
   // 다시 받는 동안에는 isError가 풀리므로 값이 없으면 이 화면에서 받아 본 적이 있는지로 본다
   const listFailed = list.data ? list.isError : list.isFetchedAfterMount
@@ -284,7 +284,7 @@ function MonthTransactions(props: MonthTransactionsProps) {
 }
 
 /**
- * 연결이 없을 때 저장 범위 밖이다. 그 달의 앞쪽 일부가 밖이면 목록 끝에, 달 전체가 밖이면 목록 자리에 둔다(D-01 네트워크 오류).
+ * 연결이 없을 때 저장 범위 밖이다. 그 달의 일부가 밖이면 목록 끝에, 달 전체가 밖이면 목록 자리에 둔다(D-01 네트워크 오류).
  * 버튼은 없다. 연결이 돌아오면 그 달을 다시 받는다.
  */
 function OutOfRange({ inPlace = false }: { inPlace?: boolean }) {

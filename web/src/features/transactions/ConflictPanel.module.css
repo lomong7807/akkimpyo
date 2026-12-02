@@ -37,7 +37,7 @@
 /*
  * 칸의 기본 폭은 버튼 글자 한 줄과 안쪽 여백이다(width: max-content). 판의 반보다 좁으면 반으로 늘어 둘이 같은 폭으로
  * 한 줄에 놓이고, 하나라도 반보다 넓으면 쌓인다. 쌓인 칸은 판 폭까지만 넓어지고(max-content로 커지지 않는다, #398)
- * 그보다 긴 글자는 아래 규칙으로 버튼 안에서 줄을 바꾼다
+ * 그보다 긴 글자는 버튼 안에서 줄을 바꾼다(글자 200% 등, 공통 Button #472). 높이는 글자에 따라 늘고 최소 높이는 그대로다
  */
 .actions > div {
   display: grid;
@@ -47,12 +47,6 @@
   min-width: calc(50% - var(--space-8) / 2);
   max-width: 100%;
   min-height: var(--size-button);
-}
-
-/* 쌓여도 판 폭에 못 들어가는 버튼만 글자가 줄을 바꾼다(글자 200% 등, designer #398). 높이는 글자에 따라 늘고 최소 높이는 그대로다 */
-.actions button {
-  white-space: normal;
-  text-align: center;
 }
 
 /* 비교 자리와 문장, 최신 거래 줄은 설명 아래 24px이다 */

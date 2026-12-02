@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // A-03 가입에서 서버를 부르기 전에 화면이 막는 입력값 오류.
 // 화면설계서 05-screen-spec/01-auth-home-settings.md "A-03 가입" 예외 처리 표의 입력값 오류 행.

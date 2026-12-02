@@ -19,8 +19,11 @@
 /*
  * 강조 바탕 카드(tone="accent", guide 2.2). 바탕만 accent-weak이고 모서리·그림자·글자색은 흰 카드와 같다.
  * 링크 카드의 눌림·마우스 올림 바탕(--color-press)은 링크(.link)가 덮으므로 그대로 보인다.
+ * 안의 뼈대 막대(Skeleton)는 border 색이 이 바탕과 거의 같아 surface 색으로 그린다(designer #486).
  */
 .accent {
+  --skeleton-color: var(--color-surface);
+
   background-color: var(--color-accent-weak);
 }
 
