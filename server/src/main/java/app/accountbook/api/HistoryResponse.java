@@ -44,7 +44,11 @@ record HistoryResponse(List<Item> items) {
         return changes;
     }
 
-    /** {@link TransactionResponse#of}와 같은 규칙으로 단식 모양의 칸을 늘어놓는다. 값이 없으면 모든 칸이 null이다. */
+    /**
+     * {@link TransactionResponse#of}와 같은 규칙으로 단식 모양의 칸을 늘어놓는다. 값이 없으면 모든 칸이 null이다.
+     * 이벤트 소속({@code eventMode}, {@code eventId})은 소속 칸이 있는 형식(3)의 값에만 놓는다(#619). 형식 3은 전후 둘 다 칸이
+     * 있으므로 소속을 바꾼 행만 그 칸이 바뀌고, 만들기처럼 소속이 자동인 행에는 그 칸이 나오지 않는다.
+     */
     private static Map<String, Object> fields(TransactionChange.Value value) {
         boolean known = value != null;
         boolean transfer = known && value.type() == TransactionType.TRANSFER;
@@ -65,6 +69,10 @@ record HistoryResponse(List<Item> items) {
         fields.put("fromAccountId", from == null ? null : text(from.accountId()));
         fields.put("toAccountId", to == null ? null : text(to.accountId()));
         fields.put("status", known ? value.status().name() : null);
+        if (known && value.eventMode() != null) {
+            fields.put("eventMode", value.eventMode().name());
+            fields.put("eventId", text(value.eventId()));
+        }
         return fields;
     }
 

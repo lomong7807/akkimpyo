@@ -145,6 +145,13 @@ class ServiceMethodInventoryTest {
             "DeletionLog.record",
             "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
                     + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
+            Map.of(
+            "EventService.currentEvents",
+            "거래 응답에 지금 소속된 이벤트를 붙이는 조회(#619, ADR 010 결정 3). api가 구성원 확인(memberDisplayNames) 뒤에 그 "
+                    + "장부에서 읽은 거래의 id로 부른다. 장부 조건으로 그 장부의 거래만 보고 이벤트 id와 이름만 준다",
+            "TransactionService.releaseEvent",
+            "이벤트 지우기(#619)가 구성원을 확인하고 장부와 그 이벤트 행을 잠근 뒤 같은 트랜잭션에서 부른다. 그 장부에서 그 "
+                    + "이벤트를 직접 넣은 거래만 자동으로 되돌리고 개수만 준다"),
             replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
                     "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
                     "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",

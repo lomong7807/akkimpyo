@@ -2453,6 +2453,79 @@
         "tags" : [ "transaction-change-controller" ]
       }
     },
+    "/api/v1/ledgers/{ledgerId}/transactions/{transactionId}/event" : {
+      "put" : {
+        "operationId" : "changeTransactionEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Akkimpyo-Device",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransactionEventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "transaction-change-controller" ]
+      }
+    },
     "/api/v1/ledgers/{ledgerId}/transactions/{transactionId}/history" : {
       "get" : {
         "operationId" : "getTransactionHistory",
@@ -3161,6 +3234,19 @@
         },
         "required" : [ "displayName" ]
       },
+      "Event" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
       "EventItems" : {
         "type" : "object",
         "properties" : {
@@ -3273,7 +3359,7 @@
         "properties" : {
           "action" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL", "UNCANCEL", "DELETE", "RESTORE", "PURGE", "AUTO_PURGE", "CATEGORY_MOVE" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "UNCANCEL", "DELETE", "RESTORE", "PURGE", "AUTO_PURGE", "CATEGORY_MOVE", "EVENT_CHANGE" ]
           },
           "actor" : {
             "oneOf" : [ {
@@ -3707,6 +3793,26 @@
         },
         "required" : [ "items" ]
       },
+      "TransactionEventRequest" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "eventMode가 INCLUDED일 때만 준다"
+          },
+          "eventMode" : {
+            "type" : "string",
+            "enum" : [ "AUTO", "INCLUDED", "EXCLUDED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "바꾸기 전에 본 version"
+          }
+        },
+        "required" : [ "eventMode", "version" ]
+      },
       "TransactionListResponse" : {
         "type" : "object",
         "properties" : {
@@ -3839,6 +3945,17 @@
           "deletedAt" : {
             "type" : [ "string", "null" ]
           },
+          "event" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Event"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "eventMode" : {
+            "type" : "string",
+            "enum" : [ "AUTO", "INCLUDED", "EXCLUDED" ]
+          },
           "fromAccountId" : {
             "type" : [ "string", "null" ],
             "format" : "uuid"
@@ -3902,7 +4019,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "accountId", "amount", "categoryId", "createdAt", "createdBy", "deletedAt", "fromAccountId", "id", "memo", "occurredOn", "occurredTime", "paidBy", "payee", "purgeAt", "refundKind", "status", "toAccountId", "type", "updatedAt", "updatedBy", "version" ]
+        "required" : [ "accountId", "amount", "categoryId", "createdAt", "createdBy", "deletedAt", "event", "eventMode", "fromAccountId", "id", "memo", "occurredOn", "occurredTime", "paidBy", "payee", "purgeAt", "refundKind", "status", "toAccountId", "type", "updatedAt", "updatedBy", "version" ]
       },
       "TransactionSearchResponse" : {
         "type" : "object",

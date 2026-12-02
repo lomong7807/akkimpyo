@@ -35,13 +35,52 @@ class ChangeLogValueTest {
     static final UUID ACCOUNT = UUID.fromString("0a000000-0000-4000-8000-000000000005");
     static final UUID OTHER_ACCOUNT = UUID.fromString("0a000000-0000-4000-8000-000000000006");
     static final UUID CATEGORY = UUID.fromString("0a000000-0000-4000-8000-000000000007");
+    static final UUID EVENT = UUID.fromString("0a000000-0000-4000-8000-000000000008");
     /** 한국 시각으로는 2027-01-01 00:00이다. 기록 시각은 UTC로 적고 날짜는 입력한 그대로다. */
     static final Instant CREATED = Instant.parse("2026-12-31T15:00:00Z");
     static final Instant UPDATED = Instant.parse("2027-01-02T08:30:43.292603Z");
 
     @Test
-    void 형식_버전은_2이다() {
+    void 형식_버전은_2이고_이벤트_소속이_있으면_3이다() {
         assertThat(ChangeLogValue.FORMAT_VERSION).isEqualTo((short) 2);
+        assertThat(ChangeLogValue.WITH_EVENT).isEqualTo((short) 3);
+    }
+
+    /** 전후 어느 한쪽이라도 소속이 자동이 아니면 형식 3이다. 값이 없는 쪽(만들기의 전, 완전 삭제)은 보지 않는다(#619). */
+    @Test
+    void 형식_버전은_전후의_이벤트_소속으로_정한다() {
+        ChangeLogValue auto = ChangeLogValue.of(transaction(TransactionType.EXPENSE, null, null, null, null));
+        Transaction included = transaction(TransactionType.EXPENSE, null, null, null, null);
+        included.changeEvent(EventMode.INCLUDED, EVENT);
+        Transaction excluded = transaction(TransactionType.EXPENSE, null, null, null, null);
+        excluded.changeEvent(EventMode.EXCLUDED, null);
+
+        assertThat(ChangeLogValue.formatVersionOf(null, auto)).isEqualTo((short) 2);
+        assertThat(ChangeLogValue.formatVersionOf(auto, auto)).isEqualTo((short) 2);
+        assertThat(ChangeLogValue.formatVersionOf(null, null)).isEqualTo((short) 2);
+        assertThat(ChangeLogValue.formatVersionOf(auto, ChangeLogValue.of(included))).isEqualTo((short) 3);
+        assertThat(ChangeLogValue.formatVersionOf(ChangeLogValue.of(excluded), auto)).isEqualTo((short) 3);
+        assertThat(ChangeLogValue.formatVersionOf(ChangeLogValue.of(included), ChangeLogValue.of(included)))
+                .isEqualTo((short) 3);
+    }
+
+    /** 형식 3은 형식 2에 소속 두 칸을 환불 구분 뒤에 더한 것이다. 직접 빼면 이벤트 id가 null이다. */
+    @Test
+    void 이벤트_소속이_있는_거래의_JSON은_소속_칸이_더해진다() {
+        Transaction tx = transaction(TransactionType.EXPENSE, null, null, null, null);
+        tx.addLine(ACCOUNT, CATEGORY, -5_000);
+        tx.changeEvent(EventMode.INCLUDED, EVENT);
+        JsonNode included = storedJson(tx);
+        tx.changeEvent(EventMode.EXCLUDED, null);
+        JsonNode excluded = storedJson(tx);
+
+        assertThat(included.propertyNames()).containsExactly("id", "ledgerId", "type", "occurredOn", "occurredTime",
+                "payee", "memo", "status", "createdBy", "paidBy", "refundKind", "eventMode", "manualEventId",
+                "version", "deleted", "createdAt", "updatedAt", "lines");
+        assertThat(included.get("eventMode").stringValue()).isEqualTo("INCLUDED");
+        assertThat(included.get("manualEventId").stringValue()).isEqualTo(EVENT.toString());
+        assertThat(excluded.get("eventMode").stringValue()).isEqualTo("EXCLUDED");
+        assertThat(excluded.get("manualEventId").isNull()).isTrue();
     }
 
     /** 금액과 version은 32비트를 넘는 값이다. 전체 복원이 version을 크게 올린다(ADR 008 결정 10). 환불이라 금액이 양수다. */
@@ -127,7 +166,7 @@ class ChangeLogValueTest {
         assertThat(fields(ChangeLogValue.class)).containsExactlyInAnyOrder("UUID id", "UUID ledgerId",
                 "TransactionType type", "LocalDate occurredOn", "LocalTime occurredTime", "String payee",
                 "String memo", "TransactionStatus status", "UUID createdBy", "UUID paidBy",
-                "RefundKind refundKind", "long version",
+                "RefundKind refundKind", "EventMode eventMode", "UUID manualEventId", "long version",
                 "boolean deleted", "Instant createdAt", "Instant updatedAt", "List lines");
         assertThat(fields(ChangeLogValue.Line.class)).containsExactlyInAnyOrder("UUID accountId", "UUID categoryId",
                 "long amount");
@@ -212,9 +251,13 @@ class ChangeLogValueTest {
         return tx;
     }
 
-    /** 저장되는 글자로 바꿨다가 다시 읽은 것이라 정수와 소수, 숫자와 글자, 없는 필드와 null이 구분된다. */
+    /**
+     * 저장되는 글자로 바꿨다가 다시 읽은 것이라 정수와 소수, 숫자와 글자, 없는 필드와 null이 구분된다. 형식 버전은 이력 행이
+     * 정하는 것과 같다(값 하나만 있는 만들기 행).
+     */
     private static JsonNode storedJson(Transaction tx) {
-        return JSON.readTree(ChangeLogValue.of(tx).toJson().toString());
+        ChangeLogValue value = ChangeLogValue.of(tx);
+        return JSON.readTree(value.toJson(ChangeLogValue.formatVersionOf(null, value)).toString());
     }
 
     private static List<String> fields(Class<? extends Record> type) {

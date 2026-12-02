@@ -3,8 +3,6 @@ package app.accountbook.api;
 import app.accountbook.transaction.TransactionPage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,9 +13,9 @@ import org.jspecify.annotations.Nullable;
  */
 record TransactionSearchResponse(List<TransactionResponse> items, @Nullable String nextCursor, @Nullable Totals totals) {
 
-    /** @param names 장부 구성원의 표시 이름. 쪽마다 한 번 읽는다 */
-    static TransactionSearchResponse of(TransactionPage page, Map<UUID, String> names, String nextCursor) {
-        return new TransactionSearchResponse(page.items().stream().map(tx -> TransactionResponse.of(tx, names))
+    /** @param labels 구성원의 표시 이름과 이벤트 소속. 쪽마다 한 번 읽는다 */
+    static TransactionSearchResponse of(TransactionPage page, TransactionLabels labels, String nextCursor) {
+        return new TransactionSearchResponse(page.items().stream().map(tx -> TransactionResponse.of(tx, labels))
                 .toList(), nextCursor,
                 page.totals() == null ? null : new Totals(page.totals().count(), page.totals().income(),
                         page.totals().expense()));

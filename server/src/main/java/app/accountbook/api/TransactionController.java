@@ -10,7 +10,6 @@ import app.accountbook.transaction.TransactionPage;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
 import app.accountbook.transaction.TransactionView;
-import app.accountbook.user.UserService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -45,13 +44,13 @@ class TransactionController {
 
     private final TransactionService transactionService;
     private final TransactionListQuery transactionListQuery;
-    private final UserService userService;
+    private final TransactionLabels.Reader labelReader;
 
     TransactionController(TransactionService transactionService, TransactionListQuery transactionListQuery,
-                          UserService userService) {
+                          TransactionLabels.Reader labelReader) {
         this.transactionService = transactionService;
         this.transactionListQuery = transactionListQuery;
-        this.userService = userService;
+        this.labelReader = labelReader;
     }
 
     /**
@@ -85,7 +84,7 @@ class TransactionController {
                 request.after(), request.limit());
         String nextCursor = page.next() == null ? null
                 : TransactionCursor.encode(ledgerId, request.scope(), request.filter(), page.next());
-        return TransactionListResponse.of(page, userService.memberDisplayNames(actorId, ledgerId), nextCursor);
+        return TransactionListResponse.of(page, labelReader.read(actorId, ledgerId, page.items()), nextCursor);
     }
 
     /**
@@ -107,7 +106,7 @@ class TransactionController {
         TransactionDuplicateRequest request = TransactionDuplicateRequest.of(query);
         List<TransactionView> found = transactionListQuery.duplicates(actorId, ledgerId, request.occurredOn(),
                 request.amount(), request.payee(), request.exclude());
-        return TransactionDuplicatesResponse.of(found, userService.memberDisplayNames(actorId, ledgerId));
+        return TransactionDuplicatesResponse.of(found, labelReader.read(actorId, ledgerId, found));
     }
 
     /**
@@ -152,7 +151,7 @@ class TransactionController {
     }
 
     private TransactionResponse response(UUID actorId, UUID ledgerId, TransactionView tx) {
-        return TransactionResponse.of(tx, userService.memberDisplayNames(actorId, ledgerId));
+        return TransactionResponse.of(tx, labelReader.read(actorId, ledgerId, List.of(tx)));
     }
 
     /** 서비스는 기기 값의 오류를 인자 이름으로 알린다. 받은 자리인 헤더의 이름으로 바꾼다. */

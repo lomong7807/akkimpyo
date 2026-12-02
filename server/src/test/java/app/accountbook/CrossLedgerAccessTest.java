@@ -37,6 +37,7 @@ import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.TableRows;
 import app.accountbook.transaction.CategorySuggestionQuery;
+import app.accountbook.transaction.EventMode;
 import app.accountbook.transaction.ExportSink;
 import app.accountbook.transaction.ExportedTransaction;
 import app.accountbook.transaction.IdConflictException;
@@ -583,7 +584,17 @@ class CrossLedgerAccessTest {
                 denied("취소: B의 이체", NotFoundException.class, bTransfer.id(),
                         (actor, tx) -> transactionService.cancel(actor, tx, bTransfer.version(), DEVICE)),
                 denied("취소 되돌리기: B의 취소한 거래", NotFoundException.class, bCanceled.id(),
-                        (actor, tx) -> transactionService.uncancel(actor, tx, bCanceled.version(), DEVICE)));
+                        (actor, tx) -> transactionService.uncancel(actor, tx, bCanceled.version(), DEVICE)),
+                denied("이벤트 소속: B의 지출을 B의 이벤트에", NotFoundException.class, bExpense.id(),
+                        (actor, tx) -> eventService.changeTransactionEvent(actor, tx, bExpense.version(),
+                                EventMode.INCLUDED, bEvent, DEVICE)),
+                denied("이벤트 소속: B의 지출을 빼기", NotFoundException.class, bExpense.id(),
+                        (actor, tx) -> transactionService.changeEvent(actor, tx, bExpense.version(),
+                                EventMode.EXCLUDED, null, DEVICE, (ledger, event) -> { })),
+                // 본문의 하위 id만 B의 것이다(계약 3절: 400 eventId:NOT_FOUND). 대조는 A의 이벤트에 넣는 것이다.
+                foreign("이벤트 소속: A의 지출을 B의 이벤트에", InvalidRequestException.class, bEvent, aEvent,
+                        (actor, event) -> eventService.changeTransactionEvent(actor, aExpense.id(),
+                                aExpense.version(), EventMode.INCLUDED, event, DEVICE)));
     }
 
     /** 삭제·복원. */
