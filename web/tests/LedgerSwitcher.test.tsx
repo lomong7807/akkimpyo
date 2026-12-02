@@ -168,4 +168,17 @@ describe('장부 전환기(B-02)', () => {
     await waitFor(() => expect(within(panel()).getByRole('status').textContent).toBe('불러오고 있어요.'))
     expect(within(panel()).queryByRole('button', { name: /데이트 장부/ })).toBeNull()
   })
+
+  it('장부 줄 아래 구분선 뒤에 "장부 만들기"만 있고, 누르면 판을 닫고 장부 만들기(L-02)를 연다(designer #623)', async () => {
+    const { user, router } = await openApp('/more')
+    await openPanel(user, () => switcher('우리 장부'))
+    await waitFor(() => row(/데이트 장부/))
+    const buttons = within(panel()).getAllByRole('button')
+    expect(buttons.map((button) => button.textContent)).toEqual(['우리 장부소유자 · 3명', '데이트 장부편집 가능 · 2명', '장부 만들기'])
+    expect(within(panel()).getByRole('separator')).toBeTruthy()
+    await user.click(buttons[2])
+    expect(await screen.findByRole('heading', { name: '장부 만들기' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/ledgers/new')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '장부 바꾸기' })).toBeNull())
+  })
 })

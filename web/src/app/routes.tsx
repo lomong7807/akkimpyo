@@ -29,6 +29,7 @@ import {
   eventNewScreen,
   eventsScreen,
   exportScreen,
+  ledgerNewScreen,
   ledgersScreen,
   loginScreen,
   membersScreen,
@@ -157,8 +158,13 @@ export const routes: RouteObject[] = [
                   { path: '/categories', element: <categoriesScreen.Screen />, handle: { navigationItem: categoriesItem } },
                   // K-01(#240). 하단 탭은 더보기, 넓은 화면은 사이드바의 "내보내기"를 강조한다
                   { path: '/export', element: <exportScreen.Screen />, handle: { navigationItem: exportItem } },
-                  // L-01(#623). 넓은 화면은 고르기 전에는 목록 한 칸이다
+                  // L-01(#623). 넓은 화면은 고르기 전에는 목록 한 칸이다. L-02는 오른쪽 칸이 아니라 가운데 전체 화면이라 형제다
                   { path: '/ledgers', element: <ListDetailLayout list={<ledgersScreen.Screen />} />, handle: { navigationItem: ledgersItem } },
+                  {
+                    path: '/ledgers/new',
+                    element: <ledgerNewScreen.Screen />,
+                    handle: { navigationItem: ledgersItem, fullScreen: true, followsOpener: true },
+                  },
                   // L-05(#624). 장부 설정(L-04)에서 연다. 지금 장부가 아닌 장부의 구성원도 본다
                   { path: '/ledgers/:ledgerId/members', element: <membersScreen.Screen />, handle: { navigationItem: ledgersItem } },
                   // 사이드바 항목이 없다. 주소로 열면 하단 탭은 더보기를 강조한다(00-common 6.2)
