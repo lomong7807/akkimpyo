@@ -172,6 +172,15 @@ describe('이벤트 상세(F-03, W8의 기간과 일수)', () => {
     expect(main().getByText('반복 거래는 자동으로 묶지 않아요')).toBeTruthy()
   })
 
+  // 일수는 서버 값이 먼저다(계약 3절, #673). E1은 주지 않아 화면이 센다. E3(#620)가 주기 시작하면 그 값을 쓴다
+  it('서버가 일수를 주면 그 값을 보인다', async () => {
+    events.items = [{ ...jeju, days: 7 }]
+    await openApp(`/events/${jeju.id}`)
+    await screen.findByRole('heading', { level: 1, name: '제주 여행' })
+    expect(main().getByText('7일')).toBeTruthy()
+    expect(main().queryByText('6일')).toBeNull()
+  })
+
   it('반복 거래 제외가 꺼져 있으면 안내가 없다', async () => {
     events.items = [{ ...hiking, excludeRecurring: false }]
     await openApp(`/events/${hiking.id}`)

@@ -40,12 +40,12 @@ export default function EventDetailPage() {
   )
 }
 
-/** 기간과 일수(2). 반복 거래 제외가 켜져 있으면 그 아래 보조 글자. 불러온 뒤 연결이 끊기면 그 아래에 기준 시각 */
+/** 기간과 일수(2). 일수는 서버 값이 있으면 그것을 쓰고 없으면 센다(#673). 반복 거래 제외가 켜져 있으면 그 아래 보조 글자. 불러온 뒤 연결이 끊기면 그 아래에 기준 시각 */
 function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | undefined }) {
   return (
     <div className={styles.summary}>
       <p className="tabular-nums">{periodText(event, ledgerNow().date)}</p>
-      <p className={`${styles.days} tabular-nums`}>{dayCount(event)}일</p>
+      <p className={`${styles.days} tabular-nums`}>{event.days ?? dayCount(event)}일</p>
       {event.excludeRecurring && <p className={styles.note}>반복 거래는 자동으로 묶지 않아요</p>}
       {basis !== undefined && (
         <p className={styles.note}>
