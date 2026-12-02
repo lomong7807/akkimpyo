@@ -3,6 +3,7 @@ package app.accountbook.transaction;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,6 +34,11 @@ interface TransactionPurgeRepository extends Repository<ChangeLog, UUID> {
                for update skip locked
             """, nativeQuery = true)
     List<Expired> lockExpired(Instant cutoff, int limit);
+
+    /** 삭제 기록의 다시 적용(#140)만 쓴다. 휴지통에 있든 없든 거래 하나를 잠근다. 없으면 빈 값이다. */
+    @Query(value = "select id, ledger_id as \"ledgerId\", version from transaction where id = :id for update",
+            nativeQuery = true)
+    Optional<Expired> lock(UUID id);
 
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from change_log where transaction_id in (:transactionIds)", nativeQuery = true)
