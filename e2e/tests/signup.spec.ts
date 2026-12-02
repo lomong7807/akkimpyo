@@ -21,6 +21,7 @@ test('비밀번호 확인이 다르면 가입을 보내지 않고 그 칸에 "�
   await page.getByRole('textbox', { name: '비밀번호', exact: true }).fill('mismatch1234')
   await page.getByRole('textbox', { name: '비밀번호 확인', exact: true }).fill('mismatch1235')
   await page.getByRole('textbox', { name: '표시 이름', exact: true }).fill('확인 다름')
+  await page.getByRole('checkbox', { name: '모두 동의', exact: true }).check()
   await page.getByRole('button', { name: '가입', exact: true }).click()
 
   // 누르면 위에서부터 첫 오류 칸으로 초점을 옮기고, 문구는 그 칸 바로 아래에 둔다
@@ -39,6 +40,7 @@ test('표시 이름이 20자를 넘으면 가입을 보내지 않고 그 칸에 
   await page.getByRole('textbox', { name: '비밀번호', exact: true }).fill('longname5678')
   await page.getByRole('textbox', { name: '비밀번호 확인', exact: true }).fill('longname5678')
   await page.getByRole('textbox', { name: '표시 이름', exact: true }).fill('가'.repeat(21))
+  await page.getByRole('checkbox', { name: '모두 동의', exact: true }).check()
   await page.getByRole('button', { name: '가입', exact: true }).click()
 
   const displayName = page.getByRole('textbox', { name: '표시 이름', exact: true })

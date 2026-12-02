@@ -7,16 +7,20 @@ import { watchConnection } from '../src/api/connection'
 import { signup } from '../src/api/session'
 import { createQueryClient } from '../src/app/queryClient'
 import SignupPage from '../src/features/auth/SignupPage'
+import { privacyDocument, termsDocument } from '../src/features/legal/legalDocuments'
 import { delayed } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { goOffline, goOnline } from './support/connection'
 import { startMockServer } from './support/mockServer'
+import { untilOpened } from './support/dialog'
 import { problem } from './support/problem'
 import { renderRoutes } from './support/renderRoutes'
 import { holdClock, passTime, setupUser } from './support/testClock'
-import { resetViewport, setViewportWidth } from './support/viewport'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 vi.stubGlobal('scrollTo', vi.fn())
+// 시트("보기")를 누르면 넓은 화면인지 묻는다. 휴대폰 배치다
+installMatchMedia(390)
 
 const server = startMockServer()
 
@@ -43,6 +47,9 @@ const withdrawalPending = '탈퇴 처리 중인 이메일이에요. 로그인하
 const failed = '문제가 생겨 가입하지 못했어요. 잠시 후 다시 시도해 주세요.'
 const lost = '연결이 끊겨 가입하지 못했어요. 연결되면 다시 시도해 주세요.'
 const offlineReason = '연결되면 가입할 수 있어요'
+const consentReason = '필수 약관에 모두 동의하면 가입할 수 있어요'
+const consentRequired = '필수 약관에 모두 동의해 주세요.'
+const termsChanged = '약관이 바뀌었어요. 화면을 새로고침한 뒤 다시 동의해 주세요.'
 
 const email = () => screen.getByLabelText<HTMLInputElement>('이메일')
 const password = () => screen.getByLabelText<HTMLInputElement>('비밀번호')
@@ -52,6 +59,18 @@ const fields = () => [email(), password(), confirm(), displayName()]
 const signupButton = () => screen.getByRole('button', { name: '가입' })
 const retryButton = () => screen.getByRole('button', { name: '다시 시도' })
 const loginLink = () => screen.getByRole('link', { name: '로그인' })
+const consentGroup = () => screen.getByRole('group', { name: '약관 동의' })
+const agreeAll = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '모두 동의' })
+const agreeTerms = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '이용약관 동의 (필수)' })
+const agreePrivacy = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '개인정보 처리방침 동의 (필수)' })
+const consents = () => [agreeAll(), agreeTerms(), agreePrivacy()].map((box) => box.checked)
+/** 동의하고 보내는 값(#504). 버전은 화면이 보여 주는 문서의 버전이다 */
+const agreed = {
+  termsAgreed: true,
+  privacyAgreed: true,
+  termsVersion: termsDocument.version,
+  privacyVersion: privacyDocument.version,
+}
 
 /** 칸 바로 아래에 이어진 오류 문구. 없으면 없다. */
 function errorOf(input: HTMLInputElement): string | undefined {
@@ -61,6 +80,12 @@ function errorOf(input: HTMLInputElement): string | undefined {
 }
 
 const errors = () => fields().map(errorOf)
+
+/** 동의 묶음 바로 아래에 이어진 문구. 없으면 없다. */
+function consentError(): string | undefined {
+  const id = consentGroup().getAttribute('aria-describedby')
+  return id === null ? undefined : document.getElementById(id)!.textContent
+}
 
 /** 화면 읽기에 드러난 버튼의 접근성 이름. role로 찾을 때 testing-library가 계산한 이름을 그대로 모은다. */
 function buttonNames(): string[] {
@@ -126,7 +151,9 @@ type User = ReturnType<typeof setupUser>
 
 const valid = { email: 'name@example.com', password: 'pass1234', confirm: 'pass1234', displayName: '이서연' }
 
+/** 먼저 "모두 동의"를 켜고 네 칸을 위에서부터 채운다. 마지막 칸에 초점이 남는다. */
 async function fill(user: User, values: Partial<typeof valid> = {}) {
+  await user.click(agreeAll())
   const inputs = { email: email(), password: password(), confirm: confirm(), displayName: displayName() }
   for (const [field, value] of Object.entries({ ...valid, ...values })) {
     await user.click(inputs[field as keyof typeof inputs])
@@ -148,7 +175,7 @@ describe('가입(A-03)의 요소', () => {
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.getAllByRole('main')).toHaveLength(1)
     const all = [...document.querySelectorAll('*')]
-    const positions = [...fields(), signupButton(), loginLink()].map((element) => all.indexOf(element))
+    const positions = [...fields(), consentGroup(), signupButton(), loginLink()].map((element) => all.indexOf(element))
     expect(positions).toEqual(positions.toSorted((a, b) => a - b))
   })
 
@@ -210,11 +237,11 @@ describe('가입(A-03)의 요소', () => {
     expect(helps).toEqual([null, passwordRule, null, '장부를 함께 쓰는 사람에게 보여요'])
   })
 
-  it('1단계에 없는 요소를 두지 않는다', () => {
+  it('처음에는 오류 문구가 없고 가입 위에 동의 안내 한 줄만 있다', () => {
     openSignup()
-    expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe(consentReason)
+    expect(consentError()).toBeUndefined()
   })
 })
 
@@ -482,12 +509,27 @@ describe('검사하는 때', () => {
     expect(errors()).toEqual([undefined, undefined, undefined, undefined])
     expect(document.activeElement).toBe(email())
   })
+
+  /* 칸을 벗어난 검사로 오류 문구가 나오면 누르는 사이에 확인란이 밀려 눌리지 않는다(e2e: 표시 이름이 20자를 넘을 때) */
+  it.each([
+    ['"모두 동의" 확인란을', () => agreeAll()],
+    ['"모두 동의" 글자를', () => screen.getByText('모두 동의')],
+    ['"이용약관 동의 (필수)" 글자를', () => screen.getByText('이용약관 동의 (필수)')],
+  ])('%s 누르는 동안 오류 문구가 나오지 않고 초점은 칸에 남으며, 떼면 켜진다', async (_, target) => {
+    const { user } = openSignup()
+    await user.pointer({ keys: '[MouseLeft>]', target: target() })
+    expect(errors()).toEqual([undefined, undefined, undefined, undefined])
+    expect(document.activeElement).toBe(email())
+    await user.pointer({ keys: '[/MouseLeft]', target: target() })
+    expect(consents()).toContain(true)
+  })
 })
 
 describe('제출할 때의 검사', () => {
   it('빈 채로 누르면 네 칸의 오류를 보이고 첫 칸으로 초점이 가며 보내지 않는다', async () => {
     const bodies = respondToSignup(success)
     const { user } = openSignup()
+    await user.click(agreeAll())
     await user.click(signupButton())
     expect(errors()).toEqual([emailRequired, passwordRequired, confirmRequired, nameRequired])
     expect(document.activeElement).toBe(email())
@@ -509,6 +551,8 @@ describe('제출할 때의 검사', () => {
   it('첫 오류 칸에 이미 초점이 있어도 그 칸이 보이게 스크롤한다', async () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     const { user } = openSignup()
+    await user.click(agreeAll())
+    await user.click(email())
     expect(document.activeElement).toBe(email())
     await user.click(signupButton())
     expect(scroll.mock.contexts).toEqual([email()])
@@ -525,8 +569,9 @@ describe('제출할 때의 검사', () => {
     expect(errorOf(email())).toBe(emailFormat)
   })
 
-  it('오류가 있어도 버튼은 누를 수 있다', async () => {
+  it('동의했으면 칸에 오류가 있어도 버튼은 누를 수 있다', async () => {
     const { user } = openSignup()
+    await user.click(agreeAll())
     await user.click(signupButton())
     expect(signupButton().hasAttribute('aria-disabled')).toBe(false)
     expect(signupButton().hasAttribute('disabled')).toBe(false)
@@ -564,7 +609,7 @@ describe('보내기', () => {
     await fillAndSubmit(user, typed)
     await screen.findByText(failed)
     expect(bodies).toEqual([
-      { email: ' Name@Example.COM ', password: ' \u{FF41}bc 1234 ', displayName: ' 이서연\u{3000}' },
+      { email: ' Name@Example.COM ', password: ' \u{FF41}bc 1234 ', displayName: ' 이서연\u{3000}', ...agreed },
     ])
     expect(fields().map((input) => input.value)).toEqual(Object.values(typed))
   })
@@ -576,7 +621,9 @@ describe('보내기', () => {
     expect(decomposed).toHaveLength(40)
     await fillAndSubmit(user, { displayName: ` ${decomposed} ` })
     await screen.findByText(failed)
-    expect(bodies).toEqual([{ email: valid.email, password: valid.password, displayName: ` ${'가'.repeat(20)} ` }])
+    expect(bodies).toEqual([
+      { email: valid.email, password: valid.password, displayName: ` ${'가'.repeat(20)} `, ...agreed },
+    ])
     expect(displayName().value).toBe(` ${decomposed} `)
   })
 
@@ -719,6 +766,162 @@ describe('서버가 거부함', () => {
   })
 })
 
+describe('약관 동의(A-03 (6), F-004)', () => {
+  it('"모두 동의"와 필수 두 줄이 꺼진 채 "약관 동의" 묶음에 있고, 필수 줄 오른쪽에 "보기"가 있다', () => {
+    openSignup()
+    const group = within(consentGroup())
+    expect(group.getAllByRole('checkbox')).toEqual([agreeAll(), agreeTerms(), agreePrivacy()])
+    expect(consents()).toEqual([false, false, false])
+    const views = group.getAllByRole('button')
+    expect(views.map((view) => [view.textContent, view.getAttribute('aria-label')])).toEqual([
+      ['보기', '이용약관 보기'],
+      ['보기', '개인정보 처리방침 보기'],
+    ])
+    expect(views[0].closest('label')).toBeNull()
+  })
+
+  it('"모두 동의"는 둘을 함께 켜고 끄고, 둘이 모두 켜지면 켜지며 하나라도 꺼지면 꺼진다', async () => {
+    const { user } = openSignup()
+    await user.click(agreeAll())
+    expect(consents()).toEqual([true, true, true])
+    await user.click(agreePrivacy())
+    expect(consents()).toEqual([false, true, false])
+    await user.click(agreePrivacy())
+    expect(consents()).toEqual([true, true, true])
+    await user.click(agreeAll())
+    expect(consents()).toEqual([false, false, false])
+    await user.click(agreeTerms())
+    expect(consents()).toEqual([false, true, false])
+  })
+
+  it('필수 둘에 모두 동의하기 전에는 가입이 비활성이고 바로 위에 까닭 한 줄을 보이며 엔터로도 보내지 않는다', async () => {
+    const bodies = respondToSignup(success)
+    const { user } = openSignup()
+    expect(signupButton().getAttribute('aria-disabled')).toBe('true')
+    expect(signupButton().previousElementSibling!.textContent).toBe(consentReason)
+    await fill(user)
+    await user.click(agreeTerms())
+    expect(signupButton().getAttribute('aria-disabled')).toBe('true')
+    await user.click(signupButton())
+    await user.type(displayName(), '{Enter}')
+    expect(bodies).toEqual([])
+    expect(errors()).toEqual([undefined, undefined, undefined, undefined])
+
+    await user.click(agreeTerms())
+    expect(signupButton().getAttribute('aria-disabled')).toBeNull()
+    expect(screen.queryByText(consentReason)).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('보내기에 실패한 문구가 있을 때 동의를 끄면 그 문구 대신 까닭 한 줄을 보인다', async () => {
+    respondToSignup(() => problem(500, 'INTERNAL_ERROR'))
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await screen.findByText(failed)
+    await user.click(agreeAll())
+    expect(screen.queryByText(failed)).toBeNull()
+    expect(signupButton().previousElementSibling!.textContent).toBe(consentReason)
+  })
+
+  it('처리 중에는 확인란을 눌러도 바뀌지 않는다', async () => {
+    const answer = Promise.withResolvers<Response>()
+    respondToSignup(() => answer.promise)
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await vi.waitFor(() => expect(signupButton().getAttribute('aria-busy')).toBe('true'))
+    await user.click(agreeAll())
+    await user.click(agreeTerms())
+    expect(consents()).toEqual([true, true, true])
+    answer.resolve(problem(500, 'INTERNAL_ERROR'))
+    await screen.findByText(failed)
+  })
+
+  it.each([
+    ['이용약관 보기', '이용약관', '약관 내용이 정해지면 채워요'],
+    ['개인정보 처리방침 보기', '개인정보 처리방침', '제1조 (처리하는 개인정보)'],
+  ])('"%s"는 문서를 긴 글 시트로 열고 제목에 초점을 두며, 닫으면 쓴 값과 동의가 그대로다', async (view, title, text) => {
+    const { user } = openSignup()
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: view }))
+    await untilOpened()
+    const sheet = screen.getByRole('dialog', { name: title })
+    expect(sheet.firstElementChild!.className).toContain('full')
+    expect(document.activeElement).toBe(within(sheet).getByRole('heading', { level: 2, name: title }))
+    expect(within(sheet).getByText('시행일 2026년 12월 1일')).toBeTruthy()
+    expect(within(sheet).getByText(text)).toBeTruthy()
+
+    await user.click(within(sheet).getByRole('button', { name: '닫기' }))
+    await act(async () => {})
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: view }))
+    expect(fields().map((input) => input.value)).toEqual(Object.values(valid))
+    expect(consents()).toEqual([true, true, true])
+  })
+
+  it('시트 안의 조 제목은 시트 제목(h2) 아래 h3이다', async () => {
+    const { user } = openSignup()
+    await user.click(screen.getByRole('button', { name: '개인정보 처리방침 보기' }))
+    await untilOpened()
+    const sheet = screen.getByRole('dialog', { name: '개인정보 처리방침' })
+    expect(within(sheet).getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      '개인정보 처리방침',
+    ])
+    expect(within(sheet).getByRole('heading', { level: 3, name: '제1조 (처리하는 개인정보)' })).toBeTruthy()
+  })
+})
+
+describe('서버가 동의를 거부함(#504, frontend #102)', () => {
+  it('문서 버전이 다르면 두 확인란을 끄고 묶음 아래에 새로고침 문구를 보이며 "모두 동의"로 초점이 간다', async () => {
+    respondToSignup(refuse(['termsVersion', 'NOT_ALLOWED']))
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await vi.waitFor(() => expect(consentError()).toBe(termsChanged))
+    expect(consents()).toEqual([false, false, false])
+    expect(document.activeElement).toBe(agreeAll())
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(failed)).toBeNull()
+    expect(signupButton().previousElementSibling!.textContent).toBe(consentReason)
+    expect(errors()).toEqual([undefined, undefined, undefined, undefined])
+    expect(fields().map((input) => input.value)).toEqual(Object.values(valid))
+  })
+
+  it('새로고침 문구는 다시 동의해도 남는다', async () => {
+    const bodies = respondToSignup(refuse(['privacyVersion', 'NOT_ALLOWED']))
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await vi.waitFor(() => expect(consentError()).toBe(termsChanged))
+    await user.click(agreeAll())
+    expect(consentError()).toBe(termsChanged)
+    await user.click(signupButton())
+    await vi.waitFor(() => expect(bodies).toHaveLength(2))
+    await vi.waitFor(() => expect(consents()).toEqual([false, false, false]))
+    expect(consentError()).toBe(termsChanged)
+  })
+
+  it.each(['termsAgreed', 'privacyAgreed'])(
+    '%s가 REQUIRED면 묶음 아래에 "필수 약관에 모두 동의해 주세요."를 보이고 확인란을 바꾸면 지운다',
+    async (field) => {
+      respondToSignup(refuse([field, 'REQUIRED']))
+      const { user } = openSignup()
+      await fillAndSubmit(user)
+      await vi.waitFor(() => expect(consentError()).toBe(consentRequired))
+      expect(consents()).toEqual([true, true, true])
+      expect(document.activeElement).toBe(agreeAll())
+      await user.click(agreeTerms())
+      expect(consentError()).toBeUndefined()
+    },
+  )
+
+  it('다른 칸의 거부와 함께 오면 둘 다 보이고 위의 칸으로 초점이 간다', async () => {
+    respondToSignup(refuse(['termsVersion', 'NOT_ALLOWED'], ['email', 'DUPLICATE']))
+    const { user } = openSignup()
+    await fillAndSubmit(user)
+    await vi.waitFor(() => expect(errorOf(email())).toBe(duplicate))
+    expect(consentError()).toBe(termsChanged)
+    expect(document.activeElement).toBe(email())
+  })
+})
+
 describe('연결이 없을 때(00-common 4.3, 1B #238)', () => {
   /** 브라우저의 연결 신호를 앱이 받게 하고 테스트가 끝나면 멈춘다 */
   function watch() {
@@ -849,8 +1052,8 @@ describe('서버 오류와 지연', () => {
     await user.click(retryButton())
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/welcome'))
     expect(bodies).toEqual([
-      { email: 'name@example.com', password: 'pass1234', displayName: '이서연' },
-      { email: 'name@example.com', password: 'pass1234', displayName: '이서연 둘' },
+      { email: 'name@example.com', password: 'pass1234', displayName: '이서연', ...agreed },
+      { email: 'name@example.com', password: 'pass1234', displayName: '이서연 둘', ...agreed },
     ])
   })
 
