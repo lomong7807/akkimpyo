@@ -54,6 +54,7 @@ async function signUp(user: User) {
   await user.type(password(), 'pass1234')
   await user.type(screen.getByLabelText('비밀번호 확인'), 'pass1234')
   await user.type(screen.getByLabelText('표시 이름'), '이서연')
+  await user.click(screen.getByRole('checkbox', { name: '모두 동의' }))
   await user.click(screen.getByRole('button', { name: '가입' }))
 }
 
@@ -110,7 +111,15 @@ describe('가입하면', () => {
     await signUp(user)
     await welcome()
     const [request] = backend.requests.signup
-    expect(await request.json()).toEqual({ email: 'new@example.com', password: 'pass1234', displayName: '이서연' })
+    expect(await request.json()).toEqual({
+      email: 'new@example.com',
+      password: 'pass1234',
+      displayName: '이서연',
+      termsAgreed: true,
+      privacyAgreed: true,
+      termsVersion: '2026-12-01',
+      privacyVersion: '2026-12-01',
+    })
     expect(request.headers.get('X-Akkimpyo-Client')).toBe('web')
   })
 

@@ -63,6 +63,7 @@ async function signUp(user: Opened['user']) {
   await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
   await user.type(screen.getByLabelText('비밀번호 확인'), 'pass1234')
   await user.type(screen.getByLabelText('표시 이름'), '이서연')
+  await user.click(screen.getByRole('checkbox', { name: '모두 동의' }))
   await user.click(screen.getByRole('button', { name: '가입' }))
 }
 

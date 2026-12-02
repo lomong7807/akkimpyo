@@ -27,14 +27,20 @@ export interface Registration {
   email: string
   password: string
   displayName: string
+  /** 이용약관·개인정보 처리방침에 동의했는지와 동의한 문서의 버전(P-112, #504). 서버가 동의 기록으로 남긴다 */
+  termsAgreed: boolean
+  privacyAgreed: boolean
+  termsVersion: string
+  privacyVersion: string
 }
 
 /** 가입하면 바로 로그인한 상태가 된다. 응답과 쿠키는 로그인과 같다. */
 export async function requestSignup(
-  { email, password, displayName }: Registration,
+  { email, password, displayName, termsAgreed, privacyAgreed, termsVersion, privacyVersion }: Registration,
   signal: AbortSignal,
 ): Promise<string> {
-  return accessTokenIn(await send('/auth/signup', { method: 'POST', body: { email, password, displayName }, signal }))
+  const body = { email, password, displayName, termsAgreed, privacyAgreed, termsVersion, privacyVersion }
+  return accessTokenIn(await send('/auth/signup', { method: 'POST', body, signal }))
 }
 
 /** 갱신은 다시 보낸 요청이 서버의 허용 시간 안에 닿도록 짧게 기다린다(session.ts의 requestRefreshTwice). */

@@ -1,5 +1,6 @@
 import type { FieldErrors } from '../../components/useFormFields'
 import { hasUnusableCharacter, lengthOf, normalizeName } from '../../lib/visibleText'
+import { privacyDocument, termsDocument } from '../legal/legalDocuments'
 import { emailError, invalidEmail, trimEmail } from './email'
 
 export interface SignupValues {
@@ -31,19 +32,37 @@ export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
   }
 }
 
+/** 약관 동의의 필수 두 확인란(A-03 (6)) */
+export interface Consents {
+  terms: boolean
+  privacy: boolean
+}
+
 export interface NewAccount {
   email: string
   password: string
   displayName: string
+  termsAgreed: boolean
+  privacyAgreed: boolean
+  termsVersion: string
+  privacyVersion: string
 }
 
 /**
  * 서버에 보낼 값. 맞추는 것은 서버이므로 쓴 그대로다.
  * 표시 이름만 조합형으로 맞춘다. 서버가 받은 값의 글자 수를 세므로(#123 전), 맥에서 복사한 분해형 한글이
- * 화면의 검사만 지나고 거부되지 않게 한다.
+ * 화면의 검사만 지나고 거부되지 않게 한다. 동의한 버전은 "보기"로 여는 문서의 버전이다(P-112).
  */
-export function toNewAccount({ email, password, displayName }: SignupValues): NewAccount {
-  return { email, password, displayName: displayName.normalize('NFC') }
+export function toNewAccount({ email, password, displayName }: SignupValues, consents: Consents): NewAccount {
+  return {
+    email,
+    password,
+    displayName: displayName.normalize('NFC'),
+    termsAgreed: consents.terms,
+    privacyAgreed: consents.privacy,
+    termsVersion: termsDocument.version,
+    privacyVersion: privacyDocument.version,
+  }
 }
 
 function newEmailError(email: string): string | undefined {

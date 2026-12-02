@@ -34,20 +34,13 @@ function mainMenu(page: Page): Locator {
 
 /** A-03 가입. 가입하면 계좌가 없으므로 첫 실행 안내(C-02) 첫 장이 열린다(F-118) */
 export async function signUp(page: Page, user: TestUser) {
-  // 서버(#504)는 가입 요청에 약관 동의 네 칸을 요구하는데 웹은 아직 보내지 않는다. 나가는 요청에 더해 보낸다.
-  // 버전은 server의 application-local.yml(accountbook.consent)과 같다. e2e 서버는 local 프로파일로 뜬다.
-  // #511에서 웹이 직접 보내면 지운다.
-  await page.route('**/api/v1/auth/signup', async (route) => {
-    const request = route.request()
-    if (request.method() !== 'POST') return route.continue()
-    const consent = { termsAgreed: true, privacyAgreed: true, termsVersion: '2026-12-01', privacyVersion: '2026-12-01' }
-    await route.continue({ postData: JSON.stringify({ ...request.postDataJSON(), ...consent }) })
-  })
   await page.goto('/signup')
   await page.getByRole('textbox', { name: '이메일', exact: true }).fill(user.email)
   await page.getByRole('textbox', { name: '비밀번호', exact: true }).fill(user.password)
   await page.getByRole('textbox', { name: '비밀번호 확인', exact: true }).fill(user.password)
   await page.getByRole('textbox', { name: '표시 이름', exact: true }).fill(user.displayName)
+  // A-03 (6) 필수 약관 둘에 동의해야 가입을 누를 수 있다. 서버(#504)는 웹이 보낸 문서 버전을 local 프로파일의 버전과 맞춰 본다
+  await page.getByRole('checkbox', { name: '모두 동의', exact: true }).check()
   await page.getByRole('button', { name: '가입', exact: true }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: '기본 카테고리를 넣어 두었어요' })).toBeVisible()
