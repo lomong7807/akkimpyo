@@ -17,10 +17,12 @@ interface DateFieldProps extends FieldLabels {
   ref?: Ref<HTMLButtonElement>
   /** 달력에서 고를 수 있는 날짜. 없으면 달력의 기본 범위다 */
   range?: (today: string) => DateRange
+  /** 화면을 열면 이 칸이 초점을 받는다 */
+  autoFocus?: boolean
 }
 
 /** 날짜 칸(화면설계서 00-common 5.8). 휴대폰 배치는 바닥 시트, 넓은 화면은 칸 아래 판에 달력을 연다. */
-export default function DateField({ value, onChange, readOnly = false, ref, range, ...labels }: DateFieldProps) {
+export default function DateField({ value, onChange, readOnly = false, ref, range, autoFocus, ...labels }: DateFieldProps) {
   const valueId = useId()
   const popup = useFieldPopup()
 
@@ -36,6 +38,7 @@ export default function DateField({ value, onChange, readOnly = false, ref, rang
           <button
             {...control}
             ref={ref}
+            autoFocus={autoFocus}
             type="button"
             className={`${control.className} ${styles.button}`}
             aria-labelledby={`${labelId} ${valueId}`}
