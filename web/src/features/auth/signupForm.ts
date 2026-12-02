@@ -50,15 +50,20 @@ function newEmailError(email: string): string | undefined {
   return emailError(email) ?? (trimEmail(email).length > 254 ? invalidEmail : undefined)
 }
 
-function newPasswordError(password: string): string | undefined {
+/** 새로 정하는 비밀번호의 오류(P-101). 새 비밀번호(A-06)도 쓰고 빈 칸의 문구만 다르다 */
+export function newPasswordError(password: string, required = '비밀번호를 입력해 주세요'): string | undefined {
   const normalized = normalizePassword(password)
-  if (normalized === '') return '비밀번호를 입력해 주세요'
+  if (normalized === '') return required
   if (lengthOf(normalized) > 72) return passwordTooLong
   if (lengthOf(normalized) < 8 || !/[a-z]/i.test(normalized) || !/[0-9]/.test(normalized)) return passwordRule
 }
 
-function passwordConfirmError(password: string, passwordConfirm: string): string | undefined {
-  if (passwordConfirm === '') return '비밀번호 확인을 입력해 주세요'
+export function passwordConfirmError(
+  password: string,
+  passwordConfirm: string,
+  required = '비밀번호 확인을 입력해 주세요',
+): string | undefined {
+  if (passwordConfirm === '') return required
   if (normalizePassword(password) !== normalizePassword(passwordConfirm)) return '비밀번호가 서로 달라요'
 }
 
