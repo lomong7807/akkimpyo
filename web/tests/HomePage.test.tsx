@@ -194,13 +194,17 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('홈')
   })
 
-  it('휴대폰 배치에서 화면 이름은 화면 읽기에만 있다(상단 바에 제목을 두지 않는다, 00-common 6.1)', async () => {
+  it('휴대폰 배치에서 화면 이름 "홈"은 내용 맨 위에 text-title로 보이고 상단 바에는 없다(시안 D D-2, #529)', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
     const title = screen.getByRole('heading', { level: 1, name: '홈' })
-    expect(styleOf(title).position).toBe('absolute')
-    expect(styleOf(title).clipPath).toBe('inset(50%)')
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
+    expect(styleOf(title).position).not.toBe('absolute')
+    expect(styleOf(title).clipPath).not.toBe('inset(50%)')
+    expect(styleOf(title).font).toBe('var(--text-title)')
+    expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
+    expect(screen.getByRole('main').firstElementChild).toBe(title)
   })
 
   it('넓은 화면에서는 내용 맨 위에 화면 이름 "홈"(text-title)을 두고 아래 8px 뒤에 구역이 온다', async () => {
@@ -286,7 +290,7 @@ describe('하단 탭과 사이드바의 "홈"', () => {
   it('다른 화면에서 "홈"을 누르면 홈으로 간다', async () => {
     putTransactions()
     const opened = await openApp('/transactions?month=2026-11')
-    await screen.findByRole('heading', { level: 1, name: '11월' })
+    await screen.findByRole('heading', { level: 2, name: '11월' })
     await opened.user.click(within(tabBar()).getByRole('link', { name: '홈' }))
     await screen.findByRole('heading', { level: 1, name: '홈' })
     expect(addressOf(opened)).toBe('/home')
@@ -803,7 +807,7 @@ describe('최근 거래(F-113)', () => {
     expect(all.getAttribute('href')).toBe('/transactions')
     expect(all.querySelector('svg')).not.toBeNull()
     await opened.user.click(all)
-    await screen.findByRole('heading', { level: 1, name: '11월' })
+    await screen.findByRole('heading', { level: 2, name: '11월' })
     expect(addressOf(opened)).toBe('/transactions?month=2026-11')
   })
 
@@ -1267,7 +1271,7 @@ describe('받아 둔 값을 다시 받는 때', () => {
     const opened = await openHome()
     const before = list.requests.length
     await act(() => opened.router.navigate('/transactions?month=2026-11'))
-    await screen.findByRole('heading', { level: 1, name: '11월' })
+    await screen.findByRole('heading', { level: 2, name: '11월' })
     await act(() => opened.router.navigate('/home'))
     await screen.findByRole('heading', { level: 1, name: '홈' })
     await waitFor(() => expect(settled()).toBe(true))

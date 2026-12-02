@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import FullScreenFormShell from '../components/FullScreenFormShell'
-import { MainScreen, SubScreen } from '../components/Screen'
+import { MainScreen, mainScreen, SubScreen } from '../components/Screen'
 import AccountFieldsSkeleton from '../features/accounts/AccountFieldsSkeleton'
 import AccountsSkeleton from '../features/accounts/AccountsSkeleton'
 import AddAccountLink from '../features/accounts/AddAccountLink'
@@ -44,7 +44,7 @@ function fullScreenForm(title: string, parent: string): Frame {
 }
 
 export const transactionListScreen = lazyScreen(() => import('../features/transactions/TransactionListPage'), {
-  Frame: MainScreen,
+  Frame: mainScreen('내역'),
   Placeholder: HistorySkeleton,
 })
 
@@ -122,13 +122,13 @@ export const pendingFixScreen = lazyScreen(() => import('../features/pending/Pen
   headingLevel: 2,
 })
 
-/** E-01 월별 통계(#242). 탭의 첫 화면이라 상단 바는 장부 이름이다. 화면 제목(h1)은 화면이 그린다 */
+/** E-01 월별 통계(#242). 탭의 첫 화면이라 상단 바는 장부 이름이고 화면 제목(h1)은 내용 맨 위다 */
 export const monthlyStatsScreen = lazyScreen(() => import('../features/stats/MonthlyStatsPage'), {
-  Frame: MainScreen,
+  Frame: mainScreen('통계'),
   Placeholder: MonthlyStatsShell,
 })
 
-export const moreScreen = lazyScreen(() => import('./MoreRoute'), { Frame: MainScreen, Placeholder: Loading })
+export const moreScreen = lazyScreen(() => import('./MoreRoute'), { Frame: mainScreen('더보기'), Placeholder: Loading })
 
 export const notFoundScreen = lazyScreen(() => import('../features/not-found/NotFoundPage'), {
   Frame: MainScreen,

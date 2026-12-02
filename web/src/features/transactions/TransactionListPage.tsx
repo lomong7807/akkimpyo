@@ -121,7 +121,8 @@ export default function TransactionListPage() {
         const root = history.current
         const rows = [...(root?.querySelectorAll<HTMLElement>('li > a') ?? [])]
         const at = rows.findIndex((row) => row.getAttribute('aria-current') === 'page')
-        const heading = root?.querySelector<HTMLElement>('h1') ?? null
+        // 달 이름(첫 h2, 달 이동 안)이다
+        const heading = root?.querySelector<HTMLElement>('h2') ?? null
         refocus.current = at < 0 ? heading : (rows[at + 1] ?? rows[at - 1] ?? heading)
         // 목록은 그대로 남아 있으므로 지운 줄이 빠지도록 그 달을 다시 받는다
         void queryClient.invalidateQueries({ queryKey: transactionListKey(ledger.id, month) })
@@ -141,7 +142,7 @@ export default function TransactionListPage() {
   }
 
   const page = (
-    <MainScreen>
+    <MainScreen title="내역">
       <div ref={history} className={styles.history}>
         <div className={`${styles.monthNavigation} ${styles.monthBar}`}>
           <div className={styles.monthMove}>
@@ -151,6 +152,7 @@ export default function TransactionListPage() {
               first={range.first}
               last={range.last}
               onMove={move}
+              headingLevel={2}
             />
           </div>
           {/* 목록 | 달력 전환(guide 9.3, B-6). 켠 필터는 넘기지 않는다(F-222) */}

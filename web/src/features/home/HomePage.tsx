@@ -139,8 +139,7 @@ export default function HomePage() {
     />
   )
   return (
-    <MainScreen>
-      <h1 className={styles.title}>홈</h1>
+    <MainScreen title="홈" titleOnWide>
       {/* 뼈대는 구역마다 있지만 화면 읽기에는 한 번만 알린다 */}
       <LoadingStatus message={loading ? message : undefined} />
       <div className={canEdit(ledger) ? `${styles.home} ${styles.withOneLine}` : styles.home}>

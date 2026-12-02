@@ -151,13 +151,22 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1, name: '통계' })).toBeTruthy()
   })
 
-  it('화면 제목은 화면 읽기에만 있다(휴대폰과 넓은 화면 모두, designer #242)', async () => {
+  it('휴대폰 배치에서 화면 제목 "통계"는 내용 맨 위에 text-title로 보이고 상단 바에는 없다(시안 D D-2, #529)', async () => {
     await openStats()
-    const title = readCssRule(CSS, '.title')
-    expect(title).toContain('clip-path: inset(50%);')
-    expect(title).toContain('position: absolute;')
+    setViewportWidth(390)
+    const title = screen.getByRole('heading', { level: 1, name: '통계' })
+    expect(styleOf(title).position).not.toBe('absolute')
+    expect(styleOf(title).font).toBe('var(--text-title)')
+    expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
+    expect(main().firstElementChild).toBe(title)
+  })
+
+  it('넓은 화면에서는 지금처럼 화면 읽기에만 있다(designer #242)', async () => {
+    await openStats()
     setViewportWidth(1280)
-    expect(styleOf(screen.getByRole('heading', { level: 1, name: '통계' })).position).toBe('absolute')
+    const title = screen.getByRole('heading', { level: 1, name: '통계' })
+    expect(styleOf(title).position).toBe('absolute')
+    expect(styleOf(title).clipPath).toBe('inset(50%)')
   })
 
   it('하단 탭은 홈, 내역, 거래 입력, 통계, 더보기 다섯 칸이고 통계는 ChartBar 24px다', async () => {

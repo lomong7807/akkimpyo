@@ -54,7 +54,16 @@ describe('더보기(M-01)', () => {
     const bar = within(screen.getByRole('banner'))
     expect(bar.getByText(ledgerNameOf('user-1'))).toBeTruthy()
     expect(bar.queryByRole('button', { name: '뒤로' })).toBeNull()
-    expect(screen.queryByRole('heading')).toBeNull()
+    expect(bar.queryByRole('heading')).toBeNull()
+  })
+
+  it('화면 이름 "더보기"는 내용 맨 위의 h1이고 text-title로 보인다(시안 D D-2, #529)', async () => {
+    await open('/more')
+    const title = await screen.findByRole('heading', { level: 1, name: '더보기' })
+    expect(screen.getAllByRole('heading')).toEqual([title])
+    expect(getComputedStyle(title).font).toBe('var(--text-title)')
+    expect(getComputedStyle(title).position).not.toBe('absolute')
+    expect(screen.getByRole('main').firstElementChild).toBe(title)
   })
 
   it('1B에는 계좌, 카테고리, 내보내기 묶음과 맨 아래의 로그아웃 묶음만 있고 자리 표시가 없다', async () => {
@@ -67,7 +76,7 @@ describe('더보기(M-01)', () => {
     expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['로그아웃']])
     expect(content().getAllByRole('link')).toHaveLength(3)
     expect(content().getAllByRole('button')).toHaveLength(1)
-    expect(screen.getByRole('main').textContent).toBe('계좌카테고리내보내기로그아웃')
+    expect(screen.getByRole('main').textContent).toBe('더보기계좌카테고리내보내기로그아웃')
   })
 
   it('계좌 줄은 아이콘과 화살표가 있고 누르면 계좌 목록으로 간다', async () => {

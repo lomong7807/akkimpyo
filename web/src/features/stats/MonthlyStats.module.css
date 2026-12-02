@@ -16,17 +16,6 @@
   }
 }
 
-/* 화면 이름 "통계". 상단 바에 제목을 두지 않고(00-common 6.1) 넓은 화면에서도 와이어프레임처럼 보이지 않게 화면 읽기에만 둔다 */
-.title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* 상단 바 아래 8px. 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다(내역과 같다) */
 .monthNavigation {
   margin: var(--space-8) var(--space-4) 0;

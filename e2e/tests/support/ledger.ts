@@ -214,7 +214,7 @@ export async function moveHistoryToPreviousMonth(page: Page, month: string, mont
 
 async function expectHistoryAt(page: Page, month: string, monthName: string) {
   await expect(page).toHaveURL(`/transactions?month=${month}`)
-  await expect(page.getByRole('heading', { level: 1, name: monthName, exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: monthName, exact: true })).toBeVisible()
 }
 
 /** 내역의 날짜 묶음 하나(D-01 (7)·(8)) */
