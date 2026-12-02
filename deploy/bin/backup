@@ -13,13 +13,8 @@ exec 3>&1 1>&2
 step='시작'
 work=''
 
-# 한 건 알린다. 못 보내면 남겨 두고 다음 backup-check가 다시 보낸다.
 alert() {
-  log "알림: $1"
-  printf '[아낌표 백업] %s\n' "$1" | notify && return
-  log '알림을 보내지 못했다'
-  mkdir -p -- "$BACKUP_STATE_DIR"
-  printf '[아낌표 백업] (늦게 보낸 알림) %s\n' "$1" >>"$BACKUP_STATE_DIR/unsent-alerts"
+  send_alert 백업 "$1"
 }
 
 # 성공하든 실패하든 평문을 지우고, 실패면 알린다.
@@ -41,41 +36,11 @@ finish() {
   exit "$rc"
 }
 
-upload_local() {
-  local dest=$BACKUP_LOCAL_DIR/$2
-  mkdir -p -- "$(dirname -- "$dest")"
-  cp -- "$1" "$dest.partial"
-  # 이미 있으면 실패한다. Object Storage에서 덮어쓰기 권한이 없는 것과 같다.
-  ln -- "$dest.partial" "$dest"
-  rm -- "$dest.partial"
-}
-
-# 객체 생성 권한(OBJECT_CREATE)만으로 올린다.
-# --force: CLI가 올리기 전에 하는 HEAD를 건너뛴다. HEAD에는 읽기 권한이 든다. 덮어쓰기는 IAM이 막는다.
-# --no-multipart: 여러 조각으로 올리기에는 덮어쓰기와 읽기 권한이 든다. 한 번에 50 GiB까지 올릴 수 있다.
-# sha256을 같이 보내면 Object Storage가 받은 내용과 맞춰 보고 다르면 거부한다.
-upload_oci() {
-  local sha256
-  sha256=$(openssl dgst -sha256 -binary "$1" | base64)
-  docker run --rm --init --network host --read-only --tmpfs /tmp --memory 512m \
-    --cap-drop ALL --security-opt no-new-privileges \
-    --mount "type=bind,src=$1,dst=/upload,readonly" \
-    "$OCI_CLI_IMAGE" --auth instance_principal os object put \
-    --namespace "$OCI_NAMESPACE" --bucket-name "$OCI_BUCKET" --name "$2" --file /upload \
-    --force --no-multipart --opc-checksum-algorithm SHA256 --opc-content-sha256 "$sha256"
-}
-
 # upload 접두어: 암호화한 파일과 sha256을 올린다.
 upload() {
   local file
   for file in "$bundle" "$bundle.sha256"; do
-    if [[ -n $BACKUP_LOCAL_DIR ]]; then
-      upload_local "$work/$file" "$1/$file"
-    else
-      # OCI CLI 컨테이너(uid 1000)가 읽을 수 있게 한다. 암호문이고, 위 폴더는 root만 연다.
-      chmod 644 "$work/$file"
-      upload_oci "$work/$file" "$1/$file"
-    fi
+    put_object "$work/$file" "$1/$file"
   done
 }
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=아낌표 WAL 보관 (1분마다, 시점 복구 #141)
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

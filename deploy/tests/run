@@ -20,7 +20,7 @@ docker build --quiet --tag "$image" "$repo/deploy/tests" >/dev/null
 work=$(cd -- "$(mktemp -d)" && pwd -P)
 cleanup() {
   docker ps --all --quiet --filter "name=^$id" | xargs docker rm --force --volumes >/dev/null 2>&1 || true
-  docker volume rm "$id-db" >/dev/null 2>&1 || true
+  docker volume ls --quiet --filter "name=^$id" | xargs docker volume rm >/dev/null 2>&1 || true
   docker network rm "$id" >/dev/null 2>&1 || true
   docker image rm "$id-oci" >/dev/null 2>&1 || true
   # 시험 컨테이너가 root로 만든 파일이 있어 컨테이너에서 지운다.
