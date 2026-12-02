@@ -12,13 +12,14 @@ export interface RequestOptions {
   body?: unknown
   /** 더 붙일 헤더. Authorization, Content-Type, 전용 헤더는 이 계층이 정하므로 덮어쓰지 못한다. */
   headers?: Readonly<Record<string, string>>
+  /** 이 시간 안에 응답을 다 받지 못하면 지연으로 본다. 없으면 TIMEOUT_MS다 */
+  timeoutMs?: number
 }
 
 export interface SendOptions extends RequestOptions {
   accessToken?: string
   /** 중단되면 응답을 기다리지 않고 지연 오류로 끝낸다 */
   signal?: AbortSignal
-  timeoutMs?: number
   /** 이 상태만 성공으로 본다. 없으면 2xx가 모두 성공이다. */
   successStatus?: number
   /** 보내고 바로 탭을 닫아도 요청이 끝까지 나간다. */

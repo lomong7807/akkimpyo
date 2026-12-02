@@ -16,6 +16,9 @@ import type { NewTransaction, TransactionDetail } from './transactions'
 /** 서버가 주는 맞는 거래의 최대 수(#59). 연결이 없을 때도 같은 수로 자른다 */
 const MATCH_LIMIT = 5
 
+/** 묻기만 다른 요청(TIMEOUT_MS, 15초)보다 짧게 끊는다. 끊기면 경고 없이 저장을 이어 간다(planner #374) */
+const DUPLICATES_TIMEOUT_MS = 4_000
+
 /** 무엇과 같은 거래를 찾는지 */
 export interface DuplicateQuery {
   /** `YYYY-MM-DD` */
@@ -40,7 +43,7 @@ export function duplicateQueryOf(transaction: NewTransaction): DuplicateQuery | 
 
 /**
  * 같은 장부에서 날짜·금액·가맹점이 같은 거래를 최근 저장한 순으로 5건까지(P-218). 연결이 있으면 서버가 정하고(#59), 연결이
- * 없거나 묻는 중에 끊기면 그 사용자의 기기 사본(최근 31일, #238)에서만 찾는다(F-209). 묻지 못하면(서버 오류, 15초 지연,
+ * 없거나 묻는 중에 끊기면 그 사용자의 기기 사본(최근 31일, #238)에서만 찾는다(F-209). 묻지 못하면(서버 오류, 4초 지연,
  * 약속과 다른 응답, 사본을 읽을 수 없음) 없는 것으로 본다. 경고는 저장을 막지 않는 안내라서 저장을 이어 간다(planner #241 P3).
  * 실패로 끝나지 않는다.
  */
@@ -64,7 +67,7 @@ async function fetchDuplicates({ userId, ledgerId }: KeptOwner, query: Duplicate
     exclude: query.exclude,
   })
   const path = `${ledgerPath(ledgerId, 'transactions/duplicates')}?${search}` as const
-  const body = await request<unknown>(path, {}, { startedBy: userId })
+  const body = await request<unknown>(path, { timeoutMs: DUPLICATES_TIMEOUT_MS }, { startedBy: userId })
   const items = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).items : undefined
   if (!Array.isArray(items) || !items.every((item) => isTransactionDetail(item) && item.type !== 'TRANSFER')) {
     throw ApiError.unreadable()
