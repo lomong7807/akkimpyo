@@ -91,34 +91,6 @@
   margin-inline-start: calc(-1 * var(--space-8));
 }
 
-/* 화면 이름. 휴대폰 배치는 상단 바에 제목을 두지 않으므로(00-common 6.1) 화면 읽기에만 둔다 */
-.title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* 넓은 화면은 상단 바가 없어 내용 맨 위에 화면 이름을 두고(하위 화면의 제목 줄과 같은 높이), 아래 8px 뒤에 카드가 온다(L-18) */
-@media (width >= 1024px) {
-  .title {
-    position: static;
-    display: flex;
-    align-items: center;
-    width: auto;
-    height: auto;
-    min-height: var(--size-topbar);
-    margin-bottom: var(--space-8);
-    overflow: visible;
-    clip-path: none;
-    font: var(--text-title);
-    white-space: normal;
-  }
-}
-
 /* 링크 카드 머리 오른쪽 끝의 이동 화살표 */
 .caret {
   display: flex;

@@ -54,7 +54,7 @@ function put(month: string, ...items: Item[]) {
 const main = () => screen.getByRole('main')
 const styleOf = (element: Element) => getComputedStyle(element)
 const addressOf = ({ router }: Opened) => router.state.location.pathname + router.state.location.search
-const monthHeading = () => screen.getByRole('heading', { level: 1 })
+const monthHeading = () => screen.getByRole('heading', { level: 2, name: /^\d+월$/ })
 const rowOf = (payee: string) => screen.getByRole('link', { name: new RegExp(`^${payee}`) })
 /** 목록 칸 옆의 오른쪽 칸(main의 둘째 자식) */
 const pane = () => main().children[1] as HTMLElement | undefined
@@ -86,7 +86,7 @@ describe('두 칸 배치(L-10)', () => {
     expect(styleOf(main()).alignItems).toBe('start')
     expect(styleOf(pane()!).position).toBe('sticky')
     expect(styleOf(pane()!).overflowY).toBe('auto')
-    expect(within(main().children[0] as HTMLElement).getByRole('heading', { level: 1, name: '11월' })).toBeTruthy()
+    expect(within(main().children[0] as HTMLElement).getByRole('heading', { level: 2, name: '11월' })).toBeTruthy()
   })
 
   it('두 칸은 본문 폭(60rem) 안에 둔다(plan-b B-4). 계좌(G-01)의 두 칸은 지금처럼 내용 영역 전체 폭이다', async () => {
@@ -113,7 +113,9 @@ describe('두 칸 배치(L-10)', () => {
     window_ = installMatchMedia(1023)
     await openList()
     expect(screen.queryByText(PLACEHOLDER)).toBeNull()
-    expect(main().children).toHaveLength(1)
+    // 화면 이름 "내역"(h1)과 목록 하나. 오른쪽 칸이 없다
+    expect(main().children).toHaveLength(2)
+    expect(main().children[0].tagName).toBe('H1')
     window_.resizeTo(1024)
     expect(await screen.findByText(PLACEHOLDER)).toBeTruthy()
   })
@@ -169,7 +171,7 @@ describe('줄을 누르면 오른쪽 칸에 상세(D-06)', () => {
     cleanup()
     await openApp(`/transactions/${item.id}`)
     await waitFor(() => expect(paneTitle()).toBeTruthy())
-    expect(await screen.findByRole('heading', { level: 1, name: '11월' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 2, name: '11월' })).toBeTruthy()
     await waitFor(() => expect(rowOf('김밥천국').getAttribute('aria-current')).toBe('page'))
   })
 
