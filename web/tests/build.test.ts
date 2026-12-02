@@ -72,6 +72,27 @@ describe('첫 화면 JS의 여유 (#692)', () => {
     const initial = initialScript()
     for (const text of ['기기에 저장했어요', 'akkimpyo-last-account']) expect(initial.includes(text), text).toBe(false)
   })
+
+  it('첫 화면 파일은 index-해시이고, 따로 싣는 JS·CSS 조각의 이름은 내용 해시뿐이다', () => {
+    const html = builtFile('/index.html').toString()
+    const initial = [...html.matchAll(/\/assets\/([^"]+\.(?:js|css))"/g)].map(([, file]) => file)
+    expect(initial.map((file) => file.replace(/-[\w-]{8}\./, '-해시.')).sort()).toEqual(['index-해시.css', 'index-해시.js'])
+    const others = readdirSync(join(outDir, 'assets')).filter(
+      (file) => /\.(?:js|css)$/.test(file) && !initial.includes(file),
+    )
+    expect(others).not.toHaveLength(0)
+    for (const file of others) expect(file).toMatch(/^[\w-]{8}\.(?:js|css)$/)
+  })
+
+  it('CSS 모듈 클래스 이름은 "_이름_해시5자"이고 줄 번호를 붙이지 않는다', () => {
+    const css = readdirSync(join(outDir, 'assets'))
+      .filter((file) => file.endsWith('.css'))
+      .map((file) => builtFile(`/assets/${file}`).toString())
+      .join('')
+    const names = [...new Set([...css.matchAll(/\.(_[A-Za-z][\w-]*)/g)].map(([, name]) => name))]
+    expect(names.length).toBeGreaterThan(100)
+    for (const name of names) expect(name).toMatch(/^_[A-Za-z][\w-]*_[0-9a-z]{5}$/)
+  })
 })
 
 describe('홈 화면 설치 (F-120)', () => {
