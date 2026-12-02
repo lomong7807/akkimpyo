@@ -119,7 +119,7 @@ describe('장부 전환기(B-02)', () => {
     await openPanel(user, () => wideSwitcher('우리 장부'))
     await choose(user, /데이트 장부/)
     await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
-    expect(wideSwitcher('데이트 장부')).toBeTruthy()
+    await waitFor(() => expect(wideSwitcher('데이트 장부')).toBeTruthy())
   })
 
   it('고른 장부를 기기에 기억해 다시 열면 그 장부로 열고, 로그아웃이 지우는 범위에 둔다(F-009)', async () => {
