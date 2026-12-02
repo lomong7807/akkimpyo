@@ -1,10 +1,11 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CaretRight, UserPlus } from '../src/components/icons'
+import { CaretRight, EnvelopeSimple, UserPlus } from '../src/components/icons'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline } from './support/connection'
+import { inviteOf, startInvites, type Invites } from './support/invites'
 import { otherLedgerId, startLedgers, type Ledgers } from './support/ledgers'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
@@ -13,14 +14,15 @@ import { toastRegion } from './support/toast'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 /*
- * L-04 장부 설정(#623, F-804)과 L-01의 "장부 설정"(4). 이름 바꾸기와 초대 만들기 줄(4, #625)을 본다. 구성원(3)과 나가기(7)(8)는
- * LedgerLeave.test.tsx, 대기 중인 초대(5)는 L-07과 함께 #625, 열람 링크(6)는 계약 밖, 삭제(9)는 W6 #614다. 그사이 바뀐 경우는
+ * L-04 장부 설정(#623, F-804)과 L-01의 "장부 설정"(4). 이름 바꾸기와 초대 만들기(4)·대기 중인 초대(5) 줄(#625)을 본다. 구성원(3)과
+ * 나가기(7)(8)는 LedgerLeave.test.tsx, 열람 링크(6)는 계약 밖, 삭제(9)는 W6 #614다. 그사이 바뀐 경우는
  * designer 결정(2026-12-02, #102)이다.
  */
 
 const server = startMockServer()
 let backend: Backend
 let ledgers: Ledgers
+let invites: Invites
 
 const HERE = ledgerIdOf('user-1')
 const DATE = otherLedgerId(1)
@@ -38,6 +40,7 @@ beforeEach(() => {
     { id: DATE, name: '데이트 장부', role: 'OWNER', memberCount: 2 },
     { id: WORK, name: '회사 동기', role: 'VIEWER', memberCount: 6 },
   ]
+  invites = startInvites(server, backend)
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -125,6 +128,49 @@ describe('L-04 (4) 초대 만들기 줄', () => {
     await open(WORK)
     await screen.findByRole('link', { name: /^구성원\s*\d+명/ })
     expect(screen.queryByRole('link', { name: '초대 만들기' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /^대기 중인 초대/ })).toBeNull()
+    expect(invites.listRequests).toBe(0)
+  })
+})
+
+describe('L-04 (5) 대기 중인 초대 줄', () => {
+  const pathOf = (svg: string) => / d="([^"]+)"/.exec(svg)![1]
+  const pending = () => screen.getByRole('link', { name: /^대기 중인 초대/ })
+
+  it('소유자에게는 초대 만들기 줄 아래 envelope-simple 아이콘의 줄이고 오른쪽은 개수다. 누르면 L-07이다', async () => {
+    invites.byLedger.set(DATE, [inviteOf(1), inviteOf(2)])
+    const { user, router } = await openOwned()
+    await waitFor(() => expect(pending().textContent).toBe('대기 중인 초대2개'))
+    const create = screen.getByRole('link', { name: '초대 만들기' })
+    expect(pending().closest('li')!.previousElementSibling).toBe(create.closest('li'))
+    const icon = pending().querySelector('svg')!
+    expect(icon.querySelector('path')!.getAttribute('d')).toBe(pathOf(EnvelopeSimple))
+    expect(icon.parentElement!.className).toBe(create.querySelector('svg')!.parentElement!.className)
+    await user.click(pending())
+    expect(await screen.findByRole('list', { name: '대기 중인 초대' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe(`/ledgers/${DATE}/invites`)
+  })
+
+  it('초대를 만들고 닫으면 다시 받기 전에도 개수에 더해져 있다', async () => {
+    const { user } = await openOwned()
+    await waitFor(() => expect(pending().textContent).toBe('대기 중인 초대없음'))
+    await user.click(screen.getByRole('link', { name: '초대 만들기' }))
+    await user.click(await screen.findByRole('button', { name: '초대 만들기' }))
+    await screen.findByText('초대 코드')
+    const later = delayed()
+    invites.listResponse = later.respond
+    await user.click(screen.getByRole('button', { name: '닫기' }))
+    await waitFor(() => expect(pending().textContent).toBe('대기 중인 초대1개'))
+  })
+
+  it('없으면 "없음", 받기 전이나 받지 못하면 오른쪽 글자가 없다', async () => {
+    await openOwned()
+    await waitFor(() => expect(pending().textContent).toBe('대기 중인 초대없음'))
+    cleanup()
+    invites.listResponse = () => problem(500, 'INTERNAL_ERROR')
+    await openOwned()
+    await waitFor(() => expect(invites.listRequests).toBeGreaterThan(1))
+    expect(pending().textContent).toBe('대기 중인 초대')
   })
 })
 

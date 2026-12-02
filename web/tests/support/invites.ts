@@ -33,8 +33,8 @@ export function inviteOf(index: number, fields: Partial<InviteItem> = {}): Invit
 }
 
 /**
- * 장부의 초대 목록(GET)과 만들기(POST)가 되는 가짜 서버(계약 3절, S7). 장부마다 목록이 따로다.
- * 만들면 기기 시계의 지금에 고른 일수를 더한 만료로 목록에 더한다.
+ * 장부의 초대 목록(GET), 만들기(POST), 취소(POST .../cancel)가 되는 가짜 서버(계약 3절, S7). 장부마다 목록이 따로다.
+ * 만들면 기기 시계의 지금에 고른 일수를 더한 만료로 목록에 더한다. 목록에 없는 초대의 취소는 409 INVALID_STATE다.
  */
 export function startInvites(server: SetupServer, backend: Backend) {
   const invites = {
@@ -42,9 +42,12 @@ export function startInvites(server: SetupServer, backend: Backend) {
     byLedger: new Map<string, InviteItem[]>(),
     /** 받은 만들기 요청: [장부 id, 본문] */
     created: [] as [string, unknown][],
+    /** 받은 취소 요청: [장부 id, 초대 id] */
+    canceled: [] as [string, string][],
     listRequests: 0,
     listResponse: undefined as Respond | undefined,
     createResponse: undefined as Respond | undefined,
+    cancelResponse: undefined as Respond | undefined,
   }
   const listOf = (ledgerId: string) => {
     if (!invites.byLedger.has(ledgerId)) invites.byLedger.set(ledgerId, [])
@@ -69,6 +72,17 @@ export function startInvites(server: SetupServer, backend: Backend) {
       })
       list.push(made)
       return HttpResponse.json(made, { status: 201 })
+    }),
+    http.post('/api/v1/ledgers/:ledgerId/invites/:inviteId/cancel', ({ params, request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const ledgerId = params.ledgerId as string
+      invites.canceled.push([ledgerId, params.inviteId as string])
+      if (invites.cancelResponse) return invites.cancelResponse()
+      const list = listOf(ledgerId)
+      const index = list.findIndex(({ id }) => id === params.inviteId)
+      if (index < 0) return problem(409, 'INVALID_STATE')
+      list.splice(index, 1)
+      return new HttpResponse(null, { status: 204 })
     }),
   )
   return invites

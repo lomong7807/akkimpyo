@@ -3,7 +3,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { sessionUserId } from '../../api/session'
-import { Button } from '../../components/Button'
+import { Button, ButtonLink } from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
 import { SubScreen } from '../../components/Screen'
 import { SidePaneContext } from '../../components/sidePane'
@@ -67,7 +67,7 @@ function Members({ ledgerId }: { ledgerId: string }) {
           {gone ? (
             <LedgerGone />
           ) : members ? (
-            <MemberList members={members} basis={shown.state === 'ready' ? shown.basis : undefined}>
+            <MemberList members={members} basis={shown.state === 'ready' ? shown.basis : undefined} invitePath={owner ? `/ledgers/${ledgerId}/invites/new` : undefined}>
               {wide ? (
                 <MemberTable members={members} manage={manage} selectedId={selected?.id} onSelect={setSelectedId} />
               ) : (
@@ -97,7 +97,15 @@ interface Manage {
   disabledFor: (member: Member) => boolean
 }
 
-function MemberList({ members, basis, children }: { members: Member[]; basis: number | undefined; children: ReactNode }) {
+interface ListProps {
+  members: Member[]
+  basis: number | undefined
+  /** 소유자에게만 있는 데이터 없음 상태의 초대 만들기(L-06) */
+  invitePath: string | undefined
+  children: ReactNode
+}
+
+function MemberList({ members, basis, invitePath, children }: ListProps) {
   return (
     <>
       {basis !== undefined && (
@@ -106,7 +114,15 @@ function MemberList({ members, basis, children }: { members: Member[]; basis: nu
         </p>
       )}
       {children}
-      {members.length <= 1 && <EmptyState description="아직 다른 구성원이 없어요" />}
+      {members.length <= 1 && (
+        <EmptyState description="아직 다른 구성원이 없어요">
+          {invitePath && (
+            <ButtonLink kind="primary" to={invitePath}>
+              초대 만들기
+            </ButtonLink>
+          )}
+        </EmptyState>
+      )}
     </>
   )
 }
