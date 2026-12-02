@@ -70,6 +70,8 @@ describe('더보기(M-01)', () => {
     await open('/more')
     // 더보기는 따로 싣는다. 틀(상단 바와 불러오는 중)이 아니라 화면이 그려진 뒤에 센다
     await screen.findByRole('button', { name: '로그아웃' })
+    // 맨 아래의 마지막으로 맞춘 시각(M-01 (16))은 자리 표시가 아니다. 로그인 영역이 기기에서 고른 장부를 읽은 뒤에 열려(#623) 이미 읽혀 있다
+    await within(screen.getByRole('main')).findByText('12:00에 맞춤')
     const groups = content()
       .getAllByRole('list')
       .map((list) => within(list).getAllByRole('listitem').map((item) => item.textContent))
@@ -77,7 +79,7 @@ describe('더보기(M-01)', () => {
     expect(content().getAllByRole('link')).toHaveLength(6)
     expect(content().getAllByRole('button')).toHaveLength(1)
     expect(screen.getByRole('main').textContent).toBe(
-      '더보기계좌카테고리내보내기이용약관개인정보 처리방침로그아웃회원 탈퇴',
+      '더보기계좌카테고리내보내기이용약관개인정보 처리방침로그아웃회원 탈퇴12:00에 맞춤',
     )
   })
 
