@@ -2,6 +2,7 @@ package app.accountbook.ledger;
 
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +18,11 @@ public class LedgerAccess {
 
     public boolean isMember(UUID actorId, UUID ledgerId) {
         return memberRepository.existsByLedgerIdAndUserId(ledgerId, actorId);
+    }
+
+    /** 호출자의 그 장부에서의 역할. 구성원이 아니거나 장부가 없으면 비어 있다. 장부 경로의 인터셉터가 요청마다 부른다(#11). */
+    public Optional<LedgerRole> role(UUID actorId, UUID ledgerId) {
+        return memberRepository.findRole(ledgerId, actorId);
     }
 
     /** 구성원이 아니면(장부가 없어도) {@link NotLedgerMemberException}. */
