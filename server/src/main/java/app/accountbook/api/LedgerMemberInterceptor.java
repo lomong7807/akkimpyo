@@ -30,7 +30,8 @@ import org.springframework.web.util.pattern.PathPatternParser;
  *
  * <p>권한은 기본 규칙으로 정한다: {@code GET}·{@code HEAD}는 구성원 전체, 그 밖의 메서드는 편집 이상({@code OWNER},
  * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 기본과 다른 경로만 핸들러에 표시한다:
- * {@link OwnerOnly}는 메서드와 무관하게 소유자만이다(#610). 경로마다의 단계는
+ * {@link OwnerOnly}는 메서드와 무관하게 소유자만이고(#610), {@link AllMembers}는 메서드와 무관하게 구성원 전체다(#615).
+ * 경로마다의 단계는
  * {@code docs/dev/phase2-contract.md} 4절의 표이고 {@code LedgerPermissionTableTest}가 견준다.
  *
  * <p>빈으로 두지 않는다. 빈이면 공개 메서드가 서비스 목록({@code ServiceMethodInventoryTest})에 든다.
@@ -79,8 +80,13 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
 
     /** 표시가 있으면 그것을, 없으면 기본 규칙(ADR 009 결정 2). 역할이 늘면 컴파일이 여기서 멈춰 그 역할의 권한을 정하게 한다. */
     private static boolean allows(LedgerRole role, String method, Object handler) {
-        if (handler instanceof HandlerMethod handlerMethod && handlerMethod.hasMethodAnnotation(OwnerOnly.class)) {
-            return role == LedgerRole.OWNER;
+        if (handler instanceof HandlerMethod handlerMethod) {
+            if (handlerMethod.hasMethodAnnotation(OwnerOnly.class)) {
+                return role == LedgerRole.OWNER;
+            }
+            if (handlerMethod.hasMethodAnnotation(AllMembers.class)) {
+                return true;
+            }
         }
         return switch (role) {
             case OWNER, MEMBER -> true;

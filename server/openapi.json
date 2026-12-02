@@ -1456,6 +1456,44 @@
         "tags" : [ "export-controller" ]
       }
     },
+    "/api/v1/ledgers/{ledgerId}/leave" : {
+      "post" : {
+        "operationId" : "leaveLedger",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "ledger-controller" ]
+      }
+    },
     "/api/v1/ledgers/{ledgerId}/members" : {
       "get" : {
         "operationId" : "listMembers",
@@ -1490,6 +1528,52 @@
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "ledger-member-controller" ]
+      }
+    },
+    "/api/v1/ledgers/{ledgerId}/members/{userId}" : {
+      "delete" : {
+        "operationId" : "removeMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
           },
           "500" : {
             "$ref" : "#/components/responses/Error500"
@@ -2708,6 +2792,57 @@
         "tags" : [ "transaction-change-controller" ]
       }
     },
+    "/api/v1/ledgers/{ledgerId}/transfer-ownership" : {
+      "post" : {
+        "operationId" : "transferOwnership",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OwnershipTransferRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "ledger-controller" ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "getMe",
@@ -2863,7 +2998,7 @@
             }
           }
         },
-        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS"
+        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS, LAST_LEDGER, OWNER_MUST_TRANSFER"
       },
       "Error413" : {
         "content" : {
@@ -3506,6 +3641,16 @@
         },
         "required" : [ "id", "name", "role" ]
       },
+      "OwnershipTransferRequest" : {
+        "type" : "object",
+        "properties" : {
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "userId" ]
+      },
       "PasswordChangeRequest" : {
         "type" : "object",
         "properties" : {
@@ -3573,7 +3718,7 @@
           "code" : {
             "type" : "string",
             "description" : "오류 코드. 늘어날 수 있다. 모르는 code는 status로 처리한다",
-            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
+            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "LAST_LEDGER", "OWNER_MUST_TRANSFER", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
           },
           "current" : { },
           "detail" : {
