@@ -896,11 +896,13 @@ describe('탭 사이의 잠금', () => {
   })
 
   /**
-   * 토큰마다 내준 시각을 기억하고 수명(15분)이 지나면 401인 서버. 탭마다 받은 토큰이 따로 살아 있고, 가짜 시계를 15분 옮기면
-   * 두 탭의 토큰이 함께 만료된다(#649). 갱신 요청이 겹치면 드러나도록 잠시 쥔다.
+   * 토큰마다 내준 시각을 기억하고 수명(15분)이 지나면 401인 서버. 탭마다 받은 토큰이 따로 살아 있고, 서버의 시계를 15분
+   * 옮기면 두 탭의 토큰이 함께 만료된다(#649). 서버의 시계는 이 서버만의 값이라 실제 시계·기기 시계와 상관없다(8절 3).
+   * 갱신 요청이 겹치면 드러나도록 잠시 쥔다.
    */
   function startExpiringBackend() {
     const LIFETIME_MS = 15 * 60 * 1000
+    let serverNow = 0
     const issuedAt = new Map<string, number>()
     const log: string[] = []
     let issued = 0
@@ -914,28 +916,28 @@ describe('탭 사이의 잠금', () => {
         inFlight -= 1
         issued += 1
         const token = accessTokenNamed(`token-${issued}`)
-        issuedAt.set(token, Date.now())
+        issuedAt.set(token, serverNow)
         log.push(`refresh token-${issued}`)
         return HttpResponse.json({ accessToken: token })
       }),
       http.get('/api/v1/ledgers', ({ request }) => {
         const authorization = request.headers.get('Authorization') ?? ''
         const at = issuedAt.get(authorization.replace('Bearer ', ''))
-        const alive = at !== undefined && Date.now() - at < LIFETIME_MS
+        const alive = at !== undefined && serverNow - at < LIFETIME_MS
         log.push(`ledgers ${tokenNameIn(authorization)} ${alive ? 200 : 401}`)
         return alive ? HttpResponse.json({ ok: true }) : problem(401, 'UNAUTHENTICATED')
       }),
     )
-    return { log, maxInFlight: () => maxInFlight, expireAll: () => vi.setSystemTime(Date.now() + LIFETIME_MS) }
+    return { log, maxInFlight: () => maxInFlight, expireAll: () => { serverNow += LIFETIME_MS } }
   }
 
   // QA가 두 탭에서 만료를 두 번 겹치게 했을 때 한 탭이 "불러오지 못했어요"로 끝난 적이 있다(#649). 세션 계층은 탭마다 잠금
-  // 순서대로 갱신하고 다시 받는다. 시계를 멈춰 두므로 잠금 대기(15초)나 갱신 지연(5초)에 기대면 끝나지 않는다
+  // 순서대로 갱신하고 다시 받는다. 타이머를 멈춰 두므로 잠금 대기(15초)나 갱신 지연(5초)에 기대면 끝나지 않는다
   it.each([
     ['한 탭만', ['second']],
     ['두 탭이 함께', ['first', 'second']],
   ] as const)('두 탭의 토큰이 함께 만료돼 둘 다 갱신한 뒤 다시 만료되면 %s 보내도 탭마다 갱신하고 다시 받는다(#649)', async (_, last) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const backend = startExpiringBackend()
       const tabs = { first: await openTab(), second: await openTab() }
