@@ -245,6 +245,7 @@ WCAG 2.1 상대 휘도 공식으로 계산했다. 글자는 4.5:1, 경계가 있
 | "원" | `--font-size-unit`(0.8em), `--color-text-secondary`, 굵기 400, `line-height: 1`(줄 높이가 늘지 않게). 숫자와 붙인다 | 금액 뒤 "원" |
 | 정렬 | 오른쪽 정렬, 줄의 오른쪽 끝 | 목록과 카드의 금액 |
 | 글자 사이 | `--letter-spacing-amount`(-0.03em) | `--text-hero`, `--text-amount-input`의 숫자만 |
+| 코드 글자 사이 | `--letter-spacing-code`(0.15em) | 초대 코드(L-06 (7), L-07 (2))의 여덟 자. designer 결정(2026-12-02, #102). 이유: 여덟 자를 한 자씩 읽어 옮겨 적기 쉽게(P-304) |
 
 금액 위계:
 

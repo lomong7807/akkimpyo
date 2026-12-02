@@ -1,4 +1,10 @@
-/* 그림 나. 만든 초대의 권한과 만료(L-06 (9)(10)) */
+/* 그림 나. 만든 초대의 권한·만료와 링크·코드 사이에 선을 긋는다(와이어프레임 L-06) */
+.made {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+}
+
 .summary {
   display: flex;
   flex-direction: column;
@@ -6,11 +12,58 @@
   font: var(--text-body);
 }
 
-.summary p {
+.summary p,
+.made h2,
+.link,
+.code {
   margin: 0;
 }
 
 .help {
   color: var(--color-text-secondary);
   font: var(--text-caption);
+}
+
+.copies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--color-border);
+}
+
+/* 이름과 글자는 줄 전체이고, 링크의 "복사"는 글자 오른쪽 아래, 코드의 "복사"는 코드 오른쪽이다(L-06 (6), (8)) */
+.linkItem,
+.codeItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.label {
+  grid-column: 1 / -1;
+  font: var(--text-label);
+}
+
+.link {
+  grid-column: 1 / -1;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.linkItem > button {
+  grid-column: 2;
+}
+
+/* 여덟 자를 글자 간격을 넓혀 보인다(L-06 (7)) */
+.code {
+  font: var(--text-title);
+  letter-spacing: var(--letter-spacing-code);
+  overflow-wrap: anywhere;
+}
+
+.codeItem > .help {
+  grid-column: 1 / -1;
+  margin: 0;
 }

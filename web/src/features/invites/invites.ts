@@ -7,7 +7,7 @@ import { ledgerPath } from '../me/ledgerPath'
 /*
  * 장부의 초대(계약 docs/dev/phase2-contract.md 3절, S7). 소유자만 쓴다.
  * 토큰과 코드는 메모리(화면 상태)에만 둔다. 주소(경로, 쿼리, 기록 상태), 기기 저장소, 남겨 두는 쓰던 내용에 넣지 않는다
- * (ADR 009 결정 7).
+ * (ADR 009 결정 7). 링크의 토큰은 `#` 뒤라 서버로 가지 않는다.
  */
 
 export type InviteRole = 'MEMBER' | 'VIEWER'
@@ -37,6 +37,11 @@ function isInvite(value: unknown): value is Invite {
     !Number.isNaN(Date.parse(invite!.expiresAt!)) &&
     Number.isInteger(invite?.joinedCount)
   )
+}
+
+/** 초대 링크(L-06 (5)). 토큰은 `#` 뒤에 둔다 */
+export function inviteLink(token: string): string {
+  return `${location.origin}/invite#${token}`
 }
 
 /** 초대의 권한 글자 */

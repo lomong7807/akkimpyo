@@ -1,6 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CaretRight, UserPlus } from '../src/components/icons'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline } from './support/connection'
@@ -12,8 +13,9 @@ import { toastRegion } from './support/toast'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 /*
- * L-04 장부 설정(#623, F-804)과 L-01의 "장부 설정"(4). 이름 바꾸기만 있다. 구성원(3)과 나가기(7)(8)는 W3 #624, 초대(4)(5)는
- * W4 #625, 열람 링크(6)는 계약 밖, 삭제(9)는 W6 #614다. 그사이 바뀐 경우는 designer 결정(2026-12-02, #102)이다.
+ * L-04 장부 설정(#623, F-804)과 L-01의 "장부 설정"(4). 이름 바꾸기와 초대 만들기 줄(4, #625)을 본다. 구성원(3)과 나가기(7)(8)는
+ * LedgerLeave.test.tsx, 대기 중인 초대(5)는 L-07과 함께 #625, 열람 링크(6)는 계약 밖, 삭제(9)는 W6 #614다. 그사이 바뀐 경우는
+ * designer 결정(2026-12-02, #102)이다.
  */
 
 const server = startMockServer()
@@ -91,6 +93,38 @@ describe('L-01 (4) 장부 설정', () => {
     expect(await screen.findByText('회사 동기', { selector: 'dd' })).toBeTruthy()
     expect(row('우리 장부')).toBeTruthy()
     expect(within(sidebar()).getByRole('button', { name: '장부 바꾸기, 지금 우리 장부' })).toBeTruthy()
+  })
+})
+
+describe('L-04 (4) 초대 만들기 줄', () => {
+  const pathOf = (svg: string) => / d="([^"]+)"/.exec(svg)![1]
+
+  it('소유자에게는 구성원 줄과 같은 묶음 바로 아래에 user-plus 아이콘의 "초대 만들기" 줄이 있다(designer 결정 2026-12-02)', async () => {
+    await openOwned()
+    const link = screen.getByRole('link', { name: '초대 만들기' })
+    const members = screen.getByRole('link', { name: /^구성원\s*\d+명/ })
+    expect(link.closest('li')!.previousElementSibling).toBe(members.closest('li'))
+    const [icon, caret] = link.querySelectorAll('svg')
+    expect(icon.querySelector('path')!.getAttribute('d')).toBe(pathOf(UserPlus))
+    expect(caret.querySelector('path')!.getAttribute('d')).toBe(pathOf(CaretRight))
+    expect(icon.parentElement!.className).toBe(members.querySelector('svg')!.parentElement!.className)
+  })
+
+  it('누르면 그 장부의 초대 만들기(L-06)를 연다', async () => {
+    const { user, router } = await openOwned()
+    await user.click(screen.getByRole('link', { name: '초대 만들기' }))
+    expect(await screen.findByRole('radiogroup', { name: '권한' })).toBeTruthy()
+    expect(router.state.location.pathname).toBe(`/ledgers/${DATE}/invites/new`)
+  })
+
+  it.each([
+    ['편집 가능', 'MEMBER'],
+    ['보기 전용', 'VIEWER'],
+  ])('%s에게는 없고 구성원 줄만 있다', async (_, role) => {
+    ledgers.items[2].role = role
+    await open(WORK)
+    await screen.findByRole('link', { name: /^구성원\s*\d+명/ })
+    expect(screen.queryByRole('link', { name: '초대 만들기' })).toBeNull()
   })
 })
 

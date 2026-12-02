@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
-import { inviteOf, startInvites, type Invites } from './support/invites'
+import { deviceStorageText, inviteOf, startInvites, type Invites } from './support/invites'
 import { otherLedgerId, startLedgers, type Ledgers } from './support/ledgers'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
@@ -61,7 +61,9 @@ const role = () => screen.getByRole('radiogroup', { name: '권한' })
 const expiry = () => screen.getByRole('radiogroup', { name: '만료' })
 const create = () => screen.getByRole('button', { name: '초대 만들기' })
 const retry = () => screen.getByRole('button', { name: '다시 시도' })
-const made = () => screen.findByText('이 화면을 닫은 뒤에는 대기 중인 초대에서 다시 복사할 수 있어요')
+const made = () => screen.findByText('초대 코드')
+/** 만들어 보인 초대 링크 */
+const linkOf = (token: string) => `${location.origin}/invite#${token}`
 
 async function open(id = DATE) {
   const opened = await openApp(`/ledgers/${id}/invites/new`)
@@ -91,14 +93,19 @@ describe('L-06 초대 만들기', () => {
     expect(screen.queryByText(editHelp)).toBeNull()
   })
 
-  it('기본값으로 만들면 토스트 없이 권한, 만료를 보이고 고르기와 "초대 만들기"가 사라진다', async () => {
+  it('기본값으로 만들면 토스트 없이 링크, 코드, 권한, 만료를 보이고 고르기와 "초대 만들기"가 사라진다', async () => {
     const { user } = await open()
     await user.click(create())
     await made()
     expect(invites.created).toEqual([[DATE, { role: 'MEMBER', expiresInDays: 7 }]])
+    const invite = invites.byLedger.get(DATE)![0]
     expect(screen.getByText(notice)).toBeTruthy()
+    expect(screen.getByText(linkOf(invite.token))).toBeTruthy()
+    expect(screen.getByText(invite.code)).toBeTruthy()
+    expect(screen.getByText("상대가 '코드로 참여'에 이 코드를 넣어요")).toBeTruthy()
     expect(screen.getByText('권한: 편집 가능')).toBeTruthy()
     expect(screen.getByText('만료: 12월 9일 (수) 12:00')).toBeTruthy()
+    expect(screen.getByText('이 화면을 닫은 뒤에는 대기 중인 초대에서 다시 복사할 수 있어요')).toBeTruthy()
     expect(screen.queryByRole('radiogroup')).toBeNull()
     expect(screen.queryByRole('button', { name: '초대 만들기' })).toBeNull()
     expect(toastRegion().textContent).toBe('')
@@ -123,6 +130,59 @@ describe('L-06 초대 만들기', () => {
     const { user } = await open()
     await user.click(create())
     expect(await screen.findByText(text)).toBeTruthy()
+  })
+
+  it('토큰과 코드를 주소, 기록 상태, 기기 저장소에 남기지 않는다', async () => {
+    const { user, router } = await open()
+    await user.click(create())
+    await made()
+    const { token, code } = invites.byLedger.get(DATE)![0]
+    const { location: shown } = router.state
+    const addresses = JSON.stringify([shown, window.location.href, window.history.state])
+    expect(addresses).not.toContain(token)
+    expect(addresses).not.toContain(code)
+    const stored = await deviceStorageText()
+    expect(stored).not.toContain(token)
+    expect(stored).not.toContain(code)
+  })
+
+  it('"복사"는 링크와 코드를 클립보드에 넣고 "복사했어요"를 띄운다', async () => {
+    const { user } = await open()
+    await user.click(create())
+    await made()
+    const { token, code } = invites.byLedger.get(DATE)![0]
+    await user.click(screen.getByRole('button', { name: '초대 링크 복사' }))
+    expect(await navigator.clipboard.readText()).toBe(linkOf(token))
+    await waitFor(() => expect(toastRegion().textContent).toBe('복사했어요'))
+    const copyCode = await screen.findByRole('button', { name: '초대 코드 복사' })
+    await user.click(copyCode)
+    expect(await navigator.clipboard.readText()).toBe(code)
+  })
+
+  it.each([
+    ['초대 링크 복사', (token: string) => linkOf(token)],
+    ['초대 코드 복사', (_: string, code: string) => code],
+  ])('클립보드를 쓸 수 없으면 "%s"는 그 글자를 모두 선택해 두고 "길게 눌러 복사해 주세요"를 띄운다', async (button, text) => {
+    const { user } = await open()
+    await user.click(create())
+    await made()
+    const { token, code } = invites.byLedger.get(DATE)![0]
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('막힘', 'NotAllowedError'))
+    await user.click(screen.getByRole('button', { name: button }))
+    await waitFor(() => expect(toastRegion().textContent).toBe('길게 눌러 복사해 주세요'))
+    expect(window.getSelection()!.toString()).toBe(text(token, code))
+  })
+
+  it('코드의 글자 사이는 CSS로만 넓혀 선택하거나 복사한 글자에 빈칸이 들어가지 않는다(designer 결정 2026-12-02)', async () => {
+    const { user } = await open()
+    await user.click(create())
+    await made()
+    const { code } = invites.byLedger.get(DATE)![0]
+    expect(screen.getByText(code).textContent).toBe(code)
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('막힘', 'NotAllowedError'))
+    await user.click(screen.getByRole('button', { name: '초대 코드 복사' }))
+    await waitFor(() => expect(toastRegion().textContent).toBe('길게 눌러 복사해 주세요'))
+    expect(window.getSelection()!.toString()).toMatch(/^[A-Z0-9]{8}$/)
   })
 
   it('두 번 눌러도 한 번만 보내고, 보내는 동안 권한과 만료를 바꿀 수 없다', async () => {
@@ -217,5 +277,23 @@ describe('L-06 초대 만들기', () => {
     await screen.findByRole('heading', { name: '장부 설정' })
     expect(router.state.location.pathname).toBe(`/ledgers/${DATE}`)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('만들 때 로그인이 풀려 있으면 고른 권한과 만료를 기기에 남기고, 다시 로그인하면 다시 골라 둔다', async () => {
+    const { user, router } = await open()
+    await user.click(within(role()).getByRole('radio', { name: '보기 전용' }))
+    await user.click(within(expiry()).getByRole('radio', { name: '30일' }))
+    backend.expireTokens()
+    backend.cookieUser = undefined
+    await user.click(create())
+    await screen.findByText('쓰던 내용은 이 기기에 남아 있어요.')
+    backend.loginUser = 'user-1'
+    await user.type(await screen.findByLabelText('이메일'), 'name@example.com')
+    await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
+    await user.click(screen.getByRole('button', { name: '로그인' }))
+    await waitFor(() => expect(within(role()).getByRole('radio', { checked: true }).textContent).toBe('보기 전용'))
+    expect(within(expiry()).getByRole('radio', { checked: true }).textContent).toBe('30일')
+    expect(router.state.location.pathname).toBe(`/ledgers/${DATE}/invites/new`)
+    expect(invites.created).toEqual([])
   })
 })
