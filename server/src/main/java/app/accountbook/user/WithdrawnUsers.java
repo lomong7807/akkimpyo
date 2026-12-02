@@ -1,6 +1,7 @@
 package app.accountbook.user;
 
 import app.accountbook.ledger.LedgerPurge;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +29,21 @@ public class WithdrawnUsers {
         this.userRepository = userRepository;
         this.ledgerPurge = ledgerPurge;
         this.consents = consents;
+    }
+
+    /** 삭제 기록의 다시 적용(#140): 사용자 행이 있는가. */
+    public boolean exists(UUID userId) {
+        return userRepository.existsById(userId);
+    }
+
+    /** 삭제 기록의 다시 적용(#140): 탈퇴 접수와 같은 문장으로 유예를 기록의 접수 시각부터 센다(dba). 이미 유예 중이면 거짓이다. */
+    public boolean replayRequest(UUID userId, Instant requestedAt) {
+        return userRepository.requestWithdrawal(userId, requestedAt, UserService.lastDayOf(requestedAt)) == 1;
+    }
+
+    /** 삭제 기록의 다시 적용(#140): 로그인의 탈퇴 취소와 같은 문장이다. 유예 중이 아니면 거짓이다. */
+    public boolean replayCancel(UUID userId) {
+        return userRepository.cancelWithdrawal(userId) == 1;
     }
 
     /** 마지막 취소 가능일이 {@code today}(서울 날짜)보다 앞인 사용자. 마지막 날 당일은 아직 대상이 아니다. 오래된 순이다. */

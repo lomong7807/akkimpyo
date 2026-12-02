@@ -93,8 +93,8 @@ final class WithdrawalPurge {
         return new Result(purged, skipped, List.copyOf(failed));
     }
 
-    /** 지웠으면 참, 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 거짓이다. */
-    private boolean purge(UUID userId, LocalDate today) {
+    /** 지웠으면 참, 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 거짓이다. 삭제 기록의 다시 적용(#140)도 부른다. */
+    boolean purge(UUID userId, LocalDate today) {
         Optional<DueWithdrawal> locked = withdrawnUsers.lockDue(userId, today);
         if (locked.isEmpty()) {
             return false;
