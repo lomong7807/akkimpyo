@@ -75,29 +75,39 @@ record ExportRequest(Format format, LocalDate from, LocalDate to) {
 
     /** 파일 형식. 쿼리 값과 확장자는 이름의 소문자다. */
     enum Format {
-        CSV(new MediaType("text", "csv", StandardCharsets.UTF_8), CsvExport::write),
+        CSV(new MediaType("text", "csv", StandardCharsets.UTF_8), CsvExport::open),
         XLSX(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-                XlsxExport::write);
+                XlsxExport::open);
 
         final MediaType contentType;
-        private final FileWriter writer;
+        private final Opener opener;
 
-        Format(MediaType contentType, FileWriter writer) {
+        Format(MediaType contentType, Opener opener) {
             this.contentType = contentType;
-            this.writer = writer;
+            this.opener = opener;
         }
 
         String extension() {
             return name().toLowerCase(Locale.ROOT);
         }
 
-        void write(List<ExportRow> rows, OutputStream out) throws IOException {
-            writer.write(rows, out);
+        /** 머리를 쓰고 행을 받을 파일을 연다. */
+        FileWriter open(OutputStream out) throws IOException {
+            return opener.open(out);
         }
     }
 
+    /** 행을 하나씩 받아 출력에 바로 쓰는 파일(#354). 행을 모아 두지 않고 출력은 닫지 않는다. */
+    interface FileWriter {
+
+        void write(ExportRow row) throws IOException;
+
+        /** 남은 것을 다 쓴다. 이 뒤로는 쓰지 않는다. */
+        void finish() throws IOException;
+    }
+
     @FunctionalInterface
-    private interface FileWriter {
-        void write(List<ExportRow> rows, OutputStream out) throws IOException;
+    private interface Opener {
+        FileWriter open(OutputStream out) throws IOException;
     }
 }
