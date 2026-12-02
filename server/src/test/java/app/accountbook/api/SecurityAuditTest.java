@@ -115,12 +115,13 @@ class SecurityAuditTest {
                 event("PASSWORD_RESET_CONFIRM", "SUCCEEDED", EMAIL));
     }
 
+    /** 막는 장부는 비밀번호보다 먼저 보므로(UserService.checkWithdrawal) 틀린 비밀번호를 장부를 만들기 전에 보낸다. */
     @Test
     void 탈퇴는_신청의_결과와_로그인으로_한_취소를_한_줄씩_남긴다() throws Exception {
-        insertSharedLedger();
         Session session = session(login(EMAIL, PASSWORD));
 
         withdraw(session, WRONG).assertFieldErrors("password:INCORRECT");
+        insertSharedLedger();
         withdraw(session, PASSWORD).assertProblem(409, "Conflict", "INVALID_STATE");
         jdbc.update("delete from ledger_member where ledger_id = ? and user_id = ?", SHARED, OTHER_ID);
         assertThat(withdraw(session, PASSWORD).status()).isEqualTo(200);

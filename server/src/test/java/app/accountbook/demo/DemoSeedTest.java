@@ -157,13 +157,16 @@ class DemoSeedTest {
         return jdbc.queryForObject(sql, Integer.class, args);
     }
 
-    /** 스키마의 모든 테이블(Flyway 기록 제외)의 행 수. */
+    /**
+     * 스키마의 모든 테이블의 행 수. Flyway 기록과 보안 감사 기록(#567)은 뺀다. 감사 기록은 다른 테스트가 따로 커밋해 넣으므로
+     * 이 테스트 도중에도 는다. 데모는 감사 기록을 쓰지 않는다.
+     */
     private Map<String, Integer> rowCounts() {
         entityManager.flush();
         return jdbc.queryForList("""
                         select table_name from information_schema.tables
                         where table_schema = current_schema() and table_type = 'BASE TABLE'
-                          and table_name <> 'flyway_schema_history'
+                          and table_name <> 'flyway_schema_history' and table_name <> 'security_audit_event'
                         """, String.class).stream()
                 .collect(Collectors.toMap(table -> table, table -> count("select count(*) from \"" + table + "\"")));
     }
