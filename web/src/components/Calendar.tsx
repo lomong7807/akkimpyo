@@ -4,6 +4,7 @@ import {
   addDays,
   addMonths,
   clampDate,
+  type DateRange,
   endOfWeek,
   formatMonth,
   fullDate,
@@ -35,12 +36,14 @@ interface CalendarProps {
   /** 열 때 초점 테두리를 보이는지. 브라우저에 따라 눌러서 열어도 보이므로 연 칸이 알려 준다. */
   focusVisible: boolean
   onSelect: (date: string) => void
+  /** 고를 수 있는 날짜. 연 날의 오늘로 정한다. 없으면 2000-01-01부터 오늘로부터 1년 뒤까지다(selectableRange) */
+  range?: (today: string) => DateRange
 }
 
 /** 한 달 달력. 열리는 시트나 판 안에 열 때마다 새로 그린다. 그때의 오늘을 쓰고, 초점이 고른 날(없으면 오늘)로 간다. */
-export default function Calendar({ value, focusVisible, onSelect }: CalendarProps) {
+export default function Calendar({ value, focusVisible, onSelect, range: rangeOf = selectableRange }: CalendarProps) {
   const [openedOn] = useState(today)
-  const range = selectableRange(openedOn)
+  const range = rangeOf(openedOn)
   const isSelectable = (date: string) => clampDate(date, range) === date
   // Tab으로 들어가는 날짜. 보이는 달은 이 날짜가 속한 달이다
   const [active, setActive] = useState(() => (value !== '' && isSelectable(value) ? value : openedOn))

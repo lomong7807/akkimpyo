@@ -34,6 +34,7 @@ import Skeleton, { SkeletonBar, SkeletonShape } from '../components/Skeleton'
 import StackedBar from '../components/StackedBar'
 import StatusChip from '../components/StatusChip'
 import SwitchRow from '../components/SwitchRow'
+import Toggle from '../components/Toggle'
 import { PasswordField, TextField } from '../components/TextField'
 import TextAreaField from '../components/TextAreaField'
 import TimeField from '../components/TimeField'
@@ -277,6 +278,12 @@ function CheckboxSample({ initial = false, trailing = false }: { initial?: boole
   return <Checkbox label={label} checked={checked} onChange={(event) => setChecked(event.target.checked)} trailing={view} />
 }
 
+function ToggleSample({ initial = false }: { initial?: boolean }) {
+  const [checked, setChecked] = useState(initial)
+  const help = initial ? '켜 두면 월세나 구독료 같은 반복 거래는 이 이벤트에 자동으로 묶이지 않아요' : undefined
+  return <Toggle label="반복 거래 제외" help={help} checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+}
+
 /** 안에서 고르지 않은 첫 링크 칸만 눌린 모양으로 멈춘다. 칸마다 속성을 줄 수 없는 SwitchRow의 눌림 견본에 쓴다(#450). */
 function PressUnselectedLink({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -307,6 +314,10 @@ function ChoicesSection({ here }: { here: Here }) {
         ['checkbox-off', 'Checkbox', '꺼짐', <CheckboxSample />],
         ['checkbox-on', 'Checkbox', '켜짐', <CheckboxSample initial />],
         ['checkbox-trailing', 'Checkbox', '오른쪽 글자 버튼', <CheckboxSample initial trailing />],
+      ]} />
+      <Group title="Toggle" entries={[
+        ['toggle-on', 'Toggle', '켜짐, 도움말', <ToggleSample initial />],
+        ['toggle-off', 'Toggle', '꺼짐', <ToggleSample />],
       ]} />
       <Group title="MonthNavigation" entries={[
         ['month-navigation-default', 'MonthNavigation', '기본', month('2026-06', '6월')],
