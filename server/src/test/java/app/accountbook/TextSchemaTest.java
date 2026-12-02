@@ -194,6 +194,7 @@ class TextSchemaTest {
     void trimmedSpacesInDatabaseMatchApp() {
         List.of(new String[] {"account", "ck_account_name_trimmed"},
                 new String[] {"category", "ck_category_name_trimmed"},
+                new String[] {"event", "ck_event_name_trimmed"},
                 new String[] {"users", "ck_users_display_name_trimmed"},
                 new String[] {"transaction", "ck_transaction_payee_trimmed"}).forEach(check -> {
             String definition = CheckConstraints.of(jdbc).definition(check[0], check[1]);
@@ -219,6 +220,7 @@ class TextSchemaTest {
         return List.of(
                 new NameColumn("ck_account_name", this::insertAccountName),
                 new NameColumn("ck_category_name", this::insertCategoryName),
+                new NameColumn("ck_event_name", this::insertEventName),
                 new NameColumn("ck_users_display_name", this::insertDisplayName));
     }
 
@@ -254,6 +256,14 @@ class TextSchemaTest {
         jdbc.update("""
                 insert into category (id, ledger_id, kind, name, system, created_at)
                 values (?, ?, 'EXPENSE', ?, false, now())
+                """, UUID.randomUUID(), insertLedger(), name);
+    }
+
+    /** 앱 검사와 엔터티를 거치지 않고 DB에 바로 넣는다. 기간이 겹치지 않게 장부를 새로 만든다. */
+    private void insertEventName(String name) {
+        jdbc.update("""
+                insert into event (id, ledger_id, name, starts_at, ends_at, created_at, updated_at)
+                values (?, ?, ?, TIMESTAMP '2026-11-18 10:00', TIMESTAMP '2026-11-20 10:00', now(), now())
                 """, UUID.randomUUID(), insertLedger(), name);
     }
 

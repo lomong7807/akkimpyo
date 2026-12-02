@@ -1,20 +1,16 @@
 package app.accountbook.user;
 
-import app.accountbook.category.CategoryService;
 import app.accountbook.common.DuplicateEmailException;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.deletionlog.DeletionKind;
 import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.ledger.Ledger;
-import app.accountbook.ledger.LedgerAccess;
-import app.accountbook.ledger.LedgerMember;
-import app.accountbook.ledger.LedgerMemberRepository;
-import app.accountbook.ledger.LedgerRepository;
-import app.accountbook.ledger.LedgerRole;
+import app.accountbook.ledger.LedgerService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,10 +50,7 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
-    private final LedgerRepository ledgerRepository;
-    private final LedgerMemberRepository memberRepository;
-    private final LedgerAccess ledgerAccess;
-    private final CategoryService categoryService;
+    private final LedgerService ledgerService;
     private final PasswordHasher passwordHasher;
     private final TransactionTemplate transactionTemplate;
     private final SignupAllowlist allowlist;
@@ -67,15 +60,11 @@ public class UserService {
     /** 비교할 저장값이 없을 때 대신 비교하는 값. 저장하는 값과 같은 방식으로 만들고, 맞다고 나와도 쓰지 않는다. */
     private final String decoyHash;
 
-    UserService(UserRepository userRepository, LedgerRepository ledgerRepository,
-                LedgerMemberRepository memberRepository, LedgerAccess ledgerAccess, CategoryService categoryService,
-                PasswordHasher passwordHasher, TransactionTemplate transactionTemplate, SignupAllowlist allowlist,
-                UserConsents consents, Clock clock, DeletionLog deletionLog) {
+    UserService(UserRepository userRepository, LedgerService ledgerService, PasswordHasher passwordHasher,
+                TransactionTemplate transactionTemplate, SignupAllowlist allowlist, UserConsents consents, Clock clock,
+                DeletionLog deletionLog) {
         this.userRepository = userRepository;
-        this.ledgerRepository = ledgerRepository;
-        this.memberRepository = memberRepository;
-        this.ledgerAccess = ledgerAccess;
-        this.categoryService = categoryService;
+        this.ledgerService = ledgerService;
         this.passwordHasher = passwordHasher;
         this.transactionTemplate = transactionTemplate;
         this.allowlist = allowlist;
@@ -87,7 +76,7 @@ public class UserService {
 
     /**
      * 사용자와 개인 장부({@code 내 가계부}, Asia/Seoul), OWNER 구성원,
-     * 기본 카테고리(P-223: 지출 11개, 수입 4개, 지출과 수입의 {@code 미분류}), 이용약관과 개인정보 처리방침의 동의 기록
+     * 기본 카테고리(P-223: 지출 11개, 수입 4개, 지출과 수입의 {@code 미분류}. {@link LedgerService#create}), 이용약관과 개인정보 처리방침의 동의 기록
      * (P-112, #504)을 한 트랜잭션으로 만든다. 동의 일시는 사용자의 created_at과 같은 트랜잭션 시각이다.
      * 중간에 실패하면 아무것도 남지 않는다(F-002).
      * 이메일은 맞춘 값({@link EmailNormalizer})으로 저장하고 중복을 검사한다(P-101).
@@ -402,13 +391,17 @@ public class UserService {
 
     /**
      * 장부의 지금 구성원의 표시 이름(사용자 id → 이름). 거래 응답의 사람 값(createdBy, paidBy, updatedBy)에 이름을 붙인다
-     * (ADR 002 2절, #14). 한 번에 읽어 거래 수와 무관하다. 호출자가 구성원이 아니면
-     * {@link app.accountbook.common.NotLedgerMemberException}이다. 구성원이 아닌 사람(탈퇴한 사람)의 이름은 주지 않는다.
+     * (ADR 002 2절, #14). 한 번에 읽어 거래 수와 무관하다. 호출자가 구성원이 아니면(장부가 없어도)
+     * {@link NotLedgerMemberException}이다. 구성원이 아닌 사람(탈퇴한 사람)의 이름은 주지 않는다. 구성원 확인은 이름을 읽은
+     * 문장으로 한다. 구성원이면 자기 이름이 든다(호출당 SQL 수, #331).
      */
     public Map<UUID, String> memberDisplayNames(UUID actorId, UUID ledgerId) {
-        ledgerAccess.requireMember(actorId, ledgerId);
-        return userRepository.findMembersOf(ledgerId).stream()
+        Map<UUID, String> names = userRepository.findMembersOf(ledgerId).stream()
                 .collect(Collectors.toUnmodifiableMap(User::getId, User::getDisplayName));
+        if (!names.containsKey(actorId)) {
+            throw new NotLedgerMemberException();
+        }
+        return names;
     }
 
     /** 형식이 틀린 이메일로 가입한 사람은 없다. */
@@ -425,9 +418,8 @@ public class UserService {
     private User saveWithPersonalLedger(User newUser) {
         User user = saveUnlessDuplicate(newUser);
         consents.record(user.getId(), user.getCreatedAt());
-        Ledger ledger = ledgerRepository.save(Ledger.personal());
-        memberRepository.save(LedgerMember.of(ledger.getId(), user.getId(), LedgerRole.OWNER));
-        categoryService.createDefaults(user.getId(), ledger.getId());
+        // 장부 만들기와 같은 길이다(ADR 009 결정 5): 장부, 소유자 행, 기본 카테고리와 미분류(LedgerContentSeed).
+        ledgerService.create(user.getId(), Ledger.PERSONAL_LEDGER_NAME);
         return user;
     }
 

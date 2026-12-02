@@ -32,10 +32,12 @@ export function validateSignup(values: SignupValues): FieldErrors<SignupField> {
   }
 }
 
-/** 약관 동의의 필수 두 확인란(A-03 (6)) */
+/** 약관 동의 묶음의 필수 세 확인란(A-03 (6), #663) */
 export interface Consents {
   terms: boolean
   privacy: boolean
+  /** 만 14세 이상이다(owner 결정 #102 2026-12-02). 화면에서만 확인하고 서버로 보내지 않는다(#663) */
+  age: boolean
 }
 
 export interface NewAccount {

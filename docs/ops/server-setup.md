@@ -541,6 +541,61 @@ journalctl -u akkimpyo-trim-logs -o cat -n 3             # '기준: …(UTC)보�
    - 블록은 4.4에서 만든 `telegram.env`를 그대로 둔다(없을 때만 만든다).
    - 블록 끝의 알림 시험에서 텔레그램에 '알림 시험'이 와야 한다. 배포는 시작 알림을 보내지 못하면 교체하지 않는다(#311).
    - 그 아래 '첫 배포 뒤: 첫 백업과 타이머'는 **지금 하지 않고 첫 배포 뒤 8절에서 한다.** 지금은 DB 컨테이너가 없어 백업이 "돌고 있는 DB 컨테이너가 하나가 아니다"로 실패하고 알린다(확인: `deploy/bin/backup`).
+4. 시점 복구(기본 백업 + WAL 보관, #141)는 **지금 켜지 않는다.** 기본은 꺼져 있고(`PG_ARCHIVE_MODE`가 없거나 비면 `off`), 꺼진 채로 1단계 배포와 매일 백업이 그대로 돈다. `PG_ARCHIVE_MODE`는 배포가 요구하는 이름(`REQUIRED_ENV`)이 아니다. owner가 **2단계 시작 전(다른 사람의 데이터가 들어오기 전)**에 아래 순서로 켠다. 무엇을 어떻게 올리는지는 `deploy/backup.md` '시점 복구'다.
+   1. `deploy/backup.md` '시점 복구'의 'Object Storage 설정'을 한다: 백업 정책에 `base/*`, `wal/*` 올리기를 더하고, 수명 주기 규칙 `delete-base`(7일)·`delete-wal`(8일)을 더한다. 둘 다 ADR 008 결정 4의 35일을 넘지 않는다.
+   2. 3.1의 레포 사본을 그 PR이 머지된 main으로 받고 설치한다. 타이머는 아직 켜지 않는다.
+
+      ```
+      install -m 755 deploy/bin/basebackup deploy/bin/wal-ship deploy/bin/backup-check /opt/akkimpyo/bin/
+      install -m 644 deploy/bin/backup-lib.sh /opt/akkimpyo/bin/
+      install -m 644 deploy/systemd/akkimpyo-basebackup.service deploy/systemd/akkimpyo-basebackup.timer \
+        deploy/systemd/akkimpyo-wal-ship.service deploy/systemd/akkimpyo-wal-ship.timer /etc/systemd/system/
+      install -m 644 deploy/compose.yaml deploy/env.allowlist /opt/akkimpyo/deploy/
+      systemctl daemon-reload
+      ```
+
+   3. 평소 백업을 한 번 받고, `app.env`에 켜는 값을 넣는다.
+
+      ```
+      systemctl start akkimpyo-backup.service && journalctl -u akkimpyo-backup -o cat -n 3   # '올렸다: …'
+      sed -i '/^PG_ARCHIVE_MODE=/d' /etc/akkimpyo/app.env
+      printf 'PG_ARCHIVE_MODE=on\n' >>/etc/akkimpyo/app.env
+      ```
+
+   4. 돌고 있는 배포가 없을 때 DB 컨테이너만 다시 만든다. 서버·프록시는 지금 도는 이미지 그대로 두고(`--no-deps db`), DB가 몇십 초 멈춘다. 쓰는 사람이 없을 때 한다. 그다음 처음 생긴 `wal-spool` 볼륨(root 소유)을 postgres 소유로 바꾼다. 바꾸기 전까지 WAL 복사가 실패하고 WAL은 DB의 `pg_wal`에 남았다가, 바꾼 뒤 다시 복사된다.
+
+      ```
+      flock --nonblock /var/lib/akkimpyo-deploy/lock true && echo '돌고 있는 배포가 없다'
+      SERVER_IMAGE=$(docker inspect --format '{{.Config.Image}}' akkimpyo-server-1) \
+      WEB_IMAGE=$(docker inspect --format '{{.Config.Image}}' akkimpyo-proxy-1) \
+      SW_DISABLE=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' akkimpyo-proxy-1 | sed -n 's/^SW_DISABLE=//p') \
+        docker compose --project-name akkimpyo --file /opt/akkimpyo/deploy/compose.yaml --env-file /etc/akkimpyo/app.env \
+        up --detach --no-build --pull never --no-deps db
+      docker run --rm --network none --user 0 --volume akkimpyo_wal-spool:/s --entrypoint sh \
+        "$(docker inspect --format '{{.Config.Image}}' akkimpyo-db-1)" -c 'chown postgres:postgres /s && chmod 700 /s'
+      docker exec akkimpyo-db-1 psql -X -U postgres -d accountbook -At -c "SELECT current_setting('archive_mode'), pg_walfile_name(pg_switch_wal())"
+      docker exec akkimpyo-db-1 ls /var/lib/postgresql/wal-spool        # 1분 안에 위 WAL 이름이 보인다
+      ```
+
+      - `flock` 줄에서 아무것도 나오지 않으면 배포가 돌고 있다. 끝난 뒤 다시 한다.
+      - `on|<WAL 이름>`이 나와야 한다. `off`면 `app.env`의 줄을 본다.
+   5. WAL 보관 타이머를 켜고, 첫 기본 백업을 받은 뒤 그 타이머를 켠다.
+
+      ```
+      systemctl enable --now akkimpyo-wal-ship.timer
+      journalctl -u akkimpyo-wal-ship -o cat -n 3                        # 1~2분 뒤 '올렸다: WAL n개, 마지막 wal/<식별자>/…'
+      systemctl start akkimpyo-basebackup.service && journalctl -u akkimpyo-basebackup -o cat -n 3   # '올렸다: base/…'
+      systemctl enable --now akkimpyo-basebackup.timer
+      systemctl list-timers 'akkimpyo-*'                                  # 기본 백업은 매일 04:00, WAL 보관은 1분마다
+      ```
+
+      - 기본 백업이 `WAL 보관이 꺼져 있다`로 실패하면 4를 다시 본다. 실패하면 텔레그램에 `[아낌표 시점 복구]` 알림이 온다.
+      - 첫 기본 백업이 성공한 뒤부터 `backup-check`가 기본 백업이 26시간 넘게 없거나 올리지 못한 WAL이 10분 넘게 남은 것을 알린다.
+   6. 맥에서 되돌리기를 한 번 해 본다(`deploy/backup.md` '시점 복구'의 '되돌리기', 복원 훈련 전용 읽기 사용자). 이것이 #141의 훈련이고 결과를 이슈에 적는다.
+
+   끄려면: `app.env`의 `PG_ARCHIVE_MODE` 줄을 지우고 4의 `compose` 명령으로 DB를 다시 만든다. 남은 WAL이 올라간 것(`docker exec akkimpyo-db-1 ls /var/lib/postgresql/wal-spool`이 빈다)을 본 뒤 `systemctl disable --now akkimpyo-wal-ship.timer akkimpyo-basebackup.timer`, `rm /var/lib/akkimpyo-backup/base-last-success`(기본 백업 알림을 멈춘다). 올라간 것은 수명 주기 규칙이 지운다.
+
+   - 꺼진 채로 이 판의 `compose.yaml`을 설치해도 DB 설정이 바뀐 것이라, 다음 배포에서 DB 컨테이너가 다시 만들어지고 빈 `wal-spool` 볼륨이 생긴다(추정: compose는 `up server`에서 바뀐 의존 서비스도 다시 만든다). WAL은 복사되지 않는다.
 
 ### 6.3 배포 명령(#52)
 
@@ -584,6 +639,7 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 | `/opt/akkimpyo/deploy/compose.yaml`, `Caddyfile`, `env.allowlist`, `github-known-hosts` | root 644 |
 | `/opt/akkimpyo/deploy/db-init.sh` | root 755 |
 | `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `block-metadata`, `notify-telegram`, `trim-container-logs` | root 755 |
+| `/opt/akkimpyo/bin/basebackup`, `wal-ship`(시점 복구를 켤 때 6.2의 4에서 설치) | root 755 |
 | `/usr/local/bin/cosign` | root 755 |
 | `/opt/akkimpyo/bin/backup-lib.sh` | root 644 |
 
