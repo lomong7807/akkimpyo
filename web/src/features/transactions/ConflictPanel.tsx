@@ -168,9 +168,9 @@ function CompareCell({ label, value, memo }: { label: string; value: CompareValu
   )
 }
 
-/** 최신 거래가 휴지통에 있을 때 비교 자리의 문장(designer #239, 같은 계정의 다른 기기) */
+/** 최신 거래가 휴지통에 있을 때 비교 자리의 문장(designer #239, 같은 계정의 다른 기기). N-04 휴지통 판 제목과 같은 말이다(designer #672) */
 export function DeletedElsewhere() {
-  return <p className={styles.sentence}>다른 기기에서 이 거래를 삭제했어요</p>
+  return <p className={styles.sentence}>다른 기기에서 이 거래를 지웠어요</p>
 }
 
 interface LatestRowProps {
