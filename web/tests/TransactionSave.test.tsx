@@ -142,9 +142,9 @@ describe('저장에 성공', () => {
     const opened = await openFromMore()
     await saveAmount(opened.user)
     await waitFor(() => expect(path(opened)).toBe('/more'))
-    // 첫 저장이 시작한 다시 받기(잔액·거래·통계)와 응답이 끝난 뒤에 두 번째 입력을 연다. 겹치면 두 번째 저장의 요청이
-    // 그 요청들과 같은 실제 I/O 줄에 서서 waitFor 한도(1초) 안에 가짜 서버에 닿지 않을 수 있다(#476, CI 1회 실패)
-    await settle()
+    // 첫 저장이 시작한 요청(다시 받기 등)이 다 끝난 뒤에 두 번째 입력을 연다. 겹치면 두 번째 저장의 요청이 그 요청들과 같은
+    // 실제 I/O 줄에 서서 waitFor 한도(1초) 안에 가짜 서버에 닿지 않을 수 있다(#476, CI 1회 실패)
+    await waitFor(() => expect(server.unanswered()).toBe(0))
     await act(() => opened.router.navigate('/transactions/new'))
     // 제목은 코드를 받는 동안의 틀에도 있다. 기본 계좌가 채워진 뒤에 저장한다(8절 9번)
     await untilDefaultAccount()
