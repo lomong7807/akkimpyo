@@ -318,6 +318,7 @@ check_app_env() {
   local -A allowed=() seen=() values=()
   local -a unknown=() duplicate=() empty=()
   env_problems=()
+  signup_note=''
   if ! root_file "$APP_ENV_FILE" 600; then
     env_problems+=("$APP_ENV_FILE 이 root 소유, 권한 600인 파일이 아니다")
     return 1
@@ -358,6 +359,8 @@ check_app_env() {
     [[ -n ${values[$name]:-} ]] || empty+=("$name")
   done
   ((${#empty[@]} == 0)) || env_problems+=("없거나 빈 값: ${empty[*]}")
+  # 가입 허용 목록은 비어 있어도 막지 않는다. 알림에는 비어 있다는 것만 적고 값은 적지 않는다(범위 보강 23).
+  [[ -n ${values[SIGNUP_ALLOWLIST]:-} ]] || signup_note=$'\n가입 허용 목록: 비어 있음(아무도 가입할 수 없다)'
   if [[ -n ${values[WEB_ORIGIN]:-} && ${values[WEB_ORIGIN]} != https://* ]]; then
     env_problems+=('WEB_ORIGIN이 https://로 시작하지 않는다')
   fi
@@ -769,7 +772,7 @@ $(printf -- '- %s\n' "${env_problems[@]}")"
   alert "배포가 끝났다.
 $(describe)
 직전 백업: $backup_object
-걸린 시간: $(($(date +%s) - started))초"
+걸린 시간: $(($(date +%s) - started))초$signup_note"
 }
 
 # --- 배포 서비스 ---
@@ -902,7 +905,7 @@ main_request() {
 배포할 버전
 $(describe)
 마이그레이션: $migration
-ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)$signup_note
 
 digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
 yes를 입력하면 텔레그램으로 미리 알리고 $((WAIT_SECONDS / 60))분 뒤($at쯤) 교체한다. DB가 있으면 교체 직전에 백업한다.
@@ -917,7 +920,7 @@ yes를 입력하면 텔레그램으로 미리 알리고 $((WAIT_SECONDS / 60))�
   text="서버에서 배포 명령을 받았다. $((WAIT_SECONDS / 60))분 뒤($(date -d "@$((noticed_at + WAIT_SECONDS))" +%H:%M)) 교체한다.
 $(describe)
 마이그레이션: $migration
-ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)
+ROLLBACK_SAFE=$D_ROLLBACK: $(rollback_text)$signup_note
 내가 실행한 것이 아니면 그 안에 서버에서 sudo akkimpyo-deploy --cancel 한다."
   log "알림: $text"
   # 알림을 보내기 시작한 뒤에 끊기면(SIGHUP 등) 취소로 남기고 알린다(on_exit).
@@ -1079,7 +1082,7 @@ set_defaults
 phase=prepare
 step='시작'
 image_commit='' subject='' pr='' started=0 backup_object='-' health_result='-' noticed_at=0 refusal=''
-request_written=0 cancel_reason=''
+request_written=0 cancel_reason='' signup_note=''
 D_SERVER='' D_WEB='' D_ROLLBACK='' D_SW='' P_SERVER='' P_WEB='' P_SW=''
 trap on_exit EXIT
 trap 'exit 129' HUP

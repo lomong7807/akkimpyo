@@ -187,6 +187,7 @@ export default function TransactionFields({
           value={effective.accountId}
           error={accountError}
           readOnly={readOnly}
+          editing={editing}
           onChange={(accountId) => {
             if (accountId !== effective.accountId) picked('accountId', accountId)
           }}
@@ -199,6 +200,7 @@ export default function TransactionFields({
             value={values.toAccountId}
             error={toAccountError}
             readOnly={readOnly}
+            editing={editing}
             onChange={(toAccountId) => picked('toAccountId', toAccountId)}
           />
         )}
