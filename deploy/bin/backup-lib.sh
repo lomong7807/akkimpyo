@@ -105,6 +105,23 @@ load_config() {
   done <"$file"
 }
 
+# find_db_container: 이 compose 프로젝트에서 돌고 있는 DB 컨테이너의 id를 낸다. 없으면 빈 값, 둘 이상이면 여러 줄이다.
+find_db_container() {
+  docker ps --quiet \
+    --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+    --filter "label=com.docker.compose.service=$COMPOSE_DB_SERVICE"
+}
+
+# set_db_login 컨테이너: 컨테이너 안에서 로컬 소켓으로 접속할 DB 사용자(db_user)와 DB(db_name)를 정한다.
+# 설정에 없으면 컨테이너의 POSTGRES_USER, POSTGRES_DB를 쓴다. 비밀번호는 쓰지 않는다.
+# shellcheck disable=SC2034  # 이 파일을 source하는 스크립트가 쓴다.
+set_db_login() {
+  db_user=${BACKUP_DB_USER:-$(docker exec "$1" printenv POSTGRES_USER || true)}
+  db_user=${db_user:-postgres}
+  db_name=${BACKUP_DB_NAME:-$(docker exec "$1" printenv POSTGRES_DB || true)}
+  db_name=${db_name:-$db_user}
+}
+
 # state_get 파일 이름: 상태 파일에서 값을 읽는다. 파일이나 이름이 없으면 빈 값이다.
 state_get() {
   if [[ -r $BACKUP_STATE_DIR/$1 ]]; then

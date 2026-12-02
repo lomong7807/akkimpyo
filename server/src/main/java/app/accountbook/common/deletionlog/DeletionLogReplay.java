@@ -3,7 +3,6 @@ package app.accountbook.common.deletionlog;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -50,7 +49,7 @@ public class DeletionLogReplay {
     }
 
     /** {@code args}에 백업 시작 시각(시간대 포함)을 받는다. 0 적용함(또는 적용할 줄 없음), 1 적용하지 않음, 2 시작하지 못함. */
-    public int run(List<String> args, BufferedReader in, PrintStream out) {
+    public int run(List<String> args, BufferedReader in, PrintStream out) throws IOException {
         Instant since = since(args);
         if (since == null || !settings.enabled()) {
             out.println("쓰는 법: " + COMMAND + " " + SINCE + "<백업 시작 시각, 예: 2026-12-01T03:00:00+09:00>. 서버와 같은 "
@@ -63,11 +62,9 @@ public class DeletionLogReplay {
         for (DeletionKind kind : DeletionKind.values()) {
             out.println("  " + kind + " " + records.stream().filter(record -> record.kind() == kind).count() + "건");
         }
-        records.forEach(record -> out.println("  " + describe(record)));
-        if (!problems.isEmpty()) {
-            out.println("건너뛰는 줄 " + problems.size() + "개. 서명이 맞지 않는 줄은 고쳤거나 다른 키로 서명한 줄이다");
-            problems.forEach(problem -> out.println("  " + problem));
-        }
+        records.forEach(record -> out.println("  " + record));
+        out.println("건너뛰는 줄 " + problems.size() + "개. 서명이 맞지 않는 줄은 고쳤거나 다른 키로 서명한 줄이다");
+        problems.forEach(problem -> out.println("  " + problem));
         if (records.isEmpty()) {
             return 0;
         }
@@ -83,7 +80,7 @@ public class DeletionLogReplay {
             for (DeletionRecord record : records) {
                 DeletionReplay.Outcome outcome = apply(record, today);
                 applied += outcome == DeletionReplay.Outcome.APPLIED ? 1 : 0;
-                out.println("  " + describe(record) + ": " + outcome.label);
+                out.println("  " + record + ": " + outcome.label);
             }
         } finally {
             deletionLog.paused = false;
@@ -102,7 +99,7 @@ public class DeletionLogReplay {
     }
 
     /** 백업 시각 뒤의 맞는 줄, 시각 순(같으면 파일 순). 건너뛴 줄은 자리와 이유를 {@code problems}에 더한다. */
-    private List<DeletionRecord> read(Instant since, List<String> problems) {
+    private List<DeletionRecord> read(Instant since, List<String> problems) throws IOException {
         Set<DeletionRecord> seen = new HashSet<>();
         List<DeletionRecord> records = new ArrayList<>();
         for (Path file : DeletionLogFiles.list(settings.dir())) {
@@ -110,12 +107,7 @@ public class DeletionLogReplay {
             if (day.isBefore(LocalDate.ofInstant(since, DeletionLogFiles.ZONE))) {
                 continue;
             }
-            List<String> lines;
-            try {
-                lines = Files.readAllLines(file);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
+            List<String> lines = Files.readAllLines(file);
             for (int i = 0; i < lines.size(); i++) {
                 String where = file.getFileName() + " " + (i + 1) + "번째 줄: ";
                 DeletionLogLine.Parsed parsed = settings.line().parse(lines.get(i));
@@ -151,12 +143,8 @@ public class DeletionLogReplay {
                     Boolean.TRUE.equals(transactionTemplate.execute(status -> it.holds(record.targetId()))));
             return other ? DeletionReplay.Outcome.MISMATCH : DeletionReplay.Outcome.MISSING;
         } catch (RuntimeException e) {
-            log.error("삭제 기록 다시 적용 실패: {}", describe(record), e);
+            log.error("삭제 기록 다시 적용 실패: {}", record, e);
             return DeletionReplay.Outcome.FAILED;
         }
-    }
-
-    private static String describe(DeletionRecord record) {
-        return record.at() + " " + record.kind() + " " + record.targetId();
     }
 }

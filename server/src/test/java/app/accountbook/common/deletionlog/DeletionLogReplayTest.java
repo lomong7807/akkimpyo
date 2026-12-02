@@ -38,6 +38,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.config.TaskManagementConfigUtils;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -63,7 +64,7 @@ class DeletionLogReplayTest {
     private int accounts;
 
     @Test
-    void 백업_뒤의_줄을_보이고_yes를_받아야_적용하며_두_번_적용해도_같고_새_기록을_쓰지_않는다() {
+    void 백업_뒤의_줄을_보이고_yes를_받아야_적용하며_두_번_적용해도_같고_새_기록을_쓰지_않는다() throws Exception {
         User user = fixtures.user("list@example.com");
         User withdrawn = fixtures.user("gone@example.com");
         UUID ledgerId = fixtures.personalLedgerId(withdrawn);
@@ -83,6 +84,8 @@ class DeletionLogReplayTest {
 
         assertThat(replay("yes")).isZero();
         assertThat(TestDeletionLog.pending()).as("다시 적용한 일을 새 줄로 쓰지 않는다").isEmpty();
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).as("커밋 뒤 감사 기록(#599)을 한 번 건다")
+                .filteredOn(it -> it.getClass().getName().startsWith("app.accountbook.auth.WithdrawalDeletion")).hasSize(1);
         output.reset();
         assertThat(replay("yes")).isZero();
         assertThat(output()).contains("적용함 0", DeletionReplay.Outcome.MISSING.label);
@@ -98,7 +101,7 @@ class DeletionLogReplayTest {
     }
 
     @Test
-    void 시각_순서로_적용해_같은_사람의_마지막_기록이_이기고_다시_넣은_옛_줄은_이기지_못한다() {
+    void 시각_순서로_적용해_같은_사람의_마지막_기록이_이기고_다시_넣은_옛_줄은_이기지_못한다() throws Exception {
         User cancelled = fixtures.user("cancelled@example.com");
         User again = fixtures.user("again@example.com");
         DeletionRecord oldCancel = new DeletionRecord(WITHDRAWAL_CANCEL, again.getId(), at(2));
@@ -111,7 +114,7 @@ class DeletionLogReplayTest {
         assertThat(replay("yes")).isZero();
 
         assertThat(requestedAt(cancelled)).isNull();
-        assertThat(requestedAt(again)).isEqualTo(at(3));
+        assertThat(requestedAt(again)).isEqualTo(Timestamp.from(at(3)));
         assertThat(output()).contains("WITHDRAWAL_CANCEL 2건", cancelled.getId().toString(),
                 "deletion-log-2026-11-01.log 6번째 줄: 앞에 나온 줄과 같음",
                 "deletion-log-2026-11-03.log 1번째 줄: 파일 날짜와 줄의 시각이 맞지 않음");
@@ -119,7 +122,7 @@ class DeletionLogReplayTest {
 
     @ParameterizedTest
     @CsvSource({"2026-11-01T14:59:59.999999Z, 2026-12-01, true", "2026-11-01T15:00:00Z, 2026-12-02, false"})
-    void 유예_30일은_기록의_신청_시각부터_서울_날짜로_센다(Instant requested, LocalDate lastDay, boolean purged) {
+    void 유예_30일은_기록의_신청_시각부터_서울_날짜로_센다(Instant requested, LocalDate lastDay, boolean purged) throws Exception {
         User pending = fixtures.user("pending@example.com");
         User withdrawn = fixtures.user("withdrawn@example.com");
         write(new DeletionRecord(WITHDRAWAL_REQUEST, pending.getId(), requested),
@@ -128,7 +131,7 @@ class DeletionLogReplayTest {
 
         assertThat(replay("yes")).isZero();
 
-        assertThat(requestedAt(pending)).isEqualTo(requested);
+        assertThat(requestedAt(pending)).isEqualTo(Timestamp.from(requested));
         assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
                 pending.getId())).isEqualTo(lastDay);
         assertThat(exists("users", withdrawn.getId())).as("다시 적용하는 날 %s에 유예가 끝났는가", NOW)
@@ -136,7 +139,7 @@ class DeletionLogReplayTest {
     }
 
     @Test
-    void 서명이_맞지_않는_줄과_없는_대상과_종류가_다른_대상과_장부_삭제는_건너뛰고_알린다() {
+    void 서명이_맞지_않는_줄과_없는_대상과_종류가_다른_대상과_장부_삭제는_건너뛰고_알린다() throws Exception {
         User user = fixtures.user("skip@example.com");
         UUID ledgerId = fixtures.personalLedgerId(user);
         UUID tx = trashed(user);
@@ -149,15 +152,14 @@ class DeletionLogReplayTest {
 
         assertThat(replay("yes")).isZero();
 
-        assertThat(exists("transaction", tx)).isTrue();
-        assertThat(exists("users", user.getId())).isTrue();
-        assertThat(exists("ledger", ledgerId)).isTrue();
+        assertThat(List.of(exists("transaction", tx), exists("users", user.getId()), exists("ledger", ledgerId)))
+                .containsOnly(true);
         assertThat(output()).contains("1번째 줄: 서명이 맞지 않음", "적용함 0",
                 DeletionReplay.Outcome.MISSING.label, DeletionReplay.Outcome.MISMATCH.label, "#609");
     }
 
     @Test
-    void 명령은_웹_없이_뜨고_접근_제한과_정리_작업을_올리지_않는다(@Autowired Environment env, @Autowired ApplicationContext server) {
+    void 명령은_웹_없이_뜨고_접근_제한과_정리_작업을_올리지_않는다(@Autowired Environment env, @Autowired ApplicationContext server) throws Exception {
         Stream<String> copied = Stream.of("DB_URL", "DB_USERNAME", "DB_PASSWORD", "WEB_ORIGIN", "ACCESS_TOKEN_SIGNING_KEY",
                 DeletionLogSettings.ENABLED, DeletionLogSettings.KEY, "accountbook.consent.terms-version",
                 "accountbook.consent.privacy-version").map(name -> "--" + name + "=" + env.getRequiredProperty(name));
@@ -176,7 +178,7 @@ class DeletionLogReplayTest {
         assertThat(server.containsBean(SCHEDULER)).as("웹 서버로 뜨면 정리 작업을 예약한다").isTrue();
     }
 
-    private int replay(String answer) {
+    private int replay(String answer) throws Exception {
         return new DeletionLogReplay(TestDeletionLog.enabledSettings(dir), replays, deletionLog, transactionTemplate,
                 Clock.fixed(NOW, DeletionLogFiles.ZONE)).run(List.of("--since=" + SINCE),
                 new BufferedReader(new StringReader(answer)), new PrintStream(output, true, UTF_8));
@@ -191,18 +193,14 @@ class DeletionLogReplayTest {
     }
 
     /** 서버처럼 시각의 서울 날짜 파일에 쓴다. at(h)는 서울 날짜로 DAY다. */
-    private void write(DeletionRecord... records) {
+    private void write(DeletionRecord... records) throws Exception {
         for (DeletionRecord record : records) {
             append(LocalDate.ofInstant(record.at(), DeletionLogFiles.ZONE), TestDeletionLog.line().format(record));
         }
     }
 
-    private void append(LocalDate day, String line) {
-        try {
-            Files.writeString(DeletionLogFiles.of(dir, day), line + "\n", CREATE, APPEND);
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+    private void append(LocalDate day, String line) throws Exception {
+        Files.writeString(DeletionLogFiles.of(dir, day), line + "\n", CREATE, APPEND);
     }
 
     private UUID trashed(User user) {
@@ -215,9 +213,8 @@ class DeletionLogReplayTest {
         return jdbc.queryForObject("select exists (select 1 from " + table + " where id = ?)", Boolean.class, id);
     }
 
-    private Instant requestedAt(User user) {
-        Timestamp at = jdbc.queryForObject("select withdrawal_requested_at from users where id = ?", Timestamp.class,
+    private Timestamp requestedAt(User user) {
+        return jdbc.queryForObject("select withdrawal_requested_at from users where id = ?", Timestamp.class,
                 user.getId());
-        return at == null ? null : at.toInstant();
     }
 }

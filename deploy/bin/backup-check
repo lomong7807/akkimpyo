@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 성공한 백업이 26시간 넘게 없으면 알린다. 백업 타이머가 죽은 경우도 잡으려고 백업과 별개의 타이머로 돈다.
-# 백업이 보내지 못하고 남긴 알림도 다시 보낸다.
+# 백업이 보내지 못하고 남긴 알림도 다시 보낸다. 컨테이너가 인스턴스 메타데이터(백업 자격)에 닿지 못하게 막는 규칙도 본다(#477).
+# 보안 감사 기록의 행 수와 DB 데이터가 있는 디스크의 사용률이 한도를 넘는지도 본다(#598).
 set -euo pipefail
 umask 077
 export LC_ALL=C.UTF-8 TZ=Asia/Seoul
@@ -10,6 +11,81 @@ export LC_ALL=C.UTF-8 TZ=Asia/Seoul
 
 # 같은 문제를 다시 알리는 간격(초).
 REPEAT_SECONDS=$((6 * 3600))
+
+# DB 점검의 한도(#598, devops). backup.env나 환경 변수로 바꾸지 않는다(설정 허용 목록을 늘리지 않는다). 바꾸려면 이 파일을 고쳐 다시 설치한다.
+# 근거는 docs/ops/monitoring.md 2절 'DB 점검의 한도'.
+# security_audit_event 행 수. 14일 보관에 사용자 한 명이면 평소에는 이 값의 10분의 1에도 닿지 않는다.
+AUDIT_ROWS_LIMIT=200000
+# DB 데이터 폴더가 있는 파일 시스템(VM 디스크, 다른 서비스와 같이 쓴다)의 사용률(%). 이 값을 넘으면 알린다.
+DB_DISK_PERCENT_LIMIT=80
+# DB 점검의 psql 세션. 읽기 전용 트랜잭션만 열고, 오래 걸리면 끊어 다른 점검이 밀리지 않게 한다.
+DB_CHECK_PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=30s -c lock_timeout=10s -c application_name=akkimpyo-backup-check'
+
+# repeat_alert 상태파일 글: 같은 문제는 REPEAT_SECONDS마다 한 번 알린다. 보내지 못하면 보낸 것으로 치지 않는다(다음 점검이 다시 보낸다).
+repeat_alert() {
+  local alerted
+  log "$2"
+  alerted=$(state_get "$1" epoch)
+  if [[ -z $alerted ]] || ((now - alerted >= REPEAT_SECONDS)); then
+    if printf '[아낌표 백업] %s\n' "$2" | notify; then
+      printf 'epoch=%s\n' "$now" | state_put "$1"
+    fi
+  fi
+}
+
+# check_db: DB 컨테이너 안에서 security_audit_event 행 수와 데이터 폴더가 있는 파일 시스템의 사용률을 잰다(#598).
+# 접속은 백업과 같다(컨테이너 안 로컬 소켓, 같은 DB 사용자). 새 역할이나 비밀값을 쓰지 않는다.
+# 돌고 있는 DB 컨테이너가 없으면(첫 배포 전) 조용히 건너뛴다. DB가 멈춘 것은 백업이 알린다.
+check_db() {
+  local container out rows pgdata used avail total percent
+  if ! container=$(find_db_container); then
+    log 'Docker에 묻지 못해 DB 점검을 건너뛴다'
+    return 0
+  fi
+  [[ -n $container ]] || return 0
+  if [[ ! $container =~ ^[0-9a-f]+$ ]]; then
+    log "DB 컨테이너가 하나가 아니라 DB 점검을 건너뛴다($COMPOSE_PROJECT/$COMPOSE_DB_SERVICE)"
+    return 0
+  fi
+  set_db_login "$container"
+
+  if out=$(timeout 60 docker exec --env "PGOPTIONS=$DB_CHECK_PGOPTIONS" "$container" \
+    psql -X -q -A -t -w -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" \
+    -c 'SELECT count(*) FROM security_audit_event' 2>&1) && [[ $out =~ ^[0-9]+$ ]]; then
+    rows=$out
+    log "보안 감사 기록: ${rows}행(한도 $AUDIT_ROWS_LIMIT)"
+    if ((rows > AUDIT_ROWS_LIMIT)); then
+      rc=1
+      repeat_alert last-audit-rows-alert "보안 감사 기록(security_audit_event)이 ${rows}행이다(한도 ${AUDIT_ROWS_LIMIT}). 인증 경로로 요청을 되풀이하는 곳이 있을 수 있다. 할 일은 docs/ops/monitoring.md 2절."
+    else
+      rm -f -- "$BACKUP_STATE_DIR/last-audit-rows-alert"
+    fi
+  else
+    rc=1
+    repeat_alert last-audit-rows-alert "보안 감사 기록(security_audit_event)의 행 수를 재지 못했다.
+$(tail -n 3 <<<"$out")"
+  fi
+
+  # 데이터 폴더는 이미지가 정한 PGDATA다. 사용률은 df와 같이 일반 사용자가 쓸 수 있는 공간에 대해 잰다(DB는 root로 돌지 않는다).
+  pgdata=$(docker exec "$container" printenv PGDATA || true)
+  if out=$(timeout 30 docker exec "$container" df --output=used,avail --block-size=1 -- "${pgdata:-/var/lib/postgresql/data}" 2>&1) &&
+    read -r used avail <<<"$(tail -n 1 <<<"$out")" && [[ $used =~ ^[0-9]+$ && $avail =~ ^[0-9]+$ ]] && ((used + avail > 0)); then
+    total=$((used + avail))
+    # df처럼 올림한다.
+    percent=$(((used * 100 + total - 1) / total))
+    log "DB 디스크 사용률: ${percent}%(한도 ${DB_DISK_PERCENT_LIMIT}%), 남은 공간 $((avail / 1048576))MB"
+    if ((used * 100 > total * DB_DISK_PERCENT_LIMIT)); then
+      rc=1
+      repeat_alert last-db-disk-alert "DB 데이터가 있는 디스크의 사용률이 ${percent}%다(한도 ${DB_DISK_PERCENT_LIMIT}%). 남은 공간 $((avail / 1048576))MB. 다 차면 DB가 멈춘다. 할 일은 docs/ops/monitoring.md 2절."
+    else
+      rm -f -- "$BACKUP_STATE_DIR/last-db-disk-alert"
+    fi
+  else
+    rc=1
+    repeat_alert last-db-disk-alert "DB 데이터가 있는 디스크의 사용률을 재지 못했다.
+$(tail -n 3 <<<"$out")"
+  fi
+}
 
 set_defaults
 load_config
@@ -30,6 +106,22 @@ for file in "$unsent".*; do
   rm -- "$file"
 done
 
+# 규칙은 넣지 않고 있는지만 본다(넣는 것은 akkimpyo-block-metadata.service). 없으면 컨테이너가 백업 자격을 얻을 수 있다.
+if [[ -x $LIB_DIR/block-metadata ]]; then
+  metadata=$("$LIB_DIR/block-metadata" --check 2>&1) && metadata=ok
+else
+  metadata="명령이 없다: $LIB_DIR/block-metadata"
+fi
+if [[ $metadata == ok ]]; then
+  rm -f -- "$BACKUP_STATE_DIR/last-metadata-alert"
+else
+  rc=1
+  repeat_alert last-metadata-alert "메타데이터 차단 규칙을 확인하지 못했다. 컨테이너가 VM의 백업 자격을 얻을 수 있다. 서버에서 sudo systemctl restart akkimpyo-block-metadata.service 뒤 sudo /opt/akkimpyo/bin/block-metadata --check 로 본다.
+$metadata"
+fi
+
+check_db
+
 last=$(state_get last-success epoch)
 if [[ -z $last ]]; then
   problem='성공한 백업 기록이 없다.'
@@ -40,10 +132,5 @@ else
   exit "$rc"
 fi
 
-log "$problem"
-alerted=$(state_get last-stale-alert epoch)
-if [[ -z $alerted ]] || ((now - alerted >= REPEAT_SECONDS)); then
-  printf '[아낌표 백업] %s\n' "$problem" | notify
-  printf 'epoch=%s\n' "$now" | state_put last-stale-alert
-fi
+repeat_alert last-stale-alert "$problem"
 exit 1

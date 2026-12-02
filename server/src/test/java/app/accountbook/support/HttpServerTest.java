@@ -24,8 +24,8 @@ import org.springframework.context.annotation.Import;
                 HttpServerTest.SIGNUP_ALLOWLIST, HttpServerTest.NO_SCHEDULED_JOBS,
                 HttpServerTest.NO_REFRESH_TOKEN_CLEANUP, HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP,
                 HttpServerTest.NO_WITHDRAWAL_PURGE, HttpServerTest.NO_SECURITY_AUDIT_CLEANUP,
-                HttpServerTest.NO_DELETION_LOG_CLEANUP, HttpServerTest.CONSENT_TERMS_VERSION,
-                HttpServerTest.CONSENT_PRIVACY_VERSION})
+                HttpServerTest.NO_DELETION_LOG_CLEANUP, HttpServerTest.NO_ORIGIN_REJECTION_FLUSH,
+                HttpServerTest.CONSENT_TERMS_VERSION, HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         TestDeletionLog.Config.class, SignedInUser.class})
 public @interface HttpServerTest {
@@ -53,6 +53,9 @@ public @interface HttpServerTest {
 
     /** 매일 도는 삭제 기록 파일 정리(#140)를 끈다. 테스트는 작업 객체를 직접 만들어 부른다(DeletionLogCleanupTest). */
     String NO_DELETION_LOG_CLEANUP = "accountbook.deletion-log-cleanup.cron=-";
+
+    /** 매분 도는 출처 거부 묶음 저장(#598)을 끈다. 테스트는 SecurityAuditFlush로 저장시킨다(SecurityAuditTest). */
+    String NO_ORIGIN_REJECTION_FLUSH = "accountbook.security-audit.origin-rejection-flush.cron=-";
 
     /** 테스트의 지금 이용약관 버전(#504). 운영에서는 환경 변수로 받고 기본값이 없다(ConsentPropertiesTest). */
     String TERMS_VERSION = "2026-12-01";

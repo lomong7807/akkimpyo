@@ -1,9 +1,9 @@
 import { cleanup, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AuthLink from '../src/features/auth/AuthLink'
 import RetryMessage from '../src/components/RetryMessage'
 import { renderRoutes } from './support/renderRoutes'
+import { setupUser } from './support/testClock'
 
 afterEach(cleanup)
 
@@ -38,7 +38,7 @@ describe('로그인과 가입이 서로에게 가는 줄', () => {
 
   it('이메일만 주소에 담지 않고 넘긴다', async () => {
     const router = open()
-    await userEvent.click(screen.getByRole('link', { name: '가입' }))
+    await setupUser().click(screen.getByRole('link', { name: '가입' }))
     expect(router.state.location).toMatchObject({ pathname: '/signup', search: '', hash: '' })
     expect(router.state.location.state).toEqual({ email: 'name@example.com' })
   })

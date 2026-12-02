@@ -29,13 +29,14 @@ sudo akkimpyo-deploy --cancel                # 대기 중인 배포 취소(교�
 
 ### 버전 명령이 하는 일
 
-1. **모양 검사.** 표준 입력이 터미널이 아니면(`echo yes | sudo akkimpyo-deploy …`처럼 파이프나 스크립트) 바로 멈춘다. `yes`는 사람이 터미널에서 직접 입력한다. 버전 모양이 틀리면 GitHub에 가기 전에 멈춘다.
+1. **모양 검사.** 표준 입력이 터미널이 아니면(`echo yes | sudo akkimpyo-deploy …`처럼 파이프나 스크립트) 바로 멈춘다. `yes`는 사람이 터미널에서 직접 입력한다. 버전 모양이 틀리거나 `cosign`이 없으면(`명령이 없다: cosign`) GitHub에 가기 전에 멈춘다.
 2. **잠금.** `/var/lib/akkimpyo-deploy/lock`을 잡지 못하거나 대기 중인 배포가 있으면 멈춘다. 한 번에 하나만 기다린다.
 3. **main 받기.** 레포 읽기 전용 배포 키로 main을 bare 저장소(`/var/lib/akkimpyo-deploy/repo.git`)에 받는다. 커밋 이력만 읽고, 레포의 파일을 꺼내 실행하지 않는다.
 4. **버전 확인.** 아래 중 하나라도 아니면 이유를 내고 멈춘다(알림은 없다).
    - 커밋이 main 이력에 있다(머지되지 않은 브랜치 커밋, 여러 커밋과 맞는 짧은 SHA는 받지 않는다).
    - 그 커밋 태그의 서버·웹 이미지가 ghcr.io에 둘 다 있다.
    - 두 이미지 안의 커밋 표시(`org.opencontainers.image.revision`)가 그 커밋이다. 태그는 레지스트리에 쓸 수 있으면 옮길 수 있어서 이것까지 본다.
+   - **빌드 증명(#477).** 커밋 표시는 빌드하는 쪽이 적는 값이라 그것만으로는 믿지 않는다. 두 digest마다 `cosign verify-attestation`으로 Image 워크플로가 붙인 증명(SLSA provenance, Sigstore 서명)을 확인한다. 서명 인증서가 `https://github.com/lomong7807/akkimpyo/.github/workflows/image.yml@refs/heads/main`, 발급자가 GitHub Actions(`https://token.actions.githubusercontent.com`), 워크플로 커밋이 고른 커밋이어야 한다. 이 값들은 스크립트에 고정돼 있고 설정 파일로 바꿀 수 없다. 통과하지 못하면 **알리고** 멈춘다(아래 '알림'). 증명이 없는 이미지(이 확인이 들어가기 전의 이미지)를 받는 예외는 없다.
 5. **보여 주기.** 커밋, 제목, PR 번호, 지금·새 서버·웹 digest, `SW_DISABLE`, 마이그레이션 변경(두 서버 이미지의 커밋 사이), `ROLLBACK_SAFE`를 보여 준다. 이미 그 버전이 돌고 있으면 할 일이 없다고 끝난다. env 파일 검사(아래)에 걸리면 이름만 내고 멈춘다.
 6. **owner 확인.** 터미널에서 `yes`를 입력해야 진행한다. 그 전에 digest가 GitHub Actions의 Image 실행 요약(그 커밋)에 나온 것과 같은지 본다.
 7. **미리 알림.** 텔레그램으로 "서버에서 배포 명령을 받았다. 10분 뒤(HH:MM) 교체한다"와 위 내용을 보낸다. **보내지 못하면 배포하지 않는다.**
@@ -90,6 +91,7 @@ SERVER_IMAGE=...@sha256:... WEB_IMAGE=...@sha256:... SW_DISABLE=... docker compo
 | 배포 서비스가 N초 안에 잠금을 얻지 못해 대기 중인 배포를 취소했다 | 다른 `deploy --run`이 도는 중에 서비스가 시작됐다 | 도는 `deploy --run`이 끝난 뒤 같은 명령을 다시 실행한다 |
 | 미리 알린 지 N분이 지난 배포 요청이라 교체하지 않았다 | 서비스가 시작하지 못하고 남은 요청을 나중에 `systemctl start`나 `deploy --run`이 집었다 | 배포하려면 같은 명령을 다시 실행해 새로 알린다 |
 | 배포가 끝났다 | 성공. 직전 백업 객체 이름, 걸린 시간. 가입 허용 목록이 비어 있으면 미리 알림과 같은 줄 | 비어 있다는 줄이 있으면 owner도 가입할 수 없다. 넣으려면 `docs/ops/server-setup.md` 5.4 뒤 다음 배포 |
+| 교체하지 않았다: 서버(웹) 이미지의 빌드 증명을 확인하지 못했다 | 버전 명령이 `yes`를 묻기 전. 증명이 없다(#477 앞의 이미지), 다른 워크플로·브랜치·커밋의 증명이다, 또는 ghcr.io나 Sigstore에 닿지 못했다. 커밋, 이미지, cosign이 낸 마지막 줄이 붙는다 | 그 커밋의 Image 실행에서 `Attest server`·`Attest web`이 성공했는지 본다. 닿지 못한 것이면 다시 실행한다. 내가 실행한 명령이 아니거나 증명이 다른 곳의 것이면 레지스트리 쓰기 자격과 서버 접속 자격이 새었는지 본다 |
 | 교체하지 않았다(env 파일 검사, 이미지를 받지 못했다, 직전 백업, assets) | 교체 전 단계의 실패. 아무것도 바뀌지 않았다 | 고친 뒤 같은 명령을 다시 실행한다 |
 | 이전 이미지로 되돌렸다 | 상태 확인이 실패하고 `ROLLBACK_SAFE=yes` | 원인을 본다 |
 | 되돌렸지만 되돌린 판도 확인을 통과하지 못했다 | 위에서 되돌린 판도 실패 | 서버 로그를 본다. 백업 복구가 필요할 수 있다(`docs/db/restore-runbook.md`) |
@@ -127,11 +129,13 @@ SERVER_IMAGE=...@sha256:... WEB_IMAGE=...@sha256:... SW_DISABLE=... docker compo
 | (서버에만) | `/etc/akkimpyo/app.env` | 비밀값과 운영 값(root, 600). 이름은 `env.example` |
 | (서버에만) | `/etc/akkimpyo/deploy-key` | 레포 읽기 전용 배포 키의 개인키(root, 600) |
 | (서버에만) | `/etc/akkimpyo/docker/config.json` | ghcr.io 이미지 받기 토큰(읽기 전용). 패키지가 공개면 없어도 된다 |
+| (서버에만) | `/usr/local/bin/cosign` | 빌드 증명 확인(#477). 판과 체크섬은 `docs/ops/server-setup.md` 1.7 |
 | (서버에만, 없어도 된다) | `/etc/akkimpyo/deploy.env` | 설정. 없으면 아래 기본값이 운영 값이다 |
 | (서버에만) | `/var/lib/akkimpyo-deploy/` | 잠금, 대기 중인 배포, 이력, 못 보낸 알림(root, 700) |
 
 서버의 파일은 모두 root 소유이고 레포의 내용으로 자동으로 바뀌지 않는다. 스크립트, compose, 허용 목록을 바꾸려면 owner가 다시 설치한다.
 서버에 필요한 자격은 레포 읽기 전용 배포 키와 이미지 받기 토큰 둘뿐이다. 둘 다 레포와 GitHub Actions에 없다.
+빌드 증명 확인에는 GitHub 토큰을 두지 않는다. 증명은 ghcr.io에 이미지와 함께 있고(패키지가 비공개면 이미지 받기 토큰으로 읽는다), 서명은 공개 Sigstore의 신뢰 루트로 확인한다.
 
 ## 서버 설치 (owner가 따로 OK한 뒤)
 
@@ -164,7 +168,8 @@ systemctl list-timers --all 'akkimpyo-deploy*'      # 0 timers listed
 sudo akkimpyo-deploy
 ```
 
-호스트에 필요한 것은 docker(compose 플러그인), git, openssh-client, util-linux(flock), coreutils(timeout, date), tzdata다.
+호스트에 필요한 것은 docker(compose 플러그인), git, openssh-client, util-linux(flock), coreutils(timeout, date), tzdata, cosign이다.
+cosign은 apt 패키지가 아니라 릴리스 파일을 체크섬과 함께 받는다(`docs/ops/server-setup.md` 1.7). 버전 명령이 ghcr.io(증명)와 `tuf-repo-cdn.sigstore.dev`(Sigstore 신뢰 루트)에 닿아야 한다. 신뢰 루트는 root의 `~/.sigstore`에 받아 둔다(추정, sudo가 HOME을 /root로 바꾸므로).
 서비스는 `ProtectSystem=strict`, `ProtectHome=yes`로 돈다. 그래서 이미지 받기 토큰을 `/root/.docker`가 아니라 `/etc/akkimpyo/docker`에 둔다. 명령도 같은 곳을 쓴다.
 
 ## 운영
@@ -222,7 +227,7 @@ deploy/tests/deploy-run
 ```
 
 Docker(buildx, compose 플러그인)만 있으면 된다. 운영 compose 대신 시험용 최소 compose(`tests/deploy-fixture/compose.yaml`)와 작은 이미지(가짜 서버·웹)를 쓴다.
-레포는 시험 안의 git 저장소(가짜 ssh가 `git-upload-pack`으로 잇는다, main 밖의 커밋도 있다), 레지스트리는 시험 안에서 호스트 네트워크의 127.0.0.1에만 띄운 것, 텔레그램, 백업, `systemctl`, `iptables`는 가짜다.
+레포는 시험 안의 git 저장소(가짜 ssh가 `git-upload-pack`으로 잇는다, main 밖의 커밋도 있다), 레지스트리는 시험 안에서 호스트 네트워크의 127.0.0.1에만 띄운 것, 텔레그램, 백업, `systemctl`, `iptables`, `cosign`은 가짜다. 가짜 cosign은 받은 인자를 남기고 고른 이미지에서 실패한다. 시험은 인자(인증서 이름, 발급자, 커밋)와, 실패하면 교체하지 않고 알리는지를 본다.
 운영 서버, GitHub, ghcr.io에 접속하지 않는다. 자기가 만든 컨테이너, 볼륨, 네트워크, 이미지만 지운다. CI에서는 `.github/workflows/backup-test.yml`의 `deploy` job이다.
 
-확인하지 않은 것: 실제 VM의 systemd에서 서비스의 격리 설정(`ProtectSystem=strict` 등) 아래 docker, git, ssh가 도는지(시험은 `systemd-analyze verify`까지), 실제 GitHub 배포 키와 ghcr.io 토큰으로 받기, 텔레그램 실제 전송(전송기는 PR #129에서 시험), 실제 iptables에서 규칙이 컨테이너의 메타데이터 요청을 막는지.
+확인하지 않은 것: 실제 VM의 systemd에서 서비스의 격리 설정(`ProtectSystem=strict` 등) 아래 docker, git, ssh가 도는지(시험은 `systemd-analyze verify`까지), 실제 GitHub 배포 키와 ghcr.io 토큰으로 받기, 텔레그램 실제 전송(전송기는 PR #129에서 시험), 실제 iptables에서 규칙이 컨테이너의 메타데이터 요청을 막는지, 진짜 cosign이 main의 Image 실행이 붙인 증명을 받아들이는지(머지 뒤 첫 Image 실행으로 본다. cosign v3.1.6은 다른 공개 레포의 GitHub 증명을 토큰 없이 확인하고, 커밋이나 인증서 이름이 다르면 거부하는 것을 2026-12-02에 맥에서 확인했다).

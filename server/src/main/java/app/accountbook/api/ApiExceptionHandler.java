@@ -156,6 +156,11 @@ class ApiExceptionHandler {
         return respond(ErrorCode.TOO_MANY_REQUESTS, HttpHeaders.RETRY_AFTER, HASH_RETRY_AFTER, e, request);
     }
 
+    @ExceptionHandler
+    ResponseEntity<Problem> exportBusy(ExportBusyException e, HttpServletRequest request) {
+        return respond(ErrorCode.TOO_MANY_REQUESTS, HttpHeaders.RETRY_AFTER, ExportLimit.RETRY_AFTER, e, request);
+    }
+
     /** 위에 없는 모든 것. 프레임워크가 요청의 잘못이라고 한 것 말고는 500이다. */
     @ExceptionHandler(Exception.class)
     ResponseEntity<Problem> unexpected(Exception e, HttpServletRequest request, HttpServletResponse response)

@@ -1,9 +1,10 @@
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 import { usePressShield } from '../src/components/pressGuard'
 // dialog 도우미를 불러오면 공용 시계가 켜진다(8절 1의 대상)
 import './support/dialog'
 import { SHIELD } from './support/shieldCheck'
+import { setupUser } from './support/testClock'
 
 /*
  * 공용 시계(tests/support/testClock.ts)의 정리. 한 테스트가 실패해도 그 뒷일이 다음 테스트로 번지지 않는다(8절 4, #273, #274).
@@ -65,5 +66,18 @@ describe('걷히지 않는 덮개는 남긴 테스트만 실패시킨다(#273)',
       '덮개가 걷히지 않았다: 걷히지 않는 덮개는 남긴 테스트만 실패시킨다(#273) > 덮개를 걷을 시계를 버린다.',
     ])
     expect(document.querySelector(SHIELD)).toBeNull()
+  })
+})
+
+describe('setupUser는 누르기 사이의 기다림을 공용 시계로 보낸다(8절 1, #276)', () => {
+  it('누르는 동안 공용 시계를 보낸다. 잇지 않으면 진짜 시간을 기다리거나 펌프에 맡긴다', async () => {
+    const advance = vi.spyOn(vi, 'advanceTimersByTimeAsync')
+    try {
+      render(<button type="button">누르기</button>)
+      await setupUser().click(screen.getByRole('button', { name: '누르기' }))
+      expect(advance).toHaveBeenCalled()
+    } finally {
+      advance.mockRestore()
+    }
   })
 })
