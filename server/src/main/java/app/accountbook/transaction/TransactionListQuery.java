@@ -2,12 +2,9 @@ package app.accountbook.transaction;
 
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
-import app.accountbook.common.NotFoundException;
 import app.accountbook.common.UserText;
-import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerDates;
-import app.accountbook.ledger.LedgerRepository;
 import app.accountbook.transaction.TransactionPage.DayTotals;
 import app.accountbook.transaction.TransactionPage.Totals;
 import app.accountbook.transaction.TransactionScope.Day;
@@ -43,8 +40,12 @@ import org.springframework.transaction.annotation.Transactional;
  * 라인을 함께 읽는 질의를 메모리에서 자르지 않고(docs/perf/risks.md 2.2), 거래와 라인이 서로 다른 시점의 값이 되지 않는다(#202).
  * 장부 조건은 거래에 건다. 라인은 거래 id로 찾으므로 장부 조건을 더해도 읽는 양이 줄지 않는다({@code findWithLinesById}와 같다).
  *
- * <p>합계({@link TransactionPage#totals()}, {@link TransactionPage#days()})는 P-205이고 DB가 계산한다. 쪽과는 다른
+ * <p>합계({@link TransactionPage#totals()}, {@link TransactionPage#days()})는 P-205이고 DB가 계산한다. 쪽마다 한 문장이다.
+ * 달·하루 모드의 첫 쪽은 범위를 날마다 묶은 문장 하나에서 범위 합계와 쪽의 날마다 합계를 함께 낸다(#331). 쪽과는 다른
  * 문장이라, 그사이 다른 요청이 고친 거래는 쪽과 합계에 다르게 보일 수 있다.
+ *
+ * <p>호출당 SQL 수(docs/perf/README.md 2장, #331)를 줄이려고 구성원 확인은 장부 시간대 읽기와 한 문장이다
+ * ({@link LedgerAccess#requireMemberZone}).
  *
  * <p>필터({@link TransactionFilter}, #62)는 쪽과 합계에 같이 걸린다. 조건은 {@link #transactionFilter}와
  * {@link #lineFilter}의 고정된 조각에서 고르고 값은 바인딩한다. 쪽은 맞는 라인이 있는 거래를 주고, 합계는 맞는 라인의
@@ -86,8 +87,8 @@ public class TransactionListQuery {
             + " and (p.occurredOn < :afterOn or (p.occurredTime is null and p.id < :afterId))";
 
     /**
-     * 날마다의 P-205 합계. %s는 날짜 조건이다. 쪽에 나온 날({@link TransactionPage#days()})과 달력의 날짜별 합계
-     * ({@link #dailyTotals})가 같이 쓴다. 합계에 드는 라인이 없는 날은 행이 없다.
+     * 날마다의 P-205 합계. %s는 날짜 조건이다. 쪽에 나온 날({@link TransactionPage#days()}), 첫 쪽의 범위
+     * ({@link #rangeDaySums}), 달력의 날짜별 합계({@link #dailyTotals})가 같이 쓴다. 합계에 드는 라인이 없는 날은 행이 없다.
      */
     private static final String DAY_SUMS = """
             select t.type, cast(sum(l.amount) as BigInteger), t.occurredOn
@@ -129,14 +130,11 @@ public class TransactionListQuery {
 
     private final EntityManager entityManager;
     private final LedgerAccess ledgerAccess;
-    private final LedgerRepository ledgerRepository;
     private final Clock clock;
 
-    TransactionListQuery(EntityManager entityManager, LedgerAccess ledgerAccess, LedgerRepository ledgerRepository,
-                         Clock clock) {
+    TransactionListQuery(EntityManager entityManager, LedgerAccess ledgerAccess, Clock clock) {
         this.entityManager = entityManager;
         this.ledgerAccess = ledgerAccess;
-        this.ledgerRepository = ledgerRepository;
         this.clock = clock;
     }
 
@@ -150,18 +148,24 @@ public class TransactionListQuery {
      */
     public TransactionPage page(UUID actorId, UUID ledgerId, TransactionScope scope, TransactionFilter filter,
                                 TransactionKey after, int limit) {
-        ledgerAccess.requireMember(actorId, ledgerId);
+        ZoneId zone = ledgerAccess.requireMemberZone(actorId, ledgerId);
         if (limit < 1 || limit > MAX_LIMIT) {
             throw new InvalidRequestException("limit", FieldErrorCode.OUT_OF_RANGE,
                     "한 번에 1건부터 50건까지 불러올 수 있습니다.");
         }
-        DateRange range = range(scope, zoneOf(ledgerId));
+        DateRange range = range(scope, zone);
         TransactionFilter resolved = resolved(ledgerId, filter);
         List<Transaction> found = find(ledgerId, range, resolved, null, after, limit + 1);
         List<TransactionView> items = views(found.subList(0, Math.min(limit, found.size())));
-        Totals totals = after != null || scope instanceof WholeLedger ? null : totals(ledgerId, range, resolved);
-        return new TransactionPage(items, found.size() > limit ? TransactionKey.of(items.getLast()) : null, totals,
-                days(ledgerId, items, resolved));
+        TransactionKey next = found.size() > limit ? TransactionKey.of(items.getLast()) : null;
+        List<LocalDate> dates = items.stream().map(TransactionView::occurredOn).distinct().toList();
+        if (after != null || scope instanceof WholeLedger) {
+            return new TransactionPage(items, next, null, days(ledgerId, dates, resolved));
+        }
+        // 쪽의 날은 모두 범위 안이라, 범위를 날마다 묶은 합계에서 범위 합계와 쪽의 날마다 합계를 함께 낸다.
+        Map<LocalDate, Map<TransactionType, Long>> sums = rangeDaySums(ledgerId, range, resolved);
+        return new TransactionPage(items, next, totals(sums),
+                dates.stream().map(date -> dayTotals(date, sums)).toList());
     }
 
     /**
@@ -202,15 +206,12 @@ public class TransactionListQuery {
      * @param month 없으면 {@code month}의 {@code REQUIRED}다
      */
     public List<DayTotals> dailyTotals(UUID actorId, UUID ledgerId, YearMonth month) {
-        ledgerAccess.requireMember(actorId, ledgerId);
+        ZoneId zone = ledgerAccess.requireMemberZone(actorId, ledgerId);
         if (month == null) {
             throw new InvalidRequestException("month", FieldErrorCode.REQUIRED, "조회할 달이 없습니다.");
         }
-        DateRange range = range(new Month(month), zoneOf(ledgerId));
-        Map<LocalDate, Map<TransactionType, Long>> sums = daySums(entityManager.createQuery(
-                        DAY_SUMS.formatted("t.occurredOn >= :from and t.occurredOn < :until"), Tuple.class)
-                .setParameter("from", range.from())
-                .setParameter("until", range.until()), ledgerId, TransactionFilter.NONE);
+        Map<LocalDate, Map<TransactionType, Long>> sums = rangeDaySums(ledgerId, range(new Month(month), zone),
+                TransactionFilter.NONE);
         return sums.keySet().stream().sorted().map(date -> dayTotals(date, sums)).toList();
     }
 
@@ -247,25 +248,28 @@ public class TransactionListQuery {
         return views(query.getResultList().stream().distinct().toList());
     }
 
-    /** 범위 전체에서 필터에 맞는 라인의 P-205 합계. */
-    private Totals totals(UUID ledgerId, DateRange range, TransactionFilter filter) {
-        Map<TransactionType, Long> sums = sums(entityManager.createQuery("""
-                        select t.type, cast(sum(l.amount) as BigInteger)
-                          from TransactionLine l
-                          join l.transaction t
-                         where l.ledgerId = :ledgerId
-                           and t.ledgerId = :ledgerId
-                           and t.occurredOn >= :from and t.occurredOn < :until%s
-                           and t.type <> :transfer
-                           and t.deletedAt is null
-                           and t.status <> :canceled
-                         group by t.type
-                        """.formatted(sumFilter(filter)), Tuple.class)
+    /** 범위 전체에서 필터에 맞는 라인의 P-205 합계를 날마다. 한 문장이다. */
+    private Map<LocalDate, Map<TransactionType, Long>> rangeDaySums(UUID ledgerId, DateRange range,
+                                                                    TransactionFilter filter) {
+        return daySums(entityManager.createQuery(
+                        DAY_SUMS.formatted("t.occurredOn >= :from and t.occurredOn < :until" + sumFilter(filter)),
+                        Tuple.class)
                 .setParameter("from", range.from())
-                .setParameter("until", range.until()), ledgerId, filter).stream()
-                .collect(Collectors.toMap(row -> row.get(0, TransactionType.class), TransactionListQuery::sum));
-        return new Totals(sums.getOrDefault(TransactionType.INCOME, 0L),
-                expense(sums.getOrDefault(TransactionType.EXPENSE, 0L)));
+                .setParameter("until", range.until()), ledgerId, filter);
+    }
+
+    /**
+     * 범위 전체의 P-205 합계. {@link #rangeDaySums}의 모든 날을 더한다. 한 날의 합이나 날들의 합이 long을 넘으면 틀린 값
+     * 대신 ArithmeticException이다({@link #sum}).
+     */
+    private static Totals totals(Map<LocalDate, Map<TransactionType, Long>> sums) {
+        long income = 0;
+        long expenseLines = 0;
+        for (Map<TransactionType, Long> day : sums.values()) {
+            income = Math.addExact(income, day.getOrDefault(TransactionType.INCOME, 0L));
+            expenseLines = Math.addExact(expenseLines, day.getOrDefault(TransactionType.EXPENSE, 0L));
+        }
+        return new Totals(income, expense(expenseLines));
     }
 
     /**
@@ -296,8 +300,7 @@ public class TransactionListQuery {
     }
 
     /** 이 쪽에 나온 날마다 그날 전체에서 필터에 맞는 P-205 합계. 한 날이 두 쪽에 걸쳐도 같은 값이다. 쪽마다 한 문장이다. */
-    private List<DayTotals> days(UUID ledgerId, List<TransactionView> items, TransactionFilter filter) {
-        List<LocalDate> dates = items.stream().map(TransactionView::occurredOn).distinct().toList();
+    private List<DayTotals> days(UUID ledgerId, List<LocalDate> dates, TransactionFilter filter) {
         if (dates.isEmpty()) {
             return List.of();
         }
@@ -483,10 +486,6 @@ public class TransactionListQuery {
                 .filter(edit -> edit.version() <= versions.get(edit.transactionId()))
                 .collect(Collectors.toMap(Edit::transactionId, Function.identity(),
                         BinaryOperator.maxBy(Comparator.comparingLong(Edit::version))));
-    }
-
-    private ZoneId zoneOf(UUID ledgerId) {
-        return ledgerRepository.findById(ledgerId).map(Ledger::zoneId).orElseThrow(NotFoundException::new);
     }
 
     private record DateRange(LocalDate from, LocalDate until) {

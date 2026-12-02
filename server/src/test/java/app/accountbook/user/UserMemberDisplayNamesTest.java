@@ -31,5 +31,7 @@ class UserMemberDisplayNamesTest {
                 .isEqualTo(Map.of(owner.getId(), "owner", member.getId(), "member"));
         assertThatThrownBy(() -> userService.memberDisplayNames(stranger.getId(), ledgerId))
                 .isInstanceOf(NotLedgerMemberException.class);
+        assertThatThrownBy(() -> userService.memberDisplayNames(owner.getId(), UUID.randomUUID()))
+                .as("없는 장부도 같은 예외다").isInstanceOf(NotLedgerMemberException.class);
     }
 }

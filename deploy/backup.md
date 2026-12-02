@@ -5,7 +5,8 @@
 매일 03:30(한국 시각)에 DB 전체를 `pg_dump -Fc`로 덤프하고, age 공개키로 암호화해 OCI Object Storage에 올린다.
 배포 스크립트(#52)도 교체 직전에 같은 스크립트를 부른다.
 
-**한계.** 시점 복구는 안 된다. 마지막 백업 뒤의 입력, 최대 24시간치를 잃을 수 있다. 1단계에서 owner가 받아들인 위험이다.
+**한계.** 시점 복구는 기본으로 꺼져 있다. 꺼져 있는 동안에는 마지막 백업 뒤의 입력, 최대 24시간치를 잃을 수 있다. 1단계에서 owner가 받아들인 위험이다.
+시점 복구(#141)의 스크립트와 켜는 순서는 아래 [시점 복구](#시점-복구-141-기본은-꺼져-있다)에 있다. owner가 2단계 전에 켠다.
 
 ## 파일
 
@@ -20,6 +21,9 @@
 | `backup-recipients.txt` | `/etc/akkimpyo/backup-recipients.txt` | 암호화에 쓸 age 공개키. **지금은 자리만 있고 owner가 넣는다** |
 | `docs/db/integrity-checks.sql` | `/opt/akkimpyo/share/` | 명세표 쿼리(dba) |
 | `scripts/restore-drill` | 서버에 두지 않는다 | 복원 훈련. owner 맥에서 돌린다 |
+| `bin/basebackup`, `bin/wal-ship` | `/opt/akkimpyo/bin/` | 시점 복구의 기본 백업과 WAL 올리기. 켤 때만 설치한다([시점 복구](#시점-복구-141-기본은-꺼져-있다)) |
+| `systemd/akkimpyo-basebackup*`, `systemd/akkimpyo-wal-ship*` | `/etc/systemd/system/` | 매일 04:00 기본 백업, 1분마다 WAL 올리기. 켤 때만 설치한다 |
+| `scripts/pitr-restore` | 서버에 두지 않는다 | 정한 시점으로 되돌린다. owner 맥에서 돌린다 |
 
 서버의 파일은 모두 root 소유다. 레포의 내용으로 자동으로 바뀌지 않는다. 바꾸려면 owner가 다시 설치한다.
 
@@ -290,6 +294,116 @@ OCI_NAMESPACE=<네임스페이스> OCI_BUCKET=<버킷> OCI_CONFIG_DIR=~/.oci-akk
   ```
   age --decrypt --identity <개인키 파일> akkimpyo-....tar.age | tar -xf -
   ```
+
+## 시점 복구 (#141, 기본은 꺼져 있다)
+
+설계 기준은 [docs/db/backup-restore.md](../docs/db/backup-restore.md) 2절이다. 켜는 순서는 [docs/ops/server-setup.md](../docs/ops/server-setup.md) 6.2에 있다.
+**켜기 전에는 아무것도 바뀌지 않는다.** `PG_ARCHIVE_MODE`가 비어 있으면 PostgreSQL은 WAL을 보관하지 않고, 아래 스크립트와 타이머는 설치하지 않는다.
+1단계 배포(`deploy/bin/deploy`)는 이 값 없이 그대로 돈다.
+
+### 어떻게 도는가
+
+1. PostgreSQL이 다 쓴 WAL 파일(16MB)을 `archive_command`로 DB 컨테이너의 `wal-spool` 볼륨(`/var/lib/postgresql/wal-spool`)에 복사한다.
+   `archive_timeout=60`이라 쓰기가 있으면 1분 안에 파일이 닫힌다. 볼륨은 컨테이너 밖으로 나가지 않는다.
+2. `wal-ship`(1분마다)이 볼륨의 파일을 이름 순서로 꺼내 압축하고 age 공개키로 암호화해 `wal/<시스템 식별자>/<WAL 이름>.gz.age`로 올리고, 올린 것은 볼륨에서 지운다.
+   평문은 `docker exec`에서 age까지 파이프로만 지난다. 하나를 못 올리면 거기서 멈추고 다음 실행이 그 파일부터 다시 한다.
+3. `basebackup`(매일 04:00)이 `pg_basebackup`으로 클러스터 전체를 받아 같은 방식으로 `base/akkimpyo-base-<한국 시각>KST.tar.gz.age`와 sha256을 올린다.
+   백업 동안의 WAL이 같이 들어 있어(`--wal-method=fetch`) wal/ 없이도 그 백업이 끝난 시점으로는 돌아갈 수 있다.
+4. 되돌릴 때는 owner 맥에서 `scripts/pitr-restore`가 기본 백업 하나와 그 뒤의 WAL을 받아 빈 PostgreSQL 17에서 정한 시각까지 적용한다.
+
+시스템 식별자는 `initdb` 때 정해지는 클러스터 번호다(`SELECT system_identifier FROM pg_control_system()`).
+실제 복원(덤프를 새 클러스터에 넣는다) 뒤에는 WAL 이름이 처음부터 다시 시작하는데, 접두어가 달라 옛 WAL과 이름이 겹치지 않는다.
+기본 백업에서 되돌린 클러스터는 같은 식별자에 새 타임라인이라 역시 겹치지 않는다.
+
+### 고른 도구
+
+| 방법 | 판단 |
+|---|---|
+| **PostgreSQL 기본 기능(archive_command, pg_basebackup) + 지금 백업의 age·OCI CLI 올리기** | 채택. 올리기 권한(OBJECT_CREATE), 암호화, 알림, 시험 방식을 매일 백업과 같이 쓴다. 새로 설치하는 것이 없다 |
+| pgBackRest | 보관 곳의 정보 파일을 읽고 만료된 백업을 스스로 지운다. 서버에 읽기·삭제 권한이 든다. 암호화가 저장소 비밀번호(대칭키)라 서버가 그 값을 가진다. OCI에는 S3 호환 API로 붙어 고객 비밀 키(오래 가는 비밀값)를 서버에 둔다 |
+| WAL-G | OCI에는 S3 호환 API로 붙어 고객 비밀 키를 서버에 둔다. instance principal을 쓰지 못한다 |
+
+### Object Storage 설정 (켤 때 더한다)
+
+1. **정책.** [Object Storage 설정](#object-storage-설정-owner-콘솔) 3번에 두 줄을 더한다. 마찬가지로 만들기만 된다.
+
+   ```
+   Allow dynamic-group akkimpyo-backup-vm to manage objects in compartment <구획> where all {target.bucket.name='<버킷>', target.object.name='base/*', any {request.permission='OBJECT_CREATE'}}
+   Allow dynamic-group akkimpyo-backup-vm to manage objects in compartment <구획> where all {target.bucket.name='<버킷>', target.object.name='wal/*', any {request.permission='OBJECT_CREATE'}}
+   ```
+2. **수명 주기 규칙 두 개를 더한다.** 대상 Objects, 동작 Delete.
+
+   | 이름 | 접두어 필터(inclusion prefix) | 일수 |
+   |---|---|---|
+   | delete-base | `base/` | 7 |
+   | delete-wal | `wal/` | 8 |
+3. **용량 한도.** 아래 [용량](#용량)을 보고 정한다.
+4. 복원에 쓰는 읽기 전용 사용자(`read objects`)는 목록과 읽기가 되므로 그대로 쓴다.
+
+### 보관 일수의 근거
+
+"탈퇴 뒤 백업 35일"(ADR 008 결정 4)을 넘지 않고, 남아 있는 가장 오래된 기본 백업에서 지금까지 되돌릴 수 있어야 한다.
+수명 주기는 올린 시각을 다음 UTC 자정으로 올린 뒤 일수를 센다(위 [보관 일수의 근거](#보관-일수의-근거)).
+
+| 규칙 | 지워지는 나이 | 판단 |
+|---|---|---|
+| base 7일 | 04:00 KST(19:00 UTC) 백업이라 7.2~8.2일. 남는 개수 7~9 | 매일 백업과 같은 기간 |
+| wal 8일 | 아무 때나 올리므로 8~10일 | 같은 때 올린 base보다 꼭 하루 늦게 지워진다. 남아 있는 가장 오래된 base의 WAL이 모두 남는다 |
+
+둘 다 35일보다 훨씬 짧다. 되돌릴 수 있는 기간은 약 7일이다. 일주일보다 오래된 시점은 `weekly/`(덤프)로만 돌아갈 수 있다.
+
+### 용량
+
+기본 백업은 클러스터 전체를 압축한 것이 7~9개다. WAL은 쓰기가 있는 1분마다 16MB 파일이 하나 닫힌다. 남은 자리가 0으로 채워져 압축하면 작다.
+시험에서 몇 줄만 쓰고 일찍 닫은 파일 하나가 압축·암호화 뒤 약 17KB였다(`deploy/tests/run`, 2026-12-02). 매분 쓰기가 있어도 하루 약 25MB, 10일 약 250MB다.
+쓴 양이 많으면 그만큼 커진다. 아무 쓰기가 없는 동안에는 파일이 닫히지 않는다. 지금 데이터 크기에서는 5GB 한도 안이라고 보지만 운영에서 재 보지 않았다.
+켠 뒤 일주일 동안 콘솔에서 버킷 크기를 본다.
+
+### 알림
+
+| 조건 | 보내는 것 |
+|---|---|
+| 기본 백업 실패(WAL 보관이 꺼져 있을 때도) | `basebackup` |
+| WAL을 올리지 못했다, PostgreSQL이 볼륨에 복사하지 못한다, 보관이 꺼졌다 | `wal-ship`(1분마다 점검, 같은 문제는 6시간마다, 문제가 바뀌면 바로). 풀리면 "다시 돈다"를 보낸다 |
+| 성공한 기본 백업이 26시간 넘게 없다, 올리지 못한 WAL이 10분 넘게 볼륨에 남아 있다(`wal-ship` 타이머가 멈췄을 때도) | `backup-check`(첫 기본 백업이 성공한 뒤부터) |
+
+### 이미 있는 이름이라 올리지 못할 때
+
+서버가 갑자기 꺼지면 PostgreSQL이 이미 올린 WAL을 다시 보관할 수 있다. 서버에는 덮어쓰기 권한이 없어 `wal-ship`이 그 파일에서 멈추고 알린다.
+owner가 맥에서 읽기 전용 사용자로 객체를 받아 풀고, 서버 볼륨의 파일과 sha256이 같으면 서버의 파일을 지운다. 그러면 다음 실행이 이어서 올린다.
+
+```
+# 맥
+oci os object get -ns <네임스페이스> -bn <버킷> --name wal/<식별자>/<WAL 이름>.gz.age --file - | age --decrypt --identity <개인키 파일> | gunzip -c | shasum -a 256
+# 서버
+docker exec <DB 컨테이너> sha256sum /var/lib/postgresql/wal-spool/<WAL 이름>
+docker exec <DB 컨테이너> rm /var/lib/postgresql/wal-spool/<WAL 이름>   # 같을 때만
+```
+
+다르면 지우지 않고 멈춘다. 같은 식별자와 타임라인에서 다른 내용이 나온 것이라 원인을 먼저 찾는다. 서버가 뚫려 누가 먼저 그 이름으로 올렸을 수도 있다.
+
+### 되돌리기 (owner, 맥)
+
+Docker와 age가 필요하다. 운영 DB와 서버에는 접속하지 않는다. 복원 훈련과 같은 읽기 전용 사용자로 받는다.
+
+```
+OCI_NAMESPACE=<네임스페이스> OCI_BUCKET=<버킷> OCI_CONFIG_DIR=~/.oci-akkimpyo-drill \
+  scripts/pitr-restore --identity <개인키 파일> --target-time '2026-12-01 21:30:00' --out ~/akkimpyo-pitr
+```
+
+- `--target-time`은 한국 시각이다. 그 시각까지 커밋된 것을 남긴다. 서버를 잃었으면 `--latest`로 받은 WAL의 끝까지 되돌린다.
+- 그 시각보다 앞선 가장 새 기본 백업을 고르고(`--base`로 정할 수 있다) sha256과 `pg_verifybackup`으로 확인한 뒤 WAL을 적용한다.
+  점검 쿼리(`docs/db/integrity-checks.sql`)가 모두 0건이어야 통과다.
+- `--out`에 되돌린 DB의 `db.dump`, `globals.sql`, 명세표를 남긴다. 평문이다. 이것을 [실제 복원](../docs/ops/backup-restore.md) 3절 5번의 덤프 대신 넣고, 넣은 뒤 지운다.
+- 결과에 마지막으로 적용한 커밋 시각과 받은 WAL의 범위가 나온다. `--latest`는 중간에 빠진 WAL이 있으면 거기서 멈추므로 이 시각이 기대와 맞는지 본다.
+- 그 시각 뒤에 커밋이 하나도 없으면(WAL의 끝보다 뒤) 실패한다. 그때는 `--latest`를 쓴다.
+- **서버가 뚫렸을 수 있으면 시점 복구를 쓰지 않는다.** 서버 자격으로 `base/`와 `wal/`에 새 객체를 만들 수 있으므로, 침해 뒤에 올라간 기본 백업과 WAL은 공격자가 만든 것일 수 있다. `pitr-restore`는 올린 시각(`timeCreated`)으로 거르지 않고, 정한 시각에 멈추려고 그 뒤의 WAL 파일도 읽는다. 그때는 [실제 복원](../docs/ops/backup-restore.md) 4절 3처럼 덤프로 돌아간다.
+
+### 한계
+
+- **유실.** 서버를 통째로 잃으면 아직 올리지 못한 WAL만큼(정상이면 2분 안쪽) 잃는다. 볼륨과 PostgreSQL의 `pg_wal`이 같은 디스크에 있다.
+- **복구 시간.** 기본 백업 하나와 하루치 WAL 적용 시간이다. 지금 데이터 크기로 재 본 값은 시험(`deploy/tests/run`)의 "걸린 시간"이다. 운영 크기로는 훈련에서 잰다.
+- 목표(유실 5분, 복구 1시간)는 dba 제안이고 **owner 확인 전(미결)**이다.
 
 ## 시험
 

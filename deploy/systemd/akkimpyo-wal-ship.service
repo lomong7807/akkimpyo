@@ -1,0 +1,20 @@
+[Unit]
+Description=아낌표 WAL 보관 (시점 복구 #141: wal-spool의 WAL을 암호화해 Object Storage에 올리기)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/akkimpyo/bin/wal-ship
+TimeoutStartSec=10min
+UMask=0077
+# 백업과 같은 폴더를 쓴다. 잠금과 작업 폴더 이름이 달라 겹치지 않는다. 평문은 이 폴더에 놓이지 않는다.
+RuntimeDirectory=akkimpyo-backup
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+StateDirectory=akkimpyo-backup
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

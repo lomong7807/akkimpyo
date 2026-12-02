@@ -35,6 +35,14 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
             """)
     List<LedgerMembership> findMemberships(UUID userId);
 
+    /** 사용자가 구성원인 장부의 시간대. 구성원이 아니거나 장부가 없으면 비었다. 구성원 행을 찾고 장부를 id로 읽는다. */
+    @Query("""
+            select l.timezone
+              from LedgerMember m join Ledger l on l.id = m.ledgerId
+             where m.ledgerId = :ledgerId and m.userId = :userId
+            """)
+    Optional<String> findTimezoneOfMember(UUID ledgerId, UUID userId);
+
     /**
      * 사용자가 구성원인 장부와 그 사용자의 역할, 장부의 구성원 수(계약 2절 {@code Ledger}). 순서는 {@link #findMemberships}와 같다.
      * 구성원 수는 장부마다 (ledger_id, user_id) 고유 인덱스로 센다. 장부 수와 무관하게 문장 하나다.
