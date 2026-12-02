@@ -22,6 +22,10 @@ export function startEvents(server: SetupServer, backend: Backend) {
     created: [] as Record<string, unknown>[],
     /** 정해 두면 만들기에 그 응답을 준다. 없으면 받은 값에 id를 붙여 목록에 넣고 201로 돌려준다 */
     createResponse: undefined as (() => Response | Promise<Response>) | undefined,
+    /** 지우기를 받은 이벤트 id */
+    deleted: [] as string[],
+    /** 정해 두면 지우기에 그 응답을 준다. 없으면 목록에서 빼고 204다 */
+    deleteResponse: undefined as (() => Response | Promise<Response>) | undefined,
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/events', ({ request, params }) => {
@@ -37,6 +41,13 @@ export function startEvents(server: SetupServer, backend: Backend) {
       const event = { id: `id-new-${events.created.length}`, ...body }
       events.items = [event, ...events.items]
       return HttpResponse.json(event, { status: 201 })
+    }),
+    http.delete('/api/v1/ledgers/:ledgerId/events/:eventId', ({ request, params }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      events.deleted.push(String(params.eventId))
+      if (events.deleteResponse) return events.deleteResponse()
+      events.items = events.items.filter((item) => (item as { id: string }).id !== params.eventId)
+      return new HttpResponse(null, { status: 204 })
     }),
   )
   return events
