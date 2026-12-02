@@ -1,8 +1,10 @@
 package app.accountbook.user;
 
+import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.ledger.LedgerPurge;
 import app.accountbook.ledger.WithdrawnMemberTraces;
 import app.accountbook.ledger.WithdrawnMembers;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -16,7 +18,7 @@ import org.springframework.stereotype.Component;
 /**
  * 탈퇴 유예가 끝난 계정의 영구 삭제(#506, F-020, P-110)에서 user가 맡는 부분. 예약 작업(auth의 WithdrawalPurge)이 계정마다
  * 트랜잭션 하나를 열고 {@link #lockDue}, {@link #deleteLedgers}, {@link #leaveSharedLedgers}(#109), refresh·재설정 토큰 행
- * 삭제, {@link #delete}(동의 기록과 사용자 행) 순으로 부른다.
+ * 삭제, {@link #delete}(동의 기록, 지난 구성원 기록과 사용자 행) 순으로 부른다.
  * 트랜잭션을 열지 않고 부른 쪽의 트랜잭션에 참여한다.
  */
 @Component
@@ -28,13 +30,29 @@ public class WithdrawnUsers {
     private final LedgerPurge ledgerPurge;
     private final UserConsents consents;
     private final WithdrawnMembers withdrawnMembers;
+    private final LedgerMemberRepository memberRepository;
 
     WithdrawnUsers(UserRepository userRepository, LedgerPurge ledgerPurge, UserConsents consents,
-                   WithdrawnMembers withdrawnMembers) {
+                   WithdrawnMembers withdrawnMembers, LedgerMemberRepository memberRepository) {
         this.userRepository = userRepository;
         this.ledgerPurge = ledgerPurge;
         this.consents = consents;
         this.withdrawnMembers = withdrawnMembers;
+        this.memberRepository = memberRepository;
+    }
+
+    public boolean exists(UUID userId) {
+        return userRepository.existsById(userId);
+    }
+
+    /** 삭제 기록의 다시 적용(#140): 탈퇴 접수와 같은 문장으로 유예를 기록의 접수 시각부터 센다(dba). 이미 유예 중이면 거짓이다. */
+    public boolean replayRequest(UUID userId, Instant requestedAt) {
+        return userRepository.requestWithdrawal(userId, requestedAt, UserService.lastDayOf(requestedAt)) == 1;
+    }
+
+    /** 삭제 기록의 다시 적용(#140): 로그인의 탈퇴 취소와 같은 문장이다. 유예 중이 아니면 거짓이다. */
+    public boolean replayCancel(UUID userId) {
+        return userRepository.cancelWithdrawal(userId) == 1;
     }
 
     /** 마지막 취소 가능일이 {@code today}(서울 날짜)보다 앞인 사용자. 마지막 날 당일은 아직 대상이 아니다. 오래된 순이다. */
@@ -86,11 +104,13 @@ public class WithdrawnUsers {
     }
 
     /**
-     * 사용자의 동의 기록(#504)을 지우고 사용자 행을 지운다. 처리방침상 동의 기록은 탈퇴 때 지운다. 그 사용자를 가리키는 다른
-     * 행(장부 구성원, refresh 계열, 재설정 토큰)을 먼저 지운 뒤에 부른다.
+     * 사용자의 동의 기록(#504)과 다른 장부에 남은 그 사람의 지난 구성원 기록(#612, 계약 6절 2번)을 지우고 사용자 행을 지운다.
+     * 처리방침상 동의 기록은 탈퇴 때 지운다. 그 사용자를 가리키는 다른 행(장부 구성원, refresh 계열, 재설정 토큰)을 먼저 지운
+     * 뒤에 부른다. 지난 구성원 기록은 {@link #leaveSharedLedgers}가 값을 비운 뒤에 지운다(ADR 007 결정 5).
      */
     public void delete(DueWithdrawal due) {
         consents.deleteOf(due.userId());
+        memberRepository.deletePastOfUser(due.userId());
         if (userRepository.deleteWithdrawn(due.userId()) != 1) {
             throw new IllegalStateException("withdrawn user not found: " + due.userId());
         }

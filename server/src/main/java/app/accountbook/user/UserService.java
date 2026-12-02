@@ -7,8 +7,10 @@ import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.common.NotLedgerMemberException;
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.ledger.Ledger;
-import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMember;
 import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.ledger.LedgerRepository;
@@ -54,30 +56,30 @@ public class UserService {
     private final UserRepository userRepository;
     private final LedgerRepository ledgerRepository;
     private final LedgerMemberRepository memberRepository;
-    private final LedgerAccess ledgerAccess;
     private final CategoryService categoryService;
     private final PasswordHasher passwordHasher;
     private final TransactionTemplate transactionTemplate;
     private final SignupAllowlist allowlist;
     private final UserConsents consents;
     private final Clock clock;
+    private final DeletionLog deletionLog;
     /** 비교할 저장값이 없을 때 대신 비교하는 값. 저장하는 값과 같은 방식으로 만들고, 맞다고 나와도 쓰지 않는다. */
     private final String decoyHash;
 
     UserService(UserRepository userRepository, LedgerRepository ledgerRepository,
-                LedgerMemberRepository memberRepository, LedgerAccess ledgerAccess, CategoryService categoryService,
+                LedgerMemberRepository memberRepository, CategoryService categoryService,
                 PasswordHasher passwordHasher, TransactionTemplate transactionTemplate, SignupAllowlist allowlist,
-                UserConsents consents, Clock clock) {
+                UserConsents consents, Clock clock, DeletionLog deletionLog) {
         this.userRepository = userRepository;
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
-        this.ledgerAccess = ledgerAccess;
         this.categoryService = categoryService;
         this.passwordHasher = passwordHasher;
         this.transactionTemplate = transactionTemplate;
         this.allowlist = allowlist;
         this.consents = consents;
         this.clock = clock;
+        this.deletionLog = deletionLog;
         this.decoyHash = passwordHasher.hash("decoy1" + UUID.randomUUID());
     }
 
@@ -163,6 +165,7 @@ public class UserService {
      * 취소했다고 답하지 않는다. 유예는 날짜가 아니라 남아 있는 탈퇴 상태로 본다. 마지막 취소 가능일이 지났어도 영구 삭제가
      * 아직 지우지 않았으면 취소한다. 잠금은 그 트랜잭션이 끝날 때까지 남아 비밀번호 바꾸기, 탈퇴 신청, 다른 로그인과 서로
      * 기다린다. 확인한 뒤 비밀번호가 바뀌었거나 사용자가 지워졌으면 {@link LoginLock#PASSWORD_CHANGED}이고 아무것도 바꾸지 않는다.
+     * 취소하면 커밋 뒤 삭제 기록에 사용자 id와 시각만 쓴다(#140).
      */
     public LoginLock lockForLogin(PasswordCheck check) {
         UUID userId = check.userId();
@@ -173,6 +176,7 @@ public class UserService {
         if (userRepository.cancelWithdrawal(userId) == 0) {
             return LoginLock.ACTIVE;
         }
+        deletionLog.record(DeletionKind.WITHDRAWAL_CANCEL, userId, clock.instant().truncatedTo(ChronoUnit.MICROS));
         log.info("탈퇴 취소: 사용자 {}", userId);
         return LoginLock.WITHDRAWAL_CANCELLED;
     }
@@ -314,7 +318,8 @@ public class UserService {
      * 탈퇴 신청의 기록. auth가 모든 계열의 폐기와 함께 연 트랜잭션 안에서 부른다(ADR 004). 사용자 행을 {@code FOR NO KEY UPDATE}로
      * 잠그고 확인할 때 본 저장값이 그대로일 때만 기록한다. 그 사이에 비밀번호가 바뀌었거나 사용자가 지워졌으면 {@code password}
      * INCORRECT, 다른 구성원이 있는 내 장부가 생겼거나 이미 유예 중이면 {@link InvalidStateException}이다. 접수 시각과
-     * 마지막 취소 가능일을 적고 마지막 취소 가능일을 준다. 장부와 구성원 자격은 그대로 둔다(P-110).
+     * 마지막 취소 가능일을 적고 마지막 취소 가능일을 준다. 장부와 구성원 자격은 그대로 둔다(P-110). 커밋 뒤 삭제 기록에 사용자
+     * id와 접수 시각만 쓴다(#140).
      */
     public LocalDate recordWithdrawal(PasswordCheck check) {
         UUID userId = check.userId();
@@ -329,6 +334,7 @@ public class UserService {
             log.info(WITHDRAWAL_FAILED, userId, "이미 신청함");
             throw new InvalidStateException("이미 탈퇴를 신청했습니다.");
         }
+        deletionLog.record(DeletionKind.WITHDRAWAL_REQUEST, userId, requestedAt);
         log.info("탈퇴 신청: 사용자 {}, 마지막 취소 가능일 {}", userId, lastDay);
         return lastDay;
     }
@@ -394,13 +400,17 @@ public class UserService {
 
     /**
      * 장부의 지금 구성원의 표시 이름(사용자 id → 이름). 거래 응답의 사람 값(createdBy, paidBy, updatedBy)에 이름을 붙인다
-     * (ADR 002 2절, #14). 한 번에 읽어 거래 수와 무관하다. 호출자가 구성원이 아니면
-     * {@link app.accountbook.common.NotLedgerMemberException}이다. 구성원이 아닌 사람(탈퇴한 사람)의 이름은 주지 않는다.
+     * (ADR 002 2절, #14). 한 번에 읽어 거래 수와 무관하다. 호출자가 구성원이 아니면(장부가 없어도)
+     * {@link NotLedgerMemberException}이다. 구성원이 아닌 사람(탈퇴한 사람)의 이름은 주지 않는다. 구성원 확인은 이름을 읽은
+     * 문장으로 한다. 구성원이면 자기 이름이 든다(호출당 SQL 수, #331).
      */
     public Map<UUID, String> memberDisplayNames(UUID actorId, UUID ledgerId) {
-        ledgerAccess.requireMember(actorId, ledgerId);
-        return userRepository.findMembersOf(ledgerId).stream()
+        Map<UUID, String> names = userRepository.findMembersOf(ledgerId).stream()
                 .collect(Collectors.toUnmodifiableMap(User::getId, User::getDisplayName));
+        if (!names.containsKey(actorId)) {
+            throw new NotLedgerMemberException();
+        }
+        return names;
     }
 
     /** 형식이 틀린 이메일로 가입한 사람은 없다. */

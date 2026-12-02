@@ -6,6 +6,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 
 import app.accountbook.account.AccountUsage;
 import app.accountbook.category.CategoryUsage;
+import app.accountbook.common.deletionlog.DeletionReplay;
 import app.accountbook.ledger.LedgerContentPurge;
 import app.accountbook.ledger.WithdrawnMemberTraces;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -35,17 +36,20 @@ class ModuleBoundaryTest {
     /**
      * ADR 004 결정 3: 모듈마다 참조해도 되는 다른 모듈. 방향을 더하거나 모듈을 추가할 때는 ADR을 먼저 고친다.
      */
-    static final Map<String, Set<String>> ALLOWED = Map.of(
-            "common", Set.of(),
-            "ledger", Set.of("common"),
-            "account", Set.of("common", "ledger"),
-            "category", Set.of("common", "ledger"),
-            "transaction", Set.of("common", "account", "category", "ledger"),
-            "user", Set.of("common", "ledger", "category"),
-            "auth", Set.of("common", "user"),
-            "stats", Set.of("common", "account", "category", "ledger", "transaction"),
-            "api", Set.of("common", "account", "auth", "category", "ledger", "stats", "transaction", "user"),
-            "demo", Set.of("common", "account", "category", "ledger", "transaction", "user"));
+    static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
+            Map.entry("common", Set.of()),
+            Map.entry("ledger", Set.of("common")),
+            Map.entry("account", Set.of("common", "ledger")),
+            Map.entry("category", Set.of("common", "ledger")),
+            Map.entry("transaction", Set.of("common", "account", "category", "ledger")),
+            // 2단계(ADR 010). transaction → event는 순환이라 금지다.
+            Map.entry("event", Set.of("common", "ledger", "transaction")),
+            Map.entry("user", Set.of("common", "ledger", "category")),
+            Map.entry("auth", Set.of("common", "user")),
+            Map.entry("stats", Set.of("common", "account", "category", "event", "ledger", "transaction")),
+            Map.entry("api", Set.of("common", "account", "auth", "category", "event", "ledger", "stats",
+                    "transaction", "user")),
+            Map.entry("demo", Set.of("common", "account", "category", "ledger", "transaction", "user")));
 
     @ArchTest
     static final ArchRule 최상위_패키지_사이에_순환_의존이_없다 =
@@ -63,11 +67,13 @@ class ModuleBoundaryTest {
             "UserService.changePassword", "UserService.lockPasswordResetRecipient",
             "UserService.recordWithdrawal", "UserService.lockForPasswordReset", "UserService.resetPassword",
             "LedgerPurge.purge", "WithdrawnUsers.due", "WithdrawnUsers.lockDue", "WithdrawnUsers.deleteLedgers",
-            "WithdrawnUsers.delete", "WithdrawnUsers.leaveSharedLedgers", "WithdrawnMembers.remove");
+            "WithdrawnUsers.delete", "WithdrawnUsers.leaveSharedLedgers", "WithdrawnMembers.remove",
+            "DeletionLog.record", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
+            "WithdrawnUsers.replayCancel", "DeletionLogReplay.run");
 
     /**
-     * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge, WithdrawnMemberTraces와 그 구현),
-     * {@link #NOT_FOR_API}를 직접 쓰지 않는다.
+     * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge, WithdrawnMemberTraces, DeletionReplay와
+     * 그 구현), {@link #NOT_FOR_API}를 직접 쓰지 않는다.
      * 이것들은 구성원 확인을 하지 않으므로 서비스가 확인한 뒤에 부른다(security, PR #142 검토).
      */
     @ArchTest
@@ -78,6 +84,7 @@ class ModuleBoundaryTest {
                     .orShould().dependOnClassesThat().areAssignableTo(CategoryUsage.class)
                     .orShould().dependOnClassesThat().areAssignableTo(LedgerContentPurge.class)
                     .orShould().dependOnClassesThat().areAssignableTo(WithdrawnMemberTraces.class)
+                    .orShould().dependOnClassesThat().areAssignableTo(DeletionReplay.class)
                     .orShould().accessTargetWhere(DescribedPredicate.describe("권한을 확인하지 않는 " + NOT_FOR_API,
                             (JavaAccess<?> access) -> NOT_FOR_API.contains(
                                     access.getTargetOwner().getSimpleName() + "." + access.getName())));

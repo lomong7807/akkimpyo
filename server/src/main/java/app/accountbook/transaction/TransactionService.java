@@ -12,6 +12,8 @@ import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.Times;
 import app.accountbook.common.UserText;
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerRepository;
@@ -72,12 +74,13 @@ public class TransactionService {
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final EntityManager entityManager;
+    private final DeletionLog deletionLog;
 
     TransactionService(TransactionRepository transactionRepository, ChangeLogRepository changeLogRepository,
                        TransactionPurgeRepository purgeRepository, AccountRepository accountRepository,
                        CategoryRepository categoryRepository, CategoryService categoryService, LedgerAccess ledgerAccess,
                        LedgerRepository ledgerRepository, Clock clock, TransactionTemplate transactionTemplate,
-                       EntityManager entityManager) {
+                       EntityManager entityManager, DeletionLog deletionLog) {
         this.transactionRepository = transactionRepository;
         this.changeLogRepository = changeLogRepository;
         this.purgeRepository = purgeRepository;
@@ -89,6 +92,7 @@ public class TransactionService {
         this.clock = clock;
         this.transactionTemplate = transactionTemplate;
         this.entityManager = entityManager;
+        this.deletionLog = deletionLog;
     }
 
     /** {@link #createOrReplay}와 같고, 새로 만들었는지 알 필요가 없을 때 쓴다. */
@@ -258,6 +262,7 @@ public class TransactionService {
      * 휴지통의 거래를 완전히 지운다(F-231). 거래와 라인, 그 거래의 이력을 모두 지우고 "누가 언제 지웠다" 기록 한 행만
      * 더한다. 셋은 한 트랜잭션이다. 기록의 version은 거래 행의 version + 1이고 전후 값과 기기 값은 없다(ADR 007 결정 2, 7).
      * 다른 쓰기처럼 호출자가 본 version이 맞아야 한다. 그사이 고친 거래를 모르고 지우지 않게 한다.
+     * 커밋되면 삭제 기록에 거래 id와 시각만 쓴다(#140).
      */
     @Transactional
     public void purge(UUID actorId, UUID txId, long expectedVersion) {
@@ -271,8 +276,10 @@ public class TransactionService {
             throw changedMeanwhile(tx);
         }
         purgeRepository.deleteLogs(List.of(tx.getId()));
+        Instant now = Times.now();
         changeLogRepository.save(ChangeLog.of(tx.getId(), tx.getLedgerId(), expectedVersion + 1, ChangeAction.PURGE,
-                actorId, null, null, null, Times.now()));
+                actorId, null, null, null, now));
+        deletionLog.record(DeletionKind.TRANSACTION_PURGE, tx.getId(), now);
     }
 
     /** 삭제된 거래도 돌려준다(deleted=true). */

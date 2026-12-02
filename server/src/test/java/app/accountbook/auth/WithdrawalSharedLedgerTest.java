@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.accountbook.account.Account;
 import app.accountbook.account.AccountType;
+import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.Fixtures;
@@ -74,6 +75,7 @@ class WithdrawalSharedLedgerTest {
     @Autowired JdbcClient jdbcClient;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired SecurityAudit audit;
+    @Autowired DeletionLog deletionLog;
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<String> emails = new ArrayList<>();
@@ -240,7 +242,7 @@ class WithdrawalSharedLedgerTest {
 
     private WithdrawalPurge purgeAt(Instant now) {
         return new WithdrawalPurge(withdrawnUsers, userService, audit, jdbcClient, transactionTemplate,
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(now, ZoneOffset.UTC), deletionLog);
     }
 
     private User signUp(String label) {

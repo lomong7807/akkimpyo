@@ -104,6 +104,8 @@ class ServiceMethodInventoryTest {
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
             "CategoryLedgerPurge.purge",
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "EventLedgerPurge.purge",
+            "장부 삭제용 포트(LedgerContentPurge) 구현(#506, #611). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
             "WithdrawnUsers.due",
             "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
             "WithdrawnUsers.lockDue",
@@ -113,7 +115,8 @@ class ServiceMethodInventoryTest {
             "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
                     + "없다",
             "WithdrawnUsers.delete",
-            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자의 동의 기록과 사용자 행만 지운다. 다른 사용자를 고를 인자가 없다"),
+            "탈퇴 영구 삭제(#506). lockDue가 준 결과의 사용자의 동의 기록, 지난 구성원 기록(#612)과 사용자 행만 지운다. 다른 "
+                    + "사용자를 고를 인자가 없다"),
             Map.of(
             "UserService.checkNewPassword",
             "비밀번호 재설정(#507)의 새 비밀번호를 규칙으로만 본다. 사용자를 받지 않고 데이터를 읽지 않는다",
@@ -135,7 +138,10 @@ class ServiceMethodInventoryTest {
             "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 메모리의 지금 1분의 수만 "
                     + "하나 더하며(#598, 1분마다 한 줄로 저장) 아무것도 돌려주지 않는다",
             "ForwardedClientAddress.current",
-            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"),
+            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다",
+            "DeletionLog.record",
+            "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
+                    + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
             Map.of(
             "WithdrawnUsers.leaveSharedLedgers",
             "탈퇴 정리(#109). lockDue가 준 결과(잠그고 확인한 사용자)를 가리키는 값만 비우고 그 사용자의 구성원 행만 지운다. "
@@ -143,9 +149,18 @@ class ServiceMethodInventoryTest {
             "WithdrawnMembers.remove",
             "탈퇴 정리(#109). WithdrawnUsers.leaveSharedLedgers가 사용자 행을 잠그고 유예가 지났는지 확인한 뒤에만 부른다",
             "TransactionWithdrawnMemberTraces.clear",
-            "탈퇴 정리용 포트(WithdrawnMemberTraces) 구현(#109). WithdrawnMembers가 구성원 행을 지우기 전에 부른다"))
+            "탈퇴 정리용 포트(WithdrawnMemberTraces) 구현(#109). WithdrawnMembers가 구성원 행을 지우기 전에 부른다"),
+            replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
+                    "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
+                    "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",
+                    "WithdrawalDeletionReplay.holds", "WithdrawalDeletionReplay.apply"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
+    private static Map<String, String> replay(String... names) {
+        return Stream.of(names).collect(Collectors.toMap(name -> name, name -> "삭제 기록의 다시 적용(#140). 복원 뒤 웹 없이 "
+                + "띄운 명령이 서명을 확인하고 owner가 yes를 준 줄에 대해서만 부른다. api는 참조할 수 없다"));
+    }
 
     @Test
     void 대상_클래스를_찾는다() {
