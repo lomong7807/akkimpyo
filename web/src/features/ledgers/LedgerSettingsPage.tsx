@@ -23,12 +23,13 @@ import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import type { Me } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
 import { ledgerNameError, rejectedLedgerName } from './ledgerName'
+import { LeaveLedger, MembersRow } from './LedgerLeave'
 import { fetchLedgers, LEDGERS_KEY, type LedgerSummary } from './ledgers'
 import styles from './LedgerSettingsPage.module.css'
 
 /**
  * L-04 장부 설정(F-804). L-01에서 고른 장부의 설정이며 현재 장부와 다를 수 있다. 장부 목록에서 그 장부를 찾고 기기에 남기지 않는다.
- * 지금은 이름 바꾸기만 있다. 구성원(3)과 나가기(7)(8)는 W3 #624, 초대(4)(5)는 W4 #625, 삭제(9)는 W6 #614가 더한다.
+ * 이름 바꾸기, 구성원 줄(3)과 나가기(7)(8)가 있다. 초대(4)(5)는 W4 #625, 삭제(9)는 W6 #614가 더한다.
  * 목록에 없거나 주소가 UUID 모양이 아니면 찾을 수 없음(N-01)이다(designer 결정 2026-12-02, #102).
  */
 export default function LedgerSettingsPage() {
@@ -52,14 +53,20 @@ export default function LedgerSettingsPage() {
             <FieldSkeleton />
           </FieldsSkeleton>
         </div>
-      ) : ledger.role === 'OWNER' ? (
-        <Rename ledger={ledger} onGone={() => setGone(true)} />
       ) : (
-        // (10) 소유자가 아니면 이름 글자만
-        <dl className={styles.name}>
-          <dt className={styles.label}>장부 이름</dt>
-          <dd>{ledger.name}</dd>
-        </dl>
+        <>
+          {ledger.role === 'OWNER' ? (
+            <Rename ledger={ledger} onGone={() => setGone(true)} />
+          ) : (
+            // (10) 소유자가 아니면 이름 글자만
+            <dl className={styles.name}>
+              <dt className={styles.label}>장부 이름</dt>
+              <dd>{ledger.name}</dd>
+            </dl>
+          )}
+          <MembersRow ledger={ledger} />
+          <LeaveLedger ledger={ledger} last={shown.state === 'ready' && shown.data.length === 1} />
+        </>
       )}
     </SubScreen>
   )
