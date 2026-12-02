@@ -94,7 +94,7 @@ class LedgerAccessTest {
         assertThat(standing(viewer.getId(), ledgerId)).isEqualTo(member(LedgerRole.VIEWER));
         assertThat(standing(outsider.getId(), ledgerId)).as("구성원이 아니다").isEqualTo(LedgerStanding.NONE);
         assertThat(standing(former.getId(), ledgerId)).as("지난 구성원")
-                .isEqualTo(new LedgerStanding(Optional.empty(), true));
+                .isEqualTo(new LedgerStanding(Optional.empty(), true, false));
         assertThat(standing(rejoined.getId(), ledgerId)).as("다시 참여했으면 지금 역할이 먼저다")
                 .isEqualTo(member(LedgerRole.VIEWER));
         assertThat(standing(owner.getId(), UUID.randomUUID())).as("장부가 없다").isEqualTo(LedgerStanding.NONE);
@@ -106,7 +106,7 @@ class LedgerAccessTest {
     }
 
     private static LedgerStanding member(LedgerRole role) {
-        return new LedgerStanding(Optional.of(role), false);
+        return new LedgerStanding(Optional.of(role), false, false);
     }
 
     /** 처지를 읽고, 그 조회가 문장 하나인지 같이 본다. */

@@ -361,6 +361,47 @@ class WithdrawalPurgeTest {
     }
 
     /**
+     * 삭제된 장부(#614)는 탈퇴를 막지 않고, 탈퇴가 확정되면 내가 소유한 삭제된 장부는 다른 구성원이 있어도 30일을 기다리지
+     * 않고 같이 지운다(ADR 009 결정 4, 복구할 사람이 없다). 그 구성원은 자기 장부가 남는다.
+     */
+    @Test
+    void 소유한_삭제된_장부는_다른_구성원이_있어도_막지_않고_같이_지운다() {
+        User user = signUp("deleted-owner");
+        User other = signUp("deleted-member");
+        UUID deleted = soloLedger(user, "삭제됨");
+        fixtures.addMember(deleted, other, LedgerRole.MEMBER);
+        jdbc.update("update ledger set deleted_at = now() where id = ?", deleted);
+        assertThat(userService.withdrawalPreview(user.getId()).blockingLedgers()).as("막지 않는다").isEmpty();
+        withdraw(user, LAST_DAY);
+
+        WithdrawalPurge.Result result = purgeAt(NEXT_DAY).purgeDue();
+
+        assertThat(result).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+        assertThat(exists("users", user.getId())).isFalse();
+        assertThat(exists("ledger", deleted)).isFalse();
+        assertThat(count("ledger_member", "ledger_id", deleted)).isZero();
+        assertThat(exists("users", other.getId())).isTrue();
+        assertThat(exists("ledger", fixtures.personalLedgerId(other))).as("구성원의 장부는 남는다").isTrue();
+    }
+
+    /** 남이 소유한 삭제된 장부는 지울 수 없으니 그 장부가 영구 삭제되거나 공유 장부 처리(#109) 전까지 건너뛴다. */
+    @Test
+    void 남이_소유한_삭제된_장부에_속하면_지우지_않고_건너뛴다() {
+        User user = signUp("deleted-guest");
+        User other = signUp("deleted-host");
+        UUID deleted = soloLedger(other, "삭제됨");
+        fixtures.addMember(deleted, user, LedgerRole.MEMBER);
+        jdbc.update("update ledger set deleted_at = now() where id = ?", deleted);
+        withdraw(user, LAST_DAY);
+
+        WithdrawalPurge.Result result = purgeAt(NEXT_DAY).purgeDue();
+
+        assertThat(result).isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
+        assertThat(exists("users", user.getId())).isTrue();
+        assertThat(exists("ledger", deleted)).isTrue();
+    }
+
+    /**
      * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고 다음 계정은 지운다. 실패는 다른 장부의 거래가 지울
      * 사용자를 가리키게 해 만든다(2단계 전에는 생기지 않는 행). 로그에는 실패한 사용자 id만 남는다.
      */

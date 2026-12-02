@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,8 +35,9 @@ class LedgerController {
     }
 
     /**
-     * 내가 구성원인 장부(F-009). 먼저 속한 장부가 앞이고 {@code GET /api/v1/me}의 {@code ledgers}와 같은 순서다.
-     * {@code deleted=true}면 내가 소유한 삭제된 장부만인데, 장부 삭제(#614) 전에는 빈 목록이다.
+     * 내가 구성원인 살아 있는 장부(F-009). 먼저 속한 장부가 앞이고 {@code GET /api/v1/me}의 {@code ledgers}와 같은 순서다.
+     * {@code deleted=true}면 내가 소유한 삭제된 장부만이고 최근에 삭제한 것이 앞이며 {@code deletedAt}과 {@code purgeAt}이
+     * 있다(#614). 소유하지 않은 삭제된 장부는 어느 쪽에도 없다.
      * {@code deleted}는 {@code true}와 {@code false}만 받는다(ADR 002 2절, 다른 형으로 바꿔 받지 않는다).
      */
     @GetMapping
@@ -66,6 +68,33 @@ class LedgerController {
     LedgerResponse renameLedger(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId,
                                 @RequestBody LedgerRequest request) {
         return LedgerResponse.of(ledgerService.rename(actorId, ledgerId, request.name()));
+    }
+
+    /**
+     * 장부 삭제(휴지통으로 보내기, #614). 소유자만이고 본문이 없다. 204다. 살아 있는 마지막 장부면 409 {@code LAST_LEDGER}다.
+     * 삭제한 장부는 30일 뒤 영구 삭제되고 그 전에 복구할 수 있다. 열린 초대는 모두 끝나고 복구해도 돌아오지 않는다. 다른 살아
+     * 있는 장부가 없는 구성원에게는 {@code 내 가계부}가 생긴다. 삭제 뒤 이 장부 경로는 복구 말고 403 {@code NO_LONGER_MEMBER}다.
+     */
+    @DeleteMapping("/{ledgerId}")
+    @OwnerOnly
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    void deleteLedger(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId) {
+        ledgerService.delete(actorId, ledgerId);
+    }
+
+    /**
+     * 삭제된 장부 복구(#614). 소유자만이고 본문이 없다. 200이며 본문은 목록의 항목과 같다. 장부 경로 가운데 삭제된 장부에서도
+     * 되는 하나라 소유자가 아닌 구성원은 403 {@code FORBIDDEN}이다. 삭제되지 않은 장부면 409 {@code INVALID_STATE}다. 구성원은
+     * 삭제 전 그대로 돌아오고, 삭제 때 끝난 초대는 끝난 채다.
+     */
+    @PostMapping("/{ledgerId}/restore")
+    @OwnerOnly
+    @AllowsDeletedLedger
+    @ResponseStatus(HttpStatus.OK)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    LedgerResponse restoreLedger(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId) {
+        return LedgerResponse.of(ledgerService.restore(actorId, ledgerId));
     }
 
     /**
