@@ -43,14 +43,16 @@ public class PasswordResetConfirmService {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final SecurityAudit audit;
 
     PasswordResetConfirmService(UserService userService, RefreshTokenService refreshTokens, JdbcClient jdbc,
-                                TransactionTemplate transactionTemplate, Clock clock) {
+                                TransactionTemplate transactionTemplate, Clock clock, SecurityAudit audit) {
         this.userService = userService;
         this.refreshTokens = refreshTokens;
         this.jdbc = jdbc;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /**
@@ -70,6 +72,7 @@ public class PasswordResetConfirmService {
 
     /**
      * 토큰을 쓰고 새 비밀번호를 저장한다. 입력 오류는 토큰을 보기 전에 모아서 낸다. 트랜잭션 안에서 부르지 않는다.
+     * 보안 감사 기록(#567)에는 쓸 수 없는 토큰(이메일 없이)과 성공(그 사용자의 이메일로)을 한 줄씩 남긴다.
      *
      * @throws InvalidRequestException 토큰이 없거나, 새 비밀번호가 없거나 규칙에 맞지 않을 때
      * @throws InvalidStateException 쓸 수 없는 토큰일 때. 아무것도 바꾸지 않는다
@@ -101,6 +104,7 @@ public class PasswordResetConfirmService {
             throw failed();
         }
         log.info("비밀번호 재설정: 사용자 {}", userId);
+        audit.recordForUser(SecurityAuditKind.PASSWORD_RESET_CONFIRM, SecurityAuditOutcome.SUCCEEDED, userId);
     }
 
     private UUID reset(byte[] hash, PasswordReset reset) {
@@ -145,9 +149,10 @@ public class PasswordResetConfirmService {
         return new InvalidRequestException("token", FieldErrorCode.REQUIRED, "재설정 토큰이 있어야 합니다.");
     }
 
-    /** 저장의 실패는 로그를 한 줄 남긴다. 어떤 이유로 쓸 수 없는지는 남기지 않는다. */
-    private static InvalidStateException failed() {
+    /** 저장의 실패는 로그와 보안 감사 기록을 한 줄씩 남긴다. 어떤 이유로 쓸 수 없는지는 남기지 않는다. */
+    private InvalidStateException failed() {
         log.info("비밀번호 재설정 실패: 쓸 수 없는 링크");
+        audit.record(SecurityAuditKind.PASSWORD_RESET_CONFIRM, SecurityAuditOutcome.TOKEN_UNUSABLE, null);
         return unusable();
     }
 

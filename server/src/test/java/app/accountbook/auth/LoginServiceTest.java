@@ -16,6 +16,7 @@ import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.SignedInUser;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
 import app.accountbook.support.TestAccessTokens;
+import app.accountbook.user.LoginCheck;
 import app.accountbook.user.LoginLock;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.UserService;
@@ -23,7 +24,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -43,8 +43,9 @@ class LoginServiceTest {
     private final UserService users = mock();
     private final RefreshTokenService refreshTokens = mock();
     private final TransactionTemplate transactions = mock();
+    private final SecurityAudit audit = mock();
     private final LoginService service =
-            new LoginService(users, new AccessTokenIssuer(key, clock), refreshTokens, transactions);
+            new LoginService(users, new AccessTokenIssuer(key, clock), refreshTokens, transactions, audit);
 
     @BeforeEach
     void setUp() {
@@ -72,6 +73,7 @@ class LoginServiceTest {
             assertThat(result.toString()).doesNotContain("marker", "eyJ");
         }
         verify(users).lockForLogin(check);
+        verifyNoInteractions(audit);
     }
 
     /** 잠근 뒤에 user가 탈퇴 유예를 취소했다고 답하면 그대로 알린다(#505). 취소는 user가 로그로 남긴다. */
@@ -83,6 +85,8 @@ class LoginServiceTest {
 
         assertThat(result.withdrawalCancelled()).isTrue();
         assertThat(result.tokens().refreshToken().userId()).isEqualTo(SignedInUser.ID);
+        verify(audit).record(SecurityAuditKind.WITHDRAWAL_CANCEL, SecurityAuditOutcome.SUCCEEDED, EMAIL);
+        verifyNoMoreInteractions(audit);
     }
 
     /** 확인한 뒤 비밀번호가 바뀌었으면 틀린 비밀번호와 같은 예외이고 계열을 만들거나 폐기하지 않는다(ADR 001 결정 7). */
@@ -94,11 +98,13 @@ class LoginServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class);
         verify(refreshTokens, never()).issue(any());
         verify(refreshTokens, never()).revokeFamily(any());
+        verify(audit).record(SecurityAuditKind.LOGIN_FAILURE, SecurityAuditOutcome.PASSWORD_CHANGED, EMAIL);
+        verifyNoMoreInteractions(audit);
     }
 
     @Test
     void 맞지_않으면_예외이고_입력한_값이_들어_있지_않으며_아무것도_폐기하지_않는다() {
-        when(users.checkPassword(any(), any())).thenReturn(Optional.empty());
+        when(users.checkLogin(any(), any())).thenReturn(new LoginCheck(null, LoginCheck.Failure.WRONG_PASSWORD));
 
         try (CapturedLogs logs = CapturedLogs.start()) {
             Throwable thrown = catchThrowable(() -> service.login(EMAIL, PASSWORD, "marker-cookie"));
@@ -108,16 +114,19 @@ class LoginServiceTest {
             // 실패는 사용자를 아는 user가 남긴다.
             assertThat(mine(logs)).isEmpty();
         }
-        verify(users).checkPassword(EMAIL, PASSWORD);
+        verify(users).checkLogin(EMAIL, PASSWORD);
         verify(users, never()).lockForLogin(any());
         verifyNoInteractions(refreshTokens);
+        verify(audit).record(SecurityAuditKind.LOGIN_FAILURE, SecurityAuditOutcome.WRONG_PASSWORD, EMAIL);
+        verifyNoMoreInteractions(audit);
     }
 
     @Test
     void user의_예외는_그대로_나간다() {
-        when(users.checkPassword(any(), any())).thenThrow(new IllegalStateException("DB에 닿지 못함"));
+        when(users.checkLogin(any(), any())).thenThrow(new IllegalStateException("DB에 닿지 못함"));
 
         assertThatThrownBy(() -> service.login(EMAIL, PASSWORD, null)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(audit);
     }
 
     /** 같은 이름의 refresh 쿠키가 여럿인 로그아웃(#320). 같은 값은 한 번만 폐기한다. */
@@ -157,7 +166,7 @@ class LoginServiceTest {
     private PasswordCheck passwordChecked(LoginLock lock) {
         PasswordCheck check = mock();
         when(check.userId()).thenReturn(SignedInUser.ID);
-        when(users.checkPassword(EMAIL, PASSWORD)).thenReturn(Optional.of(check));
+        when(users.checkLogin(EMAIL, PASSWORD)).thenReturn(new LoginCheck(check, null));
         when(users.lockForLogin(check)).thenReturn(lock);
         when(refreshTokens.issue(SignedInUser.ID))
                 .thenReturn(new IssuedRefreshToken("marker-refresh", SignedInUser.ID, NOW.plusSeconds(60)));

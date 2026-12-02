@@ -67,6 +67,7 @@ class PasswordResetServiceTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired StoppedClock clock;
+    @Autowired SecurityAudit audit;
     @Autowired ApplicationContext context;
 
     private final RecordingPasswordResetMailer mailer = new RecordingPasswordResetMailer();
@@ -76,7 +77,7 @@ class PasswordResetServiceTest {
     @BeforeEach
     void setUp() {
         clock.stopAt(NOW);
-        service = new PasswordResetService(userService, jdbcClient, transactionTemplate, clock, mailer,
+        service = new PasswordResetService(userService, jdbcClient, transactionTemplate, clock, mailer, audit,
                 HttpServerTest.ORIGIN);
     }
 

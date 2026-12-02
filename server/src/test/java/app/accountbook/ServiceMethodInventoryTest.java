@@ -43,11 +43,12 @@ class ServiceMethodInventoryTest {
      * {@code Map.of}가 10쌍까지라 나눠 합친다.
      */
     static final Map<String, String> NO_ACTOR_ALLOWED = Stream.of(Map.of(
-            "UserService.checkPassword",
+            "UserService.checkLogin",
             "로그인에서 호출자를 알아내는 확인 자체다(ADR 001 결정 7). 사용자 id를 받지 않고, 이메일과 비밀번호가 맞을 때만 그 "
-                    + "사용자의 id와 확인할 때 본 저장값을 user 밖에서 꺼낼 수 없는 채로 준다",
+                    + "사용자의 id와 확인할 때 본 저장값을 user 밖에서 꺼낼 수 없는 채로 준다. 아니면 보안 감사 기록(#567)에 쓸 "
+                    + "실패의 이유만 준다",
             "UserService.lockForLogin",
-            "로그인이 계열을 만드는 트랜잭션에서 checkPassword가 준 결과를 돌려주는 것뿐이다. 사용자 행을 잠그고, 그 사용자의 "
+            "로그인이 계열을 만드는 트랜잭션에서 checkLogin이 준 결과를 돌려주는 것뿐이다. 사용자 행을 잠그고, 그 사용자의 "
                     + "탈퇴 유예만 취소하며(#505) 결과의 종류만 답한다",
             "UserService.changePassword",
             "비밀번호 바꾸기(#31)의 저장. 호출자의 checkPasswordChange가 준 결과(그 사용자, 확인한 저장값, 새 해시)를 auth의 "
@@ -129,7 +130,12 @@ class ServiceMethodInventoryTest {
                     + "토큰은 이유와 무관하게 같은 예외다",
             "PasswordResetConfirmService.confirm",
             "비밀번호 재설정(#507). 호출자가 없다(로그인 전이다). 토큰과 새 비밀번호만 받아 그 토큰의 사용자만 바꾸고 아무것도 "
-                    + "돌려주지 않는다"))
+                    + "돌려주지 않는다",
+            "SecurityAudit.originRejected",
+            "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 기록 한 줄만 더하며 아무것도 "
+                    + "돌려주지 않는다",
+            "ForwardedClientAddress.current",
+            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 

@@ -1,5 +1,8 @@
 package app.accountbook.auth;
 
+import app.accountbook.common.FieldErrorCode;
+import app.accountbook.common.InvalidRequestException;
+import app.accountbook.common.InvalidStateException;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.UserService;
 import java.time.LocalDate;
@@ -18,25 +21,41 @@ public class WithdrawalService {
     private final UserService userService;
     private final RefreshTokenService refreshTokens;
     private final TransactionTemplate transactionTemplate;
+    private final SecurityAudit audit;
 
     WithdrawalService(UserService userService, RefreshTokenService refreshTokens,
-                      TransactionTemplate transactionTemplate) {
+                      TransactionTemplate transactionTemplate, SecurityAudit audit) {
         this.userService = userService;
         this.refreshTokens = refreshTokens;
         this.transactionTemplate = transactionTemplate;
+        this.audit = audit;
     }
 
     /**
      * 비밀번호가 맞으면 호출자를 30일 유예에 넣고 모든 계열을 폐기한 뒤 마지막 취소 가능일을 준다. 오류는
      * {@link UserService#checkWithdrawal}과 {@link UserService#recordWithdrawal}의 것이고, 오류면 아무것도 바꾸지 않는다.
-     * 트랜잭션 안에서 부르지 않는다.
+     * 트랜잭션 안에서 부르지 않는다. 보안 감사 기록(#567)에는 성공, 틀린 비밀번호, 막는 상태를 한 줄씩 남긴다. 빠진
+     * 비밀번호(REQUIRED)는 남기지 않는다.
      */
     public LocalDate withdraw(UUID actorId, String password) {
-        PasswordCheck check = userService.checkWithdrawal(actorId, password);
-        return transactionTemplate.execute(status -> {
-            LocalDate lastDay = userService.recordWithdrawal(check);
-            refreshTokens.revokeOthers(actorId, null);
-            return lastDay;
-        });
+        LocalDate lastDay;
+        try {
+            PasswordCheck check = userService.checkWithdrawal(actorId, password);
+            lastDay = transactionTemplate.execute(status -> {
+                LocalDate recorded = userService.recordWithdrawal(check);
+                refreshTokens.revokeOthers(actorId, null);
+                return recorded;
+            });
+        } catch (InvalidRequestException e) {
+            if (e.code() == FieldErrorCode.INCORRECT) {
+                audit.recordForUser(SecurityAuditKind.WITHDRAWAL_REQUEST, SecurityAuditOutcome.WRONG_PASSWORD, actorId);
+            }
+            throw e;
+        } catch (InvalidStateException e) {
+            audit.recordForUser(SecurityAuditKind.WITHDRAWAL_REQUEST, SecurityAuditOutcome.REJECTED, actorId);
+            throw e;
+        }
+        audit.recordForUser(SecurityAuditKind.WITHDRAWAL_REQUEST, SecurityAuditOutcome.SUCCEEDED, actorId);
+        return lastDay;
     }
 }

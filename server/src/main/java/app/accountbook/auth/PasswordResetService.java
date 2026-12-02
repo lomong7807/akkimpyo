@@ -63,17 +63,19 @@ public class PasswordResetService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final PasswordResetMailer mailer;
+    private final SecurityAudit audit;
     private final String linkPrefix;
     private final SecureRandom random = new SecureRandom();
     private final ThreadPoolExecutor mailThread;
 
     PasswordResetService(UserService userService, JdbcClient jdbc, TransactionTemplate transactionTemplate, Clock clock,
-                         PasswordResetMailer mailer, @Value("${WEB_ORIGIN}") String webOrigin) {
+                         PasswordResetMailer mailer, SecurityAudit audit, @Value("${WEB_ORIGIN}") String webOrigin) {
         this.userService = userService;
         this.jdbc = jdbc;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
         this.mailer = mailer;
+        this.audit = audit;
         this.linkPrefix = webOrigin + LINK_PATH + "#token=";
         this.mailThread = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(MAIL_QUEUE_CAPACITY),
@@ -82,17 +84,21 @@ public class PasswordResetService {
 
     /**
      * 가입된 이메일이면 토큰을 만들고 커밋한 뒤 그 주소로 링크를 보낸다. 가입되지 않았거나 마지막 토큰을 만든 지 1분이 지나지
-     * 않았으면 아무것도 하지 않는다. 어느 쪽이든 똑같이 끝난다.
+     * 않았으면 아무것도 하지 않는다. 어느 쪽이든 똑같이 끝난다. 보안 감사 기록(#567)에만 어느 쪽인지 커밋한 뒤 한 줄 남긴다.
      *
      * @throws app.accountbook.common.InvalidRequestException 이메일이 비었거나(P-101로 맞춘 뒤) 형식이 틀렸을 때
      */
     public void request(String rawEmail) {
-        transactionTemplate.executeWithoutResult(status -> userService.lockPasswordResetRecipient(rawEmail)
-                .ifPresentOrElse(this::issue, () -> log.info("비밀번호 재설정 요청: 가입되지 않은 이메일")));
+        SecurityAuditOutcome outcome = transactionTemplate.execute(status -> userService
+                .lockPasswordResetRecipient(rawEmail).map(this::issue).orElseGet(() -> {
+                    log.info("비밀번호 재설정 요청: 가입되지 않은 이메일");
+                    return SecurityAuditOutcome.NO_ACCOUNT;
+                }));
+        audit.record(SecurityAuditKind.PASSWORD_RESET_REQUEST, outcome, rawEmail);
     }
 
-    /** 잠근 사용자의 토큰을 만들고 커밋한 뒤 보낼 메일을 건다. */
-    private void issue(PasswordResetRecipient recipient) {
+    /** 잠근 사용자의 토큰을 만들고 커밋한 뒤 보낼 메일을 건다. 만들었으면 ISSUED, 1분이 지나지 않았으면 TOO_SOON이다. */
+    private SecurityAuditOutcome issue(PasswordResetRecipient recipient) {
         UUID userId = recipient.userId();
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         Optional<Instant> last = jdbc.sql("""
@@ -104,7 +110,7 @@ public class PasswordResetService {
                 .optional();
         if (last.isPresent() && now.isBefore(last.get().plus(RESEND_INTERVAL))) {
             log.info("비밀번호 재설정 다시 요청, 1분이 지나지 않아 만들지 않는다: 사용자 {}", userId);
-            return;
+            return SecurityAuditOutcome.TOO_SOON;
         }
         jdbc.sql("delete from password_reset_token where user_id = :userId and used_at is null")
                 .param("userId", userId).update();
@@ -125,6 +131,7 @@ public class PasswordResetService {
                 sendAfterCommit(userId, address, link);
             }
         });
+        return SecurityAuditOutcome.ISSUED;
     }
 
     private void sendAfterCommit(UUID userId, String address, String link) {

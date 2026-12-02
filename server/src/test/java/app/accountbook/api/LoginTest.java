@@ -336,7 +336,7 @@ class LoginTest {
     @Test
     void 해시_자리가_없으면_429이고_1초_뒤에_다시_보내라고_알린다() throws Exception {
         doThrow(BeanUtils.instantiateClass(PasswordHashBusyException.class))
-                .when(userService).checkPassword(any(), any());
+                .when(userService).checkLogin(any(), any());
 
         Reply reply = login(EMAIL, PASSWORD).assertProblem(429, "Too Many Requests", "TOO_MANY_REQUESTS");
 
@@ -478,7 +478,7 @@ class LoginTest {
     }
 
     private void assertNotAuthenticated() {
-        verify(userService, never()).checkPassword(any(), any());
+        verify(userService, never()).checkLogin(any(), any());
     }
 
     private static Map<String, Object> withoutRequestId(Reply reply) {

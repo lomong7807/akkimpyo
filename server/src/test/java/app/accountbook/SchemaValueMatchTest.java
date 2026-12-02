@@ -8,6 +8,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import app.accountbook.account.Account;
 import app.accountbook.account.AccountType;
+import app.accountbook.auth.SecurityAuditKind;
+import app.accountbook.auth.SecurityAuditOutcome;
 import app.accountbook.category.Category;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.common.InvalidRequestException;
@@ -60,7 +62,11 @@ class SchemaValueMatchTest {
                 arguments(TransactionStatus.class, "transaction", "status", "ck_transaction_status_values"),
                 arguments(RefundKind.class, "transaction", "refund_kind", "ck_transaction_refund_kind_values"),
                 arguments(ChangeAction.class, "change_log", "action", "ck_change_log_action_values"),
-                arguments(ConsentKind.class, "user_consent", "kind", "ck_user_consent_kind_values"));
+                arguments(ConsentKind.class, "user_consent", "kind", "ck_user_consent_kind_values"),
+                arguments(SecurityAuditKind.class, "security_audit_event", "kind",
+                        "ck_security_audit_event_kind_values"),
+                arguments(SecurityAuditOutcome.class, "security_audit_event", "outcome",
+                        "ck_security_audit_event_outcome_values"));
     }
 
     @ParameterizedTest(name = "{1}.{2}")

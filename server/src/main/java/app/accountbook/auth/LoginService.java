@@ -1,5 +1,6 @@
 package app.accountbook.auth;
 
+import app.accountbook.user.LoginCheck;
 import app.accountbook.user.LoginLock;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.SignupConsent;
@@ -26,13 +27,15 @@ public class LoginService {
     private final AccessTokenIssuer issuer;
     private final RefreshTokenService refreshTokens;
     private final TransactionTemplate transactionTemplate;
+    private final SecurityAudit audit;
 
     LoginService(UserService userService, AccessTokenIssuer issuer, RefreshTokenService refreshTokens,
-                 TransactionTemplate transactionTemplate) {
+                 TransactionTemplate transactionTemplate, SecurityAudit audit) {
         this.userService = userService;
         this.issuer = issuer;
         this.refreshTokens = refreshTokens;
         this.transactionTemplate = transactionTemplate;
+        this.audit = audit;
     }
 
     /**
@@ -40,21 +43,35 @@ public class LoginService {
      * 아무것도 폐기하지 않는다(P-105). 틀린 비밀번호는 탈퇴 유예 여부를 보기 전에 떨어지므로 유예 중이어도 응답이 같다.
      * 계열은 사용자 행을 잠그고 확인한 저장값이 그대로일 때만 만든다. 확인한 뒤 비밀번호가 바뀌었으면 옛 비밀번호로 새 계열이
      * 생기지 않게 실패한다(ADR 001 결정 7). 탈퇴 유예 중이면 같은 트랜잭션에서 취소하고 결과에 알린다(F-019, #505).
-     * 실패와 취소는 사용자를 아는 user가 로그로 남긴다.
+     * 실패와 취소는 사용자를 아는 user가 로그로 남긴다. 보안 감사 기록(#567)에는 실패를 그 이유로, 취소를 한 줄씩 남긴다.
      *
      * @param refreshCookie 요청의 refresh 쿠키 값. 없으면 null
      */
     public LoginResult login(String email, String password, String refreshCookie) {
-        PasswordCheck check = userService.checkPassword(email, password).orElseThrow(InvalidCredentialsException::new);
-        LoginResult result = transactionTemplate.execute(status -> {
-            LoginLock lock = userService.lockForLogin(check);
-            if (lock == LoginLock.PASSWORD_CHANGED) {
-                throw new InvalidCredentialsException();
-            }
-            return new LoginResult(tokens(newFamily(check.userId(), refreshCookie)),
-                    lock == LoginLock.WITHDRAWAL_CANCELLED);
-        });
+        LoginCheck checked = userService.checkLogin(email, password);
+        PasswordCheck check = checked.passed();
+        if (check == null) {
+            audit.record(SecurityAuditKind.LOGIN_FAILURE, outcomeOf(checked.failure()), email);
+            throw new InvalidCredentialsException();
+        }
+        LoginResult result;
+        try {
+            result = transactionTemplate.execute(status -> {
+                LoginLock lock = userService.lockForLogin(check);
+                if (lock == LoginLock.PASSWORD_CHANGED) {
+                    throw new InvalidCredentialsException();
+                }
+                return new LoginResult(tokens(newFamily(check.userId(), refreshCookie)),
+                        lock == LoginLock.WITHDRAWAL_CANCELLED);
+            });
+        } catch (InvalidCredentialsException e) {
+            audit.record(SecurityAuditKind.LOGIN_FAILURE, SecurityAuditOutcome.PASSWORD_CHANGED, email);
+            throw e;
+        }
         log.info("로그인 성공: 사용자 {}", check.userId());
+        if (result.withdrawalCancelled()) {
+            audit.record(SecurityAuditKind.WITHDRAWAL_CANCEL, SecurityAuditOutcome.SUCCEEDED, email);
+        }
         return result;
     }
 
@@ -100,6 +117,14 @@ public class LoginService {
         if (failure != null) {
             throw failure;
         }
+    }
+
+    private static SecurityAuditOutcome outcomeOf(LoginCheck.Failure failure) {
+        return switch (failure) {
+            case NO_ACCOUNT -> SecurityAuditOutcome.NO_ACCOUNT;
+            case WRONG_PASSWORD -> SecurityAuditOutcome.WRONG_PASSWORD;
+            case PASSWORD_NOT_COMPARABLE -> SecurityAuditOutcome.PASSWORD_NOT_COMPARABLE;
+        };
     }
 
     private IssuedRefreshToken newFamily(UUID userId, String refreshCookie) {
