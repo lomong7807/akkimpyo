@@ -1,5 +1,7 @@
 import { useState, type SubmitEvent } from 'react'
-import { Button } from '../../components/Button'
+import { Button, ButtonLink } from '../../components/Button'
+import Icon from '../../components/Icon'
+import { CaretRight } from '../../components/icons'
 import DisabledReason from '../../components/DisabledReason'
 import ErrorMessage from '../../components/ErrorMessage'
 import Notice from '../../components/Notice'
@@ -143,6 +145,14 @@ export default function LoginPage({
           로그인
         </Button>
       </form>
+      <div className={styles.forgot}>
+        <ButtonLink kind="text" to="/password-reset" state={{ email: values.email }}>
+          <span className={styles.forgotText}>
+            비밀번호를 잊었어요
+            <Icon icon={CaretRight} size={16} />
+          </span>
+        </ButtonLink>
+      </div>
       <AuthLink question="계정이 없나요?" to="/signup" email={values.email}>
         가입
       </AuthLink>

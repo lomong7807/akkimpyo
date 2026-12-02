@@ -73,7 +73,7 @@ SERVER_IMAGE=...@sha256:... WEB_IMAGE=...@sha256:... SW_DISABLE=... docker compo
 
 - 파일이 root 소유, 권한 600이다. 허용 목록은 root만 고칠 수 있다.
 - 주석과 빈 줄 밖의 줄은 모두 `이름=값`이고, 이름은 허용 목록(`/opt/akkimpyo/deploy/env.allowlist`)에 있다. 같은 이름이 두 번 나오지 않는다.
-- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `ACCESS_TOKEN_SIGNING_KEY`, `WEB_ORIGIN`이 있고 비어 있지 않다. 이 다섯 이름은 허용 목록에도 있어야 한다.
+- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `ACCESS_TOKEN_SIGNING_KEY`, `WEB_ORIGIN`, `ACCOUNTBOOK_CONSENT_TERMS_VERSION`, `ACCOUNTBOOK_CONSENT_PRIVACY_VERSION`이 있고 비어 있지 않다. 이 일곱 이름은 허용 목록에도 있어야 한다. 뒤의 둘은 지금 이용약관과 개인정보 처리방침의 버전이고, 웹이 보여 주는 문서의 버전과 같은 값이다(compose가 `${이름:?}`로 요구하므로 비면 교체 단계에서 멈춘다. 그 전에 여기서 이름을 내고 멈춘다). compose가 `:?`로 요구하는 이름(배포 스크립트가 직접 넘기는 `SERVER_IMAGE`, `WEB_IMAGE`, `SW_DISABLE` 제외)은 이 목록과 같아야 하고, 시험(proxy-suite)이 견준다.
 - `WEB_ORIGIN`은 `https://`로 시작한다. `DB_URL`에 `logServerErrorDetail`이 없다(대소문자 무시). `SPRING_PROFILES_ACTIVE`에 `local`이 없다(이 이름은 허용 목록에 없어 그것만으로도 걸린다).
 - 예전에 있던 `ACCESS_LOG_KEEP_DAYS`는 허용 목록에서 뺐다(접근 로그 보관은 Caddyfile에 고정). 서버의 app.env에 남아 있으면 배포가 멈춘다. 지운다.
 

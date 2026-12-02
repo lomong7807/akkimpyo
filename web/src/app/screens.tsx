@@ -14,7 +14,7 @@ import { LegalFrame } from './LegalArea'
 import { lazyScreen, type ScreenShell } from './lazyScreen'
 import Loading from './Loading'
 import PlainLayout from './PlainLayout'
-import { NoFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
+import { NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
 
 /*
  * 따로 싣는 화면(#251). 첫 묶음에는 세션과 로그인 가드, 공통 틀(사이드바, 하단 탭), 홈만 둔다. 로그인 화면도 따로 싣는다(#355).
@@ -171,6 +171,16 @@ export const privacyScreen = lazyScreen(() => import('./PrivacyRoute'), {
 })
 
 export const welcomeScreen = lazyScreen(() => import('./WelcomeRoute'), { Frame: PlainLayout, Placeholder: Loading })
+
+/** A-05 비밀번호 재설정 요청(#508). 가입과 같이 공통 틀이 없다 */
+export const passwordResetRequestScreen = lazyScreen(() => import('./PasswordResetRequestRoute'), {
+  Frame: PasswordResetRequestFrame,
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** A-06 새 비밀번호(#508). 링크 값은 이 화면의 코드를 받기 전에 ResetLinkAddress가 주소에서 지운다 */
+export const newPasswordScreen = lazyScreen(() => import('./NewPasswordRoute'), { Frame: PlainLayout, Placeholder: Loading })
 
 /**
  * A-02 로그인(#355). 화면과 폼만 따로 싣는다. 로그인이 끝날 때의 처리(쓰던 값 남기기, 기기 데이터 지우기, 탭 사이 알림)는

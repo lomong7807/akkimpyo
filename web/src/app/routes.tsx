@@ -7,6 +7,7 @@ import LegalArea, { LegalLayout } from './LegalArea'
 import ListDetailLayout from './ListDetailLayout'
 import { accountsItem, categoriesItem, exportItem, homeItem, moreItem, statsItem, transactionsItem } from './navigation'
 import PlainLayout from './PlainLayout'
+import ResetLinkAddress from './ResetLinkAddress'
 import ScreenError from './ScreenError'
 import {
   accountAddScreen,
@@ -17,7 +18,9 @@ import {
   loginScreen,
   monthlyStatsScreen,
   moreScreen,
+  newPasswordScreen,
   notFoundScreen,
+  passwordResetRequestScreen,
   pendingFixScreen,
   pendingScreen,
   privacyScreen,
@@ -78,6 +81,16 @@ export const routes: RouteObject[] = [
           { element: <PlainLayout />, children: [{ path: '/login', element: <loginScreen.Screen /> }] },
           { path: '/signup', element: <signupScreen.Screen /> },
         ],
+      },
+      // 로그인 여부와 상관없이 연다(A-05, A-06)
+      { path: '/password-reset', element: <passwordResetRequestScreen.Screen /> },
+      {
+        path: '/password-reset/new',
+        element: (
+          <ResetLinkAddress>
+            <newPasswordScreen.Screen />
+          </ResetLinkAddress>
+        ),
       },
       // 로그인 여부와 관계없이 연다(A-08, A-09, P-111). 로그인했으면 공통 틀 안에, 아니면 공통 틀 없이 보인다
       {
