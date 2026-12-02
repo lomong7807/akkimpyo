@@ -2,6 +2,7 @@ package app.accountbook.ledger;
 
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,15 @@ public class LedgerAccess {
         if (!isMember(actorId, ledgerId)) {
             throw new NotLedgerMemberException();
         }
+    }
+
+    /**
+     * 구성원이면 장부의 시간대({@link Ledger#zoneId()}). 구성원 확인과 시간대 읽기가 한 문장이다(호출당 SQL 수, #331).
+     * 구성원이 아니면(장부가 없어도) {@link #requireMember}와 같은 {@link NotLedgerMemberException}.
+     */
+    public ZoneId requireMemberZone(UUID actorId, UUID ledgerId) {
+        return memberRepository.findTimezoneOfMember(ledgerId, actorId).map(ZoneId::of)
+                .orElseThrow(NotLedgerMemberException::new);
     }
 
     /** OWNER가 아니면(구성원이 아니거나 장부가 없어도) {@link NotLedgerOwnerException}. */
