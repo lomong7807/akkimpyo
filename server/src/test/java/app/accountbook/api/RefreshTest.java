@@ -72,7 +72,8 @@ class RefreshTest {
         assertThat(attributes.getFirst()).matches(COOKIE + "=[A-Za-z0-9_-]{43}");
         assertThat(attributes).contains("Path=/api/v1/auth", "Max-Age=2592000", "Secure", "HttpOnly", "SameSite=Strict")
                 .noneMatch(attribute -> attribute.startsWith("Domain"));
-        assertThat(reply.json().propertyNames()).containsExactly("accessToken");
+        // 로그인 본문은 access token과 탈퇴 취소 여부뿐이다(#505). refresh token은 본문에 없다.
+        assertThat(reply.json().propertyNames()).containsExactly("accessToken", "withdrawalCancelled");
         assertThat(reply.body()).doesNotContain(cookie(reply));
     }
 

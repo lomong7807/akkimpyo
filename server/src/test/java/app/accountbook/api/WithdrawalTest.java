@@ -212,6 +212,23 @@ class WithdrawalTest {
         assertThat(refresh(here.cookie()).status()).as("서비스가 거절하면 계열도 그대로다").isEqualTo(200);
     }
 
+    /** 유예 중에 맞는 비밀번호로 로그인하면 탈퇴가 취소된다(F-019, #505). 신청 때 폐기한 계열은 되살리지 않는다. */
+    @Test
+    void 신청한_뒤_로그인하면_탈퇴가_취소되고_다시_신청할_수_있다() throws Exception {
+        Session withdrawn = login(PASSWORD);
+        assertThat(withdraw(withdrawn, body(PASSWORD)).status()).isEqualTo(200);
+
+        Reply cancelled = signIn(PASSWORD);
+
+        assertThat(cancelled.json().get("withdrawalCancelled").asBoolean()).isTrue();
+        Session here = session(cancelled);
+        assertUnchanged(here, login(PASSWORD));
+        assertThat(refresh(withdrawn.cookie()).status()).isEqualTo(401);
+        Reply again = withdraw(here, body(PASSWORD));
+        assertThat(again.status()).as(again.body()).isEqualTo(200);
+        assertThat(again.json().get("lastDay").asString()).isEqualTo("2027-01-01");
+    }
+
     /** 탈퇴 상태 기록과 계열 폐기는 auth가 연 트랜잭션 하나다(ADR 004). */
     @Test
     void 기록한_뒤에_실패하면_아무것도_바뀌지_않는다() throws Exception {
@@ -296,9 +313,17 @@ class WithdrawalTest {
     }
 
     private Session login(String password) throws Exception {
+        return session(signIn(password));
+    }
+
+    private Reply signIn(String password) throws Exception {
         Reply reply = anyone.send("POST", "/api/v1/auth/login", "{\"email\":\"" + EMAIL + "\",\"password\":\"" + password
                 + "\"}", "Content-Type", "application/json", "X-Akkimpyo-Client", "web");
         assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+        return reply;
+    }
+
+    private static Session session(Reply reply) {
         return new Session(reply.header("Set-Cookie").split(";", 2)[0].substring(COOKIE.length() + 1),
                 "Bearer " + reply.json().get("accessToken").asString());
     }

@@ -79,7 +79,7 @@ class SignupTest {
     }
 
     @Test
-    void 가입하면_201과_로그인과_같은_본문을_주고_그_토큰으로_열린다() throws Exception {
+    void 가입하면_201과_access_token만_담은_본문을_주고_그_토큰으로_열린다() throws Exception {
         Reply reply = signup(EMAIL, PASSWORD, NAME);
 
         assertThat(reply.status()).as(reply.body()).isEqualTo(201);
@@ -205,6 +205,51 @@ class SignupTest {
         assertThat(jdbc.queryForObject("""
                 select count(*) from user_consent where user_id = (select id from users where email = ?)""",
                 Long.class, EMAIL)).isEqualTo(2);
+    }
+
+    /** 탈퇴 유예 중인 이메일은 중복 확인 자리에서 따로 알린다(F-002, P-110, #505). 화면은 로그인하면 취소된다고 안내한다. */
+    @Test
+    void 탈퇴_유예_중인_이메일은_대소문자와_앞뒤_공백이_달라도_WITHDRAWAL_PENDING이고_아무것도_만들지_않는다() throws Exception {
+        assertThat(signup(EMAIL, PASSWORD, NAME).status()).isEqualTo(201);
+        jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = current_date + 30 where email = ?",
+                EMAIL);
+        long usersBefore = users();
+        long consentsBefore = consents();
+
+        signup(" MARKER-Signup@Example.COM ", "password2", "다른 사람").assertFieldErrors("email:WITHDRAWAL_PENDING");
+        // 형식이 하나라도 틀리면 유예 여부를 알리지 않는다.
+        signup(EMAIL, "abc1234", " ").assertFieldErrors("password:INVALID_FORMAT", "displayName:REQUIRED");
+        assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
+    }
+
+    /** 동의도 형식 검사에 들어가 허용 목록과 유예 여부보다 먼저 본다(#504, #505). 동의가 맞지 않은 요청에는 유예 여부를 알리지 않는다. */
+    @Test
+    void 탈퇴_유예_중인_이메일이어도_동의가_빠지거나_동의하지_않았으면_동의_오류만_준다() throws Exception {
+        assertThat(signup(EMAIL, PASSWORD, NAME).status()).isEqualTo(201);
+        jdbc.update("update users set withdrawal_requested_at = now(), withdrawal_last_day = current_date + 30 where email = ?",
+                EMAIL);
+        long usersBefore = users();
+        long consentsBefore = consents();
+
+        post(body(EMAIL, PASSWORD, NAME, "")).assertFieldErrors("termsAgreed:REQUIRED", "privacyAgreed:REQUIRED",
+                "termsVersion:REQUIRED", "privacyVersion:REQUIRED");
+        post(body(EMAIL, PASSWORD, NAME, consent("true", "false", quoted(TERMS), quoted(PRIVACY))))
+                .assertFieldErrors("privacyAgreed:REQUIRED");
+        assertThat(users()).isEqualTo(usersBefore);
+        assertThat(consents()).isEqualTo(consentsBefore);
+    }
+
+    /** 허용 목록을 유예 여부보다 먼저 본다. DUPLICATE와 같은 순서다. */
+    @Test
+    void 허용_목록_밖의_이메일은_탈퇴_유예_중이어도_NOT_ALLOWED다() throws Exception {
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, created_at, withdrawal_requested_at,
+                                   withdrawal_last_day)
+                values (?, ?, 'x', '먼저', now(), now(), current_date + 30)
+                """, UUID.randomUUID(), OUTSIDER);
+
+        signup(OUTSIDER, PASSWORD, NAME).assertFieldErrors("email:NOT_ALLOWED");
     }
 
     /** 동시 가입: 중복 확인을 지난 뒤 저장 직전에 트리거가 같은 이메일을 넣는다(#20의 유일 제약 경로). 앞의 중복 확인과 같은 응답이다. */

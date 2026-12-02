@@ -58,7 +58,7 @@ class PasswordChangeRaceTest {
     private final UUID userId = UUID.randomUUID();
     private final String email = "marker-password-race-" + userId + "@example.com";
     private CompletableFuture<Void> change;
-    private CompletableFuture<LoginTokens> login;
+    private CompletableFuture<LoginResult> login;
 
     @BeforeEach
     void insertUser() {
@@ -105,7 +105,7 @@ class PasswordChangeRaceTest {
         change.orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
         login.orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).handle((tokens, error) -> null).join();
         if (loginLocksFirst) {
-            assertThat(login.join().refreshToken().userId()).isEqualTo(userId);
+            assertThat(login.join().tokens().refreshToken().userId()).isEqualTo(userId);
         } else {
             assertThatThrownBy(login::join).hasCauseInstanceOf(InvalidCredentialsException.class);
         }

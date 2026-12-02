@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -15,6 +16,7 @@ import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.SignedInUser;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
 import app.accountbook.support.TestAccessTokens;
+import app.accountbook.user.LoginLock;
 import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.UserService;
 import ch.qos.logback.classic.Level;
@@ -54,24 +56,44 @@ class LoginServiceTest {
 
     @Test
     void 맞으면_그_사용자의_토큰을_주고_사용자_id로_한_줄_남긴다() {
-        PasswordCheck check = mock();
-        when(check.userId()).thenReturn(SignedInUser.ID);
-        when(users.checkPassword(EMAIL, PASSWORD)).thenReturn(Optional.of(check));
-        when(users.lockUnchanged(check)).thenReturn(true);
-        when(refreshTokens.issue(SignedInUser.ID))
-                .thenReturn(new IssuedRefreshToken("marker-refresh", SignedInUser.ID, NOW.plusSeconds(60)));
+        PasswordCheck check = passwordChecked(LoginLock.ACTIVE);
 
         try (CapturedLogs logs = CapturedLogs.start()) {
-            LoginTokens tokens = service.login(EMAIL, PASSWORD, null);
+            LoginResult result = service.login(EMAIL, PASSWORD, null);
 
-            assertThat(new AccessTokenVerifier(key, clock, users).verify(tokens.accessToken())).contains(SignedInUser.ID);
+            assertThat(new AccessTokenVerifier(key, clock, users).verify(result.tokens().accessToken()))
+                    .contains(SignedInUser.ID);
+            assertThat(result.withdrawalCancelled()).isFalse();
             assertThat(mine(logs)).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.INFO);
                 assertThat(event.getFormattedMessage()).isEqualTo("로그인 성공: 사용자 " + SignedInUser.ID);
             });
             assertThat(logs.text()).doesNotContain("marker", "eyJ");
-            assertThat(tokens.toString()).doesNotContain("marker", "eyJ");
+            assertThat(result.toString()).doesNotContain("marker", "eyJ");
         }
+        verify(users).lockForLogin(check);
+    }
+
+    /** 잠근 뒤에 user가 탈퇴 유예를 취소했다고 답하면 그대로 알린다(#505). 취소는 user가 로그로 남긴다. */
+    @Test
+    void 잠근_뒤에_탈퇴를_취소했으면_토큰과_함께_알린다() {
+        passwordChecked(LoginLock.WITHDRAWAL_CANCELLED);
+
+        LoginResult result = service.login(EMAIL, PASSWORD, null);
+
+        assertThat(result.withdrawalCancelled()).isTrue();
+        assertThat(result.tokens().refreshToken().userId()).isEqualTo(SignedInUser.ID);
+    }
+
+    /** 확인한 뒤 비밀번호가 바뀌었으면 틀린 비밀번호와 같은 예외이고 계열을 만들거나 폐기하지 않는다(ADR 001 결정 7). */
+    @Test
+    void 잠근_뒤에_비밀번호가_바뀌었으면_예외이고_계열을_만들지_않는다() {
+        passwordChecked(LoginLock.PASSWORD_CHANGED);
+
+        assertThatThrownBy(() -> service.login(EMAIL, PASSWORD, "marker-cookie"))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(refreshTokens, never()).issue(any());
+        verify(refreshTokens, never()).revokeFamily(any());
     }
 
     @Test
@@ -87,6 +109,7 @@ class LoginServiceTest {
             assertThat(mine(logs)).isEmpty();
         }
         verify(users).checkPassword(EMAIL, PASSWORD);
+        verify(users, never()).lockForLogin(any());
         verifyNoInteractions(refreshTokens);
     }
 
@@ -128,6 +151,17 @@ class LoginServiceTest {
         service.logout(List.of());
 
         verifyNoInteractions(refreshTokens);
+    }
+
+    /** 비밀번호가 맞고, 계열을 만드는 트랜잭션에서 user가 lock으로 답한다. */
+    private PasswordCheck passwordChecked(LoginLock lock) {
+        PasswordCheck check = mock();
+        when(check.userId()).thenReturn(SignedInUser.ID);
+        when(users.checkPassword(EMAIL, PASSWORD)).thenReturn(Optional.of(check));
+        when(users.lockForLogin(check)).thenReturn(lock);
+        when(refreshTokens.issue(SignedInUser.ID))
+                .thenReturn(new IssuedRefreshToken("marker-refresh", SignedInUser.ID, NOW.plusSeconds(60)));
+        return check;
     }
 
     private static List<ILoggingEvent> mine(CapturedLogs logs) {

@@ -38,7 +38,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/AccessTokenResponse"
+                  "$ref" : "#/components/schemas/LoginResponse"
                 }
               }
             },
@@ -2556,7 +2556,7 @@
         "properties" : {
           "code" : {
             "type" : "string",
-            "enum" : [ "REQUIRED", "INVALID_FORMAT", "OUT_OF_RANGE", "TOO_LONG", "DUPLICATE", "NOT_ALLOWED", "NOT_FOUND", "TOO_DEEP", "KIND_MISMATCH", "INCORRECT" ]
+            "enum" : [ "REQUIRED", "INVALID_FORMAT", "OUT_OF_RANGE", "TOO_LONG", "DUPLICATE", "NOT_ALLOWED", "NOT_FOUND", "TOO_DEEP", "KIND_MISMATCH", "INCORRECT", "WITHDRAWAL_PENDING" ]
           },
           "field" : {
             "type" : "string"
@@ -2611,6 +2611,18 @@
           }
         },
         "required" : [ "email", "password" ]
+      },
+      "LoginResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
+          "withdrawalCancelled" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "accessToken", "withdrawalCancelled" ]
       },
       "MeResponse" : {
         "type" : "object",

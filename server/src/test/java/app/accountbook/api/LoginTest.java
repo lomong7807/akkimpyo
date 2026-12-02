@@ -20,8 +20,10 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -89,7 +91,7 @@ class LoginTest {
     // --- 성공 ---
 
     @Test
-    void 이메일과_비밀번호가_맞으면_access_token을_본문으로_준다() throws Exception {
+    void 이메일과_비밀번호가_맞으면_access_token과_탈퇴_취소_여부를_본문으로_준다() throws Exception {
         Reply reply = login(EMAIL, PASSWORD);
 
         assertThat(reply.status()).as(reply.body()).isEqualTo(200);
@@ -97,7 +99,9 @@ class LoginTest {
         assertThat(reply.headers().get("Cache-Control"))
                 .containsExactly("no-cache, no-store, max-age=0, must-revalidate");
         assertThat(reply.headers()).doesNotContainKeys("Authorization", "Location");
-        assertThat(reply.json().propertyNames()).containsExactly("accessToken");
+        assertThat(reply.json().propertyNames()).containsExactly("accessToken", "withdrawalCancelled");
+        assertThat(reply.json().get("withdrawalCancelled").isBoolean()).isTrue();
+        assertThat(reply.json().get("withdrawalCancelled").asBoolean()).isFalse();
 
         JWTClaimsSet claims = SignedJWT.parse(reply.json().get("accessToken").asString()).getJWTClaimsSet();
         Instant issuedAt = Instant.parse("2030-01-01T00:00:00Z");
@@ -150,6 +154,59 @@ class LoginTest {
 
         assertThat(SignedJWT.parse(reply.json().get("accessToken").asString()).getJWTClaimsSet().getSubject())
                 .isEqualTo(USER_ID.toString());
+    }
+
+    // --- 탈퇴 유예 중의 로그인(#505, F-009, F-019, P-110) ---
+
+    /**
+     * 서울 2029-12-02 00:00에 신청해 마지막 취소 가능일이 2030-01-01이다. 그날 23:59:59까지는 물론이고, 다음 날이 되어도
+     * 영구 삭제(#506)가 아직 지우지 않아 행이 남아 있으면 취소한다. 유예는 날짜가 아니라 남아 있는 탈퇴 상태로 본다.
+     */
+    static Stream<Arguments> loginsWhilePending() {
+        return Stream.of(
+                argumentSet("신청 직후", Instant.parse("2029-12-01T15:00:01Z")),
+                argumentSet("마지막 취소 가능일 23:59:59(서울)", Instant.parse("2030-01-01T14:59:59Z")),
+                argumentSet("다음 날 00:00(서울), 영구 삭제 전", Instant.parse("2030-01-01T15:00:00Z")));
+    }
+
+    @ParameterizedTest
+    @MethodSource("loginsWhilePending")
+    void 유예_중에_맞는_비밀번호로_로그인하면_탈퇴를_취소하고_그_응답에서만_알린다(Instant at) throws Exception {
+        requestWithdrawal(USER_ID);
+        clock.stopAt(at);
+
+        Reply cancelled = login(EMAIL, PASSWORD, "X-Request-Id", "login-cancel");
+
+        assertThat(cancelled.status()).as(cancelled.body()).isEqualTo(200);
+        assertThat(cancelled.json().propertyNames()).containsExactly("accessToken", "withdrawalCancelled");
+        assertThat(cancelled.json().get("withdrawalCancelled").asBoolean()).isTrue();
+        assertThat(cancelled.headers().get("Set-Cookie")).hasSize(1);
+        assertThat(isPending(USER_ID)).isFalse();
+        assertThat(anyone.get(AccessProbeController.ME, "Authorization",
+                "Bearer " + cancelled.json().get("accessToken").asString()).status()).isEqualTo(200);
+        assertThat(requestLogs(Level.INFO))
+                .extracting(event -> event.getMDCPropertyMap().get("requestId") + " " + event.getFormattedMessage())
+                .containsExactly("login-cancel 탈퇴 취소: 사용자 " + USER_ID, "login-cancel 로그인 성공: 사용자 " + USER_ID);
+
+        Reply next = login(EMAIL, PASSWORD);
+        assertThat(next.status()).isEqualTo(200);
+        assertThat(next.json().get("withdrawalCancelled").asBoolean()).as("취소는 한 번만 알린다").isFalse();
+    }
+
+    /** 틀린 비밀번호는 유예 상태를 읽기 전에 떨어진다. 본문과 헤더로 유예 여부가 드러나지 않고 유예는 그대로다(P-105). */
+    @Test
+    void 유예_중에_틀린_비밀번호로_로그인하면_보통의_실패와_같고_탈퇴는_그대로다() throws Exception {
+        Reply ordinary = login(EMAIL, "wrong-password1");
+        requestWithdrawal(USER_ID);
+
+        Reply pending = login(EMAIL, "wrong-password1");
+
+        pending.assertProblem(401, "Unauthorized", "INVALID_CREDENTIALS");
+        assertThat(withoutRequestId(pending)).isEqualTo(withoutRequestId(ordinary));
+        assertThat(comparableHeaders(pending)).isEqualTo(comparableHeaders(ordinary));
+        assertThat(isPending(USER_ID)).isTrue();
+        assertThat(jdbc.queryForObject("select count(*) from refresh_token_family where user_id = ?", Long.class, USER_ID))
+                .isZero();
     }
 
     // --- 실패: 이유를 나누지 않는다 ---
@@ -374,7 +431,7 @@ class LoginTest {
             String token = login(EMAIL, PASSWORD).json().get("accessToken").asString();
             login(EMAIL, "marker-Secret1");
 
-            assertThat(logs.text()).contains("LoginRequest[", "AccessTokenResponse[");
+            assertThat(logs.text()).contains("LoginRequest[", "LoginResponse[");
             assertNoValuesInLogs(token);
         } finally {
             SPRING_WEB.setLevel(null);
@@ -384,6 +441,7 @@ class LoginTest {
     @Test
     void 요청과_응답_객체의_글자에_값이_없다() {
         assertThat(new LoginRequest(EMAIL, PASSWORD)).hasToString("LoginRequest[]");
+        assertThat(new LoginResponse("eyJ.marker.token", true)).hasToString("LoginResponse[]");
         assertThat(new AccessTokenResponse("eyJ.marker.token")).hasToString("AccessTokenResponse[]");
     }
 
@@ -392,6 +450,16 @@ class LoginTest {
                 insert into users (id, email, password_hash, display_name, created_at)
                 values (?, ?, ?, '로그인할 사람', now())
                 """, id, email, stored);
+    }
+
+    /** 서울 2029-12-02 00:00의 탈퇴 신청과 같은 상태(마지막 취소 가능일 2030-01-01). 칸은 엔터티에 없어 값으로 넣는다. */
+    private void requestWithdrawal(UUID id) {
+        jdbc.update("update users set withdrawal_requested_at = ?, withdrawal_last_day = ? where id = ?",
+                Timestamp.from(Instant.parse("2029-12-01T15:00:00Z")), LocalDate.of(2030, 1, 1), id);
+    }
+
+    private boolean isPending(UUID id) {
+        return jdbc.queryForObject("select withdrawal_last_day is not null from users where id = ?", Boolean.class, id);
     }
 
     private Reply login(String email, String password, String... headers) throws Exception {
