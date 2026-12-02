@@ -20,6 +20,7 @@ import java.time.LocalTime;
 import java.time.Year;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +40,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 큰 장부(거래 2만 건, 10년치)에서 앱이 보낸 문장을 그 값 그대로 {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다.
  * 계획을 흔들리지 않게 하는 방법은 {@code LookupIndexPlanTest}와 같다: 고정 id를 SQL로 만들고, 테이블마다 3만 행 이하라
  * ANALYZE가 모든 행을 읽으며, ANALYZE를 테스트 트랜잭션 안에서 한다. 계획은 "[plan] " 줄로 빌드 로그에 남는다.
+ *
+ * <p>seed 뒤, ANALYZE 앞에 라인·거래 테이블을 {@code REINDEX}한다({@code BalancePlanTest}와 같은 이유). 테스트들은 DB 하나를
+ * 같이 쓰고 저마다 넣은 행을 롤백해, 롤백된 행의 인덱스 항목이 인덱스 파일을 키운다. 플래너는 인덱스 경로의 비용을 그 실제
+ * 페이지 수로 내므로 앞서 돈 테스트에 따라 계획이 바뀐다. #535의 CI 측정에서 REINDEX 전 장부·계좌 인덱스는 1,785쪽, 뒤는
+ * 286쪽이었고, 확장 통계가 없을 때 필터 합계의 generic 계획이 REINDEX 전에는 라인 2만 행을 바깥에 두는 계획(4.3초), 뒤에는
+ * 그 달의 거래를 바깥에 두는 계획(0.4ms)이었다. 다시 만든 인덱스도 테스트의 롤백으로 원래대로 돌아간다.
  */
 @IntegrationTest
 @Import(StoppedClockConfig.class)
@@ -111,7 +118,24 @@ class TransactionListPlanTest {
                 "date '2026-11-27' - mod(t, 3650)");
         insertTransactions("l", "generate_series(2, %d) l, generate_series(1, %d) t".formatted(LEDGERS, SMALL),
                 "%d + (l - 2) * %d + t".formatted(BIG, SMALL), "date '2026-11-27' - mod(l * 37 + t * 365, 3650)");
+        // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다. REINDEX도 테스트의 롤백으로 되돌아간다.
+        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 전", pages());
+        jdbc.execute("reindex table transaction_line");
+        jdbc.execute("reindex table transaction");
+        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 뒤", pages());
         jdbc.execute("analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+    }
+
+    /** 라인·거래 테이블과 그 인덱스가 디스크에서 차지하는 페이지 수. 플래너는 인덱스 비용을 이 실제 크기로 낸다. */
+    private List<String> pages() {
+        return jdbc.queryForList("""
+                select c.relname || ' ' || pg_relation_size(c.oid) / current_setting('block_size')::int
+                from pg_class c
+                where c.oid in ('transaction_line'::regclass, 'transaction'::regclass)
+                   or c.oid in (select indexrelid from pg_index
+                                where indrelid in ('transaction_line'::regclass, 'transaction'::regclass))
+                order by c.relname
+                """, String.class);
     }
 
     private void insertTransactions(String ledger, String rows, String n, String date) {
@@ -175,6 +199,11 @@ class TransactionListPlanTest {
      * 필터(#62)를 모두 켠 달 모드도 쪽, 그 달의 합계, 날마다 합계가 새 인덱스 없이 장부·날짜 인덱스로 그 달만 읽는다. 계좌와
      * 카테고리 조건은 라인에 걸려 라인 테이블의 Seq Scan으로 갈릴 수 있어 그 노드만 상한에서 뺀다({@link #LINE_SEQ_SCAN}).
      * 큰 장부의 라인은 모두 같은 계좌·카테고리라, 라인을 계좌나 카테고리의 인덱스로 읽는 계획이면 2만 행으로 걸린다.
+     *
+     * <p>그 달의 합계는 generic 계획도 그 달만 읽는다(#535). 계좌는 장부 하나에 속하는데, 플래너가 그 종속을 모르면 장부와
+     * 계좌 조건의 선택도를 곱해 큰 장부의 라인 2만 행을 1행으로 추정하고, 장부·계좌 인덱스(V29)로 라인을 바깥에 두는 계획을
+     * 고를 수 있다. V30의 확장 통계가 그 종속을 알려 준다. REINDEX 뒤에는 통계 없이도 그 달의 거래를 바깥에 두는 계획이
+     * 나와 읽은 행만으로는 통계가 빠진 것을 잡지 못해, 추정 행도 본다.
      */
     @Test
     void 필터를_켠_달_모드도_큰_장부에서_그_달의_거래만_읽는다() {
@@ -197,64 +226,25 @@ class TransactionListPlanTest {
                         .as("%s generic: 큰 장부 %d건 가운데 한 훑기가 읽은 행", kind, BIG).isLessThan(500);
             }
         }
+        // 통계가 없으면 장부 조건을 더한 추정이 계좌만 건 추정(약 30행)의 1/1,000로 줄어 1행이 된다.
+        long accountOnly = genericLineEstimate("account_id = $1", id(ACCOUNT, 1));
+        assertThat(genericLineEstimate("ledger_id = $1 and account_id = $2", BIG_LEDGER, id(ACCOUNT, 1)))
+                .as("generic 추정: 장부와 계좌로 거른 라인. 계좌만으로 거르면 %d행", accountOnly)
+                .isGreaterThanOrEqualTo(accountOnly / 2);
     }
 
-    /** 측정용(#535). 머지 전에 지운다. 필터 2026-11의 합계와 날마다 합계를 확장 통계 전후, REINDEX 전후로 본다. */
-    @Test
-    void 측정_확장_통계_전후의_필터_합계_계획() {
-        TransactionFilter filter = new TransactionFilter(Set.of(id(ACCOUNT, 1)), Set.of(id(CATEGORY, 1)),
-                Set.of(TransactionType.EXPENSE), TransactionStatus.POSTED);
-        List<Statement> month = statements("필터 2026-11", () -> assertThat(listQuery.page(BIG_OWNER, BIG_LEDGER,
-                new Month(YearMonth.of(2026, 11)), filter, null, TransactionListQuery.MAX_LIMIT).items())
-                .hasSize(TransactionListQuery.MAX_LIMIT));
-        List<Statement> sums = List.of(pick(month, Kind.TOTALS), pick(month, Kind.DAYS));
-
-        measure("A 통계 없음, REINDEX 전", sums);
-        createStatistics("ledger_id, account_id");
-        measure("B 통계(ledger_id, account_id), REINDEX 전", sums);
-        jdbc.execute("drop statistics st_measure_535");
-        jdbc.execute("analyze transaction_line");
-        print("측정 페이지 수: REINDEX 전", pages());
-        jdbc.execute("reindex table transaction_line");
-        jdbc.execute("reindex table transaction");
-        print("측정 페이지 수: REINDEX 뒤", pages());
-        jdbc.execute("analyze transaction, transaction_line");
-        measure("C 통계 없음, REINDEX 뒤", sums);
-        createStatistics("ledger_id, account_id");
-        measure("D 통계(ledger_id, account_id), REINDEX 뒤", sums);
-        jdbc.execute("drop statistics st_measure_535");
-        createStatistics("ledger_id, account_id, category_id");
-        measure("E 통계(ledger_id, account_id, category_id), REINDEX 뒤", List.of(pick(month, Kind.TOTALS)));
-    }
-
-    private void createStatistics(String columns) {
-        jdbc.execute("create statistics st_measure_535 (dependencies) on " + columns + " from transaction_line");
-        jdbc.execute("analyze transaction_line");
-        print("측정 확장 통계 " + columns, jdbc.queryForList("""
-                select statistics_name || ' ' || coalesce(dependencies::text, '(없음)')
-                from pg_stats_ext where tablename = 'transaction_line'
-                """, String.class));
-    }
-
-    private void measure(String variant, List<Statement> statements) {
-        for (Statement statement : statements) {
-            Statement labeled = new Statement("[측정 " + variant + "] " + statement.label(), statement.sql(),
-                    statement.values());
-            explain(labeled, "force_generic_plan");
-            explain(labeled, "force_custom_plan");
-        }
-    }
-
-    /** 라인·거래 테이블과 그 인덱스가 디스크에서 차지하는 페이지 수. 플래너는 인덱스 비용을 이 실제 크기로 낸다. */
-    private List<String> pages() {
-        return jdbc.queryForList("""
-                select c.relname || ' ' || pg_relation_size(c.oid) / current_setting('block_size')::int
-                from pg_class c
-                where c.oid in ('transaction_line'::regclass, 'transaction'::regclass)
-                   or c.oid in (select indexrelid from pg_index
-                                where indrelid in ('transaction_line'::regclass, 'transaction'::regclass))
-                order by c.relname
-                """, String.class);
+    /** 라인을 where로 거르는 문장을 PREPARE해 generic 계획으로 세운 추정 행 수. generic 계획은 받은 값을 보지 않는다. */
+    private long genericLineEstimate(String where, UUID... values) {
+        String name = "list_plan_" + PREPARED.incrementAndGet();
+        jdbc.execute("prepare " + name + " as select 1 from transaction_line where " + where);
+        jdbc.execute("set local plan_cache_mode = force_generic_plan");
+        String plan = plan("라인 generic 추정: " + where, "explain execute " + name + Arrays.stream(values)
+                .map(value -> "'" + value + "'").collect(joining(", ", "(", ")")));
+        jdbc.execute("set local plan_cache_mode = force_custom_plan");
+        jdbc.execute("deallocate " + name);
+        Matcher rows = Pattern.compile("rows=(\\d+)").matcher(plan);
+        assertThat(rows.find()).as(plan).isTrue();
+        return Long.parseLong(rows.group(1));
     }
 
     /**
