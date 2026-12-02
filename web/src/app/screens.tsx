@@ -15,7 +15,7 @@ import { LegalFrame } from './LegalArea'
 import { lazyScreen, type ScreenShell } from './lazyScreen'
 import Loading from './Loading'
 import PlainLayout from './PlainLayout'
-import { NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
+import { MembersFrame, NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
 
 /*
  * 따로 싣는 화면(#251). 첫 묶음에는 세션과 로그인 가드, 공통 틀(사이드바, 하단 탭), 홈만 둔다. 로그인 화면도 따로 싣는다(#355).
@@ -113,6 +113,13 @@ export const categoriesScreen = lazyScreen(() => import('../features/categories/
 /** K-01 내보내기(#240). 받아 오는 데이터가 없어(장부 이름은 기기에 있다) 뼈대가 없다 */
 export const exportScreen = lazyScreen(() => import('../features/export/ExportPage'), {
   Frame: subScreen('내보내기', '/more'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-05 구성원 목록(#624). 목록은 기기에 남기지 않아 뼈대는 화면이 그린다 */
+export const membersScreen = lazyScreen(() => import('../features/members/MembersPage'), {
+  Frame: MembersFrame,
   Placeholder: Loading,
   headingLevel: 2,
 })

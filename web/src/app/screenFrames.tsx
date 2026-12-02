@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useParams } from 'react-router'
 import FullScreenFormShell from '../components/FullScreenFormShell'
-import { TitleBar } from '../components/Screen'
+import { SubScreen, TitleBar } from '../components/Screen'
 import styles from './screenFrames.module.css'
 
 /* 따로 싣는 화면(screens.tsx)의 틀 가운데 주소나 배치가 다른 것 */
@@ -13,6 +13,16 @@ export function TransactionEditFrame({ children }: { children: ReactNode }) {
     <FullScreenFormShell title="거래 수정" parent={`/transactions/${id}`}>
       {children}
     </FullScreenFormShell>
+  )
+}
+
+/** L-05 구성원 목록(#624). 앞 화면이 없으면 "뒤로"가 주소의 장부 설정(L-04)으로 간다 */
+export function MembersFrame({ children }: { children: ReactNode }) {
+  const { ledgerId } = useParams()
+  return (
+    <SubScreen title="구성원" parent={`/ledgers/${ledgerId}`}>
+      {children}
+    </SubScreen>
   )
 }
 
