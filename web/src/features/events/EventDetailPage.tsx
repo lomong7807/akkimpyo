@@ -1,4 +1,4 @@
-import { use, useState } from 'react'
+import { use, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
@@ -34,9 +34,29 @@ export default function EventDetailPage() {
     const event = shown.data.find((item) => item.id === id)
     if (!event) return <NotFoundPage />
     return (
-      <SubScreen title={event.name} parent="/events" action={canEdit(ledger) && <EditLink id={event.id} />}>
+      <SubScreen
+        title={event.name}
+        parent="/events"
+        action={
+          canEdit(ledger) && (
+            <PaneLink kind="text" to={`/events/${event.id}/edit`}>
+              수정
+            </PaneLink>
+          )
+        }
+      >
         <EventSummary event={event} basis={shown.basis} />
-        {canEdit(ledger) && <DeleteEvent key={event.id} event={event} />}
+        {canEdit(ledger) && (
+          <>
+            {/* (15) 복제(F-412). 반복 중지(16)가 생기면 옆에 둔다 */}
+            <div className={styles.copySlot}>
+              <PaneLink kind="secondary" to={`/events/${event.id}/copy`}>
+                복제
+              </PaneLink>
+            </div>
+            <DeleteEvent key={event.id} event={event} />
+          </>
+        )}
       </SubScreen>
     )
   }
@@ -68,14 +88,14 @@ function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | un
 }
 
 /**
- * (1) 수정. 상단 바 오른쪽 끝의 글자 버튼이고 이벤트 수정(F-02)을 연다(F-403). 편집 이상만 본다.
- * 수정은 연결이 없어도 열리고 저장만 막으므로 이 버튼은 막지 않는다. 넓은 화면 오른쪽 칸의 상세면 수정도 그 칸에 연다.
+ * (1) 수정(F-403)과 (15) 복제(F-412). 이벤트 수정·만들기(F-02)를 연다. 편집 이상만 본다.
+ * F-02는 연결이 없어도 열리고 저장만 막으므로 이 버튼은 막지 않는다. 넓은 화면 오른쪽 칸의 상세면 F-02도 그 칸에 연다.
  */
-function EditLink({ id }: { id: string }) {
+function PaneLink({ kind, to, children }: { kind: 'text' | 'secondary'; to: string; children: ReactNode }) {
   const inPane = use(InPaneContext)
   return (
-    <ButtonLink kind="text" to={`/events/${id}/edit`} state={inPane ? openedFromList : undefined} preventScrollReset={inPane}>
-      수정
+    <ButtonLink kind={kind} to={to} state={inPane ? openedFromList : undefined} preventScrollReset={inPane}>
+      {children}
     </ButtonLink>
   )
 }

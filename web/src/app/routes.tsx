@@ -218,6 +218,12 @@ export const routes: RouteObject[] = [
                         element: <eventEditScreen.Screen />,
                         handle: { fullScreen: true, followsOpener: true, editOnly: true },
                       },
+                      // 복제(F-412)는 만들기 화면이 원본을 채워 연다
+                      {
+                        path: ':id/copy',
+                        element: <eventNewScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true, editOnly: true },
+                      },
                     ],
                   },
                   { path: '*', element: <notFoundScreen.Screen /> },
