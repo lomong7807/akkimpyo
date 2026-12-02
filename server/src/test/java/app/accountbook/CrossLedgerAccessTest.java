@@ -416,6 +416,8 @@ class CrossLedgerAccessTest {
                         (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(2026))),
                 denied("구성원 확인: B의 장부", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> ledgerAccess.requireMember(actor, ledger)),
+                denied("구성원 확인과 시간대: B의 장부", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> ledgerAccess.requireMemberZone(actor, ledger)),
                 denied("소유자 확인: B의 장부", NotLedgerOwnerException.class, ledgerB,
                         (actor, ledger) -> ledgerAccess.requireOwner(actor, ledger)),
                 denied("조회: 구성원의 표시 이름", NotLedgerMemberException.class, ledgerB,
