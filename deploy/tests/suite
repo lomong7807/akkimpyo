@@ -905,7 +905,7 @@ dup=$(basename "$(find "$pstore/wal" -name '0*[0-9A-F].gz.age' | sort | head -n 
 docker exec "$pdb" sh -c "printf x >$WAL_SPOOL_DIR/$dup"
 run_ship
 assert '1로 끝난다' equal 1 "$rc"
-assert "  알린다($(tail -n 1 "$ALERTS"))" alerted "WAL을 올리지 못했다: wal/$system_id/$dup.gz.age"
+assert '  알린다' alerted "WAL을 올리지 못했다: wal/$system_id/$dup.gz.age"
 assert '  볼륨에 남겨 둔다' docker exec "$pdb" test -f "$WAL_SPOOL_DIR/$dup"
 run_ship
 assert '  같은 문제는 6시간 안에 다시 알리지 않는다' no_alert
@@ -917,6 +917,9 @@ docker exec "$pdb" rm "$WAL_SPOOL_DIR/$dup"
 run_ship
 assert '지우면 다시 돈다고 알린다' alerted 'WAL 보관이 다시 돈다'
 assert '  0으로 끝난다' equal 0 "$rc"
+run_ship
+assert '볼륨이 비어 있으면 0으로 끝난다' equal 0 "$rc"
+assert '  알리지 않는다' no_alert
 run_check
 assert '  backup-check도 시점 복구를 알리지 않는다' not alerted '시점 복구\|올리지 못한 WAL'
 ago $((27 * 3600)) >"$STATE/base-last-success"

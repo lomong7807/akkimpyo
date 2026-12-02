@@ -73,7 +73,9 @@ if [[ ! $system_id =~ ^[0-9]+$ ]]; then
   problem '클러스터 식별자(pg_control_system)를 읽지 못했다'
 elif names=$(docker exec "$container" find "$WAL_SPOOL_DIR" -maxdepth 1 -type f ! -name '*.tmp' -printf '%f\n'); then
   # 이름 순서가 WAL의 순서다. 하나라도 못 올리면 거기서 멈추고 다음 실행이 그 파일부터 다시 한다.
-  mapfile -t sorted < <(sort <<<"$names")
+  # 비었으면 sort <<<가 빈 줄 하나를 내므로 건너뛴다(쓰기가 없는 동안 매분 이렇다).
+  sorted=()
+  [[ -z $names ]] || mapfile -t sorted < <(sort <<<"$names")
   for name in "${sorted[@]}"; do
     if [[ ! $name =~ $NAME_PATTERN ]]; then
       problem "$WAL_SPOOL_DIR 에 WAL이 아닌 파일이 있다: $name"
