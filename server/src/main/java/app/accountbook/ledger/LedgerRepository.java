@@ -21,6 +21,17 @@ public interface LedgerRepository extends JpaRepository<Ledger, UUID> {
     Optional<UUID> lockForMemberChange(@Param("id") UUID id);
 
     /**
+     * 초대 참여(#617)가 장부 행을 {@link #lockForMemberChange}와 같은 FOR UPDATE로 잠근다. 장부 경로 밖에서 장부를 고르므로
+     * 삭제된 장부는 고르지 않는다({@code deleted_at IS NULL}, #614와 맞춤). 장부가 없거나 삭제됐으면 비어 있다.
+     */
+    @Query(value = "select id from ledger where id = :id and deleted_at is null for update", nativeQuery = true)
+    Optional<UUID> lockLiveForMemberChange(@Param("id") UUID id);
+
+    /** 초대 보기(#617)가 장부 이름을 읽는다. 장부 경로 밖이라 삭제된 장부는 고르지 않는다(#614와 맞춤). */
+    @Query("select l.name from Ledger l where l.id = :id and l.deletedAt is null")
+    Optional<String> findLiveName(@Param("id") UUID id);
+
+    /**
      * 삭제한 시각이 {@code cutoff} 이전(같은 시각 포함)인 장부의 id(#614, {@link LedgerAutoPurge}). 오래된 것부터이고
      * 부분 인덱스 {@code ix_ledger_deleted_at}을 쓴다. 잠그지 않으므로 지우기 전에 잠그고 다시 본다.
      */

@@ -145,6 +145,16 @@ class ServiceMethodInventoryTest {
             "DeletionLog.record",
             "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
                     + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
+            Map.of(
+            "LedgerInviteService.lookupAnonymous",
+            "초대 보기(#617, ADR 009 결정 7). 호출자가 없다(링크를 연 사람이 로그인 전이다). 토큰으로 고른 초대 하나의 상태만 "
+                    + "돌려주고 장부 이름·초대한 사람 표시 이름·역할은 쓸 수 있을 때만 준다. 장부 id와 초대한 사람 id는 주지 않고 "
+                    + "아무것도 바꾸지 않는다",
+            "UserInviterNames.displayName",
+            "초대 보기(#617)가 초대를 만든 사람의 표시 이름만 읽는다. ledger의 포트 구현이고 api는 참조할 수 없다",
+            "InviteGuessGuard.attempt",
+            "초대 추측 방어(#617). 호출자는 null일 수 있다(로그인 없는 토큰 보기). 막힘을 본 뒤 받은 판정을 부르고 찾지 못한 "
+                    + "실패만 센다. 장부를 고르거나 읽지 않는다"),
             replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
                     "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
                     "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",

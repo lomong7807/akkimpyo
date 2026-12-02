@@ -125,6 +125,8 @@ final class WithdrawalPurge {
                 .param("userId", due.userId()).update();
         jdbc.sql("delete from refresh_token_family where user_id = :userId").param("userId", due.userId()).update();
         jdbc.sql("delete from password_reset_token where user_id = :userId").param("userId", due.userId()).update();
+        // 초대 추측의 계정별 실패 횟수(#617). users를 참조하므로 사용자 행보다 먼저 지운다.
+        jdbc.sql("delete from invite_guess_account where user_id = :userId").param("userId", due.userId()).update();
         withdrawnUsers.delete(due);
         deletionLog.record(DeletionKind.WITHDRAWAL_PURGE, due.userId(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS));

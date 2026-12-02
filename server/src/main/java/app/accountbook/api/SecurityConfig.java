@@ -49,6 +49,9 @@ class SecurityConfig {
             // 메일의 링크로 연 사람이 로그인 전에 부른다(#507). 링크의 토큰으로만 처리하고, 쓸 수 없는 토큰은 이유와 무관하게 같은 409다.
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset/check"),
             PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/auth/password-reset/confirm"),
+            // 초대 링크를 연 사람이 로그인 전에 부른다(#617, ADR 009 결정 7, A-07). 토큰으로 보기만 로그인 없이 되고 코드로 보기는
+            // 컨트롤러가 401로 막는다. 찾지 못한 요청은 IP별로 세어 막는다(InviteGuessGuard). 참여(accept)는 열지 않는다.
+            PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/v1/invites/lookup"),
     };
 
     @Bean

@@ -10,6 +10,8 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.common.Times;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,13 +26,16 @@ public class LedgerService {
     private final LedgerMemberRepository memberRepository;
     private final LedgerContentSeed contentSeed;
     private final LedgerInviteService inviteService;
+    /** 지난 구성원 기록의 시각. 초대의 만든 시각과 같은 시계다(#617, 내보낸 사람의 재참여 판정이 둘을 견준다). */
+    private final Clock clock;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
-                  LedgerContentSeed contentSeed, LedgerInviteService inviteService) {
+                  LedgerContentSeed contentSeed, LedgerInviteService inviteService, Clock clock) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
         this.inviteService = inviteService;
+        this.clock = clock;
     }
 
     /**
@@ -287,10 +292,14 @@ public class LedgerService {
                 memberRepository.countByLedgerId(ledger.getId()), ledger.getDeletedAt());
     }
 
-    /** 구성원 행을 지우고 지난 구성원 기록을 쓴다(ADR 009 결정 3). 지우기를 먼저 보내 기록과 같은 순서로 남긴다. */
+    /**
+     * 구성원 행을 지우고 지난 구성원 기록을 쓴다(ADR 009 결정 3). 지우기를 먼저 보내 기록과 같은 순서로 남긴다. 시각은 초대의
+     * 만든 시각({@link LedgerInviteService})과 같은 시계에서 DB 정밀도(마이크로초)로 자른 값이다(#617).
+     */
     private void end(LedgerMember member, PastMemberReason reason) {
         memberRepository.delete(member);
-        memberRepository.upsertPast(member.getLedgerId(), member.getUserId(), Times.now(), reason.name());
+        memberRepository.upsertPast(member.getLedgerId(), member.getUserId(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS), reason.name());
     }
 
     private static void requireOwnerRole(LedgerRole role) {

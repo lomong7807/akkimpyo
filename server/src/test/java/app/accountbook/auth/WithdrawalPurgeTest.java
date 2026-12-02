@@ -137,6 +137,7 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from user_consent where user_id = ?", userId);
             jdbc.update("delete from ledger_past_member where user_id = ?", userId);
             jdbc.update("delete from ledger_invite where created_by = ?", userId);
+            jdbc.update("delete from invite_guess_account where user_id = ?", userId);
             RefreshTokenRows.deleteUser(jdbc, userId);
         });
     }
@@ -163,7 +164,7 @@ class WithdrawalPurgeTest {
 
     /**
      * 변경 이력 → 거래(라인은 FK cascade) → 계좌 → 카테고리(하위 먼저) → 구성원 → 장부, 그다음 refresh 토큰과 계열, 비밀번호
-     * 재설정 토큰, 가입 때 넣은 약관 동의 기록(FK cascade 없음), 마지막으로 사용자다. 처리방침상 동의 기록은 탈퇴 때 지운다.
+     * 재설정 토큰, 가입 때 넣은 약관 동의 기록(FK cascade 없음), 초대 추측 실패 횟수(#617), 마지막으로 사용자다. 처리방침상 동의 기록은 탈퇴 때 지운다.
      * 지운 뒤 information_schema의 FK 목록을 돌며 사용자와 장부를 가리키는 행이 어느 표에도 없는지 본다.
      */
     @Test
@@ -188,6 +189,10 @@ class WithdrawalPurgeTest {
         resetToken(user);
         invite(ledgerId, user, null);
         invite(second, user, "CANCELED");
+        jdbc.update("""
+                insert into invite_guess_account (user_id, window_started_at, failures, blocked_until, created_at)
+                values (?, now(), 10, now() + interval '1 hour', now())
+                """, user.getId());
         withdraw(user, LAST_DAY);
         List<UUID> families = jdbc.queryForList("select id from refresh_token_family where user_id = ?", UUID.class,
                 user.getId());
@@ -198,6 +203,7 @@ class WithdrawalPurgeTest {
         assertThat(families).as("지우기 전").hasSize(2);
         assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
         assertThat(count("user_consent", "user_id", user.getId())).as("지우기 전: 이용약관과 개인정보 처리방침").isEqualTo(2);
+        assertThat(count("invite_guess_account", "user_id", user.getId())).as("지우기 전: 초대 추측 실패(#617)").isEqualTo(1);
 
         try (CapturedLogs logs = CapturedLogs.start()) {
             purgeAt(NEXT_DAY).run();
@@ -209,7 +215,7 @@ class WithdrawalPurgeTest {
         List<Reference> toUser = references("users");
         assertThat(toUser).extracting(Reference::table)
                 .contains("ledger_member", "ledger_past_member", "transaction", "refresh_token_family",
-                        "password_reset_token", "user_consent", "ledger_invite");
+                        "password_reset_token", "user_consent", "ledger_invite", "invite_guess_account");
         toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
         assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
         List<Reference> toLedger = references("ledger");

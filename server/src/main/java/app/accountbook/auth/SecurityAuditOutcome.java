@@ -22,5 +22,13 @@ public enum SecurityAuditOutcome {
     /** 쓸 수 없는 재설정 토큰이다(모름, 만료, 이미 씀). */
     TOKEN_UNUSABLE,
     /** 거부했다(출처, 탈퇴를 막는 상태). */
-    REJECTED
+    REJECTED,
+    /** 링크 토큰으로 초대를 찾지 못했다(#617). */
+    TOKEN_NOT_FOUND,
+    /** 8자리 코드로 초대를 찾지 못했다(#617). */
+    CODE_NOT_FOUND,
+    /** 계정의 1시간 실패가 한도(10회)에 닿았다(#617). */
+    ACCOUNT_LIMIT,
+    /** 출처 IP(IPv6는 /64)의 1시간 실패가 한도(30회)에 닿았다(#617). */
+    IP_LIMIT
 }

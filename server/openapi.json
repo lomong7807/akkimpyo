@@ -460,6 +460,102 @@
         "tags" : [ "auth-controller" ]
       }
     },
+    "/api/v1/invites/accept" : {
+      "post" : {
+        "operationId" : "acceptInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteKeyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InviteAcceptResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/Error429"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "invite-controller" ]
+      }
+    },
+    "/api/v1/invites/lookup" : {
+      "post" : {
+        "operationId" : "lookupInvite",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/InviteKeyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvitePreview"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "429" : {
+            "$ref" : "#/components/responses/Error429"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "security" : [ ],
+        "tags" : [ "invite-controller" ]
+      }
+    },
     "/api/v1/ledgers" : {
       "get" : {
         "operationId" : "listLedgers",
@@ -3223,7 +3319,7 @@
             }
           }
         },
-        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS, LAST_LEDGER, OWNER_MUST_TRANSFER, MEMBER_LIMIT_REACHED"
+        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS, LAST_LEDGER, OWNER_MUST_TRANSFER, MEMBER_LIMIT_REACHED, INVITE_EXPIRED, INVITE_CANCELED, INVITE_UNUSABLE"
       },
       "Error413" : {
         "content" : {
@@ -3628,6 +3724,23 @@
         },
         "required" : [ "code", "field", "message" ]
       },
+      "InviteAcceptResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alreadyMember" : {
+            "type" : "boolean"
+          },
+          "ledgerId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER", "VIEWER" ]
+          }
+        },
+        "required" : [ "alreadyMember", "ledgerId", "role" ]
+      },
       "InviteItems" : {
         "type" : "object",
         "properties" : {
@@ -3639,6 +3752,43 @@
           }
         },
         "required" : [ "items" ]
+      },
+      "InviteKeyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string",
+            "description" : "8자리 초대 코드(로그인 필요). token과 함께 보내지 않는다"
+          },
+          "token" : {
+            "type" : "string",
+            "description" : "초대 링크의 # 뒤 값. code와 함께 보내지 않는다"
+          }
+        }
+      },
+      "InvitePreview" : {
+        "type" : "object",
+        "properties" : {
+          "inviterDisplayName" : {
+            "type" : [ "string", "null" ]
+          },
+          "ledgerId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid"
+          },
+          "ledgerName" : {
+            "type" : [ "string", "null" ]
+          },
+          "role" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "MEMBER", "VIEWER", null ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "USABLE", "ALREADY_MEMBER", "UNUSABLE", "CANCELED", "EXPIRED", "FULL" ]
+          }
+        },
+        "required" : [ "inviterDisplayName", "ledgerId", "ledgerName", "role", "status" ]
       },
       "InviteRequest" : {
         "type" : "object",
@@ -4000,7 +4150,7 @@
           "code" : {
             "type" : "string",
             "description" : "오류 코드. 늘어날 수 있다. 모르는 code는 status로 처리한다",
-            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "LAST_LEDGER", "OWNER_MUST_TRANSFER", "MEMBER_LIMIT_REACHED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
+            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "LAST_LEDGER", "OWNER_MUST_TRANSFER", "MEMBER_LIMIT_REACHED", "INVITE_EXPIRED", "INVITE_CANCELED", "INVITE_UNUSABLE", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
           },
           "current" : { },
           "detail" : {

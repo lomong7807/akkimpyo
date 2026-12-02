@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Import;
                 HttpServerTest.NO_REFRESH_TOKEN_CLEANUP, HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP,
                 HttpServerTest.NO_WITHDRAWAL_PURGE, HttpServerTest.NO_LEDGER_PURGE,
                 HttpServerTest.NO_SECURITY_AUDIT_CLEANUP, HttpServerTest.NO_DELETION_LOG_CLEANUP,
-                HttpServerTest.NO_ORIGIN_REJECTION_FLUSH,
+                HttpServerTest.NO_ORIGIN_REJECTION_FLUSH, HttpServerTest.NO_INVITE_GUESS_CLEANUP,
                 HttpServerTest.CONSENT_TERMS_VERSION, HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         TestDeletionLog.Config.class, SignedInUser.class})
@@ -57,6 +57,9 @@ public @interface HttpServerTest {
 
     /** 매일 도는 삭제 기록 파일 정리(#140)를 끈다. 테스트는 작업 객체를 직접 만들어 부른다(DeletionLogCleanupTest). */
     String NO_DELETION_LOG_CLEANUP = "accountbook.deletion-log-cleanup.cron=-";
+
+    /** 매일 도는 초대 추측 실패 정리(#617)를 끈다. 테스트는 작업 메서드를 직접 부른다(InviteGuessCleanupTest). */
+    String NO_INVITE_GUESS_CLEANUP = "accountbook.invite-guess-cleanup.cron=-";
 
     /** 매분 도는 출처 거부 묶음 저장(#598)을 끈다. 테스트는 SecurityAuditFlush로 저장시킨다(SecurityAuditTest). */
     String NO_ORIGIN_REJECTION_FLUSH = "accountbook.security-audit.origin-rejection-flush.cron=-";

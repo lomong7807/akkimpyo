@@ -25,6 +25,10 @@ import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.event.EventCommand;
 import app.accountbook.event.EventService;
+import app.accountbook.ledger.InviteAcceptance;
+import app.accountbook.ledger.InviteKey;
+import app.accountbook.ledger.InvitePreview;
+import app.accountbook.ledger.InviteStatus;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
@@ -251,6 +255,7 @@ class CrossLedgerAccessTest {
                         dynamicTest("내 정보: 대상 없이 호출자의 것만 답한다", this::verifyOwnInfo),
                         dynamicTest("표시 이름 바꾸기: 대상 없이 호출자의 것만 바꾼다", this::verifyOwnDisplayName),
                         dynamicTest("장부 만들기: 대상 없이 호출자의 장부만 만든다", this::verifyOwnLedgerCreate),
+                        dynamicTest("초대 보기·참여: 초대가 고른 장부만, 정해진 값만", this::verifyInvite),
                         dynamicTest("표가 호출자를 받는 공개 메서드를 모두 다룬다", this::verifyTableCoversInventory)));
     }
 
@@ -332,6 +337,49 @@ class CrossLedgerAccessTest {
         });
         assertThat(failure).isNull();
         assertThat(TableRows.differences(baseline, snapshot())).as("DB가 그대로다: 어긋난 표와 행(#481)").isEmpty();
+    }
+
+    /**
+     * 초대 보기·참여(#617, ADR 009 결정 7)는 장부 id를 받지 않고 토큰이나 코드로 장부를 고른다. 초대를 받은 사람이 그 장부에
+     * 들어가는 것이 목적이라 A는 B의 초대로 보고 들어갈 수 있다. 보기는 쓸 수 있을 때 장부 이름·초대한 사람 표시 이름·역할만
+     * 주고 장부 id·초대한 사람 id·토큰·코드는 주지 않는다. 없는 토큰·코드는 같은 404이고 아무것도 바꾸지 않는다. 참여는 초대의
+     * 장부에 A 한 사람을 초대의 역할로 더할 뿐이다(SAVEPOINT로 되돌린다).
+     */
+    void verifyInvite() {
+        String unknownToken = "u".repeat(43);
+        Throwable lookupToken = asA(() -> catchThrowable(() -> inviteService.lookup(a, InviteKey.ofToken(unknownToken))));
+        Throwable lookupCode = asA(() -> catchThrowable(() -> inviteService.lookup(a, InviteKey.ofCode("ZZZZ2222"))));
+        Throwable acceptToken = asA(() -> catchThrowable(() -> inviteService.accept(a, InviteKey.ofToken(unknownToken))));
+        Throwable acceptCode = asA(() -> catchThrowable(() -> inviteService.accept(a, InviteKey.ofCode("ZZZZ2222"))));
+        assertThat(List.of(lookupToken, lookupCode, acceptToken, acceptCode)).allSatisfy(denied -> {
+            assertThat(denied).isExactlyInstanceOf(NotFoundException.class);
+            assertSameAnswer(denied, lookupToken);
+            assertNoSecret(denied);
+            assertThat(denied.getMessage()).doesNotContain(unknownToken, "ZZZZ2222");
+        });
+        assertThat(TableRows.differences(baseline, snapshot())).as("찾지 못한 뒤 DB: 어긋난 표와 행(#481)").isEmpty();
+
+        InvitePreview preview = asA(() -> inviteService.lookup(a, InviteKey.ofToken(bInvite.getToken())));
+        assertThat(preview.status()).isEqualTo(InviteStatus.USABLE);
+        assertThat(preview.ledgerId()).as("들어가기 전에는 장부 id를 주지 않는다").isNull();
+        assertThat(preview.role()).isEqualTo(LedgerRole.VIEWER);
+        assertThat(preview.toString()).doesNotContain(ledgerB.toString(), b.toString(), bInvite.getToken(),
+                bInvite.getCode(), "b@example.com");
+        assertThat(inviteService.lookup(a, InviteKey.ofCode(bInvite.getCode()))).as("코드로 봐도 같다")
+                .isEqualTo(preview);
+        assertThat(TableRows.differences(baseline, snapshot())).as("본 뒤 DB: 어긋난 표와 행(#481)").isEmpty();
+
+        Throwable failure = rolledBack(() -> {
+            InviteAcceptance joined = asA(() -> inviteService.accept(a, InviteKey.ofToken(bInvite.getToken())));
+            entityManager.flush();
+            assertThat(joined).isEqualTo(new InviteAcceptance(ledgerB, LedgerRole.VIEWER, false));
+            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class, ledgerB))
+                    .containsExactlyInAnyOrder(b, a);
+            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class, ledgerA))
+                    .as("A의 장부는 그대로").containsExactly(a);
+        });
+        assertThat(failure).isNull();
+        assertThat(TableRows.differences(baseline, snapshot())).as("참여를 되돌린 뒤 DB: 어긋난 표와 행(#481)").isEmpty();
     }
 
     /**
