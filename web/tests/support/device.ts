@@ -17,6 +17,7 @@ async function importDevice() {
     record: await import('../../src/device/loginRecord'),
     userData: await import('../../src/device/userData'),
     pending: await import('../../src/device/pendingQueue'),
+    writes: await import('../../src/device/pendingWrites'),
   }
 }
 
@@ -110,8 +111,8 @@ export async function queueOf(userId = 'user-1') {
 
 /** 대기열에 둔다. */
 export async function seedPending(item: { userId: string; ledgerId: string; body: { id: string; type: 'EXPENSE' | 'INCOME' | 'TRANSFER' } & Record<string, unknown>; queuedAt: number }) {
-  const { pending } = await device()
-  await pending.queueTransaction(item)
+  const { writes } = await device()
+  await writes.queueTransaction(item)
 }
 
 /** 내 정보 사본 */

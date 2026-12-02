@@ -98,7 +98,8 @@ type Stored = ReturnType<typeof savedOf>
 async function seedRejected(item: Item, refusal: { status: number; code: string; current?: unknown }) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   await settlePending(seen, { kind: 'rejected', fieldErrors: [], at: now, ...refusal })
 }
@@ -113,7 +114,7 @@ async function seedConflict(item: Item, changes: object = { amount: 15000, payee
 
 /** 앱이 불러 둔 대기열 모듈(seedRejected가 모듈을 다시 읽었다) */
 async function queue() {
-  return import('../src/device/pendingQueue')
+  return { ...(await import('../src/device/pendingQueue')), ...(await import('../src/device/pendingWrites')) }
 }
 
 async function queueOf() {
