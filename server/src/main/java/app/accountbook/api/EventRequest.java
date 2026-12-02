@@ -12,6 +12,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -26,8 +27,9 @@ record EventRequest(@Schema(requiredMode = REQUIRED, implementation = String.cla
                     @Schema(requiredMode = REQUIRED, implementation = LocalDate.class) JsonNode endDate,
                     @Schema(requiredMode = REQUIRED, implementation = String.class,
                             pattern = TransactionRequest.TIME_PATTERN) JsonNode endTime,
-                    @Schema(implementation = Boolean.class, defaultValue = "true",
-                            description = "없거나 null이면 true") JsonNode excludeRecurring) {
+                    @Schema(implementation = Boolean.class,
+                            description = "없거나 null이면 true")
+                    @Nullable JsonNode excludeRecurring) {
 
     private static final Pattern TIME = Pattern.compile(TransactionRequest.TIME_PATTERN);
 
