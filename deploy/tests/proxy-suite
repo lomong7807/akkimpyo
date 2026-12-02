@@ -150,6 +150,7 @@ assert 'env.example의 이름은 허용 목록과 같다' equal "$(sort "$REPO/d
   "$(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' "$REPO/deploy/env.example" | sort)"
 assert 'env.example에 값이 없다' not grep -qE '^[A-Z][A-Z0-9_]*=.+' "$REPO/deploy/env.example"
 # compose가 ${이름:?}로 요구하는 이름에서 배포 스크립트가 직접 넘기는 셋을 뺀 것 = 배포 스크립트가 env 파일에서 요구하는 이름.
+# shellcheck disable=SC2016 # 작은따옴표 안의 ${는 grep과 sed의 패턴이다
 compose_required=$(grep -o '\${[A-Z][A-Z0-9_]*:?' "$REPO/deploy/compose.yaml" | sed 's/^\${//; s/:?$//' | sort -u | grep -vxE 'SERVER_IMAGE|WEB_IMAGE|SW_DISABLE')
 assert 'compose가 :?로 요구하는 이름과 배포 스크립트(REQUIRED_ENV)가 요구하는 이름이 같다' equal "$compose_required" \
   "$(printf '%s\n' "${B_REQUIRED[@]}" | sort -u)"
