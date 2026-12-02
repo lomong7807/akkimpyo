@@ -2,7 +2,6 @@ import { use, useId, type ReactNode } from 'react'
 import { Button } from './Button'
 import layout from './layout.module.css'
 import { CaretLeft } from './icons'
-import { LedgerNameContext } from './LedgerNameContext'
 import { SCREEN_TITLE_ID } from './screenTitle'
 import { ShellContext } from './ShellContext'
 import { InPaneContext, SidePaneContext } from './sidePane'
@@ -20,14 +19,13 @@ interface MainScreenProps {
   children: ReactNode
 }
 
-/** 주 화면: 탭의 첫 화면과 N 그룹. 상단 바에 장부 이름을 둔다. */
+/** 주 화면: 탭의 첫 화면과 N 그룹. 상단 바 왼쪽에 장부 전환기(B-02)를 둔다. */
 export function MainScreen({ title, titleOnWide, children }: MainScreenProps) {
-  const ledgerName = use(LedgerNameContext)
-  const { band, syncStatus } = use(ShellContext)
+  const { ledger, band, syncStatus } = use(ShellContext)
   return (
     <>
       <header className={`${layout.contentWidth} ${styles.topBar} ${styles.ledgerBar}`}>
-        {ledgerName && <p className={styles.ledgerName}>{ledgerName}</p>}
+        {ledger}
         {syncStatus && <div className={styles.sync}>{syncStatus}</div>}
       </header>
       {band}

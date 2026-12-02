@@ -40,6 +40,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -109,8 +110,8 @@ class WithdrawalPurgeTest {
     private CompletableFuture<WithdrawalPurge.Result> purge;
 
     /**
-     * 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 구성원, 지난 구성원 기록, 장부, 그다음 재설정 토큰, 동의 기록, 지난 구성원 기록,
-     * 계열과 사용자 순이다.
+     * 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 초대, 구성원, 지난 구성원 기록, 장부, 그다음 재설정 토큰, 동의 기록, 지난 구성원
+     * 기록, 만든 초대, 계열과 사용자 순이다.
      */
     @AfterEach
     void deleteCommittedRows() {
@@ -124,6 +125,7 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from account where ledger_id = ?", ledgerId);
             jdbc.update("delete from category where ledger_id = ? and parent_id is not null", ledgerId);
             jdbc.update("delete from category where ledger_id = ?", ledgerId);
+            jdbc.update("delete from ledger_invite where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger_past_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
@@ -134,6 +136,7 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from password_reset_token where user_id = ?", userId);
             jdbc.update("delete from user_consent where user_id = ?", userId);
             jdbc.update("delete from ledger_past_member where user_id = ?", userId);
+            jdbc.update("delete from ledger_invite where created_by = ?", userId);
             RefreshTokenRows.deleteUser(jdbc, userId);
         });
     }
@@ -183,12 +186,15 @@ class WithdrawalPurgeTest {
         refreshTokens.issue(user.getId());
         refreshTokens.issue(user.getId());
         resetToken(user);
+        invite(ledgerId, user, null);
+        invite(second, user, "CANCELED");
         withdraw(user, LAST_DAY);
         List<UUID> families = jdbc.queryForList("select id from refresh_token_family where user_id = ?", UUID.class,
                 user.getId());
         assertThat(count("transaction_line", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(4);
         assertThat(count("change_log", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(5);
         assertThat(count("event", "ledger_id", ledgerId)).as("지우기 전").isEqualTo(1);
+        assertThat(count("ledger_invite", "created_by", user.getId())).as("지우기 전").isEqualTo(2);
         assertThat(families).as("지우기 전").hasSize(2);
         assertThat(count("password_reset_token", "user_id", user.getId())).as("지우기 전").isEqualTo(1);
         assertThat(count("user_consent", "user_id", user.getId())).as("지우기 전: 이용약관과 개인정보 처리방침").isEqualTo(2);
@@ -203,13 +209,13 @@ class WithdrawalPurgeTest {
         List<Reference> toUser = references("users");
         assertThat(toUser).extracting(Reference::table)
                 .contains("ledger_member", "ledger_past_member", "transaction", "refresh_token_family",
-                        "password_reset_token", "user_consent");
+                        "password_reset_token", "user_consent", "ledger_invite");
         toUser.forEach(ref -> assertThat(count(ref.table(), ref.column(), user.getId())).as(ref.toString()).isZero());
         assertThat(count("user_consent", "user_id", user.getId())).as("동의 기록").isZero();
         List<Reference> toLedger = references("ledger");
         assertThat(toLedger).extracting(Reference::table)
                 .contains("ledger_member", "ledger_past_member", "account", "category", "transaction", "change_log",
-                        "event");
+                        "event", "ledger_invite");
         for (UUID deleted : List.of(ledgerId, second)) {
             toLedger.forEach(ref -> assertThat(count(ref.table(), ref.column(), deleted)).as(ref.toString()).isZero());
             tablesWithLedgerId().forEach(table -> assertThat(count(table, "ledger_id", deleted)).as(table).isZero());
@@ -247,6 +253,34 @@ class WithdrawalPurgeTest {
         assertThat(count("ledger_past_member", "ledger_id", ledgerId)).as("지운 장부의 기록").isZero();
         assertThat(jdbc.queryForList("select user_id from ledger_past_member where ledger_id in (?, ?)", UUID.class,
                 othersLedger, thirdsLedger)).as("남의 장부에 남은 남의 기록").containsExactly(other.getId());
+        assertThat(exists("ledger", othersLedger)).isTrue();
+    }
+
+    /**
+     * 지울 사람이 만든 초대(#616)는 그 사람이 소유자였다가 넘긴 남의 장부에 남아 있어도(소유권 이전으로 끝남) 사용자와 함께 지운다.
+     * 지울 사람의 장부의 초대는 장부와 함께 지운다. 남이 만든 남의 장부 초대는 그대로다.
+     */
+    @Test
+    void 만든_초대를_남의_장부에서도_지우고_남이_만든_초대는_남긴다() {
+        User user = signUp("inviter");
+        UUID ledgerId = fixtures.personalLedgerId(user);
+        User other = signUp("other");
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        UUID open = invite(ledgerId, user, null);
+        UUID canceled = invite(ledgerId, user, "CANCELED");
+        UUID transferred = invite(othersLedger, user, "OWNERSHIP_TRANSFERRED");
+        UUID othersOpen = invite(othersLedger, other, null);
+        UUID othersEnded = invite(othersLedger, other, "CANCELED");
+        withdraw(user, LAST_DAY);
+
+        assertThat(purgeAt(NEXT_DAY).purgeDue()).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+
+        assertThat(exists("users", user.getId())).isFalse();
+        for (UUID gone : List.of(open, canceled, transferred)) {
+            assertThat(exists("ledger_invite", gone)).as("지울 사람이 만든 초대").isFalse();
+        }
+        assertThat(jdbc.queryForList("select id from ledger_invite where ledger_id = ?", UUID.class, othersLedger))
+                .as("남이 만든 남의 장부 초대").containsExactlyInAnyOrder(othersOpen, othersEnded);
         assertThat(exists("ledger", othersLedger)).isTrue();
     }
 
@@ -421,6 +455,24 @@ class WithdrawalPurgeTest {
         jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) values (?, ?, ?, 'OWNER', now())",
                 UUID.randomUUID(), ledgerId, owner.getId());
         return ledgerId;
+    }
+
+    /**
+     * 초대 한 행(#616). 끝난 초대도 만들려고 직접 넣는다. 토큰과 코드는 매번 새 무작위 16진수라 형식 CHECK를 지나고 겹치지 않는다.
+     *
+     * @param endReason null이면 쓸 수 있는 초대다
+     */
+    private UUID invite(UUID ledgerId, User creator, String endReason) {
+        UUID id = UUID.randomUUID();
+        String token = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 43);
+        String code = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(Locale.ROOT);
+        jdbc.update("""
+                insert into ledger_invite (id, ledger_id, role, token, code, created_by, created_at, expires_at,
+                                           ended_at, end_reason)
+                values (?, ?, 'MEMBER', ?, ?, ?, now(), now() + interval '168 hours', ?, ?)
+                """, id, ledgerId, token, code, creator.getId(),
+                endReason == null ? null : Timestamp.from(Instant.now()), endReason);
+        return id;
     }
 
     /** 재설정 요청(#503)이 남긴 쓰지 않은 토큰 한 행. 값은 아무 32바이트다. */
