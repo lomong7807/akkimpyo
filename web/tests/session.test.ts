@@ -122,6 +122,8 @@ async function openTabWithExpiredToken() {
 afterEach(() => {
   removeLocks()
   vi.restoreAllMocks()
+  // 로그아웃한 테스트가 남긴 대기는 다음 테스트의 로그인이 먼저 보낸다(#568)
+  localStorage.clear()
 })
 
 describe('로그인', () => {

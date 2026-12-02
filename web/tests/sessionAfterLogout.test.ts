@@ -282,14 +282,18 @@ describe('앱을 여는 중에 로그아웃하면', () => {
   })
 })
 
+/*
+ * 대기 중인 로그아웃은 새 로그인보다 먼저 보내 서버의 토큰을 폐기한다(P-106, #568). 순서와 폐기가 실패한 때는 logout.test.ts에 있다.
+ * 폐기가 끝나면 앞 로그인의 쿠키가 없으므로 새 로그인이 실패해도 대기를 남기지 않는다.
+ */
 describe.each(starts)('로그아웃 대기가 있는 채: $name', (start) => {
-  it('로그아웃을 다시 보내지 않고 바로 보낸다', async () => {
+  it('로그아웃을 한 번 먼저 보내고 보낸다', async () => {
     await logOutElsewhere()
     const tab = await openTab()
     await start.send(tab)
     await settle()
     expect(start.requests(backend)).toHaveLength(1)
-    expect(backend.requests.logout).toHaveLength(0)
+    expect(backend.requests.logout).toHaveLength(1)
   })
 
   it('성공하면 대기가 없어지고 값은 남는다', async () => {
@@ -300,14 +304,15 @@ describe.each(starts)('로그아웃 대기가 있는 채: $name', (start) => {
     expect(tab.logoutValue()).toBe(value)
   })
 
-  it('답이 오기 전에는 대기가 남아 있다', async () => {
+  it('보내는 때에는 폐기가 끝나 대기가 없다', async () => {
     const value = await logOutElsewhere()
     const login = delayed()
     start.respond(backend, login.respond)
     const tab = await openTab()
     const signedIn = start.send(tab)
     await login.arrived
-    expect(tab.pendingLogout()).toBe(value)
+    expect(tab.pendingLogout()).toBeUndefined()
+    expect(tab.logoutValue()).toBe(value)
     login.answer(backend.issue('user-1'))
     await signedIn
     expect(tab.pendingLogout()).toBeUndefined()
@@ -318,27 +323,28 @@ describe.each(starts)('로그아웃 대기가 있는 채: $name', (start) => {
     ['서버 오류', () => problem(500, 'INTERNAL_ERROR')],
     ['연결 오류', () => HttpResponse.error()],
     ['읽을 수 없는 응답', () => HttpResponse.json({})],
-  ])('%s이면 대기가 남는다', async (_, respond) => {
-    const value = await logOutElsewhere()
+  ])('%s여도 폐기는 끝났으므로 대기가 없다', async (_, respond) => {
+    await logOutElsewhere()
     start.respond(backend, respond)
     const tab = await openTab()
     await errorOf(start.send(tab))
-    expect(tab.pendingLogout()).toBe(value)
+    expect(tab.pendingLogout()).toBeUndefined()
+    expect(backend.requests.logout).toHaveLength(1)
   })
 
-  it('지연되면 대기가 남는다', async () => {
-    const value = await logOutElsewhere()
+  it('지연되어도 폐기는 끝났으므로 대기가 없다', async () => {
+    await logOutElsewhere()
     start.respond(backend, delayed().respond)
     stopClock()
     const tab = await openTab()
     const error = errorOf(start.send(tab))
     await pass(15_000)
     expect(await error).toMatchObject({ kind: 'timeout' })
-    expect(tab.pendingLogout()).toBe(value)
+    expect(tab.pendingLogout()).toBeUndefined()
   })
 
-  it('잠금을 빼앗기면 늦게 온 성공을 버리고 대기가 남는다', async () => {
-    const value = await logOutElsewhere()
+  it('잠금을 빼앗기면 늦게 온 성공을 버린다. 폐기는 끝나 대기가 없다', async () => {
+    await logOutElsewhere()
     const answer = answerRegardlessOfAbort(start.path)
     const tab = await openTab()
     const error = errorOf(start.send(tab))
@@ -348,7 +354,7 @@ describe.each(starts)('로그아웃 대기가 있는 채: $name', (start) => {
     expect(signal.aborted).toBe(true)
     answer.with(lateToken())
     await settle()
-    expect(tab.pendingLogout()).toBe(value)
+    expect(tab.pendingLogout()).toBeUndefined()
     await expectSignedOut(tab)
   })
 })

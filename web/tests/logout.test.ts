@@ -189,6 +189,7 @@ describe('로그아웃 요청', () => {
   })
 })
 
+/* 새 로그인은 대기를 먼저 보내 끝낸다(#568). 그 뒤에 줄을 선 다시 보내기가 새 로그인의 쿠키를 끝내지 않는다. */
 describe.each(starts)('기다리던 로그아웃은 새 로그인 뒤에 나가지 않는다: $name', (start) => {
   it.each([
     ['같은 탭', async (tab: Tab) => tab],
@@ -207,9 +208,11 @@ describe.each(starts)('기다리던 로그아웃은 새 로그인 뒤에 나가�
     expect(start.requests(backend)).toHaveLength(0)
     release()
     await started
+    // 새 로그인이 먼저 보낸 것 하나뿐이다
+    expect(backend.requests.logout).toHaveLength(1)
     await settleResent()
     expect(start.requests(backend)).toHaveLength(1)
-    expect(backend.requests.logout).toHaveLength(0)
+    expect(backend.requests.logout).toHaveLength(1)
     expect(tab.pendingLogout()).toBeUndefined()
     expect(tab.logoutValue()).toBe(value)
     await starting.request('/me')
@@ -253,9 +256,8 @@ describe('탭을 바로 닫아도 요청이 나가게 하는 것(keepalive)은',
 })
 
 describe('다른 프로세스의 탭이 쓴 표시가 잠금보다 늦게 보여도', () => {
-  /** 다음 잠금을 얻은 직후 `ms` 동안 이 탭에는 지금의 표시가 그대로 보인다. */
-  function showStaleMarksAfterNextLock(ms: number) {
-    const snapshot: Record<string, string> = { ...localStorage }
+  /** 다음 잠금을 얻은 직후 `ms` 동안 이 탭에는 `snapshot`의 표시가 그대로 보인다. */
+  function showStaleMarksAfterNextLock(ms: number, snapshot: Record<string, string> = { ...localStorage }) {
     installLocks({
       request: (name, options, callback) =>
         locks.request(name, options, () => {
@@ -266,18 +268,24 @@ describe('다른 프로세스의 탭이 쓴 표시가 잠금보다 늦게 보여
     })
   }
 
-  /** 다른 탭의 로그인이 잠금을 쥔 동안 다시 보내기가 줄을 섰다. */
+  /**
+   * 다른 탭의 로그인이 잠금을 쥔 동안 다시 보내기가 줄을 섰다. 그 로그인은 대기를 먼저 보내 끝냈지만(#568), 다시 보내기의 탭에는
+   * 끝내기 전의 표시가 보여 대기를 본다.
+   */
   async function resendBehindLogin() {
     const tab = await openSignedInTab()
     await leavePendingLogout(tab)
+    const stale: Record<string, string> = { ...localStorage }
     const login = delayed()
     backend.loginResponse = login.respond
     const other = await openTab()
     const signedIn = other.login(credentials)
     await login.arrived
-    showStaleMarksAfterNextLock(20)
+    showStaleMarksAfterNextLock(20, stale)
     const waiting = await openTab()
+    const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => stale[key] ?? null)
     waiting.resendLogout()
+    read.mockRestore()
     login.answer(backend.issue('user-1'))
     await signedIn
     return { other }
@@ -286,7 +294,8 @@ describe('다른 프로세스의 탭이 쓴 표시가 잠금보다 늦게 보여
   it('다시 보내는 로그아웃은 다른 탭이 방금 한 로그인을 끝내지 않는다', async () => {
     const { other } = await resendBehindLogin()
     await settleResent()
-    expect(backend.requests.logout).toHaveLength(0)
+    // 로그인이 먼저 보낸 것 하나뿐이다
+    expect(backend.requests.logout).toHaveLength(1)
     expect(other.pendingLogout()).toBeUndefined()
     await other.request('/me')
     expect(backend.requests.me).toEqual(['user-1'])
@@ -371,6 +380,94 @@ describe('닿지 못한 로그아웃을 다시 보내기', () => {
     await vi.waitFor(() => expect(tabs[0].pendingLogout()).toBeUndefined())
     await settleResent()
     expect(backend.requests.logout).toHaveLength(1)
+  })
+})
+
+/*
+ * 연결 없이 로그아웃한 기기는 다음 연결 때 다른 요청보다 먼저 서버의 토큰을 폐기한다(P-106, F-016, #568).
+ * 새 로그인은 쿠키를 바꾸므로 그 앞에서 폐기를 끝낸다. 로그아웃의 답(쿠키 지움)이 새 로그인의 쿠키보다 늦게 오면 새 로그인이 지워진다.
+ */
+describe.each(starts)('로그아웃 대기가 있는 기기의 $name', (start) => {
+  /** 지난번에 연결 없이 로그아웃했고 서버에는 그 로그인이 남았다 */
+  async function openPendingTab() {
+    const tab = await openTab()
+    backend.cookieUser = 'user-1'
+    return { tab, value: tab.recordLogout() }
+  }
+
+  it('로그아웃을 먼저 보내 답을 받은 뒤에 보낸다. 새 로그인의 쿠키는 남는다', async () => {
+    const { tab } = await openPendingTab()
+    const revoke = delayed()
+    backend.logoutResponse = revoke.respond
+    const started = start.send(tab)
+    await revoke.arrived
+    await settle()
+    expect(start.requests(backend)).toHaveLength(0)
+    backend.cookieUser = undefined
+    revoke.answer(new Response(null, { status: 204 }))
+    await started
+    expect(backend.requests.logout).toHaveLength(1)
+    expect(start.requests(backend)).toHaveLength(1)
+    expect(tab.pendingLogout()).toBeUndefined()
+    expect(backend.cookieUser).toBe(start.user)
+    await tab.request('/me')
+    expect(backend.requests.me).toEqual([start.user])
+  })
+
+  it.each<[string, () => Response, string]>([
+    ['연결 오류', () => HttpResponse.error(), 'connection'],
+    ['서버 오류', () => problem(500, 'INTERNAL_ERROR'), 'server'],
+  ])('로그아웃이 실패하면(%s) 보내지 않고 그 오류로 끝난다. 대기가 남는다', async (_, respond, kind) => {
+    const { tab, value } = await openPendingTab()
+    backend.logoutResponse = respond
+    expect(await errorOf(start.send(tab))).toMatchObject({ name: 'ApiError', kind })
+    expect(start.requests(backend)).toHaveLength(0)
+    expect(tab.pendingLogout()).toBe(value)
+    expect(tab.currentUserId()).toBeUndefined()
+  })
+
+  it('다시 하면 로그아웃부터 다시 보내고 들어간다', async () => {
+    const { tab } = await openPendingTab()
+    backend.logoutResponse = () => problem(500, 'INTERNAL_ERROR')
+    await errorOf(start.send(tab))
+    backend.logoutResponse = undefined
+    await start.send(tab)
+    expect(backend.requests.logout).toHaveLength(2)
+    expect(start.requests(backend)).toHaveLength(1)
+    expect(tab.pendingLogout()).toBeUndefined()
+    expect(tab.currentUserId()).toBe(start.user)
+  })
+
+  it('로그아웃을 보내는 동안 잠금을 빼앗기면 보내지 않고, 늦게 온 204로 대기를 없애지 않는다', async () => {
+    const { tab, value } = await openPendingTab()
+    const answer = answerRegardlessOfAbort('/auth/logout')
+    const error = errorOf(start.send(tab))
+    const signal = await answer.arrived
+    await steal()
+    expect(await error).toMatchObject({ name: 'ApiError', kind: 'timeout' })
+    expect(signal.aborted).toBe(true)
+    answer.with(new Response(null, { status: 204 }))
+    await settle()
+    expect(start.requests(backend)).toHaveLength(0)
+    expect(tab.pendingLogout()).toBe(value)
+  })
+
+  it('대기가 없으면 로그아웃을 보내지 않는다', async () => {
+    const tab = await openTab()
+    await start.send(tab)
+    expect(backend.requests.logout).toHaveLength(0)
+  })
+
+  it('잠금을 기다리는 동안 다른 탭이 새로 로그아웃하면 그 대기는 보내지 않고 남긴다. 그 탭이 로그인 뒤에 보낸다', async () => {
+    const { tab } = await openPendingTab()
+    const release = holdLock()
+    const error = errorOf(start.send(tab))
+    const other = await openTab()
+    const value = other.recordLogout()
+    release()
+    expect(await error).toMatchObject({ name: 'ApiError', kind: 'timeout' })
+    expect(backend.requests.logout).toHaveLength(0)
+    expect(tab.pendingLogout()).toBe(value)
   })
 })
 

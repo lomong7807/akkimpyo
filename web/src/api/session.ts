@@ -86,11 +86,16 @@ export function signup(registration: Registration): Promise<void> {
   return startSession((lost) => requestSignup(registration, lost))
 }
 
-/** 로그인이나 가입을 보내는 동안 사용자가 로그아웃했으면 받은 토큰을 쓰지 않고 오류로 끝낸다. */
+/**
+ * 로그인이나 가입을 보내는 동안 사용자가 로그아웃했으면 받은 토큰을 쓰지 않고 오류로 끝낸다.
+ * 서버에 닿지 못한 로그아웃이 있으면 먼저 그것을 보내 끝낸다(revokeBeforeLogin).
+ */
 async function startSession(requestToken: (lost: AbortSignal) => Promise<string>): Promise<void> {
   const logout = logoutValue()
   let accepted = false
   await withSessionLock('steal', async (lost) => {
+    await revokeBeforeLogin(logout, lost)
+    if (lost.aborted) return
     const seen = { logout, login: recordLogin() }
     const token = await requestToken(lost)
     if (lost.aborted) return
@@ -104,6 +109,28 @@ async function startSession(requestToken: (lost: AbortSignal) => Promise<string>
   })
   // 잠금을 놓고 여기에 오기까지 사이에 로그아웃했으면 토큰이 없다
   if (!accepted || accessToken === undefined) throw ApiError.timeout()
+}
+
+/**
+ * 연결 없이 로그아웃한 기기는 서버에 쓸 수 있는 refresh token이 남는다. 새 로그인보다 먼저 그 토큰을 폐기한다(P-106, #568).
+ * 새 로그인은 같은 이름의 쿠키를 새로 굽는다. 로그아웃의 답이 쿠키를 지우므로 답을 받은 뒤에 로그인을 보내야 새 쿠키가 남는다.
+ * 폐기하지 못하면 로그인을 보내지 않고 그 오류로 끝낸다. 대기는 남아 다시 로그인하거나 다시 연결될 때 또 보낸다.
+ * 204가 아닌 답은 약속과 다른 답이라 서버 오류로 바꾼다. 로그인 화면이 이메일이나 비밀번호가 틀렸다고 보이지 않게 한다.
+ * 곧 이 탭의 로그인으로 쿠키를 바꾸므로 다시 보내기처럼 다른 탭의 표시를 기다리지 않는다(MARKS_ARRIVE_MS).
+ *
+ * 로그인을 시작할 때(`startedAfter`) 있던 대기만 보낸다. 그 뒤에 생긴 로그아웃은 그것을 한 탭이 이 로그인 뒤에 보내 새 쿠키를
+ * 끝내고, 이 로그인은 받은 토큰을 쓰지 않는다. 여기서 끝냈다고 적으면 그 탭이 보내지 않아 새 쿠키가 남는다.
+ */
+async function revokeBeforeLogin(startedAfter: string | undefined, lost: AbortSignal): Promise<void> {
+  const value = pendingLogout()
+  if (value === undefined || value !== startedAfter) return
+  try {
+    await requestLogout(lost, { keepalive: false })
+  } catch (error) {
+    if (lost.aborted) return
+    throw error instanceof ApiError && error.kind === 'rejected' ? ApiError.unreadable(error.status) : error
+  }
+  if (!lost.aborted) settleLogout(value)
 }
 
 /**
@@ -132,7 +159,10 @@ function leaveDevice(): string {
   return value
 }
 
-/** 닿지 못한 로그아웃이 있으면 한 번 다시 보낸다. 실패해도 되풀이하지 않는다. */
+/**
+ * 닿지 못한 로그아웃이 있으면 한 번 다시 보낸다. 실패해도 되풀이하지 않는다. 앱을 열 때와 다시 연결될 때 부른다(P-106, #568).
+ * 대기가 있는 동안 되찾기는 갱신을 보내지 않고(loggedOutSince), 로그인과 가입은 이것을 먼저 보낸다(revokeBeforeLogin).
+ */
 export function resendLogout(): void {
   const value = pendingLogout()
   if (value === undefined) return
@@ -165,7 +195,7 @@ async function sendLogout(value: string, how: 'pressed' | 'resent'): Promise<voi
       if (!lost.aborted) settleLogout(value)
     })
   } catch {
-    // 대기를 남긴다. 앱을 열 때와 다시 연결될 때 또 보낸다
+    // 대기를 남긴다. 앱을 열 때, 다시 연결될 때, 로그인하기 전에 또 보낸다
   }
 }
 
