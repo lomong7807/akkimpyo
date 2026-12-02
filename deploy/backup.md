@@ -12,7 +12,7 @@
 | 파일 | 서버에서의 위치 | 역할 |
 |---|---|---|
 | `bin/backup` | `/opt/akkimpyo/bin/` | 덤프, 확인, 암호화, 올리기. 실패하면 알린다 |
-| `bin/backup-check` | `/opt/akkimpyo/bin/` | 성공한 백업이 26시간 넘게 없으면 알린다. 못 보낸 알림을 다시 보낸다 |
+| `bin/backup-check` | `/opt/akkimpyo/bin/` | 성공한 백업이 26시간 넘게 없거나, 메타데이터 차단 규칙이 없거나(같은 폴더의 `block-metadata --check`, #477), 보안 감사 기록 행 수나 DB 디스크 사용률이 한도를 넘으면(#598) 알린다. 못 보낸 알림을 다시 보낸다 |
 | `bin/notify-telegram` | `/opt/akkimpyo/bin/` | 표준 입력의 글을 텔레그램으로 보낸다 |
 | `bin/backup-lib.sh` | `/opt/akkimpyo/bin/` | 위 스크립트와 `scripts/restore-drill`이 같이 쓰는 함수 |
 | `systemd/akkimpyo-backup*` | `/etc/systemd/system/` | 매일 03:30 백업, 매시간 점검 |
@@ -249,6 +249,8 @@ VM이 침해되면 공격자는 백업 버킷에 객체를 **만들 수는** 있
 | 백업 실패(어느 단계든) | `backup` |
 | 덤프 크기가 직전보다 20% 넘게 줄었다(백업은 올라간다) | `backup` |
 | 성공한 백업이 26시간 넘게 없다 | `backup-check`(매시간 점검, 같은 문제는 6시간마다) |
+| 메타데이터 차단 규칙을 확인하지 못했다(규칙이 없다, 체인이 없다, `block-metadata`가 없다) | `backup-check`(매시간 점검, 같은 문제는 6시간마다. 규칙을 넣지는 않는다) |
+| `security_audit_event`가 200000행을 넘었거나 DB 데이터가 있는 디스크의 사용률이 80%를 넘었다(재지 못한 경우도). 한도의 근거와 할 일은 [monitoring.md](../docs/ops/monitoring.md) 2절 | `backup-check`(매시간 점검, 같은 문제는 6시간마다. DB 컨테이너가 없으면 건너뛴다) |
 
 토큰 파일이 root 소유, 권한 600이 아니면 보내지 않고 실패로 끝난다.
 보내지 못한 알림은 `/var/lib/akkimpyo-backup/unsent-alerts`에 남고 `backup-check`가 다시 보낸다.

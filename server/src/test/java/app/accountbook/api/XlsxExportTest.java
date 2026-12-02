@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -20,8 +21,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * 엑셀 쓰기(#57). 만든 파일을 풀어 시트 XML을 읽는다: 가맹점·메모·이름은 글자 칸이고 수식 칸은 없으며, 금액과 거래 번호는 숫자
- * 칸, 날짜는 날짜 서식의 숫자 칸이다. DB와 스프링 없이 돈다.
+ * 엑셀 쓰기(#57). 만든 파일을 풀어 시트 XML을 읽는다: 가맹점·메모·이름은 칸 안의 글자(inlineStr, #354) 칸이고 수식 칸은
+ * 없으며, 금액과 거래 번호는 숫자 칸, 날짜는 날짜 서식의 숫자 칸이다. DB와 스프링 없이 돈다.
  */
 class XlsxExportTest {
 
@@ -36,7 +37,7 @@ class XlsxExportTest {
         Map<String, Cell> cells = cells(out.toByteArray());
         NodeList formats = parts(out.toByteArray()).get("xl/styles.xml").getElementsByTagName("numFmt");
         assertThat(cells.values()).noneMatch(Cell::formula);
-        assertThat(List.of("F2", "H2", "J2", "K2", "P2")).allSatisfy(ref -> assertThat(cells.get(ref).type()).isEqualTo("s"));
+        assertThat(List.of("F2", "H2", "J2", "K2", "P2")).allSatisfy(ref -> assertThat(cells.get(ref).type()).isEqualTo("inlineStr"));
         assertThat(List.of("F2", "H2", "J2", "K2", "P2")).map(ref -> cells.get(ref).text())
                 .containsExactly("-비상금", "+간식", "=HYPERLINK(\"x\")", "@SUM(A1)", "=작성자");
         assertThat(cells.get("D2")).isEqualTo(new Cell("n", "16500", null, false));
@@ -62,21 +63,38 @@ class XlsxExportTest {
         assertThat(cells.get("Q1").text()).isEqualTo("거래 번호");
     }
 
+    /** 행을 여러 번 나눠 내보내도(#354) 모든 행이 순서대로 있고 날짜 칸마다 같은 날짜 서식이다. */
+    @Test
+    void 행을_나눠_내보내도_모든_행이_있고_날짜_칸마다_서식이_있다() throws Exception {
+        int count = XlsxExport.FLUSH_ROWS * 2 + 1;
+        List<ExportRow> rows = IntStream.rangeClosed(1, count).mapToObj(n -> new ExportRow(LocalDate.of(2026, 10, 31),
+                null, "지출", n, null, "현금", null, null, null, "가맹점 " + n, null, "완료", null, n)).toList();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        XlsxExport.write(rows, out);
+
+        Map<String, Cell> cells = cells(out.toByteArray());
+        assertThat(cells).hasSize(ExportRow.HEADER.size() + count * 7);
+        assertThat(IntStream.rangeClosed(1, count).mapToObj(n -> cells.get("J" + (n + 1)).text()))
+                .containsExactlyElementsOf(rows.stream().map(ExportRow::payee).toList());
+        assertThat(IntStream.rangeClosed(2, count + 1).mapToObj(r -> cells.get("A" + r).style()))
+                .doesNotContainNull().containsOnly(cells.get("A2").style());
+        assertThat(parts(out.toByteArray()).get("xl/styles.xml").getElementsByTagName("numFmt").getLength()).isOne();
+    }
+
     /**
-     * 첫 시트의 칸(이름 → 칸). 공유 문자열은 글자로 풀어 둔다. HTTP 테스트도 쓴다. 엑셀처럼 zip의 중앙 디렉터리로 읽는다
+     * 첫 시트의 칸(이름 → 칸). 칸 안의 글자는 글자로 풀어 둔다. HTTP 테스트도 쓴다. 엑셀처럼 zip의 중앙 디렉터리로 읽는다
      * ({@code ZipInputStream}은 크기를 뒤에 적은 항목을 읽지 못한다).
      */
     static Map<String, Cell> cells(byte[] xlsx) throws Exception {
         Map<String, Document> parts = parts(xlsx);
-        NodeList shared = parts.get("xl/sharedStrings.xml").getElementsByTagName("si");
         NodeList found = parts.get("xl/worksheets/sheet1.xml").getElementsByTagName("c");
         Map<String, Cell> cells = new HashMap<>();
         for (int i = 0; i < found.getLength(); i++) {
             Element cell = (Element) found.item(i);
             String type = cell.hasAttribute("t") ? cell.getAttribute("t") : null;
-            String value = cell.getElementsByTagName("v").item(0).getTextContent();
-            cells.put(cell.getAttribute("r"), new Cell(type, "s".equals(type)
-                    ? shared.item(Integer.parseInt(value)).getTextContent() : value,
+            String text = cell.getElementsByTagName("inlineStr".equals(type) ? "t" : "v").item(0).getTextContent();
+            cells.put(cell.getAttribute("r"), new Cell(type, text,
                     cell.hasAttribute("s") ? cell.getAttribute("s") : null, cell.getElementsByTagName("f").getLength() > 0));
         }
         return cells;
@@ -100,7 +118,7 @@ class XlsxExportTest {
     }
 
     /**
-     * @param type  XML의 {@code t}: 글자(공유 문자열)는 {@code s}, 숫자는 {@code n}
+     * @param type  XML의 {@code t}: 칸 안의 글자는 {@code inlineStr}, 숫자는 {@code n}
      * @param style XML의 {@code s}(서식 번호). 서식이 없으면 {@code null}
      */
     record Cell(String type, String text, String style, boolean formula) {

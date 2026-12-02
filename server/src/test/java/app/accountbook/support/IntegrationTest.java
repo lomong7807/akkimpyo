@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
         HttpServerTest.NO_SCHEDULED_JOBS, HttpServerTest.NO_REFRESH_TOKEN_CLEANUP,
         HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP, HttpServerTest.NO_WITHDRAWAL_PURGE,
         HttpServerTest.NO_SECURITY_AUDIT_CLEANUP, HttpServerTest.NO_DELETION_LOG_CLEANUP,
+        HttpServerTest.NO_ORIGIN_REJECTION_FLUSH,
         HttpServerTest.CONSENT_TERMS_VERSION, HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         TestDeletionLog.Config.class, Fixtures.class})

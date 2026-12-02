@@ -32,6 +32,8 @@ import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.TableRows;
 import app.accountbook.transaction.CategorySuggestionQuery;
+import app.accountbook.transaction.ExportSink;
+import app.accountbook.transaction.ExportedTransaction;
 import app.accountbook.transaction.IdConflictException;
 import app.accountbook.transaction.StaleVersionException;
 import app.accountbook.transaction.TransactionCommand;
@@ -56,6 +58,8 @@ import app.accountbook.user.UserService;
 import app.accountbook.user.WithdrawalLedger;
 import app.accountbook.user.WithdrawalPreview;
 import jakarta.persistence.EntityManager;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
@@ -390,9 +394,9 @@ class CrossLedgerAccessTest {
                 denied("조회: 날짜별 합계(달력)", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> transactionListQuery.dailyTotals(actor, ledger, NOVEMBER)),
                 denied("조회: 내보내기", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> transactionExportQuery.transactions(actor, ledger, DAY, DAY)),
+                        (actor, ledger) -> export(actor, ledger, DAY)),
                 denied("조회: 내보내기(장부 전체)", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> transactionExportQuery.allTransactions(actor, ledger)),
+                        (actor, ledger) -> export(actor, ledger, null)),
                 denied("조회: 계좌 잔액", NotLedgerMemberException.class, bBank,
                         (actor, account) -> balanceQuery.balance(actor, account)),
                 denied("조회: 장부의 모든 잔액", NotLedgerMemberException.class, ledgerB,
@@ -743,6 +747,28 @@ class CrossLedgerAccessTest {
     Row denied(String label, Class<? extends Throwable> expected, UUID target,
                Class<? extends Throwable> controlExpected, Call call) {
         return new Row(label, expected, target, call, b, target, controlExpected);
+    }
+
+    /** 내보내기 조회를 끝까지 돌리고 받은 거래는 버린다(#354). {@code on}이 없으면 장부 전체다. */
+    void export(UUID actorId, UUID ledgerId, LocalDate on) {
+        ExportSink discard = new ExportSink() {
+            @Override
+            public void begin(LocalDate first, LocalDate last) {
+            }
+
+            @Override
+            public void write(ExportedTransaction transaction) {
+            }
+        };
+        try {
+            if (on == null) {
+                transactionExportQuery.exportAll(actorId, ledgerId, discard);
+            } else {
+                transactionExportQuery.export(actorId, ledgerId, on, on, discard);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** A가 자기 장부의 요청에 B의 것을 넣는다. 대조는 A가 자기 것(own)을 넣는 것이다. */

@@ -5,6 +5,7 @@
 - 보완: 2026-11-26, `MALFORMED_REQUEST`의 뜻과 표에 없는 상태의 처리, 본문 전체 오류의 `field`, 장부 경로의 구성원 확인 자리, 쓰기 API가 `Accept`를 거절하는 때, JSON 값의 형을 바꿔 받지 않는 것을 더한다. 4절의 `ProblemDetail` 문장과 오류 응답을 만드는 곳, 예외 목록, `InvalidRequestException` 줄을 지금에 맞춘다(PR #182)
 - 보완: 2026-11-30, 배경의 컨트롤러 줄, 2절의 거래 고치기의 `refundKind`와 응답의 사람 값, 4절의 거래 예시와 헤더 오류의 `field`, 5절의 방화벽 거절과 검사 순서(출처, 본문 상한), 8절의 열거 값 추가를 지금 main에 맞춘다. "지금 코드와 다른 점"에서 끝난 줄을 적는다(PR #431)
 - 보완: 2026-11-30, 5절의 본문 상한에 설정 이름을 더한다(PR #436)
+- 보완: 2026-12-02, 1절의 장부 밖 경로에 `/api/v1/invites/...`를 적고, 4절의 `fieldErrors[].code` 목록에 `OVERLAP`을, 5절의 표에 2단계 오류 코드 여섯 개(`LAST_LEDGER`, `OWNER_MUST_TRANSFER`, `MEMBER_LIMIT_REACHED`, `INVITE_EXPIRED`, `INVITE_CANCELED`, `INVITE_UNUSABLE`)를 더한다(ADR 009, ADR 010, `docs/dev/phase2-contract.md`)
 - 결정한 사람: architect (검토: owner, 의견: frontend)
 
 ## 배경
@@ -21,7 +22,7 @@
 
 - 접두는 `/api/v1`이다. 자원 이름은 복수 명사, 소문자이고 낱말 사이는 하이픈이다.
 - 장부에 속한 자원은 장부 id를 경로에 넣는다: `/api/v1/ledgers/{ledgerId}/transactions/{transactionId}`. 계좌, 카테고리, 통계도 같다. 권한 검사를 한 자리에서 같은 방식으로 하고, "지금 고른 장부"라는 숨은 상태를 서버에 두지 않기 위해서다.
-- 장부에 속하지 않는 것은 `/api/v1/auth/...`(가입, 로그인, 갱신, 로그아웃), `/api/v1/me`, `/api/v1/ledgers`(장부 목록과 만들기)다. 초대, 열람 링크, 내 전체 지출은 2단계 이슈가 이 규칙에 맞춰 정한다.
+- 장부에 속하지 않는 것은 `/api/v1/auth/...`(가입, 로그인, 갱신, 로그아웃), `/api/v1/me`, `/api/v1/ledgers`(장부 목록과 만들기), `/api/v1/invites/...`(초대 보기 `lookup`와 참여 `accept`)다. 열람 링크와 내 전체 지출은 2단계 이슈가 이 규칙에 맞춰 정한다.
 - 상태를 바꾸는 동작(승인취소, 복원 등)은 자원 아래 동작 이름으로 POST 한다: `POST .../transactions/{id}/cancel`. 세부 경로 목록은 각 API 이슈가 정하고 OpenAPI 문서가 기준이다.
 - 달은 `YYYY-MM`으로 적는다.
 - 파일을 돌려주는 API(내보내기)는 성공 응답이 JSON이 아니며 오류일 때만 problem+json이다.
@@ -62,7 +63,7 @@
 - 오류 종류는 `code`로 구분한다. 화면은 화면설계서의 문구를 `code`로 골라 쓰고, 모르는 `code`는 `status`로 처리한다. `code`는 추가만 하고 뜻을 바꾸거나 없애지 않는다.
 - `fieldErrors`는 입력란별 검증 오류의 배열이다. 항목은 `field`(요청 본문의 경로, 예: `amount`), `code`, `message`다. 어느 입력란도 아닌 오류(본문 전체)의 `field`는 빈 글자다. 헤더 값이 틀린 오류의 `field`는 그 헤더의 이름이다(기기 값은 `X-Akkimpyo-Device`, #14, #102. 확인, main `014821b`). `message`와 `detail`은 개발자가 읽는 글이고 화면 문구로 쓰지 않는다. 거래 요청은 줄(`lines`) 없이 한 모양이다. 금액은 늘 양수이고 방향은 `type`과 `refundKind`, 이체의 두 계좌가 정한다. 칸마다의 규칙은 OpenAPI 문서에 적는다(#14. 확인, main `014821b`).
 - `detail`과 `message`에는 요청으로 받은 값을 그대로 넣지 않는다. `MALFORMED_REQUEST`의 `detail`은 고정 문구다.
-- `fieldErrors[].code`의 시작 목록은 `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `DUPLICATE`, `NOT_FOUND`(가리킨 계좌나 카테고리가 없음), `NOT_ALLOWED`(형식은 맞지만 규칙상 받을 수 없는 값이나 조합: 같은 계좌 사이 이체, 카테고리 구분 불일치 등), `INCORRECT`(현재 비밀번호가 맞지 않음)다. 추가만 한다.
+- `fieldErrors[].code`의 시작 목록은 `REQUIRED`, `INVALID_FORMAT`, `OUT_OF_RANGE`, `TOO_LONG`, `DUPLICATE`, `NOT_FOUND`(가리킨 계좌나 카테고리가 없음), `NOT_ALLOWED`(형식은 맞지만 규칙상 받을 수 없는 값이나 조합: 같은 계좌 사이 이체, 카테고리 구분 불일치 등), `INCORRECT`(현재 비밀번호가 맞지 않음), `OVERLAP`(2단계에 추가. 이벤트 기간이 같은 장부의 다른 이벤트와 겹침)다. 추가만 한다.
 - 화면 문구가 갈리는 경우에는 `fieldErrors[].code`를 따로 둔다. 예:
   - 가입의 허용 목록 밖 이메일: `field`=`email`, `code`=`NOT_ALLOWED`
   - 같은 계좌 사이 이체: 받는 계좌 입력란에 `NOT_ALLOWED`
@@ -129,6 +130,12 @@
 | 403 | `ORIGIN_NOT_ALLOWED` | 인증 경로에 다른 출처에서 왔거나 전용 헤더가 없는 요청. ADR 001 결정 5 |
 | 404 | `NOT_FOUND` | 없는 자원. 한 번도 구성원이 아니었던 장부와 그 데이터도 같은 응답이며 없는 것과 구분되지 않는다(P-903) |
 | 405 | `METHOD_NOT_ALLOWED` | 그 경로에서 받지 않는 메서드 |
+| 409 | `LAST_LEDGER` | 2단계에 추가. 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다(P-307) |
+| 409 | `OWNER_MUST_TRANSFER` | 2단계에 추가. 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다(P-306) |
+| 409 | `MEMBER_LIMIT_REACHED` | 2단계에 추가. 구성원이 20명이라 초대를 만들거나 참여할 수 없다(P-303) |
+| 409 | `INVITE_EXPIRED` | 2단계에 추가. 참여하려는 초대가 만료됐다 |
+| 409 | `INVITE_CANCELED` | 2단계에 추가. 참여하려는 초대가 취소됐다 |
+| 409 | `INVITE_UNUSABLE` | 2단계에 추가. 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예) |
 | 409 | `STALE_VERSION` | 낡은 version으로 고치려 했다. `current`가 있다 |
 | 409 | `ID_CONFLICT` | 그 id로 만들 수 없다. 같은 id로 다른 내용을 만들려 했거나(이때 `current`가 있다), 그 id를 쓸 수 없다(`current` 없음). 판정은 ADR 006 |
 | 409 | `INVALID_STATE` | 입력란과 무관한 상태 오류("이미 취소된 거래" 등) |

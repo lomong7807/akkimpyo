@@ -3,6 +3,7 @@
 - 상태: 채택 (2026-11-30. 순환을 풀었고(#70) `ModuleBoundaryTest`가 main에서 경계를 검사한다)
 - 보완: 2026-11-27, 결정 3에 demo 모듈의 허용 방향을 더했다(PR #356). 그때 머리말에 적지 않아 여기에 적는다
 - 보완: 2026-11-30, 배경, 결정 3, 결정 5, 결정 6, 결정 7, 결과의 다시 검토할 조건을 main에 맞춘다. 결정 6의 가입 흐름을 #102의 2026-11-27 결정대로 바꾸고, 결정 6에 로그인의 비밀번호 확인 줄을 더하고 api가 참조하는 범위에서 demo를 뺀다(PR #436)
+- 보완: 2026-12-02, 결정 3에 event 모듈과 방향을 더하고, 결정 5에 ledger가 선언하고 category가 구현하는 `LedgerContentSeed`를 더한다(ADR 009, ADR 010)
 - 결정한 사람: architect. ArchUnit을 쓰는 것(결정 7)은 owner가 2026-11-24에 정했다.
 
 ## 배경
@@ -45,11 +46,12 @@
 - transaction → account, category, ledger
 - user → ledger, category
 - auth → user
-- stats → account, category, ledger, transaction (읽기 전용)
-- api → account, auth, category, ledger, stats, transaction, user
+- event → ledger, transaction (2단계, ADR 010). 거래 표는 읽기만 하고 거래의 이벤트 소속 쓰기는 transaction 서비스를 불러서 한다. `transaction → event`는 금지다(순환)
+- stats → account, category, ledger, transaction, event (읽기 전용. event는 2단계)
+- api → account, auth, category, event, ledger, stats, transaction, user
 - demo → account, category, ledger, transaction, user (local 프로파일 전용 데모 데이터, #349). 어떤 모듈도 demo를 참조하지 않는다.
 
-위에 없는 방향은 금지한다. stats와 auth를 참조할 수 있는 것은 api뿐이다.
+위에 없는 방향은 금지한다. auth를 참조할 수 있는 것은 api뿐이다. stats를 참조할 수 있는 것도 api뿐이다.
 이 ADR을 쓸 때 api와 auth는 아직 없는 패키지였고 첫 API 이슈(#12)에서 생기기로 했다(확인, main `baaa2a4`). 지금은 두 패키지가 있다(확인, main `97c36e7`).
 새 모듈을 추가하거나 방향을 더할 때는 이 ADR을 고친다. 새 번호의 ADR로 대체하거나 보완한다.
 
@@ -62,6 +64,9 @@ flowchart TD
             stats --> account
             stats --> category
             stats --> ledger
+            stats --> event
+            event --> transaction
+            event --> ledger
             transaction --> account
             transaction --> category
             transaction --> ledger
@@ -95,6 +100,8 @@ account와 category가 transaction을 참조하지 않는 쪽으로 푼다. 실�
 이 인터페이스에는 지금 필요한 질문인 "쓰이고 있는지"만 넣는다. 거래 옮기기와 영향받는 거래 수 조회는 #3이 만들 때 같은 방식(account, category가 선언하고 transaction이 구현)으로 더한다.
 지금 account의 `AccountUsage`와 category의 `CategoryUsage`를 transaction의 `TransactionAccountUsage`, `TransactionCategoryUsage`가 구현한다(확인, main `97c36e7`).
 카테고리 삭제(#3)의 영향받는 거래 수 조회와 거래 옮기기도 같은 방식으로 `CategoryUsage`에 들어갔다(PR #370).
+
+2단계에서는 ledger가 `LedgerContentSeed`를 선언하고 category가 구현한다(기본 카테고리와 미분류를 장부에 넣는 일). 장부를 만드는 세 곳(가입, `POST /api/v1/ledgers`, 속한 장부가 없어진 구성원에게 "내 가계부"를 만드는 F-831)을 ledger 서비스가 한 트랜잭션으로 처리하기 위해서다. 장부 내용을 지우는 `LedgerContentPurge`와 방향이 뒤집힌 짝이고 새 방향이 필요 없다. 같은 방식으로 `event`의 이벤트는 `LedgerContentPurge`를 구현해 장부 영구 삭제 때 거래 다음에 지워진다(ADR 009 결정 5, ADR 010).
 
 ### 6. 웹 계층은 api, 인증은 auth에 둔다
 

@@ -90,6 +90,23 @@ class SecurityAuditCleanupTest {
         }
     }
 
+    /**
+     * 탈퇴 영구 삭제(#599)의 줄과 출처 거부의 1분 묶음(#598)도 다른 줄과 같이 기록 시각부터 14일에 지운다. 묶음의 기록 시각은
+     * 그 1분의 시작이다.
+     */
+    @Test
+    void 탈퇴_영구_삭제와_출처_거부_묶음의_줄도_14일에_지운다() {
+        UUID purge = insert(MIDNIGHT, "WITHDRAWAL_PURGE", "SUCCEEDED", 1);
+        UUID origin = insert(MIDNIGHT, "ORIGIN_CHECK", "REJECTED", 1000);
+        UUID login = insert(MIDNIGHT, "LOGIN_FAILURE", "WRONG_PASSWORD", 1);
+
+        cleanup.deleteEvents(MIDNIGHT.plus(FOURTEEN_DAYS).minusNanos(1_000), BATCH);
+        assertThat(List.of(purge, origin, login)).allSatisfy(id -> assertThat(exists(id)).isTrue());
+
+        cleanup.deleteEvents(MIDNIGHT.plus(FOURTEEN_DAYS), BATCH);
+        assertThat(List.of(purge, origin, login)).allSatisfy(id -> assertThat(exists(id)).isFalse());
+    }
+
     @Test
     void 정해진_수씩_나눠_남김없이_지우고_두_번_돌아도_결과가_같다() {
         List<UUID> ids = IntStream.range(0, 5).mapToObj(i -> insert(MIDNIGHT.plusSeconds(i))).toList();
@@ -127,6 +144,15 @@ class SecurityAuditCleanupTest {
                 insert into security_audit_event (id, kind, outcome, occurred_at, ip)
                 values (?, 'LOGIN_FAILURE', 'WRONG_PASSWORD', ?, '198.51.100.21'::inet)
                 """, id, Timestamp.from(occurredAt));
+        return id;
+    }
+
+    private UUID insert(Instant occurredAt, String kind, String outcome, long occurrences) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into security_audit_event (id, kind, outcome, occurred_at, occurrences)
+                values (?, ?, ?, ?, ?)
+                """, id, kind, outcome, Timestamp.from(occurredAt), occurrences);
         return id;
     }
 

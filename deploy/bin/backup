@@ -116,14 +116,9 @@ plain=$work/plain
 mkdir "$plain"
 
 step='DB 컨테이너 찾기'
-container=$(docker ps --quiet \
-  --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
-  --filter "label=com.docker.compose.service=$COMPOSE_DB_SERVICE")
+container=$(find_db_container)
 [[ $container =~ ^[0-9a-f]+$ ]] || die "돌고 있는 DB 컨테이너가 하나가 아니다($COMPOSE_PROJECT/$COMPOSE_DB_SERVICE)"
-db_user=${BACKUP_DB_USER:-$(docker exec "$container" printenv POSTGRES_USER || true)}
-db_user=${db_user:-postgres}
-db_name=${BACKUP_DB_NAME:-$(docker exec "$container" printenv POSTGRES_DB || true)}
-db_name=${db_name:-$db_user}
+set_db_login "$container"
 
 # 덤프와 명세표가 같은 시점을 보게 한다. 이 세션이 스냅샷을 내보내고, 덤프가 끝날 때까지 트랜잭션을 열어 둔다.
 step='DB 접속'

@@ -3,6 +3,7 @@ package app.accountbook.auth;
 import app.accountbook.common.deletionlog.DeletionKind;
 import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.user.DueWithdrawal;
+import app.accountbook.user.UserService;
 import app.accountbook.user.WithdrawnUsers;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -10,6 +11,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -29,6 +31,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 다른 구성원이 있는 장부에 속한 계정은 공유 장부 처리(#109) 전까지 건너뛴다. 한 계정이 실패하면 그 계정만 되돌리고 다음
  * 계정을 처리하며, 다음 날 다시 본다. 지운 계정은 커밋 뒤 삭제 기록에 사용자 id와 시각만 쓴다(#140).
  *
+ * <p>지운 계정마다 보안 감사 기록({@link SecurityAudit})에 한 줄을 남긴다(#599, P-118). 이메일은 사용자 행을 지우기 전에 같은
+ * 트랜잭션에서 읽고, 기록은 그 트랜잭션이 커밋된 뒤에 따로 넣는다. 그래서 되돌아간 계정은 남지 않는다. 커밋과 기록 사이에
+ * 서버가 멈추면 그 줄은 잃는다.
+ *
  * <p>로그에는 처리 건수, 건너뛴 건수, 실패한 사용자 id만 남긴다. 이메일, 이름, 토큰 값은 남기지 않는다. 실패해도 예외를
  * 스케줄러로 내지 않는다.
  *
@@ -47,14 +53,18 @@ final class WithdrawalPurge {
     private static final Logger log = LoggerFactory.getLogger(WithdrawalPurge.class);
 
     private final WithdrawnUsers withdrawnUsers;
+    private final UserService userService;
+    private final SecurityAudit audit;
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final DeletionLog deletionLog;
 
-    WithdrawalPurge(WithdrawnUsers withdrawnUsers, JdbcClient jdbc, TransactionTemplate transactionTemplate,
-                    Clock clock, DeletionLog deletionLog) {
+    WithdrawalPurge(WithdrawnUsers withdrawnUsers, UserService userService, SecurityAudit audit, JdbcClient jdbc,
+                    TransactionTemplate transactionTemplate, Clock clock, DeletionLog deletionLog) {
         this.withdrawnUsers = withdrawnUsers;
+        this.userService = userService;
+        this.audit = audit;
         this.jdbc = jdbc;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
@@ -80,8 +90,11 @@ final class WithdrawalPurge {
         List<UUID> failed = new ArrayList<>();
         for (UUID userId : withdrawnUsers.due(today)) {
             try {
-                if (Boolean.TRUE.equals(transactionTemplate.execute(status -> purge(userId, today)))) {
+                Optional<String> purgedEmail = Objects.requireNonNull(
+                        transactionTemplate.execute(status -> purge(userId, today)));
+                if (purgedEmail.isPresent()) {
                     purged++;
+                    audit.withdrawalPurged(purgedEmail.get());
                 } else {
                     skipped++;
                 }
@@ -93,13 +106,17 @@ final class WithdrawalPurge {
         return new Result(purged, skipped, List.copyOf(failed));
     }
 
-    /** 지웠으면 참, 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 거짓이다. */
-    private boolean purge(UUID userId, LocalDate today) {
+    /**
+     * 지웠으면 지운 계정의 이메일(감사 기록에 쓴다), 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 빈 값이다. 이메일은 잠근
+     * 사용자 행에서 지우기 전에 읽는다.
+     */
+    private Optional<String> purge(UUID userId, LocalDate today) {
         Optional<DueWithdrawal> locked = withdrawnUsers.lockDue(userId, today);
         if (locked.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
         DueWithdrawal due = locked.get();
+        String email = userService.profile(due.userId()).email();
         withdrawnUsers.deleteLedgers(due);
         jdbc.sql("""
                         delete from refresh_token
@@ -111,7 +128,7 @@ final class WithdrawalPurge {
         withdrawnUsers.delete(due);
         deletionLog.record(DeletionKind.WITHDRAWAL_PURGE, due.userId(),
                 clock.instant().truncatedTo(ChronoUnit.MICROS));
-        return true;
+        return Optional.of(email);
     }
 
     /** 지운 계정 수, 건너뛴 계정 수, 실패한 사용자 id. */
