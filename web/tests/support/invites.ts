@@ -68,3 +68,29 @@ export function startInvites(server: SetupServer, backend: Backend) {
 }
 
 export type Invites = ReturnType<typeof startInvites>
+
+/**
+ * 기기에 남은 것(localStorage, sessionStorage, IndexedDB의 모든 저장소)을 한 글자로. 토큰과 코드가 남지 않았는지 본다
+ * (ADR 009 결정 7). 서비스 워커의 캐시는 /api를 담지 않는다.
+ */
+export async function deviceStorageText(): Promise<string> {
+  const parts: unknown[] = [{ ...localStorage }, { ...sessionStorage }]
+  for (const { name } of await indexedDB.databases()) {
+    if (!name) continue
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const opening = indexedDB.open(name)
+      opening.onsuccess = () => resolve(opening.result)
+      opening.onerror = () => reject(opening.error)
+    })
+    for (const store of db.objectStoreNames) {
+      const rows = await new Promise<unknown[]>((resolve, reject) => {
+        const reading = db.transaction(store).objectStore(store).getAll()
+        reading.onsuccess = () => resolve(reading.result)
+        reading.onerror = () => reject(reading.error)
+      })
+      parts.push({ [`${name}/${store}`]: rows })
+    }
+    db.close()
+  }
+  return JSON.stringify(parts)
+}

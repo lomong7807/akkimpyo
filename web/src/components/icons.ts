@@ -27,6 +27,7 @@ export { default as ShieldCheck } from '../assets/icons/phosphor/shield-check.sv
 export { default as SignOut } from '../assets/icons/phosphor/sign-out.svg?raw'
 export { default as Tag } from '../assets/icons/phosphor/tag.svg?raw'
 export { default as UserMinus } from '../assets/icons/phosphor/user-minus.svg?raw'
+export { default as UserPlus } from '../assets/icons/phosphor/user-plus.svg?raw'
 export { default as Users } from '../assets/icons/phosphor/users.svg?raw'
 export { default as Wallet } from '../assets/icons/phosphor/wallet.svg?raw'
 export { default as WarningCircle } from '../assets/icons/phosphor/warning-circle.svg?raw'
