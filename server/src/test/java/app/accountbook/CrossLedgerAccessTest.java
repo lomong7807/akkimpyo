@@ -21,6 +21,7 @@ import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
+import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.event.EventCommand;
 import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerAccess;
@@ -570,6 +571,22 @@ class CrossLedgerAccessTest {
                 // 다른 장부의 초대 id는 경로의 장부 안에서 찾지 못해 없는 초대와 같다(#616). 대조: A는 자기 초대를 취소한다.
                 foreign("초대 취소: A의 장부로 B의 초대", NotFoundException.class, bInvite.getId(), aInvite,
                         (actor, invite) -> inviteService.cancel(actor, ledgerA, invite)),
+                // 나가기·내보내기·소유권 넘기기(#615). 대조: B의 장부에는 B(소유자)뿐이라 B가 받는 상태 오류까지 간다.
+                denied("나가기: B의 장부", NotLedgerMemberException.class, ledgerB, OwnerMustTransferException.class,
+                        (actor, ledger) -> ledgerService.leave(actor, ledger)),
+                denied("내보내기: B의 장부의 B", NotLedgerMemberException.class, ledgerB, InvalidStateException.class,
+                        (actor, ledger) -> ledgerService.remove(actor, ledger, b)),
+                denied("소유권 넘기기: B의 장부를 B에게", NotLedgerMemberException.class, ledgerB,
+                        InvalidStateException.class,
+                        (actor, ledger) -> ledgerService.transferOwnership(actor, ledger, b)),
+                // 다른 장부의 사용자 id는 경로의 장부 안에서 찾지 못해 없는 사용자와 같다. 경로의 값이면 404, 본문의 값(받는
+                // 사람)이면 그 입력란의 NOT_FOUND다(계약 3절). 대조: A가 자신을 고르면 상태 오류까지 간다.
+                new Row("내보내기: A의 장부로 B", NotFoundException.class, b,
+                        (actor, user) -> ledgerService.remove(actor, ledgerA, user), a, a,
+                        InvalidStateException.class),
+                new Row("소유권 넘기기: A의 장부를 B에게", InvalidRequestException.class, b,
+                        (actor, user) -> ledgerService.transferOwnership(actor, ledgerA, user), a, a,
+                        InvalidStateException.class),
                 denied("수정: B의 계좌", NotLedgerMemberException.class, bBank,
                         (actor, account) -> accountService.update(actor, ledgerB, account, accountCommand("바꾼이름"))),
                 foreign("수정: A의 장부로 B의 계좌", NotLedgerMemberException.class, bBank, aCash,

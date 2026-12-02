@@ -1,0 +1,19 @@
+.summary {
+  display: grid;
+  gap: var(--space-4);
+  padding-top: var(--space-16);
+  font: var(--text-body);
+}
+
+.summary > p {
+  margin: 0;
+}
+
+.days {
+  font: var(--text-title);
+}
+
+.note {
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}

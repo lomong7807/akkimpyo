@@ -18,6 +18,7 @@ import app.accountbook.event.EventService;
 import app.accountbook.ledger.InviteEndReason;
 import app.accountbook.ledger.LedgerDates;
 import app.accountbook.ledger.LedgerRole;
+import app.accountbook.ledger.PastMemberReason;
 import app.accountbook.support.CheckConstraints;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
@@ -59,6 +60,8 @@ class SchemaValueMatchTest {
     static Stream<Arguments> enumColumns() {
         return Stream.of(
                 arguments(LedgerRole.class, "ledger_member", "role", "ck_ledger_member_role_values"),
+                arguments(PastMemberReason.class, "ledger_past_member", "reason",
+                        "ck_ledger_past_member_reason_values"),
                 arguments(InviteEndReason.class, "ledger_invite", "end_reason", "ck_ledger_invite_end_reason_values"),
                 arguments(AccountType.class, "account", "type", "ck_account_type_values"),
                 arguments(CategoryKind.class, "category", "kind", "ck_category_kind_values"),
