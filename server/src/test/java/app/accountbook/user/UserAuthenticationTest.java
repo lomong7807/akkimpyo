@@ -65,8 +65,8 @@ class UserAuthenticationTest {
         assertThat(checkedUserId("stored@example.com", stored + "password1")).isEmpty();
     }
 
-    /** 로그인의 확인({@link UserService#checkPassword})이 맞다고 한 사용자의 id. */
+    /** 로그인의 확인({@link UserService#checkLogin})이 맞다고 한 사용자의 id. */
     private Optional<UUID> checkedUserId(String rawEmail, String rawPassword) {
-        return userService.checkPassword(rawEmail, rawPassword).map(PasswordCheck::userId);
+        return Optional.ofNullable(userService.checkLogin(rawEmail, rawPassword).passed()).map(PasswordCheck::userId);
     }
 }

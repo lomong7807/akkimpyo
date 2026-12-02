@@ -23,14 +23,15 @@ public final class TableRows {
     }
 
     /**
-     * flyway 이력을 뺀 모든 테이블의 모든 행. 새 테이블이 생겨도 자동으로 들어간다. bytea 열(token_hash)은 {@code byte[]}로
-     * 읽혀 {@code equals}가 주소를 비교하므로, 내용이 같아도 어긋난 것으로 나온다. 16진수 글로 바꿔 담는다(#481).
+     * flyway 이력과 보안 감사 기록(#567, 거절한 요청도 한 줄 남긴다)을 뺀 모든 테이블의 모든 행. 새 테이블이 생겨도 자동으로
+     * 들어간다. bytea 열(token_hash)은 {@code byte[]}로 읽혀 {@code equals}가 주소를 비교하므로, 내용이 같아도 어긋난 것으로
+     * 나온다. 16진수 글로 바꿔 담는다(#481).
      */
     public static Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate jdbc) {
         List<String> tables = jdbc.queryForList("""
                 select table_name from information_schema.tables
                  where table_schema = 'public' and table_type = 'BASE TABLE'
-                   and table_name <> 'flyway_schema_history'
+                   and table_name <> 'flyway_schema_history' and table_name <> 'security_audit_event'
                 """, String.class);
         return tables.stream().collect(Collectors.toMap(Function.identity(),
                 table -> jdbc.queryForList("select * from \"" + table + "\" order by id").stream()

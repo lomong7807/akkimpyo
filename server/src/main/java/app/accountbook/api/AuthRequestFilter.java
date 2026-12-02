@@ -1,5 +1,6 @@
 package app.accountbook.api;
 
+import app.accountbook.auth.SecurityAudit;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,6 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * {@code /api/v1/auth} 아래는 우리 화면이 보낸 POST만 받는다(ADR 001 결정 5). 다른 사이트가 사용자의 브라우저로
  * 로그인이나 쿠키로 인증하는 요청을 보내지 못하게 한다. 토큰 확인과 본문 읽기, 비밀번호 해시보다 먼저 본다.
+ * 출처로 거부한 요청은 보안 감사 기록(#567)에 한 줄 남긴다. 메서드로 거부한 요청은 남기지 않는다.
  *
  * <p>빈으로 두지 않는다. 빈이면 스프링 부트가 필터 체인 밖에도 한 번 더 등록한다.
  */
@@ -26,9 +28,11 @@ final class AuthRequestFilter extends OncePerRequestFilter {
     private static final RequestMatcher AUTH_PATHS = PathPatternRequestMatcher.pathPattern("/api/v1/auth/**");
 
     private final WebOrigin webOrigin;
+    private final SecurityAudit audit;
 
-    AuthRequestFilter(WebOrigin webOrigin) {
+    AuthRequestFilter(WebOrigin webOrigin, SecurityAudit audit) {
         this.webOrigin = webOrigin;
+        this.audit = audit;
     }
 
     @Override
@@ -40,6 +44,7 @@ final class AuthRequestFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (!isFromUs(request)) {
+            audit.originRejected();
             ApiErrorController.send(ErrorCode.ORIGIN_NOT_ALLOWED, request, response);
         } else if (!HttpMethod.POST.matches(request.getMethod())) {
             response.setHeader(HttpHeaders.ALLOW, HttpMethod.POST.name());

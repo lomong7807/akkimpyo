@@ -194,6 +194,30 @@ class UserAuthenticateTest {
         verify(encoder, times(1)).matches(any(), any());
     }
 
+    /** 이유는 보안 감사 기록(#567)에만 쓰고 응답은 나누지 않는다(P-105). 어느 이유든 비교는 위처럼 한 번이다. */
+    @Test
+    void 맞지_않으면_그_이유를_준다() {
+        signedUp(hasher.hash(PASSWORD));
+
+        assertThat(service.checkLogin(EMAIL, "marker-Wrong1"))
+                .isEqualTo(new LoginCheck(null, LoginCheck.Failure.WRONG_PASSWORD));
+        assertThat(service.checkLogin("marker-nobody@example.com", PASSWORD))
+                .isEqualTo(new LoginCheck(null, LoginCheck.Failure.NO_ACCOUNT));
+        assertThat(service.checkLogin("marker-nobody", PASSWORD))
+                .isEqualTo(new LoginCheck(null, LoginCheck.Failure.NO_ACCOUNT));
+        assertThat(service.checkLogin(EMAIL, "a".repeat(513)))
+                .isEqualTo(new LoginCheck(null, LoginCheck.Failure.PASSWORD_NOT_COMPARABLE));
+        assertThat(service.checkLogin(EMAIL, PASSWORD).failure()).isNull();
+    }
+
+    @Test
+    void 저장값이_비교할_수_없는_모양이면_틀린_비밀번호다() {
+        signedUp("{noop}" + PASSWORD);
+
+        assertThat(service.checkLogin(EMAIL, PASSWORD))
+                .isEqualTo(new LoginCheck(null, LoginCheck.Failure.WRONG_PASSWORD));
+    }
+
     @Test
     void 형식이_틀린_이메일은_조회하지_않는다() {
         checkedUserId(service, "marker-nobody", PASSWORD);
@@ -362,8 +386,8 @@ class UserAuthenticateTest {
                 .toList();
     }
 
-    /** 로그인의 확인이 맞다고 한 사용자의 id. 확인 자체는 {@link UserService#checkPassword}다. */
+    /** 로그인의 확인이 맞다고 한 사용자의 id. 확인 자체는 {@link UserService#checkLogin}이다. */
     private static Optional<UUID> checkedUserId(UserService service, String rawEmail, String rawPassword) {
-        return service.checkPassword(rawEmail, rawPassword).map(PasswordCheck::userId);
+        return Optional.ofNullable(service.checkLogin(rawEmail, rawPassword).passed()).map(PasswordCheck::userId);
     }
 }

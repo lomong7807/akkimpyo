@@ -1,6 +1,7 @@
 package app.accountbook.api;
 
 import app.accountbook.auth.AccessTokenVerifier;
+import app.accountbook.auth.SecurityAudit;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,7 +50,8 @@ class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokenVerifier verifier, WebOrigin webOrigin) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AccessTokenVerifier verifier, WebOrigin webOrigin,
+                                            SecurityAudit audit) {
         return http
                 .authorizeHttpRequests(requests -> requests
                         // 오류 응답을 그리는 전달이다. 밖에서 직접 부른 /error는 여기에 들지 않는다.
@@ -57,7 +59,7 @@ class SecurityConfig {
                         .requestMatchers(PUBLIC).permitAll()
                         .anyRequest().authenticated())
                 // 토큰 확인(사용자 조회)보다 먼저 거절한다.
-                .addFilterAfter(new AuthRequestFilter(webOrigin), HeaderWriterFilter.class)
+                .addFilterAfter(new AuthRequestFilter(webOrigin, audit), HeaderWriterFilter.class)
                 .addFilterBefore(new AccessTokenFilter(verifier), AnonymousAuthenticationFilter.class)
                 .exceptionHandling(handling -> handling.authenticationEntryPoint(SecurityConfig::unauthenticated))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

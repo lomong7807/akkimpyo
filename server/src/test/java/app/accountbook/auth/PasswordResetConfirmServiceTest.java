@@ -11,6 +11,7 @@ import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.StoppedClockConfig;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
+import app.accountbook.user.PasswordCheck;
 import app.accountbook.user.UserService;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import java.sql.Timestamp;
@@ -330,8 +331,8 @@ class PasswordResetConfirmServiceTest {
     }
 
     private boolean passwordMatches(UUID userId, String password) {
-        return userService.checkPassword(emailOf(userId), password)
-                .filter(check -> check.userId().equals(userId)).isPresent();
+        PasswordCheck check = userService.checkLogin(emailOf(userId), password).passed();
+        return check != null && check.userId().equals(userId);
     }
 
     private static void assertUnusable(Runnable call) {

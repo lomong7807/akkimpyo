@@ -1,7 +1,11 @@
 package app.accountbook.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import app.accountbook.auth.SecurityAudit;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,8 +21,9 @@ class AuthRequestFilterTest {
     private static final String ORIGIN = "https://app.example.com";
     private static final String LOGIN = "/api/v1/auth/login";
 
+    private final SecurityAudit audit = mock();
     private final AuthRequestFilter filter = new AuthRequestFilter(
-            new WebOrigin(new MockEnvironment().withProperty("WEB_ORIGIN", ORIGIN)));
+            new WebOrigin(new MockEnvironment().withProperty("WEB_ORIGIN", ORIGIN)), audit);
 
     @ParameterizedTest
     @ValueSource(strings = {"web", "ios", "", " ", "아무 값"})
@@ -64,6 +69,18 @@ class AuthRequestFilterTest {
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertNotAllowed(request(method, LOGIN, null, ORIGIN));
         assertNotAllowed(request(method, LOGIN, "web", "https://evil.example"));
+    }
+
+    /** 출처로 거부한 요청만 보안 감사 기록(#567)에 남긴다. 통과, 메서드 거부, 인증 경로 밖은 남기지 않는다. */
+    @Test
+    void 출처로_거부한_요청만_감사_기록에_남긴다() throws Exception {
+        assertThat(isPassed(request("POST", LOGIN, "web", ORIGIN))).isTrue();
+        filter.doFilter(request("GET", LOGIN, "web", ORIGIN), new MockHttpServletResponse(), new MockFilterChain());
+        assertThat(isPassed(request("POST", "/api/v1/me", null, "https://evil.example"))).isTrue();
+        verify(audit, never()).originRejected();
+
+        assertNotAllowed(request("POST", LOGIN, "web", "https://evil.example"));
+        verify(audit).originRejected();
     }
 
     @ParameterizedTest
