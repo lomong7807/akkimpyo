@@ -21,6 +21,8 @@ name: akkimpyo
 
 x-logging: &logging
   # 컨테이너 로그를 이 파일 안에서 순환한다. Docker 데몬 설정은 건드리지 않는다.
+  # json-file은 크기로만 나눈다. 12일 지난 줄은 akkimpyo-trim-logs.timer(deploy/bin/trim-container-logs)가 매일 지운다(#600).
+  # 그 스크립트는 json-file만 정리하고 압축된 파일은 덮지 못한다. 드라이버를 바꾸거나 compress를 켜지 않는다.
   driver: json-file
   options:
     max-size: 10m

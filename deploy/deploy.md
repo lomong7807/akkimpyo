@@ -124,6 +124,7 @@ SERVER_IMAGE=...@sha256:... WEB_IMAGE=...@sha256:... SW_DISABLE=... docker compo
 | `bin/deploy` | `/opt/akkimpyo/bin/`, 링크 `/usr/local/sbin/akkimpyo-deploy` | 배포 명령과 배포 서비스 |
 | `systemd/akkimpyo-deploy.service` | `/etc/systemd/system/` | 명령이 시작한다. `[Install]`이 없어 켜 둘(enable) 것이 없다 |
 | `bin/block-metadata`, `systemd/akkimpyo-block-metadata.service` | `/opt/akkimpyo/bin/`, `/etc/systemd/system/` | 컨테이너가 인스턴스 메타데이터(백업 자격)에 닿지 못하게 막는다. `docs/ops/server-setup.md` |
+| `bin/trim-container-logs`, `systemd/akkimpyo-trim-logs.service`, `.timer` | `/opt/akkimpyo/bin/`, `/etc/systemd/system/` | 세 컨테이너의 실행 로그에서 12일 지난 줄을 매일 지운다(#600). `docs/ops/server-setup.md` 6.1 |
 | `github-known-hosts` | `/opt/akkimpyo/deploy/` | GitHub의 SSH 호스트 키(`gh api meta`의 값, 2026-11-27 확인) |
 | `compose.yaml`, `Caddyfile`, `db-init.sh`, `env.allowlist` | `/opt/akkimpyo/deploy/` | 운영 compose와 그 파일들(PR #306). 스크립트는 이 사본만 쓴다 |
 | (서버에만) | `/etc/akkimpyo/app.env` | 비밀값과 운영 값(root, 600). 이름은 `env.example` |

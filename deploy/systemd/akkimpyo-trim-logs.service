@@ -1,0 +1,17 @@
+[Unit]
+Description=아낌표 컨테이너 실행 로그에서 12일 지난 줄 지우기 (처리방침의 보관 14일, #600)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/akkimpyo/bin/trim-container-logs
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Docker가 쓰는 컨테이너 로그 파일을 덮어쓴다. 쓰는 곳은 여기뿐이다.
+# Docker의 데이터 폴더가 다르면(docker info의 Docker Root Dir) 그 아래 containers로 바꾼다.
+ReadWritePaths=/var/lib/docker/containers
