@@ -257,6 +257,7 @@ describe('신청 전', () => {
     await ask(opened)
     expect(within(dialog()!).getByText('12월 26일 (토)에 계정이 영구 삭제돼요. 그 전에 로그인하면 탈퇴가 취소돼요.')).toBeTruthy()
     expect(inDialog('탈퇴 신청').className).toMatch(/danger/)
+    expect(within(dialog()!).queryByText('연결되면 탈퇴를 신청할 수 있어요')).toBeNull()
     await opened.user.click(inDialog('닫기'))
     await waitFor(() => expect(dialog()).toBeNull())
     expect(withdrawal.requests).toEqual([])

@@ -209,7 +209,7 @@ function Apply({ preview, onStale, onWithdrawn }: { preview: WithdrawalPreview; 
         busy={busy}
         failure={failure}
         actionDisabled={!online}
-        reason={offlineReasonOf(WITHDRAW)}
+        reason={!online ? offlineReasonOf(WITHDRAW) : undefined}
         onClose={close}
         onAction={send}
       />
