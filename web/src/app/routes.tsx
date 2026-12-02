@@ -17,6 +17,7 @@ import {
   monthlyStatsScreen,
   moreScreen,
   notFoundScreen,
+  passwordResetRequestScreen,
   pendingFixScreen,
   pendingScreen,
   signupScreen,
@@ -76,6 +77,8 @@ export const routes: RouteObject[] = [
           { path: '/signup', element: <signupScreen.Screen /> },
         ],
       },
+      // 로그인 여부와 상관없이 연다(A-05)
+      { path: '/password-reset', element: <passwordResetRequestScreen.Screen /> },
       {
         element: <SignedInArea />,
         children: [
