@@ -75,11 +75,13 @@ export async function settlePending(seen: PendingTransaction, outcome: Outcome):
  * 같은 트랜잭션에서 넣는다(둘 다 있거나 둘 다 없는 때가 없게, architect #237). 탭 사이 잠금은 잡지 않는다. 보낼 수 없음 줄은
  * 어느 탭의 보내기도 건드리지 않고, 버리기·다른 탭의 고치기와 겹치는 것은 위 비교가 막는다(architect #237).
  * B-05의 "새 거래로 저장"(#280)은 새 id의 줄을 서버가 거부한 그 이유의 보낼 수 없음(`state`)으로 넣기도 한다.
+ * 다른 장부로 바꿔 보내기(F-108, #623)는 `ledgerId`를 바꾸고 늘 새 id다. 그 장부로 보낸다.
  */
 export async function refilePending(
   seen: PendingTransaction,
   body: PendingBody,
   state: PendingState = { kind: 'waiting' },
+  ledgerId = seen.ledgerId,
 ): Promise<boolean> {
   const refiled = await transact(
     ['queue'],
@@ -89,7 +91,7 @@ export async function refilePending(
       const row = pendingOfRow(await resultOf(store.get([seen.userId, seen.id])))
       if (!row || !isSameRow(row, seen)) return false
       if (body.id !== seen.id) store.delete([seen.userId, seen.id])
-      const next: PendingTransaction = { ...row, id: body.id, state, body }
+      const next: PendingTransaction = { ...row, id: body.id, ledgerId, state, body }
       store.put(next)
       return true
     },

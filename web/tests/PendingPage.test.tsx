@@ -344,9 +344,9 @@ describe('(2) 지금 보내기', () => {
   })
 
   it.each([
-    ['보기 전용이 됐으면', 'FORBIDDEN', '이 장부에서 보기 전용이 되어 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.'],
-    ['장부를 볼 수 없게 됐으면', 'NO_LONGER_MEMBER', '이 장부의 구성원이 아니어서 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.'],
-  ])('%s(403 %s) 그 줄은 고쳐서 보내기 없이 보낼 수 없음이 되고 화면은 그대로다(P-310)', async (_, code, reason) => {
+    ['보기 전용이 됐으면', 'FORBIDDEN', '이 장부에서 보기 전용이 되어 보낼 수 없어요. 버려 주세요.'],
+    ['장부를 볼 수 없게 됐으면', 'NO_LONGER_MEMBER', '이 장부의 구성원이 아니어서 보낼 수 없어요. 버려 주세요.'],
+  ])('%s(403 %s) 그 줄은 보낼 수 없음이 되고 화면은 그대로다. 고를 다른 장부가 없어 고쳐서 보내기가 없다(P-310, designer #102)', async (_, code, reason) => {
     await seedPending(expense({ payee: '거부' }))
     const { user } = await openPending()
     transactions.response = () => problem(403, code)

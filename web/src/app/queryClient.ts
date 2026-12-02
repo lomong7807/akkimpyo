@@ -27,7 +27,8 @@ export function createQueryClient({ onLedgerGone, onDenied }: QueryClientOptions
     onError(error, query) {
       const ledgerId = onLedgerGone && goneLedgerOf(error, query.queryKey, query.meta)
       if (ledgerId) onLedgerGone(ledgerId)
-      reportDenial(error)
+      // 현재 장부가 아닌 장부의 조회(meta.otherLedger)는 그 화면이 거부를 다룬다(다른 장부로 바꿔 보내기, architect #623)
+      if (!query.meta?.otherLedger) reportDenial(error)
     },
   })
   // 연결이 없을 때 보던 내용에 붙이는 "{시각} 기준"(F-908)의 시각
