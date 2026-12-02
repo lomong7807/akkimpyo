@@ -42,6 +42,8 @@ class TransactionListTest {
     private static final Instant NOW = Instant.parse("2026-11-27T03:00:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 11, 18);
     private static final JsonMapper JSON = new JsonMapper();
+    /** 거래 목록 호출 하나의 SQL 수(#331). docs/perf/README.md 2장의 목표는 4회 이하다. */
+    private static final int STATEMENTS_PER_PAGE = 7;
 
     @LocalServerPort int port;
     @Autowired StoppedClock clock;
@@ -105,11 +107,16 @@ class TransactionListTest {
         assertThat(day.get("totals")).isEqualTo(json("{\"income\":0,\"expense\":1000}"));
     }
 
-    /** 이름과 고친 사람을 쪽마다 한 번에 읽는다(docs/perf/README.md 점검표 1번). 거래·날짜·고친 사람이 늘어도 같다. */
+    /**
+     * 호출당 SQL 수(docs/perf/README.md 2장과 점검표 1번, #331). 모드와 쪽에 상관없이 {@value #STATEMENTS_PER_PAGE}문장이고
+     * 거래·날짜·고친 사람이 늘어도 같다. 사용자 확인(토큰), 구성원 확인(인터셉터), 구성원 확인과 장부 시간대, 쪽(거래와 라인),
+     * 고친 사람, 합계, 구성원 확인과 이름이다. 합계는 한 문장이다. 달·하루 모드의 첫 쪽은 범위를 날마다 묶어 범위 합계와 쪽의
+     * 날마다 합계를 함께 내고, 그 밖에는 쪽에 나온 날마다 합계만 읽는다.
+     */
     @Test
-    void 호출당_SQL_수는_쪽의_거래_수와_무관하다() throws Exception {
+    void 호출당_SQL_수는_모드와_쪽에_상관없이_고정이고_쪽의_거래_수와_무관하다() throws Exception {
         expense(DAY, null);
-        int one = sqlCount("month=2026-11");
+        assertThat(statements("month=2026-11")).hasSize(STATEMENTS_PER_PAGE);
         User member = user();
         fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
         for (int i = 0; i < 30; i++) {
@@ -119,12 +126,13 @@ class TransactionListTest {
             }
         }
 
-        int many = sqlCount("month=2026-11");
-
-        assertThat(many).as("거래 1건일 때 %d", one).isEqualTo(one);
-        assertThat(sqlCount("month=2026-11&limit=5&cursor="
-                + list("month=2026-11&limit=5").json().get("nextCursor").asString()))
-                .as("다음 쪽은 범위 합계를 읽지 않는다").isEqualTo(one - 1);
+        String cursor = list("month=2026-11&limit=5").json().get("nextCursor").asString();
+        for (String query : List.of("month=2026-11", "month=2026-11&limit=5&cursor=" + cursor, "date=2026-11-18",
+                "")) {
+            List<String> statements = statements(query);
+            assertThat(statements).as(query).hasSize(STATEMENTS_PER_PAGE);
+            assertThat(statements).as(query).filteredOn(sql -> sql.contains("sum(")).hasSize(1);
+        }
     }
 
     @Test
@@ -287,8 +295,8 @@ class TransactionListTest {
         return client.get(path() + "?" + query);
     }
 
-    /** 요청 하나에 Hibernate가 보낸 문장 수(인증 필터와 구성원 확인 포함). 요청은 서버 스레드에서 돈다. */
-    private int sqlCount(String query) throws Exception {
+    /** 요청 하나에 Hibernate가 보낸 문장(인증 필터와 구성원 확인 포함). 요청은 서버 스레드에서 돈다. */
+    private List<String> statements(String query) throws Exception {
         Logger sqlLog = (Logger) LoggerFactory.getLogger("org.hibernate.SQL");
         Level level = sqlLog.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -302,7 +310,7 @@ class TransactionListTest {
             sqlLog.detachAppender(appender);
         }
         appender.list.forEach(event -> System.out.println("[plan] " + query + ": " + event.getFormattedMessage()));
-        return appender.list.size();
+        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 
     private static JsonNode json(String text) {

@@ -16,6 +16,7 @@ UNION ALL SELECT 'category', count(*) FROM category
 UNION ALL SELECT 'transaction', count(*) FROM transaction
 UNION ALL SELECT 'transaction_line', count(*) FROM transaction_line
 UNION ALL SELECT 'change_log', count(*) FROM change_log
+UNION ALL SELECT 'event', count(*) FROM event
 ORDER BY t;
 
 -- [명세표] 금액 합계와 최신 시각
@@ -128,3 +129,10 @@ SELECT c.id
   FROM change_log c
  WHERE NOT EXISTS (SELECT 1 FROM transaction t WHERE t.id = c.transaction_id)
    AND c.action NOT IN ('PURGE', 'AUTO_PURGE');
+
+-- [점검 17] 같은 장부에서 기간이 겹치는 이벤트(P-401, #611). 시작 포함·종료 제외라 종료와 다음 시작이 같으면 겹치지 않는다.
+-- 앱(EventService)이 장부 행을 잠그고 막는다. 배제 제약(btree_gist)은 두지 않았다(dba 결정, PR #602).
+SELECT a.id, b.id AS overlapping_id
+  FROM event a
+  JOIN event b ON b.ledger_id = a.ledger_id AND b.id > a.id
+ WHERE a.starts_at < b.ends_at AND b.starts_at < a.ends_at;

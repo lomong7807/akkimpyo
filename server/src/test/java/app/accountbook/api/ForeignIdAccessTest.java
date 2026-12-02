@@ -8,6 +8,8 @@ import app.accountbook.api.ServerClient.Reply;
 import app.accountbook.category.CategoryCommand;
 import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.TableRows;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
@@ -15,6 +17,7 @@ import app.accountbook.transaction.TransactionView;
 import app.accountbook.user.User;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +47,7 @@ class ForeignIdAccessTest {
     @Autowired StoppedClock clock;
     @Autowired Fixtures fixtures;
     @Autowired CategoryService categoryService;
+    @Autowired EventService eventService;
     @Autowired JdbcTemplate jdbc;
 
     private ServerClient a;
@@ -72,9 +76,11 @@ class ForeignIdAccessTest {
         UUID bFood = categoryService.create(userB.getId(), ledgerB,
                 new CategoryCommand("B식비", CategoryKind.EXPENSE, null)).getId();
         UUID bExpense = fixtures.expense(userB, ledgerB, bBank, bFood, DAY, 73_100).id();
-        foreign = new Ids(bBank, bFood, bExpense);
+        UUID bEvent = eventService.create(userB.getId(), ledgerB, new EventCommand("B제주여행", DAY,
+                LocalTime.of(10, 0), DAY.plusDays(2), LocalTime.of(10, 0), true)).getId();
+        foreign = new Ids(bBank, bFood, bExpense, bEvent);
         // A가 보낸 B의 id는 A가 이미 아는 값이라 넣지 않는다. B의 장부 id와 이름, 금액, 잔액, 이메일은 A가 모른다.
-        secretsOfB = List.of("B월급통장", "B식비", "5432100", "5359000", "73100", userB.getEmail(),
+        secretsOfB = List.of("B월급통장", "B식비", "B제주여행", "5432100", "5359000", "73100", userB.getEmail(),
                 ledgerB.toString());
     }
 
@@ -84,6 +90,7 @@ class ForeignIdAccessTest {
         for (UUID ledger : List.of(ledgerA, ledgerB)) {
             jdbc.update("delete from change_log where ledger_id = ?", ledger);
             jdbc.update("delete from transaction where ledger_id = ?", ledger);
+            jdbc.update("delete from event where ledger_id = ?", ledger);
         }
     }
 
@@ -95,6 +102,8 @@ class ForeignIdAccessTest {
     /** A의 장부 경로에서 B의 id 자리만 다른 요청들과, 그 자리가 B의 것이거나 없는 id일 때 받는 거부. */
     private List<Case> cases() {
         String account = "{\"name\":\"새 이름\",\"type\":\"BANK\",\"openingBalance\":0,\"openingDate\":\"2026-11-18\"}";
+        String event = "{\"name\":\"새 이름\",\"startDate\":\"2026-11-18\",\"startTime\":\"10:00\","
+                + "\"endDate\":\"2026-11-20\",\"endTime\":\"10:00\"}";
         return List.of(
                 notFound("계좌 고치기", (c, ids) -> c.send("PUT", accounts() + "/" + ids.account(), account,
                         "Content-Type", "application/json")),
@@ -110,6 +119,12 @@ class ForeignIdAccessTest {
                         categories() + "/" + aFood + "?targetCategoryId=" + ids.category(), null)),
                 field("하위 카테고리 추가(B의 상위)", "parentId:NOT_FOUND", (c, ids) -> c.postJson(categories(),
                         "{\"kind\":\"EXPENSE\",\"name\":\"하위\",\"parentId\":\"" + ids.category() + "\"}")),
+                notFound("이벤트 고치기", (c, ids) -> c.send("PUT", events() + "/" + ids.event(), event,
+                        "Content-Type", "application/json")),
+                // 이벤트가 이 장부에 없다는 것이 본문 검증보다 먼저다.
+                notFound("이벤트 고치기(틀린 본문)", (c, ids) -> c.send("PUT", events() + "/" + ids.event(), "{}",
+                        "Content-Type", "application/json")),
+                notFound("이벤트 지우기", (c, ids) -> c.send("DELETE", events() + "/" + ids.event(), null)),
                 notFound("거래 상세", (c, ids) -> c.get(transactions() + "/" + ids.transaction())),
                 notFound("변경 이력", (c, ids) -> c.get(transactions() + "/" + ids.transaction() + "/history")),
                 notFound("거래 고치기", (c, ids) -> c.send("PUT", transactions() + "/" + ids.transaction(),
@@ -148,7 +163,7 @@ class ForeignIdAccessTest {
 
     private void verifyDenied(Case row) throws Exception {
         Map<String, List<Map<String, Object>>> before = snapshot();
-        Ids missing = new Ids(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        Ids missing = new Ids(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         Reply missed = row.request().send(a, missing);
 
         Reply denied = row.request().send(a, foreign);
@@ -169,7 +184,8 @@ class ForeignIdAccessTest {
         return reply.body().replace(reply.header("X-Request-Id"), "<request>")
                 .replace(ids.account().toString(), "<account>")
                 .replace(ids.category().toString(), "<category>")
-                .replace(ids.transaction().toString(), "<transaction>");
+                .replace(ids.transaction().toString(), "<transaction>")
+                .replace(ids.event().toString(), "<event>");
     }
 
     /** {@link AccountAccessTest}와 같은 까닭으로 연결을 다루는 헤더를 뺀다. */
@@ -205,6 +221,10 @@ class ForeignIdAccessTest {
         return "/api/v1/ledgers/" + ledgerA + "/categories";
     }
 
+    private String events() {
+        return "/api/v1/ledgers/" + ledgerA + "/events";
+    }
+
     private String transactions() {
         return "/api/v1/ledgers/" + ledgerA + "/transactions";
     }
@@ -217,7 +237,7 @@ class ForeignIdAccessTest {
         return new Case(label, fieldError, request);
     }
 
-    private record Ids(UUID account, UUID category, UUID transaction) {
+    private record Ids(UUID account, UUID category, UUID transaction, UUID event) {
     }
 
     @FunctionalInterface

@@ -1,6 +1,6 @@
 # 2단계 계약: 장부 공유·초대, 보기 전용 권한, 이벤트
 
-- 상태: 제안됨 (2026-12-02). 결정은 ADR 009(공유와 권한), ADR 010(이벤트)이 갖고, 이 문서는 서버와 화면 사이의 계약과 구현 단위를 적는다
+- 상태: 채택 (2026-12-02). 결정은 ADR 009(공유와 권한), ADR 010(이벤트)이 갖고, 이 문서는 서버와 화면 사이의 계약과 구현 단위를 적는다
 - 결정한 사람: architect. 검토: security, dba(PR #602에서 둘 다 막을 것 없음, 2026-12-02)
 - 기준: 경로와 필드의 최종 기준은 구현이 생긴 뒤 `server/openapi.json`(ADR 003)이다. 그 전에는 이 문서가 기준이다
 - 이 문서 밖(다음 계약 문서에서 정한다): 열람 링크(P-311, F-822~F-830), 내 전체 지출(P-314), 회비 현황(P-312), 결제한 사람별 합계(P-315), 이벤트 반복 규칙(P-411, 3단계), 반복 거래(3단계)
@@ -64,9 +64,18 @@ ADR 002를 따른다.
 
 - `Member`: `{id, displayName, role, email, joinedAt}`. `id`는 사용자 id. `email`은 요청한 사람이 소유자일 때만 값이 있고 아니면 `null`(F-809).
 - `Invite`: `{id, role, token, code, expiresAt, createdAt, joinedCount}`.
-- `EventRequest`: `{name, startDate, startTime, endDate, endTime, excludeRecurring}`. 이름은 1~30자, 넷(`startDate`, `startTime`, `endDate`, `endTime`)은 필수, 종료가 시작보다 뒤(P-402). `excludeRecurring`을 빼면 `true`.
+- `EventRequest`: `{name, startDate, startTime, endDate, endTime, excludeRecurring}`. 이름은 1~30자, 넷(`startDate`, `startTime`, `endDate`, `endTime`)은 필수, 종료가 시작보다 뒤(P-402). `excludeRecurring`을 빼거나 `null`이면 `true`.
+  - 시작일과 종료일은 거래 날짜와 같은 범위다: 2000-01-01부터 장부 시간대의 오늘로부터 1년 뒤까지. 밖이면 그 입력란의 `OUT_OF_RANGE`.
+  - 종료가 시작보다 뒤가 아니면 `endDate`의 `NOT_ALLOWED`.
+  - 시각은 `HH:mm`이다(초와 24:00은 `INVALID_FORMAT`).
+- 이벤트 경로에서 고치기·지우기는 이 장부의 이벤트가 아니면 본문이 틀려도 `404`가 먼저다. 목록에서 시작이 같으면 id 순이다.
+- 이벤트를 만들거나 고치거나 지울 때 장부 행을 잠근다(`FOR NO KEY UPDATE`, ADR 010 결정 1). 이벤트 지우기는 삭제 기록에 넣지 않는다(ADR 010 결정 1, ADR 008 결정 8).
 - `Event`: `{id, name, startDate, startTime, endDate, endTime, excludeRecurring, totalAmount, createdAt, updatedAt}`.
+  - `totalAmount`는 늘 원 단위 정수다. 소속 거래가 없으면 `0`이고 `null`을 주지 않는다. E3(#620)이 더하기 전에는 응답에 이 필드가 없다.
 - `EventDetail`: `Event`에 `{days, dailyAverage, outOfPeriodCount, categories: [{categoryId, amount}]}`를 더한 것.
+  - `days`는 장부 시간대로 기간이 걸친 달력 날짜 수다(최소 1, P-408). 기간은 종료를 넣지 않으므로(P-401) 종료 시각이 00:00이면 종료일은 세지 않는다. 예: 11-19 10:00 ~ 11-25 16:00은 7, 11-21 07:00 ~ 11-22 00:00은 1, 11-21 22:00 ~ 11-22 00:01은 2.
+  - 일수와 하루 평균이 서버에서 오는 화면은 서버 값을 쓴다. 화면이 직접 세는 일수는 서버 값이 없는 곳에서만 쓰고 계산은 위와 같다.
+- 이벤트의 날짜와 시각은 장부 시간대의 값이다. 화면이 진행 중·예정·지난 것을 가를 때의 "지금"(F-401)도 기기의 지금을 장부 시간대의 날짜·시각으로 바꿔서 견준다.
 - `Transaction`(지금의 `TransactionResponse`)에 더한다: `eventMode`(`AUTO`·`INCLUDED`·`EXCLUDED`), `event`(`{id, name}` 또는 `null`, 지금 소속된 이벤트).
 - `TransactionRequest`에 더한다: `paidBy`(사용자 id, 없어도 됨). 없으면 입력한 사람이고, 이체는 값이 없다. 지금 그 장부의 구성원이 아니면 `400`(`fieldErrors[].code`=`NOT_ALLOWED`)(P-313).
 - 통계 경로 넷(`stats/categories`, `daily`, `monthly`, `yearly`)에 쿼리 `excludeEvents`(기본 `false`)를 더한다.
@@ -159,7 +168,7 @@ ADR 002 5절의 표에 더한다.
 | 409 | `MEMBER_LIMIT_REACHED` | 구성원이 20명이라 초대를 만들거나 참여할 수 없다 |
 | 409 | `INVITE_EXPIRED` | 참여하려는 초대가 만료됐다 |
 | 409 | `INVITE_CANCELED` | 참여하려는 초대가 취소됐다 |
-| 409 | `INVITE_UNUSABLE` | 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예) |
+| 409 | `INVITE_UNUSABLE` | 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예, 내보내진 사람이 내보내기 전에 만든 초대를 쓸 때) |
 
 - `fieldErrors[].code`에 `OVERLAP`(이벤트 기간이 다른 이벤트와 겹친다)을 더한다.
 - 코드가 붙은 4xx는 다시 보내지 않는다(ADR 006). 보기 전용으로 바뀌었거나 내보내진 사람이 오프라인에서 쌓은 입력은 "보낼 수 없음"이 된다(P-310).
@@ -189,12 +198,12 @@ V 번호는 적지 않는다(PR을 올릴 때 main의 다음 번호를 쓴다). 
 
 ## 7. 열린 질문
 
-1. **코드별 실패 제한**(P-304 "한 코드에서 실패가 10회 쌓이면 그 코드를 폐기한다"): 코드만으로 초대를 찾는 구조에서는 틀린 추측이 어느 코드에도 속하지 않아 셀 수 없다. 이 문서는 계정별·IP별 제한만 넣었다. security는 계정별·IP별 제한으로 충분하다고 봤다(PR #602). 기획 문구(P-304, F-820)를 바꾸는 것은 owner 결정을 기다린다.
+1. **코드별 실패 제한**(P-304 "한 코드에서 실패가 10회 쌓이면 그 코드를 폐기한다"): 코드만으로 초대를 찾는 구조에서는 틀린 추측이 어느 코드에도 속하지 않아 셀 수 없다. 이 문서는 계정별·IP별 제한만 넣었다. security는 계정별·IP별 제한으로 충분하다고 봤다(PR #602). 정해짐: 두지 않는다. 계정별·IP별 제한만 둔다(owner 결정, 2026-12-02). 기획 문구(P-304, F-820)는 planner가 고친다.
 2. **초대 링크 모양** `/invite#<토큰>`: 화면설계서 L-06의 예시(`/invite/7Hq2xLm9`)와 다르다. designer·frontend가 문서를 고친다.
 3. **초대 토큰·코드의 평문 저장**: 정해짐: security가 받아들였다. 조건은 ADR 009 결정 7에 있다.
-4. **이벤트 겹침을 DB 제약으로도 막을지**정해짐: 두지 않는다(dba). E1이 integrity-checks에 겹침 점검을 더한다.
+4. **이벤트 겹침을 DB 제약으로도 막을지**: 정해짐: 두지 않는다(dba). E1이 integrity-checks에 겹침 점검을 더한다.
 5. **IP별 초대 실패 제한의 횟수와 시간**: 정해짐: 1시간에 30회 틀리면 1시간 막는다. IPv6는 /64 단위로 센다(security).
-6. **내보내진 사람의 재참여**: 초대는 만료 전까지 여러 번 쓰이고 내보낼 때 자동으로 취소하지 않아(F-812) 내보내진 사람이 남아 있는 초대로 다시 들어올 수 있다. security의 권고는 내보낸 시각보다 먼저 만든 초대를 그 사람에게 `INVITE_UNUSABLE`로 주는 것이다. 기능 동작을 바꾸는 일이라 owner 결정을 기다린다.
+6. **내보내진 사람의 재참여**: 초대는 만료 전까지 여러 번 쓰이고 내보낼 때 자동으로 취소하지 않아(F-812) 내보내진 사람이 남아 있는 초대로 다시 들어올 수 있다. security의 권고는 내보낸 시각보다 먼저 만든 초대를 그 사람에게 `INVITE_UNUSABLE`로 주는 것이다. 정해짐: 서버가 막는다(owner 결정, 2026-12-02). 내보낸 시각과 같거나 먼저 만든 초대는 그 사람에게 `lookup`의 `UNUSABLE`, `accept`의 `409 INVITE_UNUSABLE`이다. 다른 사람은 그대로 쓴다. 규칙은 ADR 009 결정 6·7에 있다.
 
 ## 8. 구현 단위
 
@@ -211,7 +220,7 @@ planner가 이슈로 나눈다. 서버 단위마다 마이그레이션은 많아
 | S5 | 장부 삭제·복구·영구 삭제 | 6절 3번, 삭제·복구 경로, 장부를 넘나드는 조회 전부에 `deleted_at IS NULL`(목록을 PR에 적는다), 매일 도는 영구 삭제 작업, 구성원의 자동 장부 만들기(F-831), `LAST_LEDGER`, 탈퇴 판정 고치기 | S2, S3 | ledger, user, api | security, dba, devops(#140) |
 | S6 | 나가기·내보내기·소유권 넘기기 | `leave`, `DELETE /members/{userId}`, `transfer-ownership`, 지난 구성원 기록 쓰기, F-831, `OWNER_MUST_TRANSFER`, 다른 장부의 하위 id는 `404`(사용자 둘로 테스트) | S2, S3, S4 | ledger, api | security |
 | S7 | 초대 만들기·목록·취소 | 6절 4번, 토큰·코드 만들기, 소유자 쪽 경로 셋, 정원 확인, 소유권 이전·장부 삭제 때 끝내기, 토큰·코드가 로그와 오류에 나오지 않음, `GET /invites`는 `no-store`, 다른 장부의 하위 id는 `404`(사용자 둘로 테스트) | S1, S4 | ledger, api | security, dba |
-| S8 | 초대 보기·참여와 추측 방어 | `lookup`, `accept`, 6절 5·6번, 계정별·IP별 제한, 감사 기록, 로그인 없는 경로 열기, `accept`도 같은 실패 횟수와 `404`·`429`, IPv6는 /64, 막힘마다 감사 한 줄, 실패 횟수 표의 매일 정리, 이미 구성원의 역할을 바꾸지 않는 테스트, `lookup`은 `no-store` | S7 | ledger, auth, api | security, dba |
+| S8 | 초대 보기·참여와 추측 방어 | `lookup`, `accept`, 6절 5·6번, 계정별·IP별 제한, 감사 기록, 로그인 없는 경로 열기, `accept`도 같은 실패 횟수와 `404`·`429`, IPv6는 /64, 막힘마다 감사 한 줄, 실패 횟수 표의 매일 정리, 이미 구성원의 역할을 바꾸지 않는 테스트, `lookup`은 `no-store`, 내보내진 사람이 내보내기 전에 만든 초대는 `UNUSABLE`·`INVITE_UNUSABLE`(다른 사람은 그대로 쓰는 것과 내보낸 뒤 만든 초대로는 들어오는 것까지 테스트) | S7, S3 | ledger, auth, api | security, dba |
 | S9 | 탈퇴와 맞추기 | 유예 때 초대 멈춤·재개(P-110), 확정 때 초대·지난 구성원 기록 지우기, 지난 장부의 사람 값 비우기(#109) | S3, S7 | user, ledger, transaction | security, dba |
 | S10 | 결제한 사람 고르기 | `TransactionRequest.paidBy`와 구성원 검증(P-313) | S4 | transaction, api | architect |
 

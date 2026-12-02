@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.StatementCallback;
 
 /**
  * 카테고리를 지우기 전 확인 둘, 사람이 속한 장부 찾기, 카테고리 삭제의 FK 확인이 테이블 전체를 훑지 않는다(#67, V19).
+ * 장부 경로의 판정과 지난 구성원 기록 지우기도 그렇다(#612, V37).
  * 장부 1,000개가 섞인 DB를 테스트 트랜잭션 안에 만들고 실제 계획을 {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다.
  *
  * <p>계획이 흔들리지 않게 하는 것:
@@ -40,7 +41,10 @@ import org.springframework.jdbc.core.StatementCallback;
 @IntegrationTest
 class LookupIndexPlanTest {
 
-    /** 장부 수. 사람마다 개인 장부 하나(OWNER)와 다음 번호 장부의 구성원 자리 하나(MEMBER)가 있다. */
+    /**
+     * 장부 수. 사람마다 개인 장부 하나(OWNER)와 다음 번호 장부의 구성원 자리 하나(MEMBER), 그다음 번호 장부의 지난 구성원
+     * 기록 하나가 있다.
+     */
     private static final int LEDGERS = 1_000;
 
     // 고정 id의 앞자리. 테이블마다 다르다.
@@ -55,8 +59,12 @@ class LookupIndexPlanTest {
     /** 첫 장부의 4번 카테고리. 최상위이고 하위 분류도 라인도 없어 지울 수 있다. */
     private static final UUID UNUSED_CATEGORY = id(CATEGORY, 4);
 
-    /** 첫 사람. 1번 장부(OWNER)와 2번 장부(MEMBER)에 있다. */
+    /** 첫 사람. 1번 장부(OWNER)와 2번 장부(MEMBER)에 있고 3번 장부의 지난 구성원이다. */
     private static final UUID FIRST_USER = id(USER, 1);
+
+    /** 지난 구성원 기록을 인덱스로 읽는 계획 줄. */
+    private static final String PAST_MEMBER_INDEX =
+            "Index (Only )?Scan using (pk_ledger_past_member|ix_ledger_past_member_user) on ledger_past_member";
 
     /** PREPARE는 롤백돼도 연결에 남는다. 테스트가 중간에 실패해도 다음 이름과 겹치지 않게 번호를 붙인다. */
     private static final AtomicInteger PREPARED = new AtomicInteger();
@@ -68,7 +76,8 @@ class LookupIndexPlanTest {
 
     /**
      * 장부마다 계좌 2, 카테고리 10(최상위 1~4, 5~10은 1~3의 하위), 거래 20(지출 18건은 라인 1, 이체 2건은 라인 2).
-     * 지출 라인은 4번을 뺀 카테고리 9개에 고르게 나눈다. 행 수: 사람 1,000, 구성원 2,000, 카테고리 10,000, 라인 22,000.
+     * 지출 라인은 4번을 뺀 카테고리 9개에 고르게 나눈다. 행 수: 사람 1,000, 구성원 2,000, 지난 구성원 1,000,
+     * 카테고리 10,000, 라인 22,000.
      */
     @BeforeEach
     void seedManyLedgersAndAnalyze() {
@@ -89,6 +98,11 @@ class LookupIndexPlanTest {
                 """.formatted(idSql(MEMBER, "(g - 1) * 2 + m"),
                 idSql(LEDGER, "case when m = 1 then g else mod(g, " + LEDGERS + ") + 1 end"),
                 idSql(USER, "g"), LEDGERS));
+        jdbc.update("""
+                insert into ledger_past_member (ledger_id, user_id, ended_at, reason)
+                select %s, %s, now(), case when mod(g, 2) = 0 then 'LEFT' else 'REMOVED' end
+                from generate_series(1, %d) g
+                """.formatted(idSql(LEDGER, "mod(g + 1, " + LEDGERS + ") + 1"), idSql(USER, "g"), LEDGERS));
         jdbc.update("""
                 insert into account (id, ledger_id, name, type, opening_balance, opening_date, created_at)
                 select %s, %s, 'a' || a, 'BANK', 0, date '2026-01-01', now()
@@ -122,7 +136,8 @@ class LookupIndexPlanTest {
                 """.formatted(idSql(LINE, "(l - 1) * 22 + 18 + (t - 19) * 2 + s"),
                 idSql(TRANSACTION, "(l - 1) * 20 + t"), idSql(LEDGER, "l"), idSql(ACCOUNT, "(l - 1) * 2 + s"),
                 LEDGERS));
-        jdbc.execute("analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+        jdbc.execute("analyze users, ledger, ledger_member, ledger_past_member, account, category, transaction, "
+                + "transaction_line");
     }
 
     @Test
@@ -153,6 +168,50 @@ class LookupIndexPlanTest {
 
         assertThat(plans.custom()).contains("ix_ledger_member_user").doesNotContain("Seq Scan");
         assertThat(plans.generic()).doesNotContain("Seq Scan");
+    }
+
+    /**
+     * 장부 경로의 판정(#612)은 문장 하나이고, 구성원이 아닐 때만 지난 구성원 기록을 인덱스로 본다(ADR 009 결정 3). 첫 사람은
+     * 3번 장부의 지난 구성원이고 1번 장부의 OWNER다. 구성원이면 그 부분 계획이 실행되지 않는다. 지난 구성원의 계획에
+     * "never executed"가 없는 것으로 값의 자리(사용자, 사용자, 장부)도 맞는지 본다.
+     * 장부 id는 바깥 행의 값이라 계획기가 기본 키와 (user_id) 인덱스 가운데 비용이 같은 쪽을 고른다. 어느 쪽이든 그 사람의
+     * 기록 몇 행만 읽으므로 인덱스 이름은 단정하지 않는다.
+     */
+    @Test
+    void ledgerStandingReadsPastMemberKeyOnlyForNonMembers() {
+        UUID pastLedger = id(LEDGER, 3);
+        String sql = sqlOf(() -> assertThat(memberRepository.findStanding(pastLedger, FIRST_USER)).hasValueSatisfying(
+                row -> assertThat(row.getPastMember()).isTrue()));
+
+        Plans past = explain("findStanding: 지난 구성원", sql, FIRST_USER, FIRST_USER, pastLedger);
+
+        assertThat(past.custom()).containsPattern(PAST_MEMBER_INDEX).doesNotContain("Seq Scan", "never executed");
+        assertThat(past.generic()).doesNotContain("Seq Scan");
+
+        Plans member = explain("findStanding: 구성원", sql, FIRST_USER, FIRST_USER, id(LEDGER, 1));
+
+        assertThat(member.custom()).containsPattern(PAST_MEMBER_INDEX).contains("never executed")
+                .doesNotContain("Seq Scan");
+        assertThat(member.generic()).doesNotContain("Seq Scan");
+    }
+
+    /** 탈퇴 확정은 그 사람의 지난 구성원 기록을 (user_id) 인덱스로, 장부 삭제는 기본 키의 앞 칸으로 찾아 지운다(#612). */
+    @Test
+    void pastMemberDeletesReadTheirIndexes() {
+        String byUser = sqlOf(() -> assertThat(memberRepository.deletePastOfUser(FIRST_USER)).isEqualTo(1));
+
+        Plans user = explain("deletePastOfUser", byUser, FIRST_USER);
+
+        assertThat(user.custom()).contains("ix_ledger_past_member_user").doesNotContain("Seq Scan");
+        assertThat(user.generic()).doesNotContain("Seq Scan");
+
+        UUID ledger = id(LEDGER, 5);
+        String byLedger = sqlOf(() -> assertThat(memberRepository.deletePastOfLedger(ledger)).isEqualTo(1));
+
+        Plans ofLedger = explain("deletePastOfLedger", byLedger, ledger);
+
+        assertThat(ofLedger.custom()).contains("pk_ledger_past_member").doesNotContain("Seq Scan");
+        assertThat(ofLedger.generic()).doesNotContain("Seq Scan");
     }
 
     /**
