@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { use, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 import { connection } from '../../api/connection'
 import { Button } from '../../components/Button'
 import ErrorMessage from '../../components/ErrorMessage'
@@ -21,7 +21,7 @@ import NotFoundPage from '../not-found/NotFoundPage'
 import { sendQueue } from '../sync/sendQueue'
 import { resendNoticeText } from '../sync/useAutoSend'
 import { PENDING_PATH } from '../sync/useSyncState'
-import { EntryCopiesContext } from '../transactions/entryLists'
+import { EntryCopiesContext, OtherLedgerContext } from '../transactions/entryLists'
 import { rememberLastAccount } from '../transactions/lastAccount'
 import { usePendingRead } from '../transactions/pendingTransactions'
 import TransactionFields from '../transactions/TransactionFields'
@@ -81,10 +81,11 @@ function FixScreen({ id }: { id: string }) {
   }
   // 보기 전용은 다른 장부로 바꿔 보내기만 연다. 그 밖은 주소로 연 입력 화면처럼 N-02다(F-906, 1.3)
   const blockViewOnly = use(ViewOnlyBlockContext)
+  const { key } = useLocation()
   const viewOnly = opened !== undefined && !canEdit(ledger) && (opened === 'missing' || opened.opening.moveLedger !== true)
   useEffect(() => {
-    if (viewOnly) blockViewOnly()
-  }, [viewOnly, blockViewOnly])
+    if (viewOnly) blockViewOnly(key)
+  }, [viewOnly, blockViewOnly, key])
   if (opened === undefined || viewOnly) return null
   if (opened === 'missing') return <NotFoundPage />
   return (
@@ -198,14 +199,16 @@ function FixForm({ item, opening }: Opened) {
     >
       {/* 입력 칸과 그 칸의 조회만 고른 장부로 감싼다. 상단 바·토스트·대기열은 앱의 현재 장부 그대로다(architect #623) */}
       <CurrentLedgerContext value={move.ledger ?? current}>
-        <TransactionFields
-          form={form}
-          readOnly={busy}
-          moreOpen={moreOpen}
-          onMoreOpenChange={setMoreOpen}
-          ledgerField={opening.moveLedger && <LedgerField move={move} readOnly={busy} ref={ledgerRef} />}
-          listsLocked={locked}
-        />
+        <OtherLedgerContext value={(move.ledger ?? current).id !== current.id}>
+          <TransactionFields
+            form={form}
+            readOnly={busy}
+            moreOpen={moreOpen}
+            onMoreOpenChange={setMoreOpen}
+            ledgerField={opening.moveLedger && <LedgerField move={move} readOnly={busy} ref={ledgerRef} />}
+            listsLocked={locked}
+          />
+        </OtherLedgerContext>
       </CurrentLedgerContext>
     </FullScreenForm>
   )

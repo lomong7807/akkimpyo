@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState, useSyncExternalStore } from 'react'
 import { ApiError } from '../../api/apiError'
 import { sessionUserId } from '../../api/session'
-import { accountsQuery } from '../accounts/useAccounts'
-import { categoriesQuery } from '../categories/useCategories'
+import { accountsKey } from '../accounts/useAccounts'
+import { categoriesKey } from '../categories/useCategories'
 import { canEdit, type Ledger } from '../me/me'
 import { useMeCopy } from '../me/meCopy'
 import { useMe } from '../me/useMe'
@@ -13,7 +13,8 @@ import { useMe } from '../me/useMe'
  * 없게 된 입력을 내가 편집 이상인 다른 장부로 보낸다. 방식은 architect #623, 문구는 designer 결정(2026-12-02, #102)이다.
  * - 처음에는 원래 장부 이름과 칸 오류다. 다른 장부를 고를 때까지 원래 장부의 계좌·카테고리를 서버에서도 사본에서도 읽지 않는다
  *   (security Q4). 고른 장부는 입력 칸만 감싸고 앱의 현재 장부와 고른 장부 기억은 그대로다
- * - 고른 장부의 목록이 403·404로 거부되면 칸 오류로 보이고 그 장부를 판에서 뺀다. 앱 전체 N-02는 띄우지 않는다(queryClient)
+ * - 고른 장부의 목록이 403·404로 거부되면 칸 오류로 보이고 그 장부를 판에서 뺀다. 앱 전체 N-02는 띄우지 않는다
+ *   (입력 칸의 OtherLedgerContext, queryClient)
  */
 
 /** 처음, 그리고 고른 장부가 거부된 때의 칸 오류 */
@@ -50,13 +51,12 @@ export function useLedgerMove(from: string, onChoose: () => void): LedgerMove {
   const ledgers = useMyLedgers()
   const [chosen, setChosen] = useState<Ledger>()
   const [refused, setRefused] = useState<readonly string[]>([])
-  // 고른 장부의 목록은 입력 칸이 받는다. 여기서는 그 결과만 본다
-  const watched = chosen?.id ?? from
-  const accounts = useQuery({ ...accountsQuery(watched), enabled: false })
-  const categories = useQuery({ ...categoriesQuery(watched), enabled: false })
-  if (chosen && !refused.includes(chosen.id) && [accounts.error, categories.error].some(isLedgerRefusal)) {
-    setRefused([...refused, chosen.id])
-  }
+  // 고른 장부의 목록은 입력 칸이 받는다. 여기서는 캐시에서 그 결과만 본다(조회를 더 만들면 입력 칸의 meta를 덮는다)
+  const queryClient = useQueryClient()
+  const refusedNow = useSyncExternalStore(queryClient.getQueryCache().subscribe, () =>
+    [accountsKey, categoriesKey].some((key) => chosen && isLedgerRefusal(queryClient.getQueryState(key(chosen.id))?.error)),
+  )
+  if (chosen && refusedNow && !refused.includes(chosen.id)) setRefused([...refused, chosen.id])
   const ledger = chosen && !refused.includes(chosen.id) ? chosen : undefined
   return {
     ledger,

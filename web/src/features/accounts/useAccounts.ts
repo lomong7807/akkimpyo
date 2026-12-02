@@ -27,7 +27,7 @@ export function accountsQuery(ledgerId: string) {
 }
 
 /** 현재 장부의 계좌 목록 */
-export function useAccounts(enabled = true) {
+export function useAccounts() {
   const ledger = useCurrentLedger()
-  return useQuery({ ...accountsQuery(ledger.id), enabled })
+  return useQuery(accountsQuery(ledger.id))
 }

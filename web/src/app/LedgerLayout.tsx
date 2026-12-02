@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { use, useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router'
 import { DenialContext, ViewOnlyBlockContext, type DenialStore } from '../features/access/denial'
 import ConnectionBand from '../features/connection/ConnectionBand'
@@ -34,7 +34,8 @@ export default function LedgerLayout() {
   )
   // 연결 없음 띠의 2초는 화면을 옮겨도 이어서 센다(#235)
   useEffect(watchConnectionBand, [])
-  const { denied, block } = useDenied(canWrite)
+  const [blockedAt, block] = useState<string>()
+  const denied = useDenied(canWrite, blockedAt)
   return (
     <>
       <ViewOnlyBlockContext value={block}>
@@ -55,24 +56,21 @@ export default function LedgerLayout() {
 /**
  * 지금 화면 대신 보일 접근 권한 없음(N-02). 서버가 거부한 것과, 보기 전용이 주소로 연 입력 화면이다.
  * 서버가 거부한 것은 다른 화면으로 가면 걷는다. 동작이 거부된 화면을 아직 쓸 수 있으면 "돌아가기"가 그 화면을 다시 보인다.
- * 연 뒤에야 막을지 아는 화면은 `block`으로 그 주소 동안 막는다(ViewOnlyBlockContext).
+ * 연 뒤에야 막을지 아는 화면은 그 주소(`blockedAt`) 동안 editOnly처럼 막는다(ViewOnlyBlockContext).
  */
-function useDenied(canWrite: boolean) {
+function useDenied(canWrite: boolean, blockedAt?: string) {
   const denials = use(DenialContext) ?? NO_DENIALS
   const stored = useSyncExternalStore(denials.subscribe, denials.get)
   const { key } = useLocation()
   useEffect(() => () => denials.set(undefined), [key, denials])
-  const [blockedAt, setBlockedAt] = useState<string>()
-  const block = useCallback(() => setBlockedAt(key), [key])
-  const editOnly = useScreenHandle().editOnly === true || blockedAt === key
-  const blocked = editOnly && !canWrite
+  const blocked = (useScreenHandle().editOnly === true || blockedAt === key) && !canWrite
   const denial = stored ?? (blocked ? 'action' : undefined)
-  if (!denial) return { block }
+  if (!denial) return undefined
   const onBack = stored === 'action' && !blocked ? () => denials.set(undefined) : undefined
-  return { denied: { denial, onBack, blocked }, block }
+  return { denial, onBack, blocked }
 }
 
-const NO_DENIALS: DenialStore = { get: () => undefined, set: () => {}, subscribe: () => () => {}, showLedger: () => {} }
+const NO_DENIALS: DenialStore = { get: () => undefined, set: () => {}, subscribe: () => () => {} }
 
 /** 화면의 상단 바·머리에 넣는 것과 사이드바 맨 아래 묶음(00-common 6.1, 6.5). 모두 스스로 상태를 읽는다 */
 const SHELL = { band: <ConnectionBand />, syncStatus: <SyncStatus />, sidebarBottom: <SidebarSync /> }

@@ -19,24 +19,16 @@ export function denialOf(error: unknown): Denial | undefined {
 /** 로그인 한 번 동안 N-02를 보일지. 캐시가 거부 응답을 받으면 쓰고 공통 틀이 읽는다 */
 export interface DenialStore {
   get: () => Denial | undefined
-  /** `ledgerId`는 거부된 장부 경로 조회의 장부다. 현재 장부가 아닌 장부의 거부는 N-02로 보이지 않는다(architect #623) */
-  set: (denial: Denial | undefined, ledgerId?: string) => void
+  set: (denial: Denial | undefined) => void
   subscribe: (listener: () => void) => () => void
-  /** 공통 틀이 정한 현재 장부 */
-  showLedger: (ledgerId: string | undefined) => void
 }
 
 export function createDenialStore(): DenialStore {
   let current: Denial | undefined
-  let shown: string | undefined
   const listeners = new Set<() => void>()
   return {
     get: () => current,
-    showLedger(ledgerId) {
-      shown = ledgerId
-    },
-    set(denial, ledgerId) {
-      if (ledgerId !== undefined && shown !== undefined && ledgerId !== shown) return
+    set(denial) {
       // 장부를 볼 수 없다는 것이 권한이 모자란 동작보다 앞선다
       const next = denial === undefined || current !== 'ledger' ? denial : current
       if (next === current) return
@@ -53,10 +45,10 @@ export function createDenialStore(): DenialStore {
 export const DenialContext = createContext<DenialStore | undefined>(undefined)
 
 /**
- * 편집 이상만 쓰는지 연 뒤에야 아는 화면(고쳐서 보내기, #623)이 보기 전용에게 막을 때 부른다. 공통 틀이 그 주소 동안 editOnly처럼
- * 화면 대신 접근 권한 없음(N-02)을 보인다
+ * 편집 이상만 쓰는지 연 뒤에야 아는 화면(고쳐서 보내기, #623)이 보기 전용에게 막을 때 그 주소의 `location.key`로 부른다. 공통 틀이
+ * 그 주소 동안 editOnly처럼 화면 대신 접근 권한 없음(N-02)을 보인다
  */
-export const ViewOnlyBlockContext = createContext<() => void>(() => {})
+export const ViewOnlyBlockContext = createContext<(key: string) => void>(() => {})
 
 /** N-02 화면에 넘기는 것. 화면 코드를 따로 실어(첫 화면 JS) props 대신 이것으로 받는다 */
 export interface DenialShown {
