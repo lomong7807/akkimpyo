@@ -87,11 +87,11 @@ test('저장 요청 중에 연결이 끊기면 같은 거래 id로 기기에 쌓
   await network.settle()
 
   // 새 거래 만들기 요청이 서버에 닿아 저장된 뒤, 응답이 오기 전에 연결이 끊긴다. 응답을 지어내지 않고 서버의 응답을 버린다
-  const created: number[] = []
+  const created: Sent[] = []
   await page.route(isTransactionCreate, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     const response = await route.fetch()
-    created.push(response.status())
+    created.push({ id: transactionIdOf(route.request()), status: response.status() })
     await network.disconnect()
     await route.abort('internetdisconnected')
   })
@@ -101,15 +101,23 @@ test('저장 요청 중에 연결이 끊기면 같은 거래 id로 기기에 쌓
   await expect(toast(page, QUEUED_TOAST)).toBeVisible()
   await expect(page).toHaveURL('/home')
   // 서버는 처음 받은 것이라 201로 만들었다(ADR 006 결정 3)
-  expect(created).toEqual([201])
+  expect(created).toEqual([{ id: expect.any(String), status: 201 }])
   await expect(syncStatus(page, 1)).toBeVisible()
   await expect(recentRow(page, `미분류 4,500원 ${day.dayName} 12:00 미분류 · 월급 통장 보내지 않음`)).toBeVisible()
   expect(network.assetsRequestedOffline()).toEqual([])
 
   // 다시 연결하면 저절로 보낸다(F-105). 같은 id라 서버는 이미 저장된 것을 200으로 돌려주고 새로 만들지 않는다(ADR 006 결정 3)
   await page.unroute(isTransactionCreate)
+  const resent: Sent[] = []
+  page.on('response', (response) => {
+    const request = response.request()
+    if (request.method() !== 'POST' || !isTransactionCreate(new URL(request.url()))) return
+    resent.push({ id: transactionIdOf(request), status: response.status() })
+  })
   await network.reconnect()
   await expect(anySyncStatus(page)).toHaveCount(0, { timeout: SEND_TIMEOUT_MS })
+  // 서버는 이미 그 거래를 가져 보내지 않고 지워도 아래 값은 같다. 그래서 다시 보낸 요청을 직접 본다. 새 id였으면 201이다
+  await expect.poll(() => resent).toEqual([{ id: created[0].id, status: 200 }])
   await expect(recentRow(page, `미분류 4,500원 ${day.dayName} 12:00 미분류 · 월급 통장`)).toBeVisible()
   // 1,000,000 - 4,500 = 995,500. 두 번 생겼으면 1,000,000 - 4,500 × 2 = 991,000이고 이번 달 지출은 9,000원이다
   await expectHomeBalances(page, [['은행', '995,500원']], '995,500원')
@@ -119,6 +127,17 @@ test('저장 요청 중에 연결이 끊기면 같은 거래 id로 기기에 쌓
 /** 장부의 새 거래 만들기(POST /api/v1/ledgers/{id}/transactions). 같은 주소의 목록 받기(GET)는 라우트 안에서 그대로 보낸다 */
 function isTransactionCreate(url: URL): boolean {
   return /^\/api\/v1\/ledgers\/[^/]+\/transactions$/.test(url.pathname)
+}
+
+/** 보낸 새 거래 만들기 요청의 거래 id와 서버 응답의 상태 */
+interface Sent {
+  id: string
+  status: number
+}
+
+/** 새 거래 만들기 본문의 거래 id. 기기가 만들어 넣는다(P-225) */
+function transactionIdOf(request: Request): string {
+  return (request.postDataJSON() as { id: string }).id
 }
 
 /**
