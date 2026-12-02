@@ -210,6 +210,45 @@ describe('사이드바의 "거래 입력"(넓은 화면)', () => {
     expect(sidebarButton()).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(amount()))
   })
+
+  // 전체 화면 입력이 열려 있는 동안 사이드바는 입력을 연 화면을 고른 것으로 보인다. 연 화면을 모르면 지금처럼 "내역"이다(designer #415)
+  const sidebarCurrent = () =>
+    within(sidebar())
+      .getAllByRole('link')
+      .filter((link) => link.getAttribute('aria-current') === 'page')
+      .map((link) => link.textContent)
+
+  it.each([
+    ['/home', '홈'],
+    ['/stats/monthly', '통계'],
+    ['/transactions', '내역'],
+    ['/accounts', '계좌'],
+  ])('%s에서 누르면 입력 동안 사이드바는 그 화면("%s")을 고른 것으로 보이고 "거래 입력"은 고르지 않는다', async (address, name) => {
+    const opened = await openAt(address, 1280)
+    await opened.user.click(sidebarButton())
+    await untilForm(opened)
+    expect(sidebarCurrent()).toEqual([name])
+    expect(sidebarButton().getAttribute('aria-current')).toBeNull()
+  })
+
+  it('주소로 바로 열어 연 화면을 모르면 사이드바는 "내역"을 고른 것으로 보인다', async () => {
+    const opened = await openApp('/transactions/new')
+    setViewportWidth(1280)
+    await untilForm(opened)
+    expect(sidebarCurrent()).toEqual(['내역'])
+  })
+
+  it('입력에서 다른 화면으로 갔다가 뒤로 돌아오면 처음 연 화면을 다시 고른다', async () => {
+    const opened = await openAt('/home', 1280)
+    await opened.user.click(sidebarButton())
+    await untilForm(opened)
+    await opened.user.click(within(sidebar()).getByRole('link', { name: '계좌' }))
+    await waitFor(() => expect(path(opened)).toBe('/accounts'))
+    expect(sidebarCurrent()).toEqual(['계좌'])
+    await act(() => opened.router.navigate(-1))
+    await untilForm(opened)
+    expect(sidebarCurrent()).toEqual(['홈'])
+  })
 })
 
 describe('권한', () => {

@@ -48,16 +48,38 @@ describe('모양', () => {
     expect(style.minHeight).toBe(height)
   })
 
+  // 한 줄일 때 높이는 최소 높이 그대로다(24 + 12×2 = 48, 24 + 8×2 = 40 < 44). 두 줄이면 이 여백으로 높아진다(designer #472)
+  it('주·위험 버튼의 위아래 안쪽 여백은 12px, 보조 버튼은 8px이다', () => {
+    // jsdom은 논리 속성을 계산하지 않아 CSS 글자로 본다
+    expect(ruleBody('.primary,\n.danger')).toContain('padding-block: var(--space-12);')
+    expect(ruleBody('.secondary')).toContain('padding-block: var(--space-8);')
+  })
+
+  it('비교 판은 버튼 글자의 줄바꿈을 화면 CSS로 덮지 않는다(#398의 덮어쓰기를 걷음, #472)', () => {
+    expect(readWebFile('src/features/transactions/ConflictPanel.module.css')).not.toMatch(/^[^\n{}]*\bbutton\b[^\n{}]*\{/m)
+  })
+
+  it('아이콘 버튼과 기호 버튼(square)은 글자를 줄 바꾸지 않는다', () => {
+    expect(getComputedStyle(renderButton('icon')).whiteSpace).toBe('nowrap')
+    render(
+      <Button kind="square" aria-label="더하기">
+        +
+      </Button>,
+    )
+    expect(getComputedStyle(screen.getByRole('button', { name: '더하기' })).whiteSpace).toBe('nowrap')
+  })
+
   it.each(kinds)('%s는 모서리 12px이고 누르는 영역 폭이 44px 이상이다', (kind) => {
     const style = getComputedStyle(renderButton(kind))
     expect(style.borderRadius).toBe('var(--radius-12)')
     expect(style.minWidth).toBe('var(--size-touch)')
   })
 
-  it.each(labelKinds)('%s의 글자는 text-body-strong 한 줄이다', (kind) => {
+  it.each(labelKinds)('%s의 글자는 text-body-strong이고 칸 폭이 모자라면 가운데 맞춘 채 줄을 바꾼다(#472)', (kind) => {
     const style = getComputedStyle(renderButton(kind))
     expect(style.font).toBe('var(--text-body-strong)')
-    expect(style.whiteSpace).toBe('nowrap')
+    expect(style.whiteSpace).not.toBe('nowrap')
+    expect(style.textAlign).toBe('center')
   })
 
   it('보조 버튼만 1px color-border-strong 테두리가 있다', () => {

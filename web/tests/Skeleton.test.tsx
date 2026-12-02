@@ -101,7 +101,7 @@ describe('뼈대 막대', () => {
 
   it('막대는 테두리 색이고 모서리는 10px이다', () => {
     const { bar } = lineAndBar(<SkeletonBar kind="name" text="body" />)
-    expect(bar.backgroundColor).toBe('var(--color-border)')
+    expect(bar.backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
     expect(bar.borderRadius).toBe('var(--radius-10)')
     expect(bar.width).toBe('100%')
   })
@@ -125,7 +125,7 @@ describe('뼈대 모양(막대·게이지 #497, 칩 #517)', () => {
     const bar = shapeOf('stacked-bar')
     expect(bar.height).toBe('var(--size-stacked-bar)')
     expect(bar.borderRadius).toBe('var(--radius-full)')
-    expect(bar.backgroundColor).toBe('var(--color-border)')
+    expect(bar.backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
     expect(readWebFile('src/components/StackedBar.module.css')).toMatch(/height: var\(--size-stacked-bar\);\s+overflow: hidden;\s+border-radius: var\(--radius-full\)/)
   })
 
@@ -133,7 +133,7 @@ describe('뼈대 모양(막대·게이지 #497, 칩 #517)', () => {
     const gauge = shapeOf('gauge')
     expect(gauge.height).toBe('var(--size-gauge)')
     expect(gauge.borderRadius).toBe('var(--radius-full)')
-    expect(gauge.backgroundColor).toBe('var(--color-border)')
+    expect(gauge.backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
     expect(gauge.width).toBe('100%')
     expect(readWebFile('src/components/CategoryGaugeList.module.css')).toMatch(/height: var\(--size-gauge\);\s+overflow: hidden;\s+border-radius: var\(--radius-full\)/)
   })
@@ -142,7 +142,7 @@ describe('뼈대 모양(막대·게이지 #497, 칩 #517)', () => {
     const chip = shapeOf('chip')
     expect(chip.height).toBe('var(--size-chip)')
     expect(chip.borderRadius).toBe('var(--radius-full)')
-    expect(chip.backgroundColor).toBe('var(--color-border)')
+    expect(chip.backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
     expect(chip.width).toBe('100%')
     expect(readWebFile('src/components/StatusChip.module.css')).toMatch(/\.chip \{[^}]*height: var\(--size-chip\);[^}]*border-radius: var\(--radius-full\);/)
   })

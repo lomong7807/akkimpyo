@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import Card from '../src/components/Card'
+import { SkeletonBar, SkeletonShape } from '../src/components/Skeleton'
 import { readCssRule } from './support/cssRule'
 import { readWebFile } from './support/webFile'
 
@@ -155,5 +156,27 @@ describe('강조 바탕 카드 (tone="accent", guide 2.2)', () => {
   it('tone을 주지 않으면 지금처럼 surface 바탕이다', () => {
     render(<Card title="계좌 잔액">내용</Card>)
     expect(styleOf(screen.getByRole('region', { name: '계좌 잔액' })).backgroundColor).toBe('var(--color-surface)')
+  })
+
+  // accent-weak 위 color-border 막대는 대비가 1.09 / 1.03이라 거의 보이지 않는다. surface는 1.14 / 1.24로 흰 카드 위 뼈대에 가깝다(designer #486)
+  it('안의 뼈대 막대는 surface 색이다. 흰 카드 안은 그대로 border 색이다', () => {
+    render(
+      <>
+        <Card title="11월 합계" tone="accent">
+          <SkeletonBar kind="name" text="hero" />
+          <SkeletonShape shape="stacked-bar" />
+        </Card>
+        <Card title="계좌 잔액">
+          <SkeletonBar kind="name" text="body" />
+        </Card>
+      </>,
+    )
+    const accent = screen.getByRole('region', { name: '11월 합계' })
+    const plain = screen.getByRole('region', { name: '계좌 잔액' })
+    expect(styleOf(accent).getPropertyValue('--skeleton-color')).toBe('var(--color-surface)')
+    expect(styleOf(plain).getPropertyValue('--skeleton-color')).toBe('')
+    // 뼈대는 이 값을 읽고, 없으면 border 색이다. 화면 CSS가 뼈대 색을 덮지 않는다
+    const bars = [...accent.querySelectorAll('[class*="bar"]'), accent.querySelector('[class*="stackedBar"]')!]
+    for (const bar of bars) expect(styleOf(bar).backgroundColor).toBe('var(--skeleton-color, var(--color-border))')
   })
 })

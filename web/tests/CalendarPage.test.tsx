@@ -369,6 +369,26 @@ describe('한 달 달력', () => {
     expect(readCssRule(CSS, '.day')).toContain('border-radius: var(--radius-12)')
   })
 
+  // 달력 날짜 칸은 날짜 고르기 달력(Calendar)과 따로 두되 같은 토큰을 쓴다(designer #494)
+  it('누르는 동안과 마우스를 올린 동안의 바탕은 color-press다. 고른 날과 입력할 수 없는 날은 바뀌지 않는다(#494)', () => {
+    const css = readWebFile(CSS)
+    const notChosen = ":not([aria-selected='true'], [aria-disabled='true'])"
+    expect(readCssRule(CSS, `.day:active${notChosen}`)).toContain('background-color: var(--color-press)')
+    const hover = /@media \(hover: hover\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    expect(hover.replace(/\s+/g, ' ').trim()).toBe(`.day:hover${notChosen} { background-color: var(--color-press); }`)
+  })
+
+  it('모서리·올림 바탕·초점선은 날짜 고르기 달력(Calendar)과 같은 토큰이다(#494)', () => {
+    const calendar = 'src/components/Calendar.module.css'
+    expect(readCssRule(calendar, '.mark')).toContain('border-radius: var(--radius-12)')
+    expect(readWebFile(calendar)).toContain('.mark {\n    background-color: var(--color-press);')
+    const ring = ['outline: var(--focus-ring-width) solid var(--color-accent)', 'outline-offset: calc(-1 * var(--focus-ring-width))']
+    for (const line of ring) {
+      expect(readCssRule(calendar, '.day:focus-visible .mark')).toContain(line)
+      expect(readCssRule(CSS, '.day:focus-visible')).toContain(line)
+    }
+  })
+
   it('고른 날 칸은 면 색, 오늘의 날짜 숫자는 1px 강조색 테두리 원이다', () => {
     expect(readCssRule(CSS, ".day[aria-selected='true']")).toContain('background-color: var(--color-surface)')
     const today = readCssRule(CSS, ".day[aria-current='date'] .number")
@@ -467,8 +487,9 @@ describe('날짜 칸의 구성', () => {
 
   it('점은 지름 8px의 보조 글자색 원이다(designer #300 Q7)', () => {
     const dot = readCssRule(CSS, '.dot')
-    expect(dot).toContain('width: var(--space-8)')
-    expect(dot).toContain('height: var(--space-8)')
+    // 간격 토큰을 크기로 쓰지 않는다. 누적 막대 범례의 점과 같은 크기 토큰이다(designer #494)
+    expect(dot).toContain('width: var(--size-legend-dot)')
+    expect(dot).toContain('height: var(--size-legend-dot)')
     expect(dot).toContain('border-radius: var(--radius-full)')
     expect(dot).toContain('background-color: var(--color-text-secondary)')
   })
