@@ -1,5 +1,7 @@
 package app.accountbook.transaction;
 
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionLog;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,7 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>사람이 한 완전 삭제({@link TransactionService#purge})와 같이 거래, 라인, 이력을 지우고 기록 한 행만 남긴다. 기록은
  * 바꾼 사람이 없고 action이 {@link ChangeAction#AUTO_PURGE}다(ADR 007 결정 6). 정해진 건수씩 각자의 트랜잭션에서 지운다.
- * 지운 거래는 다시 대상이 되지 않으므로 두 번 돌아도 결과가 같다. 로그에는 건수만 남긴다.
+ * 지운 거래는 다시 대상이 되지 않으므로 두 번 돌아도 결과가 같다. 로그에는 건수만 남긴다. 묶음이 커밋되면 지운 거래마다
+ * 삭제 기록 한 줄(거래 id와 시각)을 쓴다(#140).
  *
  * <p>공개 메서드가 없다. 스케줄러만 부르고 API가 부를 수 없게 한다(ServiceMethodInventoryTest).
  */
@@ -40,13 +43,15 @@ public class TrashAutoPurge {
     private final ChangeLogRepository changeLogRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final DeletionLog deletionLog;
 
     TrashAutoPurge(TransactionPurgeRepository purgeRepository, ChangeLogRepository changeLogRepository,
-                   TransactionTemplate transactionTemplate, Clock clock) {
+                   TransactionTemplate transactionTemplate, Clock clock, DeletionLog deletionLog) {
         this.purgeRepository = purgeRepository;
         this.changeLogRepository = changeLogRepository;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.deletionLog = deletionLog;
     }
 
     @Scheduled(cron = "${accountbook.trash-purge.cron:" + CRON + "}", zone = ZONE)
@@ -80,8 +85,11 @@ public class TrashAutoPurge {
         List<UUID> ids = expired.stream().map(TransactionPurgeRepository.Expired::getId).toList();
         purgeRepository.deleteLogs(ids);
         purgeRepository.deleteTransactions(ids);
-        expired.forEach(tx -> changeLogRepository.save(ChangeLog.of(tx.getId(), tx.getLedgerId(),
-                tx.getVersion() + 1, ChangeAction.AUTO_PURGE, null, null, null, null, now)));
+        expired.forEach(tx -> {
+            changeLogRepository.save(ChangeLog.of(tx.getId(), tx.getLedgerId(), tx.getVersion() + 1,
+                    ChangeAction.AUTO_PURGE, null, null, null, null, now));
+            deletionLog.record(DeletionKind.TRANSACTION_AUTO_PURGE, tx.getId(), now);
+        });
         return expired.size();
     }
 }

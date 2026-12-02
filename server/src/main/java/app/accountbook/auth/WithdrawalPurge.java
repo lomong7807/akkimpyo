@@ -1,10 +1,13 @@
 package app.accountbook.auth;
 
+import app.accountbook.common.deletionlog.DeletionKind;
+import app.accountbook.common.deletionlog.DeletionLog;
 import app.accountbook.user.DueWithdrawal;
 import app.accountbook.user.WithdrawnUsers;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 쓰던 장부를 그 안의 모든 행과 함께 지우고, refresh 토큰과 계열, 비밀번호 재설정 토큰, 약관 동의 기록, 마지막으로 사용자
  * 행을 지운다. FK cascade에 기대지 않는다. 재설정 요청은 사용자 행을 FOR NO KEY UPDATE로 잠그므로 지우는 사이에 새 토큰이 생기지 않는다.
  * 다른 구성원이 있는 장부에 속한 계정은 공유 장부 처리(#109) 전까지 건너뛴다. 한 계정이 실패하면 그 계정만 되돌리고 다음
- * 계정을 처리하며, 다음 날 다시 본다.
+ * 계정을 처리하며, 다음 날 다시 본다. 지운 계정은 커밋 뒤 삭제 기록에 사용자 id와 시각만 쓴다(#140).
  *
  * <p>로그에는 처리 건수, 건너뛴 건수, 실패한 사용자 id만 남긴다. 이메일, 이름, 토큰 값은 남기지 않는다. 실패해도 예외를
  * 스케줄러로 내지 않는다.
@@ -47,13 +50,15 @@ final class WithdrawalPurge {
     private final JdbcClient jdbc;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
+    private final DeletionLog deletionLog;
 
     WithdrawalPurge(WithdrawnUsers withdrawnUsers, JdbcClient jdbc, TransactionTemplate transactionTemplate,
-                    Clock clock) {
+                    Clock clock, DeletionLog deletionLog) {
         this.withdrawnUsers = withdrawnUsers;
         this.jdbc = jdbc;
         this.transactionTemplate = transactionTemplate;
         this.clock = clock;
+        this.deletionLog = deletionLog;
     }
 
     @Scheduled(cron = "${accountbook.withdrawal-purge.cron:" + CRON + "}", zone = ZONE)
@@ -104,6 +109,8 @@ final class WithdrawalPurge {
         jdbc.sql("delete from refresh_token_family where user_id = :userId").param("userId", due.userId()).update();
         jdbc.sql("delete from password_reset_token where user_id = :userId").param("userId", due.userId()).update();
         withdrawnUsers.delete(due);
+        deletionLog.record(DeletionKind.WITHDRAWAL_PURGE, due.userId(),
+                clock.instant().truncatedTo(ChronoUnit.MICROS));
         return true;
     }
 

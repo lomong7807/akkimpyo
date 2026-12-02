@@ -135,7 +135,10 @@ class ServiceMethodInventoryTest {
             "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 기록 한 줄만 더하며 아무것도 "
                     + "돌려주지 않는다",
             "ForwardedClientAddress.current",
-            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"))
+            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다",
+            "DeletionLog.record",
+            "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
+                    + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
