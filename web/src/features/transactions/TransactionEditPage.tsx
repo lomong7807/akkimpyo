@@ -135,9 +135,9 @@ interface Conflict {
   redraws: number
 }
 
-/** 최신 거래가 휴지통에 있을 때 판의 제목과 그 아래 글자(planner #102 2026-12-02, #648) */
+/** 최신 거래가 휴지통에 있을 때 판의 제목과 그 아래 글자(planner #102 2026-12-02, #648). 한 문장 보조 글자라 마침표가 없다(00-common 3.1, designer #672) */
 const TRASHED_TITLE = '다른 기기에서 이 거래를 지웠어요'
-const TRASHED_DESCRIPTION = '휴지통에서 되살릴 수 있어요.'
+const TRASHED_DESCRIPTION = '휴지통에서 되살릴 수 있어요'
 /** 휴지통에 있는 거래의 판을 닫으면 가는 내역. 달을 적지 않아 내역이 기억한 달을 연다 */
 const LIST = '/transactions'
 

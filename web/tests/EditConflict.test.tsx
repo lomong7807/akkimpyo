@@ -389,10 +389,10 @@ describe('최신 거래가 휴지통에 있음(같은 계정의 다른 기기가
     expect(screen.queryByRole('textbox', { name: /^금액/ })).toBeNull()
   }
 
-  it('제목 "다른 기기에서 이 거래를 지웠어요", 그 아래 "휴지통에서 되살릴 수 있어요."이고 비교와 고친 시각이 없다. 초점은 판 제목이다', async () => {
+  it('제목 "다른 기기에서 이 거래를 지웠어요", 그 아래 "휴지통에서 되살릴 수 있어요"이고 비교와 고친 시각이 없다. 초점은 판 제목이다', async () => {
     await conflictWithTrashed()
     expect(sheet()).toBeNull()
-    expect(within(trashedSheet()!).getByText('휴지통에서 되살릴 수 있어요.')).toBeTruthy()
+    expect(within(trashedSheet()!).getByText('휴지통에서 되살릴 수 있어요')).toBeTruthy()
     expect(within(trashedSheet()!).queryByText(/고친 내용이 최신이에요$/)).toBeNull()
     expect(within(trashedSheet()!).queryByText(deletedElsewhere)).toBeNull()
     expect(trashedSheet()!.querySelector('dl')).toBeNull()
