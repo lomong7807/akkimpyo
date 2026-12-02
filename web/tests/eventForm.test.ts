@@ -3,6 +3,7 @@ import { ApiError } from '../src/api/apiError'
 import {
   eventDateRange,
   eventDays,
+  eventValuesOf,
   isOverlap,
   newEventValues,
   overlappingEvents,
@@ -111,6 +112,16 @@ describe('시작·종료 날짜 달력(planner #629)', () => {
   it('고를 수 있는 마지막 날은 둘 다 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
     expect(eventDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
     expect(eventDateRange('2026-01-01')).toEqual({ first: '2000-01-01', last: '2026-12-31' })
+  })
+})
+
+describe('기기에 남긴 쓰던 값(00-common 4.1)', () => {
+  it('모양이 맞으면 그대로 쓰고, 칸이 빠졌거나 글자가 아니면 버린다', () => {
+    const values = { ...newEventValues({ date: TODAY, time: '09:41' }), name: '제주 여행' }
+    expect(eventValuesOf(values)).toEqual(values)
+    expect(eventValuesOf({ ...values, endDate: 3 })).toBeUndefined()
+    expect(eventValuesOf({ ...values, excludeRecurring: 'true' })).toBeUndefined()
+    expect(eventValuesOf(null)).toBeUndefined()
   })
 })
 

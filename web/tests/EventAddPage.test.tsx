@@ -139,3 +139,28 @@ describe('F-02 이벤트 만들기', () => {
     expect(screen.queryByText('기간이 겹치는 이벤트가 있어요')).toBeNull()
   })
 })
+
+describe('쓰던 값(F-02 비로그인 상태, 00-common 4.1)', () => {
+  it('쓰던 중에 로그인이 풀리면 값을 남기고, 같은 계정으로 다시 로그인하면 채운다. 저장은 다시 누른다', async () => {
+    const { user } = await openForm()
+    await user.type(name(), '제주 여행')
+    await user.click(dateButton('종료 날짜'))
+    await untilOpened()
+    await user.click(screen.getByRole('gridcell', { name: /^2026년 12월 7일/ }))
+    await user.type(time('종료 시각'), '1600')
+    await user.click(toggle())
+    backend.expireTokens()
+    backend.cookieUser = undefined
+    await user.click(save())
+    expect(await screen.findByText('쓰던 내용은 이 기기에 남아 있어요.')).toBeTruthy()
+    backend.loginUser = 'user-1'
+    await user.type(await screen.findByLabelText('이메일'), 'name@example.com')
+    await user.type(screen.getByLabelText('비밀번호'), 'pass1234')
+    await user.click(screen.getByRole('button', { name: '로그인' }))
+    await waitFor(() => expect(name().value).toBe('제주 여행'))
+    expect(dateButton('종료 날짜').textContent).toContain('12월 7일')
+    expect(time('종료 시각').value).toBe('16:00')
+    expect(toggle().checked).toBe(false)
+    expect(events.created).toEqual([])
+  })
+})

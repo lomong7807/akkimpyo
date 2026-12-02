@@ -8,8 +8,10 @@ import { useToast } from '../../components/ToastContext'
 import { useLeaveGuard } from '../../components/useLeaveGuard'
 import { failureTextOf, isConnectionLost, offlineReasonOf, SAVE } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
+import { useRestoredDraft } from '../drafts/restoreDraft'
+import { useKeepDraft } from '../drafts/useKeepDraft'
 import EventFields from './EventFields'
-import { isOverlap, overlappingEvents, rejectedEventFields, toEventRequest } from './eventForm'
+import { eventValuesOf, isOverlap, overlappingEvents, rejectedEventFields, toEventRequest } from './eventForm'
 import { endOf, ledgerNow, periodText, startOf } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import { useCreateEvent } from './useCreateEvent'
@@ -42,6 +44,12 @@ export default function EventAddPage() {
   if (!online && failure && !failure.lost) setFailure(undefined)
   if (overlapOf !== undefined && overlapOf !== period) setOverlapOf(undefined)
   const guard = useLeaveGuard({ parent: LIST, changed: form.changed, busy })
+  // 로그인이 풀리면 쓰던 값을 이 기기에 남기고, 같은 계정으로 이 주소에 돌아오면 채운다(F-02 비로그인 상태, 00-common 4.1)
+  useKeepDraft('event-add', () => (form.changed ? form.values : undefined))
+  useRestoredDraft('event-add', (saved) => {
+    const values = eventValuesOf(saved)
+    if (values) form.change(values)
+  })
 
   function submit(from: 'save' | 'retry' = 'save') {
     if (busy || !online) return
