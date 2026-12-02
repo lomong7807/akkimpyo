@@ -2,6 +2,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, meOf } from './support/backend'
 import { seedPending } from './support/device'
+import { startLedgers } from './support/ledgers'
 import { startMembers } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { detailPath, editPath, lunch, startEditServer, untilDetail, untilEditForm } from './support/transactionEdit'
@@ -160,6 +161,13 @@ const splits: Split[] = [
     path: `/ledgers/${ledgerIdOf('user-1')}/members`,
     drawn: () => screen.findByRole('list', { name: '구성원' }),
     seed: async () => void startMembers(server, started.backend),
+  },
+  {
+    name: '장부 목록',
+    module: '../src/features/ledgers/LedgersPage',
+    path: '/ledgers',
+    drawn: () => screen.findByRole('button', { name: /소유자, 구성원 1명/ }),
+    seed: async () => void startLedgers(server, started.backend),
   },
   {
     name: '더보기',
