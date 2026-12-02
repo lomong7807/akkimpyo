@@ -895,6 +895,82 @@ describe('탭 사이의 잠금', () => {
     expect(backend.maxAuthInFlight()).toBe(1)
   })
 
+  /**
+   * 토큰마다 내준 시각을 기억하고 수명(15분)이 지나면 401인 서버. 탭마다 받은 토큰이 따로 살아 있고, 가짜 시계를 15분 옮기면
+   * 두 탭의 토큰이 함께 만료된다(#649). 갱신 요청이 겹치면 드러나도록 잠시 쥔다.
+   */
+  function startExpiringBackend() {
+    const LIFETIME_MS = 15 * 60 * 1000
+    const issuedAt = new Map<string, number>()
+    const log: string[] = []
+    let issued = 0
+    let inFlight = 0
+    let maxInFlight = 0
+    server.use(
+      http.post('/api/v1/auth/refresh', async () => {
+        inFlight += 1
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+        inFlight -= 1
+        issued += 1
+        const token = accessTokenNamed(`token-${issued}`)
+        issuedAt.set(token, Date.now())
+        log.push(`refresh token-${issued}`)
+        return HttpResponse.json({ accessToken: token })
+      }),
+      http.get('/api/v1/ledgers', ({ request }) => {
+        const authorization = request.headers.get('Authorization') ?? ''
+        const at = issuedAt.get(authorization.replace('Bearer ', ''))
+        const alive = at !== undefined && Date.now() - at < LIFETIME_MS
+        log.push(`ledgers ${tokenNameIn(authorization)} ${alive ? 200 : 401}`)
+        return alive ? HttpResponse.json({ ok: true }) : problem(401, 'UNAUTHENTICATED')
+      }),
+    )
+    return { log, maxInFlight: () => maxInFlight, expireAll: () => vi.setSystemTime(Date.now() + LIFETIME_MS) }
+  }
+
+  // QA가 두 탭에서 만료를 두 번 겹치게 했을 때 한 탭이 "불러오지 못했어요"로 끝난 적이 있다(#649). 세션 계층은 탭마다 잠금
+  // 순서대로 갱신하고 다시 받는다. 시계를 멈춰 두므로 잠금 대기(15초)나 갱신 지연(5초)에 기대면 끝나지 않는다
+  it.each([
+    ['한 탭만', ['second']],
+    ['두 탭이 함께', ['first', 'second']],
+  ] as const)('두 탭의 토큰이 함께 만료돼 둘 다 갱신한 뒤 다시 만료되면 %s 보내도 탭마다 갱신하고 다시 받는다(#649)', async (_, last) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const backend = startExpiringBackend()
+      const tabs = { first: await openTab(), second: await openTab() }
+      expect(await Promise.all([tabs.first.restoreSession(), tabs.second.restoreSession()])).toEqual([true, true])
+
+      backend.expireAll()
+      const both = await Promise.all([tabs.first.request('/ledgers'), tabs.second.request('/ledgers')])
+      expect(both).toEqual([{ ok: true }, { ok: true }])
+
+      backend.expireAll()
+      backend.log.length = 0
+      expect(await Promise.all(last.map((name) => tabs[name].request('/ledgers')))).toEqual(last.map(() => ({ ok: true })))
+      // 탭마다 401 한 번, 갱신 한 번, 새 토큰으로 200 한 번이다. 갱신은 한 번에 하나다
+      expect(backend.log.filter((line) => line.startsWith('refresh'))).toHaveLength(last.length)
+      expect(backend.log.filter((line) => line.endsWith(' 401'))).toHaveLength(last.length)
+      expect(backend.log.filter((line) => line.endsWith(' 200'))).toHaveLength(last.length)
+      expect(backend.maxInFlight()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // 갱신 뒤 다시 보낸 요청도 401이면 한 번만 다시 보내므로 로그인은 그대로 두고 그 오류로 끝난다. 화면은 "불러오지 못했어요"다.
+  // 실제 서버에서 방금 받은 토큰은 만료되지 않으므로, QA 도구가 새로 받은 토큰까지 깨뜨렸을 때의 모습으로 본다(#649 추정)
+  it('갱신 뒤 다시 보낸 요청도 401이면 그 오류로 끝나고 로그인은 그대로다(#649)', async () => {
+    const backend = startExpiringBackend()
+    const tab = await openTab()
+    expect(await tab.restoreSession()).toBe(true)
+    // 받은 토큰을 모두 깨뜨린다. 갱신으로 새로 받은 토큰도 깨진다
+    server.use(http.get('/api/v1/ledgers', () => problem(401, 'UNAUTHENTICATED')))
+    expect(await errorOf(tab.request('/ledgers'))).toMatchObject({ status: 401 })
+    expect(backend.log.filter((line) => line.startsWith('refresh'))).toEqual(['refresh token-1', 'refresh token-2'])
+    expect(tab.currentUserId()).toBeDefined()
+  })
+
   it('한 탭의 로그인은 다른 탭의 갱신과 겹치지 않는다', async () => {
     const backend = startBackend()
     const [refreshing, signingIn] = [await openTab(), await openTab()]

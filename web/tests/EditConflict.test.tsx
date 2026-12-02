@@ -42,6 +42,7 @@ import { installMatchMedia, resetViewport, setViewportWidth } from './support/vi
 const title = '다른 기기에서 먼저 고쳤어요'
 const reappliedNotice = '최신 내용에 내가 바꾼 항목을 다시 얹었어요. 확인하고 저장해 주세요.'
 const deletedElsewhere = '다른 기기에서 이 거래를 삭제했어요'
+const deletedTitle = '다른 기기에서 이 거래를 지웠어요'
 
 const server = startMockServer()
 let detail: TransactionDetailServer
@@ -361,26 +362,75 @@ describe('최신 내용 보기', () => {
   })
 })
 
-describe('최신 거래가 휴지통에 있음(같은 계정의 다른 기기가 지움)', () => {
+describe('최신 거래가 휴지통에 있음(같은 계정의 다른 기기가 지움, planner #102 2026-12-02, #648)', () => {
+  const trashedSheet = () => screen.queryByRole('dialog', { name: deletedTitle })
+  const inTrashedSheet = (name: string) => within(trashedSheet()!).queryByRole('button', { name })
+  /** 판 아래의 버튼 줄. 바닥 시트 머리의 X도 이름이 "닫기"라 버튼 줄에서 찾는다 */
+  const actionRow = () => trashedSheet()!.querySelector<HTMLElement>('[class*="_actions_"]')!
+
   async function conflictWithTrashed() {
-    return conflictOnSave({ elsewhere: { amount: 25000, ...trashed('2026-11-26T03:20:00.000Z') } })
+    const item = lunch()
+    put(item)
+    const opened = await openFromDetail(item)
+    await changeAmount(opened.user)
+    changeElsewhere(item, { amount: 25000, ...trashed('2026-11-26T03:20:00.000Z') })
+    await opened.user.click(saveButton())
+    await waitFor(() => expect(trashedSheet()).toBeTruthy())
+    await untilOpened()
+    return { ...opened, item }
   }
 
-  it('비교 자리에 "다른 기기에서 이 거래를 삭제했어요"를 보이고 "내 입력 다시 적용"을 숨긴다. 초점은 판 제목이다', async () => {
+  /** 수정 화면을 떠나 내역으로 돌아올 때까지 기다린다. 주소가 먼저 바뀌므로 목록의 줄로 본다(test-strategy 8절 8번) */
+  async function untilList(opened: Awaited<ReturnType<typeof conflictWithTrashed>>) {
+    await waitFor(() => expect(pathOf(opened)).toBe('/transactions'))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: '내역' })).toBeTruthy())
+    expect(opened.router.state.location.search).toBe('?month=2026-11')
+    expect(trashedSheet()).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /^금액/ })).toBeNull()
+  }
+
+  it('제목 "다른 기기에서 이 거래를 지웠어요", 그 아래 "휴지통에서 되살릴 수 있어요."이고 비교와 고친 시각이 없다. 초점은 판 제목이다', async () => {
     await conflictWithTrashed()
-    expect(within(sheet()!).getByText(deletedElsewhere)).toBeTruthy()
-    expect(sheet()!.querySelector('dl')).toBeNull()
-    expect(reapplyButton()).toBeNull()
-    expect(latestButton()).toBeTruthy()
-    expect(document.activeElement).toBe(within(sheet()!).getByRole('heading', { name: title }))
+    expect(sheet()).toBeNull()
+    expect(within(trashedSheet()!).getByText('휴지통에서 되살릴 수 있어요.')).toBeTruthy()
+    expect(within(trashedSheet()!).queryByText(/고친 내용이 최신이에요$/)).toBeNull()
+    expect(within(trashedSheet()!).queryByText(deletedElsewhere)).toBeNull()
+    expect(trashedSheet()!.querySelector('dl')).toBeNull()
+    expect(document.activeElement).toBe(within(trashedSheet()!).getByRole('heading', { name: deletedTitle }))
   })
 
-  it('"최신 내용 보기"는 휴지통에서 연 그 거래의 상세(읽기 전용)를 연다', async () => {
+  it('주 버튼은 "휴지통 보기"(오른쪽), 보조 버튼은 "닫기"(왼쪽)이고 "내 입력 다시 적용"과 "최신 내용 보기"는 없다', async () => {
+    await conflictWithTrashed()
+    const actions = [...actionRow().querySelectorAll('button')].map((button) => button.textContent)
+    expect(actions).toEqual(['닫기', '휴지통 보기'])
+    expect(inTrashedSheet('휴지통 보기')!.className).toMatch(/_primary_/)
+    expect(inTrashedSheet('내 입력 다시 적용')).toBeNull()
+    expect(inTrashedSheet('최신 내용 보기')).toBeNull()
+  })
+
+  it('"휴지통 보기"는 묻지 않고 휴지통에서 연 그 거래의 상세(읽기 전용, 1C 휴지통 전까지)를 열고, 뒤로 가면 원래 목록이다', async () => {
     const opened = await conflictWithTrashed()
-    await opened.user.click(latestButton()!)
+    await opened.user.click(inTrashedSheet('휴지통 보기')!)
     await waitFor(() => expect(screen.queryByText(/^삭제한 거래예요\./)).toBeTruthy())
     expect(discardQuestion()).toBeNull()
     expect(pathOf(opened)).toBe(detailPath(opened.item))
+    await act(() => opened.router.navigate(-1))
+    await untilList(opened)
+  })
+
+  it('"닫기"는 묻지 않고 수정 화면을 떠나 원래 목록(연 달)으로 간다', async () => {
+    const opened = await conflictWithTrashed()
+    await opened.user.click(within(actionRow()).getByRole('button', { name: '닫기' }))
+    await untilList(opened)
+    expect(discardQuestion()).toBeNull()
+    expect(detail.requests.update).toHaveLength(1)
+  })
+
+  it('Esc로 닫아도 같다(지운 거래라 수정 화면에 남지 않는다)', async () => {
+    const opened = await conflictWithTrashed()
+    await opened.user.keyboard('{Escape}')
+    await untilList(opened)
+    expect(discardQuestion()).toBeNull()
   })
 })
 

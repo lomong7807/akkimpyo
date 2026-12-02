@@ -34,11 +34,12 @@ interface PanelAction {
 interface ConflictPanelProps {
   /** 제목 아래의 보조 글자 */
   description: string
-  children: ReactNode
+  /** 설명과 버튼 사이의 비교 영역. 없으면 두지 않는다(최신 거래가 휴지통에 있음, #648) */
+  children?: ReactNode
   /** 왼쪽의 보조 버튼 */
   closeLabel: string
   onCloseAction: () => void
-  /** 오른쪽의 주 버튼. 없으면 숨긴다(최신 거래가 휴지통에 있음) */
+  /** 오른쪽의 주 버튼. 없으면 숨긴다 */
   action?: PanelAction
   /** 주 버튼으로 보내는 중. 그 버튼 안에 돌아가는 원, 두 버튼은 비활성이다 */
   busy?: boolean
