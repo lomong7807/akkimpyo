@@ -94,6 +94,8 @@ describe('연 때의 값', () => {
   it.each([
     ['대기인 입력(누를 수 없다)', expenseBody, { kind: 'waiting' } as const],
     ['current가 있는 409(비교해서 고르기, #280)', expenseBody, rejected({ status: 409, code: 'ID_CONFLICT', current: { id: ID } })],
+    ['장부에서 나감·내보내짐·장부 삭제(403 NO_LONGER_MEMBER, P-310)', expenseBody, rejected({ status: 403, code: 'NO_LONGER_MEMBER' })],
+    ['보기 전용으로 바뀜(403 FORBIDDEN, P-310)', expenseBody, rejected({ status: 403, code: 'FORBIDDEN' })],
     ['날짜를 읽을 수 없는 본문', { ...expenseBody, occurredOn: '2026-13-01' }, rejected()],
     ['금액이 정수가 아닌 본문', { ...expenseBody, amount: 12.5 }, rejected()],
     ['시각을 읽을 수 없는 본문', { ...expenseBody, occurredTime: '25:00' }, rejected()],

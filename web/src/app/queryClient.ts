@@ -1,6 +1,7 @@
-import { onlineManager, QueryCache, QueryClient, type QueryKey, type QueryMeta } from '@tanstack/react-query'
+import { MutationCache, onlineManager, QueryCache, QueryClient, type QueryKey, type QueryMeta } from '@tanstack/react-query'
 import { ApiError } from '../api/apiError'
 import { connection, onConnectionChange } from '../api/connection'
+import { denialOf, type Denial } from '../features/access/denial'
 import { recordReceivedAt } from '../features/connection/receivedAt'
 
 // 다시 시도는 사용자가 누른다. 브라우저의 연결 신호를 보고 요청을 미뤄 두었다가 저절로 보내지도 않는다.
@@ -12,20 +13,28 @@ interface QueryClientOptions {
    * (security Q4). 그 장부의 기기 사본을 지우는 데 쓴다.
    */
   onLedgerGone?: (ledgerId: string) => void
+  /** 조회나 동작이 접근 권한 없음(N-02)으로 거부됐다(403 FORBIDDEN, NO_LONGER_MEMBER) */
+  onDenied?: (denial: Denial) => void
 }
 
 /** 서버에서 온 데이터의 캐시 */
-export function createQueryClient({ onLedgerGone }: QueryClientOptions = {}): QueryClient {
+export function createQueryClient({ onLedgerGone, onDenied }: QueryClientOptions = {}): QueryClient {
+  const reportDenial = (error: unknown) => {
+    const denial = denialOf(error)
+    if (denial) onDenied?.(denial)
+  }
   const queryCache = new QueryCache({
     onError(error, query) {
       const ledgerId = onLedgerGone && goneLedgerOf(error, query.queryKey, query.meta)
       if (ledgerId) onLedgerGone(ledgerId)
+      reportDenial(error)
     },
   })
   // 연결이 없을 때 보던 내용에 붙이는 "{시각} 기준"(F-908)의 시각
   recordReceivedAt(queryCache)
   return new QueryClient({
     queryCache,
+    mutationCache: new MutationCache({ onError: reportDenial }),
     // networkMode 'always'이면 TanStack이 refetchOnReconnect를 끄므로 조회에만 다시 켠다. 연결이 돌아오면 보이는 화면의 오래됐거나
     // 실패한 조회를 다시 받는다(F-908, refetchOnReconnect 함수 참고). 동작(mutation)은 다시 하지 않는다
     defaultOptions: { queries: { ...requestOnce, refetchOnReconnect: true }, mutations: requestOnce },

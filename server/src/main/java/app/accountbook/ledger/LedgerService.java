@@ -1,10 +1,15 @@
 package app.accountbook.ledger;
 
+import app.accountbook.common.FieldErrorCode;
+import app.accountbook.common.InvalidRequestException;
+import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.Names;
+import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,5 +79,46 @@ public class LedgerService {
         Ledger ledger = ledgerRepository.findById(ledgerId).orElseThrow(NotLedgerMemberException::new);
         ledger.rename(name);
         return new LedgerSummary(ledger.getId(), ledger.getName(), role, memberRepository.countByLedgerId(ledgerId));
+    }
+
+    /**
+     * 구성원 권한 바꾸기(계약 3절 {@code PUT /members/{userId}/role}, #613, F-810). 소유자만이고 대상은 편집 가능
+     * ({@link LedgerRole#MEMBER})이나 보기 전용({@link LedgerRole#VIEWER})이 된다. 판정 순서는 계약 3절을 따른다.
+     * <ol>
+     *   <li>장부 행을 FOR UPDATE로 잠근 뒤 내 역할을 읽는다(ADR 009 결정 6). 구성원이 아니면(장부가 없어도)
+     *       {@link NotLedgerMemberException}, 소유자가 아니면 {@link NotLedgerOwnerException}. 소유자가 아닌 구성원과 지난
+     *       구성원의 빠른 거절은 장부 경로의 인터셉터가 하고, 잠근 뒤의 이 판정이 기준이다. 그사이 소유권이 넘어갔으면
+     *       {@link NotLedgerOwnerException}이다.</li>
+     *   <li>대상은 이 장부의 구성원에서만 찾는다. 없으면(다른 장부의 사용자여도) {@link NotFoundException}.</li>
+     *   <li>값: 비었으면 {@code role} {@link FieldErrorCode#REQUIRED}, 소유자로 바꾸려 하면 {@link FieldErrorCode#NOT_ALLOWED}
+     *       (소유권 넘기기는 따로 있다).</li>
+     *   <li>대상이 소유자이거나 나 자신이면 {@link InvalidStateException}(409). 소유자는 나뿐이라 둘은 같은 경우다.</li>
+     * </ol>
+     * 같은 권한으로 바꿔도 성공이다. 바꾼 대상 행을 돌려준다.
+     */
+    @Transactional
+    public LedgerMember changeRole(UUID actorId, UUID ledgerId, UUID userId, @Nullable LedgerRole role) {
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new).getRole());
+        LedgerMember target = memberRepository.findByLedgerIdAndUserId(ledgerId, userId)
+                .orElseThrow(NotFoundException::new);
+        if (role == null) {
+            throw new InvalidRequestException("role", FieldErrorCode.REQUIRED, "권한을 골라 주세요.");
+        }
+        if (role == LedgerRole.OWNER) {
+            throw new InvalidRequestException("role", FieldErrorCode.NOT_ALLOWED, "소유자로는 바꿀 수 없어요.");
+        }
+        if (target.getUserId().equals(actorId) || target.getRole() == LedgerRole.OWNER) {
+            throw new InvalidStateException("소유자의 권한은 바꿀 수 없어요.");
+        }
+        target.changeRole(role);
+        return target;
+    }
+
+    private static void requireOwnerRole(LedgerRole role) {
+        if (role != LedgerRole.OWNER) {
+            throw new NotLedgerOwnerException();
+        }
     }
 }

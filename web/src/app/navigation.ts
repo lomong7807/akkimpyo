@@ -39,6 +39,8 @@ export interface ScreenHandle {
   entryInPane?: boolean
   /** 사이드바는 이 화면을 연 화면의 항목을 고른 것으로 보인다. 연 화면을 모르면 navigationItem이다(거래 입력·수정, designer #415) */
   followsOpener?: boolean
+  /** 편집 이상만 쓰는 입력 화면. 보기 전용이 주소로 열면 화면 대신 접근 권한 없음(N-02)이다(F-906, 1.3) */
+  editOnly?: boolean
 }
 
 export const homeItem: MainNavigationItem = { label: '홈', to: '/home', icon: House }
