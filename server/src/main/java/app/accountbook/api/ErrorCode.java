@@ -29,6 +29,8 @@ enum ErrorCode {
     LAST_LEDGER(HttpStatus.CONFLICT, "살아 있는 마지막 장부는 삭제하거나 나갈 수 없다"),
     /** 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다(P-306, 계약 5절, #615). */
     OWNER_MUST_TRANSFER(HttpStatus.CONFLICT, "소유자는 소유권을 넘긴 뒤에만 나갈 수 있다"),
+    /** 장부의 구성원이 정원(20명)이라 초대를 만들거나 참여할 수 없다(계약 5절, #616). */
+    MEMBER_LIMIT_REACHED(HttpStatus.CONFLICT, "구성원이 가득 차 초대를 만들거나 참여할 수 없다"),
     PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "요청 본문이 너무 크다"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 Content-Type이다"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 많아 지금은 처리할 수 없다"),

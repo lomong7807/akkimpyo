@@ -12,6 +12,9 @@ import java.util.UUID;
 @Table(name = "ledger_member")
 public class LedgerMember extends BaseEntity {
 
+    /** 장부 하나의 구성원 정원(P-303, ADR 009 결정 6). 소유자를 넣어 센다. 장부 행을 잠근 뒤에 {@code countByLedgerId}와 견준다. */
+    static final int LIMIT = 20;
+
     @Column(name = "ledger_id", nullable = false, updatable = false)
     private UUID ledgerId;
 

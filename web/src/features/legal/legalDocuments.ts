@@ -24,6 +24,8 @@ export interface LegalDocument {
 }
 
 const BLANK = '정해지면 채워요'
+/** 웹 공개 전(#524)에 owner가 채울 값. 이름·이메일을 지어내지 않고 눈에 띄는 자리표시로 둔다(owner 2026-12-02, #102) */
+const BEFORE_LAUNCH = '[웹 공개 전에 정함]'
 
 export const termsDocument: LegalDocument = {
   title: '이용약관',
@@ -47,6 +49,7 @@ export const privacyDocument: LegalDocument = {
           '보안 감사 기록: 로그인 실패, 비밀번호 재설정, 회원 탈퇴, 다른 사이트에서 보낸 요청을 거부한 기록. 이메일은 원문 대신 해시값(SHA-256)으로 남겨요.',
           '로그인 유지 쿠키: 로그인을 이어 가려고 브라우저에 두는 값',
         ],
+        '만 14세 미만은 가입할 수 없어요. 만 14세 미만의 개인정보는 받지 않아요.',
       ],
     },
     { heading: '제2조 (처리 목적)', body: [BLANK] },
@@ -57,7 +60,7 @@ export const privacyDocument: LegalDocument = {
           '계정 정보와 혼자 쓰는 장부의 내용: 회원 탈퇴를 신청하고 30일이 지나면 모두 지워요. 그 전에 로그인하면 탈퇴가 취소돼요.',
           '약관 동의 기록: 계정을 지울 때 함께 지워요.',
           '접근 기록: 14일 동안 보관하고 지워요.',
-          '보안 감사 기록: 14일 동안 보관하고 지워요.',
+          '보안 감사 기록(IP 주소 포함): 운영 데이터베이스에서는 14일 동안 보관하고 지워요. 지운 뒤에도 백업에는 최대 35일 동안 남아요.',
           '비밀번호 재설정 링크: 쓰였거나 만료된 링크는 만료 뒤 1일 안에 지워요.',
           '삭제 기록(지운 대상의 식별 번호·종류·시각): 40일 동안 보관하고 지워요.',
           '백업: 매일 백업 7개와 매주 백업 4개를 두고, 가장 오래된 백업은 35일이에요. 지우거나 탈퇴한 뒤에도 백업에는 최대 35일 동안 남아요.',
@@ -66,8 +69,11 @@ export const privacyDocument: LegalDocument = {
       ],
     },
     { heading: '제4조 (제3자 제공)', body: [BLANK] },
-    // 위탁 칸은 Oracle Cloud 한 줄 자리만 두고 문구는 비운다. 메일 발송 업체는 없다(owner 12-01, planner #511)
-    { heading: '제5조 (처리 위탁)', body: [[`Oracle Cloud: ${BLANK}`]] },
+    // 메일 발송 업체는 없다(owner 12-01, planner #511). 서버 주소·계정 정보는 적지 않는다(owner 12-02, #102)
+    {
+      heading: '제5조 (처리 위탁)',
+      body: [['Oracle Cloud(춘천 리전): 서버 운영과 백업 보관']],
+    },
     {
       heading: '제6조 (안전 조치)',
       body: [
@@ -82,7 +88,16 @@ export const privacyDocument: LegalDocument = {
       ],
     },
     { heading: '제7조 (정보주체의 권리와 행사 방법)', body: [BLANK] },
-    { heading: '제8조 (개인정보 보호책임자)', body: [BLANK] },
+    {
+      heading: '제8조 (개인정보 보호책임자)',
+      body: [
+        [
+          `운영자(개인정보처리자): ${BEFORE_LAUNCH}`,
+          `개인정보 보호책임자: ${BEFORE_LAUNCH}`,
+          `문의 창구: ${BEFORE_LAUNCH}`,
+        ],
+      ],
+    },
   ],
 }
 

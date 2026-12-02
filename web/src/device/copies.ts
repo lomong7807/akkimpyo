@@ -11,12 +11,14 @@ import { isInstantMs, isUserId, otherUsersRanges, resultOf, transact, userRange 
  */
 
 /**
- * 사본의 종류. 내 정보(me)는 사용자 단위라 장부 자리가 빈 글자다. transactions는 장부의 최근 한 달 내역(P-902, #238)이다.
+ * 사본의 종류. 내 정보(me)와 장부 목록(ledgers, 구성원 수가 있다)은 사용자 단위라 장부 자리가 빈 글자다. transactions는 장부의 최근 한 달 내역(P-902, #238)이다.
  * 종류가 늘어도 지우는 길(로그아웃, 다른 사용자의 로그인, 30일, 장부를 볼 수 없게 됨)은 키 범위로 지우므로 그대로 닿는다.
  */
-export type CopyKind = 'me' | 'accounts' | 'categories' | 'transactions'
+export type CopyKind = UserCopyKind | 'accounts' | 'categories' | 'transactions'
 
-const COPY_KINDS: readonly CopyKind[] = ['me', 'accounts', 'categories', 'transactions']
+type UserCopyKind = 'me' | 'ledgers'
+
+const COPY_KINDS: readonly CopyKind[] = ['me', 'ledgers', 'accounts', 'categories', 'transactions']
 
 /** 사용자 단위 사본의 장부 자리 */
 export const USER_SCOPE = ''
@@ -67,13 +69,19 @@ export interface ScopedCopy extends Copy {
 /**
  * 받은 사본으로 통째로 바꾼다. 장부 사본은 그 응답을 받은 요청을 보낸 때(`startedAt`)를 반드시 넘긴다. 그 장부를 지운 때와
  * 같거나 그보다 앞에 보낸 요청의 것이면 남기지 않는다(GoneRow). 넘기지 않는 호출이 생겨 경쟁이 조용히 되살아나지 않게
- * 타입으로 막는다(architect #255). 사용자 단위 사본(내 정보)은 지운 때를 보지 않는다.
+ * 타입으로 막는다(architect #255). 사용자 단위 사본(내 정보, 장부 목록)은 지운 때를 보지 않는다.
  */
-export function saveCopy(userId: string, scope: typeof USER_SCOPE, kind: 'me', data: unknown, receivedAt: number): Promise<void>
+export function saveCopy(
+  userId: string,
+  scope: typeof USER_SCOPE,
+  kind: UserCopyKind,
+  data: unknown,
+  receivedAt: number,
+): Promise<void>
 export function saveCopy(
   userId: string,
   ledgerId: string,
-  kind: Exclude<CopyKind, 'me'>,
+  kind: Exclude<CopyKind, UserCopyKind>,
   data: unknown,
   receivedAt: number,
   startedAt: number,
