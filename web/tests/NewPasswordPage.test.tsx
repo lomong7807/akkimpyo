@@ -71,6 +71,8 @@ function respond({ check = done, confirm = done }: { check?: Respond; confirm?: 
       bodies.confirm.push(await request.json())
       return confirm()
     }),
+    // 바꾸면 이 기기도 로그아웃한다(#563). 로그인 상태와의 연결은 NewPasswordLogout.test가 본다
+    http.post('/api/v1/auth/logout', done),
   )
   return bodies
 }
