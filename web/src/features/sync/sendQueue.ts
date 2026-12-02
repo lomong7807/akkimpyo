@@ -1,6 +1,7 @@
 import { ApiError } from '../../api/apiError'
 import { currentUserId } from '../../api/session'
-import { pendingOf, readPending, settlePending, type Outcome, type PendingTransaction } from '../../device/pendingQueue'
+import { pendingOf, type PendingTransaction } from '../../device/pendingQueue'
+import { readPending, settlePending, type Outcome } from '../../device/pendingWrites'
 import { markSent } from '../../device/markSent'
 import { now } from '../../lib/clock'
 import type { NewTransaction } from '../transactions/transactions'
