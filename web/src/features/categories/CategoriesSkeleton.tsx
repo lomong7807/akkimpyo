@@ -26,7 +26,8 @@ export function CategoriesScreenSkeleton() {
   return (
     <>
       <div className={styles.kind}>
-        <SegmentedChoiceSpace />
+        {/* 구분은 지출·수입 두 칸이다(CategoriesPage의 kindOptions) */}
+        <SegmentedChoiceSpace count={2} />
       </div>
       <CategoriesSkeleton />
     </>
