@@ -18,12 +18,25 @@ export function startEvents(server: SetupServer, backend: Backend) {
     response: undefined as (() => Response | Promise<Response>) | undefined,
     /** 목록을 요청받은 장부 id */
     requests: [] as string[],
+    /** 만들기로 받은 본문 */
+    created: [] as Record<string, unknown>[],
+    /** 정해 두면 만들기에 그 응답을 준다. 없으면 받은 값에 id를 붙여 목록에 넣고 201로 돌려준다 */
+    createResponse: undefined as (() => Response | Promise<Response>) | undefined,
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/events', ({ request, params }) => {
       events.requests.push(String(params.ledgerId))
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
       return events.response ? events.response() : HttpResponse.json({ items: events.items })
+    }),
+    http.post('/api/v1/ledgers/:ledgerId/events', async ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const body = (await request.json()) as Record<string, unknown>
+      events.created.push(body)
+      if (events.createResponse) return events.createResponse()
+      const event = { id: `id-new-${events.created.length}`, ...body }
+      events.items = [event, ...events.items]
+      return HttpResponse.json(event, { status: 201 })
     }),
   )
   return events

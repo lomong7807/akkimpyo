@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../src/api/apiError'
 import {
-  endDateRange,
+  eventDateRange,
   eventDays,
   isOverlap,
   newEventValues,
@@ -59,6 +59,7 @@ describe('입력값 검사(P-402)', () => {
     ['', '이름을 입력해 주세요'],
     ['   ', '이름을 입력해 주세요'],
     ['가'.repeat(31), '이름은 30자까지 쓸 수 있어요'],
+    ['제주\u0000여행', '쓸 수 없는 글자가 있어요. 모두 지우고 다시 써 주세요.'],
   ])('이름 "%s"는 "%s"', (name, message) => {
     expect(validateEvent({ ...valid, name })).toEqual({ name: message })
   })
@@ -106,10 +107,10 @@ describe('일수와 보내는 값', () => {
   })
 })
 
-describe('종료일 달력(planner #629)', () => {
-  it('고를 수 있는 마지막 날은 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
-    expect(endDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
-    expect(endDateRange('2026-01-01')).toEqual({ first: '2000-01-01', last: '2026-12-31' })
+describe('시작·종료 날짜 달력(planner #629)', () => {
+  it('고를 수 있는 마지막 날은 둘 다 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
+    expect(eventDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
+    expect(eventDateRange('2026-01-01')).toEqual({ first: '2000-01-01', last: '2026-12-31' })
   })
 })
 
@@ -117,9 +118,10 @@ describe('서버가 거부한 칸', () => {
   it.each([
     ['name', 'REQUIRED', { name: '이름을 입력해 주세요' }],
     ['name', 'TOO_LONG', { name: '이름은 30자까지 쓸 수 있어요' }],
+    ['name', 'INVALID_FORMAT', { name: '쓸 수 없는 글자가 있어요. 모두 지우고 다시 써 주세요.' }],
     ['startTime', 'INVALID_FORMAT', { startTime: '시작 일시를 입력해 주세요' }],
     ['endDate', 'NOT_ALLOWED', { endDate: '종료는 시작보다 뒤여야 해요' }],
-    ['startDate', 'OUT_OF_RANGE', { startDate: '2000년 1월 1일부터 2027년 12월 2일까지 고를 수 있어요' }],
+    ['startDate', 'OUT_OF_RANGE', { startDate: '2000년 1월 1일부터 2027년 12월 1일까지 고를 수 있어요' }],
     ['endDate', 'OUT_OF_RANGE', { endDate: '2000년 1월 1일부터 2027년 12월 1일까지 고를 수 있어요' }],
   ])('%s의 %s', (field, code, messages) => {
     expect(rejectedEventFields(rejected([field, code]), TODAY)).toEqual(messages)

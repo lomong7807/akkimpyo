@@ -4,7 +4,9 @@ import Amount from '../../components/Amount'
 import EmptyState from '../../components/EmptyState'
 import Icon from '../../components/Icon'
 import { CaretRight } from '../../components/icons'
+import { ButtonLink } from '../../components/Button'
 import { Link } from '../../components/Link'
+import { openedFromList } from '../../components/openedFromList'
 import { MainScreen } from '../../components/Screen'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
@@ -36,18 +38,45 @@ function Events() {
   const ledger = useCurrentLedger()
   const query = useEvents()
   const shown = useShown(query, eventsKey(ledger.id), null)
-  if (shown.state === 'ready') return <EventList events={shown.data} basis={shown.basis} />
-  if (shown.state === 'failed') {
-    return <LoadFailureHere headingLevel={2} onRetry={() => void query.refetch()} busy={query.isFetching} />
-  }
-  return <EventsSkeleton />
+  // (3)은 불러오는 중에도, 연결이 없어도 보인다. 이벤트가 하나도 없으면 빈 상태의 버튼만 둔다(F-01 데이터 없음)
+  const empty = shown.state === 'ready' && shown.data.length === 0
+  return (
+    <>
+      {canEdit(ledger) && !empty && (
+        <div className={styles.create}>
+          <CreateEventLink />
+        </div>
+      )}
+      {shown.state === 'ready' ? (
+        <EventList events={shown.data} basis={shown.basis} />
+      ) : shown.state === 'failed' ? (
+        <LoadFailureHere headingLevel={2} onRetry={() => void query.refetch()} busy={query.isFetching} />
+      ) : (
+        <EventsSkeleton />
+      )}
+    </>
+  )
+}
+
+/** 이벤트 만들기(F-02)를 여는 버튼. 넓은 화면에서는 오른쪽 칸에 열린다 */
+function CreateEventLink({ children = '+ 이벤트 만들기' }: { children?: string }) {
+  return (
+    <ButtonLink kind="primary" to="/events/new" state={openedFromList}>
+      {children}
+    </ButtonLink>
+  )
 }
 
 /** 묶음(4)과 이벤트 줄(5). 그릴 때마다 기기의 지금을 장부의 시간대로 바꿔 다시 나눈다(화면에 돌아올 때마다, F-401) */
 function EventList({ events, basis }: { events: LedgerEvent[]; basis: number | undefined }) {
   const editable = canEdit(useCurrentLedger())
   if (events.length === 0) {
-    return <EmptyState description={editable ? '여행이나 데이트처럼 기간이 있는 지출을 묶어 보세요' : '아직 만든 이벤트가 없어요'} />
+    if (!editable) return <EmptyState description="아직 만든 이벤트가 없어요" />
+    return (
+      <EmptyState description="여행이나 데이트처럼 기간이 있는 지출을 묶어 보세요">
+        <CreateEventLink>이벤트 만들기</CreateEventLink>
+      </EmptyState>
+    )
   }
   const now = ledgerNow()
   const groups = groupEvents(events, `${now.date}T${now.time}`)
