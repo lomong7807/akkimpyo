@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
+import { isUuid } from '../../lib/uuid'
 import { ledgerKey, LEDGER_LIST } from '../me/ledgerKey'
 import { ledgerPath } from '../me/ledgerPath'
 
@@ -40,6 +41,27 @@ function isMember(value: Partial<Member> | null): value is Member {
     [value?.id, value?.displayName, value?.role].every((field) => typeof field === 'string') &&
     (value?.email == null || typeof value.email === 'string')
   )
+}
+
+/** 구성원 한 사람의 경로. 사용자 id도 주소에 넣기 전에 UUID 모양인지 본다(security #86 b) */
+function memberPath(ledgerId: string, userId: string, rest = ''): `/${string}` {
+  if (!isUuid(userId)) throw ApiError.unreadable()
+  return ledgerPath(ledgerId, `members/${userId}${rest}`)
+}
+
+/** 편집 가능과 보기 전용 사이에서 권한을 바꾼다(F-810). 서버는 바뀐 구성원을 주지만 화면은 보낸 권한으로 고치고 목록을 다시 받는다 */
+export async function changeRole(ledgerId: string, userId: string, role: 'MEMBER' | 'VIEWER'): Promise<void> {
+  await request<unknown>(memberPath(ledgerId, userId, '/role'), { method: 'PUT', body: { role } })
+}
+
+/** 구성원을 내보낸다(F-812, 204). 실패하면 ApiError를 던진다 */
+export async function removeMember(ledgerId: string, userId: string): Promise<void> {
+  await request<unknown>(memberPath(ledgerId, userId), { method: 'DELETE' })
+}
+
+/** 편집 가능 구성원에게 소유권을 넘긴다(F-811, 204). 나는 편집 가능이 된다. 실패하면 ApiError를 던진다 */
+export async function transferOwnership(ledgerId: string, userId: string): Promise<void> {
+  await request<unknown>(ledgerPath(ledgerId, 'transfer-ownership'), { method: 'POST', body: { userId } })
 }
 
 const roleTexts: Record<string, string> = { OWNER: '소유자', MEMBER: '편집 가능' }

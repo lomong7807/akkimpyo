@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { useId, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { sessionUserId } from '../../api/session'
+import { Button } from '../../components/Button'
 import EmptyState from '../../components/EmptyState'
 import { SubScreen } from '../../components/Screen'
+import { SidePaneContext } from '../../components/sidePane'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import StatusChip from '../../components/StatusChip'
 import { useWideScreen } from '../../components/wideScreen'
@@ -12,12 +15,14 @@ import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import NotFoundPage from '../not-found/NotFoundPage'
+import { useMemberActions, type Ask, type Kind } from './MemberActions'
 import { memberRoleText, membersKey, membersQuery, type Member } from './members'
 import styles from './Members.module.css'
 
 /**
  * L-05 구성원 목록(F-809). 주소의 장부(지금 장부가 아니어도 된다)의 구성원을 서버가 준 순서로 보인다. 목록은 기기에 남기지 않는다.
- * 권한 바꾸기(4), 소유권 넘기기(5)(6), 내보내기(7)와 넓은 화면의 오른쪽 칸은 #624의 다음 PR이 더한다.
+ * 소유자에게는 다른 구성원마다 권한 바꾸기(4), 소유권 넘기기(5)(6), 내보내기(7)가 있다. 휴대폰 배치는 줄 안에, 넓은 화면은 줄을
+ * 골랐을 때 오른쪽 칸에 둔다.
  */
 export default function MembersPage() {
   const { ledgerId = '' } = useParams()
@@ -29,26 +34,61 @@ export default function MembersPage() {
 function Members({ ledgerId }: { ledgerId: string }) {
   const query = useQuery(membersQuery(ledgerId))
   const shown = useShown(query, membersKey(ledgerId), null)
+  const actions = useMemberActions(ledgerId)
+  const [selectedId, setSelectedId] = useState<string>()
+  const wide = useWideScreen()
+  const me = sessionUserId()
+  const members = shown.state === 'ready' ? shown.data : undefined
+  // 이메일(3)과 버튼(4)~(7)은 소유자에게만 있다. 서버도 막지만 화면도 내 권한으로 가린다(F-809)
+  const owner = members?.some(({ id, role }) => id === me && role === 'OWNER') ?? false
   const gone = query.error instanceof ApiError && query.error.status === 404
   if (gone && shown.state !== 'ready') return <NotFoundPage />
-  return (
-    <SubScreen title="구성원" parent={`/ledgers/${ledgerId}`}>
-      {shown.state === 'ready' ? (
-        <MemberList members={shown.data} basis={shown.basis} />
-      ) : shown.state === 'failed' ? (
-        <LoadFailureHere headingLevel={2} onRetry={() => void query.refetch()} busy={query.isFetching} />
+  const selected = members?.find(({ id }) => id === selectedId)
+  const manage: Manage = { me, owner, onAsk: actions.start, disabledFor: ({ id }) => !actions.online || actions.busyId === id }
+  // 넓은 화면의 오른쪽 칸은 소유자에게만 있다. 고른 사람이 목록에서 빠지면 다시 안내다
+  const pane =
+    wide && owner ? (
+      selected ? (
+        <MemberPane key={selected.id} member={selected} manage={manage} />
       ) : (
-        <MembersSkeleton />
-      )}
-    </SubScreen>
+        <EmptyState description="구성원을 고르면 여기에서 권한을 바꿀 수 있어요" />
+      )
+    ) : undefined
+  return (
+    <>
+      <SidePaneContext value={pane}>
+        <SubScreen title="구성원" parent={`/ledgers/${ledgerId}`}>
+          {members ? (
+            <MemberList members={members} basis={shown.state === 'ready' ? shown.basis : undefined}>
+              {wide ? (
+                <MemberTable members={members} manage={manage} selectedId={selected?.id} onSelect={setSelectedId} />
+              ) : (
+                <MemberRows members={members} manage={manage} />
+              )}
+            </MemberList>
+          ) : shown.state === 'failed' ? (
+            <LoadFailureHere headingLevel={2} onRetry={() => void query.refetch()} busy={query.isFetching} />
+          ) : (
+            <MembersSkeleton />
+          )}
+        </SubScreen>
+      </SidePaneContext>
+      {actions.dialog}
+    </>
   )
 }
 
-function MemberList({ members, basis }: { members: Member[]; basis: number | undefined }) {
-  const me = sessionUserId()
-  // 이메일(3)은 소유자에게만 보인다. 서버도 소유자에게만 주지만 화면도 내 권한으로 가린다(F-809)
-  const owner = members.some(({ id, role }) => id === me && role === 'OWNER')
-  const wide = useWideScreen()
+/** 목록과 버튼이 쓰는 내 자리 */
+interface Manage {
+  me: string | undefined
+  /** 내가 이 장부의 소유자다 */
+  owner: boolean
+  onAsk: (ask: Ask) => void
+  /** 연결이 없거나 그 사람의 동작을 처리하는 중이면 버튼을 막는다 */
+  disabledFor: (member: Member) => boolean
+}
+
+function MemberList({ members, basis, children }: { members: Member[]; basis: number | undefined; children: ReactNode }) {
   return (
     <>
       {basis !== undefined && (
@@ -56,16 +96,10 @@ function MemberList({ members, basis }: { members: Member[]; basis: number | und
           <BasisTime at={basis} />
         </p>
       )}
-      {wide ? <MemberTable members={members} me={me} owner={owner} /> : <MemberRows members={members} me={me} owner={owner} />}
+      {children}
       {members.length <= 1 && <EmptyState description="아직 다른 구성원이 없어요" />}
     </>
   )
-}
-
-interface ListProps {
-  members: Member[]
-  me: string | undefined
-  owner: boolean
 }
 
 /** (1) 이름과 내 줄의 "나" 배지 */
@@ -78,8 +112,9 @@ function MemberName({ member, me }: { member: Member; me: string | undefined }) 
   )
 }
 
-/** 휴대폰 배치: 첫 줄 이름과 권한(2), 둘째 줄 이메일(3) */
-function MemberRows({ members, me, owner }: ListProps) {
+/** 휴대폰 배치: 첫 줄 이름과 권한(2), 둘째 줄 이메일(3), 그 아래 소유자의 버튼(4)~(7) */
+function MemberRows({ members, manage }: { members: Member[]; manage: Manage }) {
+  const { me, owner, onAsk, disabledFor } = manage
   return (
     // Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다
     <ul role="list" aria-label="구성원" className={styles.list}>
@@ -88,14 +123,22 @@ function MemberRows({ members, me, owner }: ListProps) {
           <MemberName member={member} me={me} />
           <span className={styles.role}>{memberRoleText(member.role)}</span>
           {owner && member.email && <span className={styles.email}>{member.email}</span>}
+          {owner && <MemberButtons member={member} disabled={disabledFor(member)} onAsk={onAsk} />}
         </li>
       ))}
     </ul>
   )
 }
 
-/** 넓은 화면: 이름, 이메일(소유자에게만 있는 열), 권한 열의 표 */
-function MemberTable({ members, me, owner }: ListProps) {
+interface TableProps {
+  members: Member[]
+  manage: Manage
+  selectedId: string | undefined
+  onSelect: (id: string) => void
+}
+
+/** 넓은 화면: 이름, 이메일(소유자에게만 있는 열), 권한 열의 표. 소유자는 이름을 눌러 그 사람을 오른쪽 칸에 연다 */
+function MemberTable({ members, manage: { me, owner }, selectedId, onSelect }: TableProps) {
   return (
     <table aria-label="구성원" className={styles.table}>
       <thead>
@@ -107,16 +150,76 @@ function MemberTable({ members, me, owner }: ListProps) {
       </thead>
       <tbody>
         {members.map((member) => (
-          <tr key={member.id}>
+          <tr key={member.id} className={member.id === selectedId ? styles.selected : undefined}>
             <td>
-              <MemberName member={member} me={me} />
+              {owner ? (
+                <button
+                  type="button"
+                  className={styles.pick}
+                  aria-pressed={member.id === selectedId}
+                  onClick={() => onSelect(member.id)}
+                >
+                  <MemberName member={member} me={me} />
+                </button>
+              ) : (
+                <MemberName member={member} me={me} />
+              )}
             </td>
             {owner && <td className={styles.emailCell}>{member.email}</td>}
-            <td>{memberRoleText(member.role)}</td>
+            <td className={styles.role}>{memberRoleText(member.role)}</td>
           </tr>
         ))}
       </tbody>
     </table>
+  )
+}
+
+/** 넓은 화면의 오른쪽 칸: 고른 구성원의 이름, 이메일, 권한과 버튼(4)~(7) */
+function MemberPane({ member, manage }: { member: Member; manage: Manage }) {
+  const titleId = useId()
+  return (
+    <section aria-labelledby={titleId} className={styles.pane}>
+      <h2 id={titleId} className={styles.paneTitle}>
+        {member.displayName}
+      </h2>
+      {member.email && <p className={styles.email}>{member.email}</p>}
+      <p className={styles.role}>{memberRoleText(member.role)}</p>
+      <MemberButtons member={member} disabled={manage.disabledFor(member)} onAsk={manage.onAsk} />
+    </section>
+  )
+}
+
+interface MemberButtonsProps {
+  member: Member
+  /** 연결이 없거나 그 사람의 동작을 처리하는 중이다 */
+  disabled: boolean
+  onAsk: (ask: Ask) => void
+}
+
+/** (4) 권한 바꾸기, (5) 소유권 넘기기 또는 (6) 넘길 수 없는 까닭, (7) 내보내기. 소유자에게만, 소유자 줄에는 없다 */
+export function MemberButtons({ member, disabled, onAsk }: MemberButtonsProps) {
+  if (member.role === 'OWNER') return null
+  const askFor = (kind: Kind) => () => onAsk({ kind, member })
+  return (
+    <div className={styles.actions}>
+      <div className={styles.manage}>
+        <Button kind="secondary" disabled={disabled} onClick={askFor('role')}>
+          권한 바꾸기
+        </Button>
+        {member.role === 'MEMBER' ? (
+          <Button kind="secondary" disabled={disabled} onClick={askFor('transfer')}>
+            소유권 넘기기
+          </Button>
+        ) : (
+          <p className={styles.reason}>소유권을 넘기려면 먼저 편집 가능으로 바꿔 주세요</p>
+        )}
+      </div>
+      <div className={styles.remove}>
+        <Button kind="text-danger" disabled={disabled} onClick={askFor('remove')}>
+          내보내기
+        </Button>
+      </div>
+    </div>
   )
 }
 
