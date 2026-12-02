@@ -1,6 +1,7 @@
 package app.accountbook.support;
 
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,6 +9,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 표 이름마다 모든 행을 담은 DB 스냅샷 둘을 비교해 어긋난 표와 행을 글로 낸다(#481). 스냅샷 전체를 비교하는 단정은 실패해도
@@ -16,6 +20,28 @@ import java.util.TreeSet;
 public final class TableRows {
 
     private TableRows() {
+    }
+
+    /**
+     * flyway 이력을 뺀 모든 테이블의 모든 행. 새 테이블이 생겨도 자동으로 들어간다. bytea 열(token_hash)은 {@code byte[]}로
+     * 읽혀 {@code equals}가 주소를 비교하므로, 내용이 같아도 어긋난 것으로 나온다. 16진수 글로 바꿔 담는다(#481).
+     */
+    public static Map<String, List<Map<String, Object>>> snapshot(JdbcTemplate jdbc) {
+        List<String> tables = jdbc.queryForList("""
+                select table_name from information_schema.tables
+                 where table_schema = 'public' and table_type = 'BASE TABLE'
+                   and table_name <> 'flyway_schema_history'
+                """, String.class);
+        return tables.stream().collect(Collectors.toMap(Function.identity(),
+                table -> jdbc.queryForList("select * from \"" + table + "\" order by id").stream()
+                        .map(TableRows::readable).collect(Collectors.toList())));
+    }
+
+    private static Map<String, Object> readable(Map<String, Object> row) {
+        Map<String, Object> readable = new LinkedHashMap<>();
+        row.forEach((column, value) -> readable.put(column,
+                value instanceof byte[] bytes ? "\\x" + HexFormat.of().formatHex(bytes) : value));
+        return readable;
     }
 
     /** 어긋난 곳마다 한 줄. 표는 이름순, 행은 앞 스냅샷의 순서 뒤에 뒤 스냅샷에만 있는 행. 같으면 빈 목록. */
