@@ -1034,6 +1034,202 @@
         "tags" : [ "category-suggestion-controller" ]
       }
     },
+    "/api/v1/ledgers/{ledgerId}/events" : {
+      "get" : {
+        "operationId" : "listEvents",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventItems"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      },
+      "post" : {
+        "operationId" : "createEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      }
+    },
+    "/api/v1/ledgers/{ledgerId}/events/{eventId}" : {
+      "delete" : {
+        "operationId" : "deleteEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      }
+    },
     "/api/v1/ledgers/{ledgerId}/exports" : {
       "get" : {
         "description" : "파일은 다 만들기 전에 보내기 시작한다(Content-Length 없이 chunked). 본문을 보내는 중에 실패하면 오류 응답 없이 연결을 끊으므로 본문을 끝까지 받지 못한 것은 실패다. 서버 전체에서 동시에 도는 내보내기가 상한에 차 있으면 Retry-After를 붙인 429다.",
@@ -2680,6 +2876,85 @@
         },
         "required" : [ "displayName" ]
       },
+      "EventItems" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventResponse"
+            }
+          }
+        },
+        "required" : [ "items" ]
+      },
+      "EventRequest" : {
+        "type" : "object",
+        "properties" : {
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "excludeRecurring" : {
+            "type" : [ "boolean", "null" ],
+            "description" : "없거나 null이면 true"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          }
+        },
+        "required" : [ "endDate", "endTime", "name", "startDate", "startTime" ]
+      },
+      "EventResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string"
+          },
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "excludeRecurring" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "updatedAt" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "endDate", "endTime", "excludeRecurring", "id", "name", "startDate", "startTime", "updatedAt" ]
+      },
       "HistoryResponse" : {
         "type" : "object",
         "properties" : {
@@ -2697,7 +2972,7 @@
         "properties" : {
           "code" : {
             "type" : "string",
-            "enum" : [ "REQUIRED", "INVALID_FORMAT", "OUT_OF_RANGE", "TOO_LONG", "DUPLICATE", "NOT_ALLOWED", "NOT_FOUND", "TOO_DEEP", "KIND_MISMATCH", "INCORRECT", "WITHDRAWAL_PENDING" ]
+            "enum" : [ "REQUIRED", "INVALID_FORMAT", "OUT_OF_RANGE", "TOO_LONG", "DUPLICATE", "NOT_ALLOWED", "NOT_FOUND", "TOO_DEEP", "KIND_MISMATCH", "INCORRECT", "WITHDRAWAL_PENDING", "OVERLAP" ]
           },
           "field" : {
             "type" : "string"

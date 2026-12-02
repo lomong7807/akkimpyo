@@ -104,6 +104,8 @@ class ServiceMethodInventoryTest {
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
             "CategoryLedgerPurge.purge",
             "장부 삭제용 포트(LedgerContentPurge) 구현(#506). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
+            "EventLedgerPurge.purge",
+            "장부 삭제용 포트(LedgerContentPurge) 구현(#506, #611). LedgerPurge가 혼자 쓰는 장부를 확인한 뒤에 부른다",
             "WithdrawnUsers.due",
             "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
             "WithdrawnUsers.lockDue",
