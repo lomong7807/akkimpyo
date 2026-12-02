@@ -37,6 +37,8 @@ export interface ScreenHandle {
   fullScreen?: boolean
   /** 넓은 화면에서 사이드바의 "거래 입력"을 목록 옆 오른쪽 칸에 연다(00-common 5.5) */
   entryInPane?: boolean
+  /** 사이드바는 이 화면을 연 화면의 항목을 고른 것으로 보인다. 연 화면을 모르면 navigationItem이다(거래 입력·수정, designer #415) */
+  followsOpener?: boolean
 }
 
 export const homeItem: MainNavigationItem = { label: '홈', to: '/home', icon: House }

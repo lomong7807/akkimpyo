@@ -24,6 +24,33 @@
   font: var(--text-body-strong);
 }
 
+/*
+ * 하위 화면 상단 바(designer #286). 이름은 두 줄까지 줄을 바꾸고 넘으면 말줄임표이며, 바는 그만큼 높아진다.
+ * 첫 줄 높이는 지금의 바 높이(휴대폰은 아래 1px 선을 뺀다)이고, 이름과 양쪽 버튼은 그 첫 줄의 가운데에 둔다.
+ * 그래서 한 줄일 때는 예전(가운데 맞춤)과 같은 자리다
+ */
+.titleBar {
+  --title-row: calc(var(--size-topbar) - 1px);
+
+  align-items: flex-start;
+}
+
+/* 넓은 화면에서 숨기는 동기화 상태(.subSync)가 이 규칙에 덮이지 않게 클래스 하나의 무게로 둔다 */
+.titleBar > :where(div) {
+  display: flex;
+  align-items: center;
+  min-height: var(--title-row);
+}
+
+/* 줄 수를 자르는 상자라 안쪽 여백을 두지 않는다(여백이 있으면 셋째 줄이 비친다). 위아래 자리는 바깥 여백이다 */
+.titleBar > .title {
+  display: -webkit-box;
+  margin-block: calc((var(--title-row) - 1lh) / 2);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 /* 누르는 영역 44px의 안쪽 여백만큼 당겨 화살표를 내용의 왼쪽 선에 가깝게 둔다 */
 .back {
   flex: none;
@@ -79,6 +106,8 @@
   }
 
   .titleBar {
+    --title-row: var(--size-topbar);
+
     position: static;
     min-height: var(--size-topbar);
     padding-block: 0;

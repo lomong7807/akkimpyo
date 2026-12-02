@@ -48,13 +48,18 @@
   font: var(--text-caption);
 }
 
+/*
+ * 막대 색은 border 색이다. 바탕이 다른 곳(강조 바탕 카드는 surface, designer #486)은 감싼 공통 컴포넌트가 --skeleton-color로 정한다.
+ * 화면 CSS에서 덮지 않는다
+ */
+
 /* 글자처럼 줄 안에 놓아, 줄의 높이는 글자가 올 때와 같고 막대만 글자 크기다 */
 .bar {
   display: inline-block;
   width: 100%;
   height: 1em;
   border-radius: var(--radius-10);
-  background-color: var(--color-border);
+  background-color: var(--skeleton-color, var(--color-border));
   vertical-align: middle;
 }
 
@@ -65,7 +70,7 @@
   display: block;
   width: 100%;
   border-radius: var(--radius-full);
-  background-color: var(--color-border);
+  background-color: var(--skeleton-color, var(--color-border));
 }
 
 .stackedBar {

@@ -20,6 +20,9 @@ import app.accountbook.user.UserService;
 import app.accountbook.user.WithdrawnUsers;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -28,6 +31,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -82,6 +86,7 @@ class WithdrawalPurgeTest {
 
     @Autowired WithdrawnUsers withdrawnUsers;
     @Autowired UserService userService;
+    @Autowired SecurityAudit audit;
     @Autowired CategoryService categoryService;
     @Autowired RefreshTokenService refreshTokens;
     @Autowired Fixtures fixtures;
@@ -90,6 +95,7 @@ class WithdrawalPurgeTest {
     @Autowired TransactionTemplate transactionTemplate;
 
     private final List<UUID> userIds = new ArrayList<>();
+    private final List<String> emails = new ArrayList<>();
     private final List<UUID> ledgerIds = new ArrayList<>();
     private CompletableFuture<WithdrawalPurge.Result> purge;
 
@@ -108,6 +114,8 @@ class WithdrawalPurgeTest {
             jdbc.update("delete from ledger_member where ledger_id = ?", ledgerId);
             jdbc.update("delete from ledger where id = ?", ledgerId);
         }
+        emails.forEach(email -> jdbc.update("delete from security_audit_event"
+                + " where kind = 'WITHDRAWAL_PURGE' and email_hash = ?", sha256Hex(email)));
         userIds.forEach(userId -> {
             jdbc.update("delete from password_reset_token where user_id = ?", userId);
             jdbc.update("delete from user_consent where user_id = ?", userId);
@@ -203,6 +211,39 @@ class WithdrawalPurgeTest {
 
         assertThat(again.getId()).isNotEqualTo(user.getId());
         assertThat(exists("users", user.getId())).isFalse();
+    }
+
+    /**
+     * 지운 계정마다 보안 감사 기록에 WITHDRAWAL_PURGE 한 줄을 남긴다(#599, P-118). 이메일 해시는 지우기 전에 읽은 그 계정의
+     * 것이고, 요청 밖이라 IP는 비어 있다. 사용자 id와 이메일 원문은 없다. 건너뛴 계정(다른 구성원이 있는 장부의 소유자)과 실패한
+     * 계정은 지우지 않았으므로 남기지 않는다.
+     */
+    @Test
+    void 지운_계정마다_보안_감사_기록에_그_계정의_이메일_해시로_한_줄을_남긴다() {
+        User first = signUp("audit-first");
+        User second = signUp("audit-second");
+        User shared = signUp("audit-shared");
+        User failing = signUp("audit-failing");
+        User other = signUp("audit-other");
+        fixtures.addMember(fixtures.personalLedgerId(shared), other, LedgerRole.MEMBER);
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        Account cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY);
+        TransactionView paid = fixtures.expense(other, othersLedger, cash.getId(), null, DAY, 1_000);
+        jdbc.update("update transaction set created_by = ? where id = ?", failing.getId(), paid.id());
+        List.of(first, second, shared, failing).forEach(user -> withdraw(user, LAST_DAY));
+
+        WithdrawalPurge.Result result = purgeAt(NEXT_DAY).purgeDue();
+
+        assertThat(result).isEqualTo(new WithdrawalPurge.Result(2, 1, List.of(failing.getId())));
+        assertThat(purgeEvents()).containsExactlyInAnyOrder(
+                new PurgeEvent("SUCCEEDED", sha256Hex(first.getEmail()), null, 1),
+                new PurgeEvent("SUCCEEDED", sha256Hex(second.getEmail()), null, 1));
+        String rows = String.join("\n", jdbc.queryForList("""
+                select row_to_json(e)::text from security_audit_event e
+                 where kind = 'WITHDRAWAL_PURGE' and email_hash in (?, ?)
+                """, String.class, sha256Hex(first.getEmail()), sha256Hex(second.getEmail())));
+        assertThat(rows).doesNotContain(first.getId().toString(), second.getId().toString())
+                .doesNotContainIgnoringCase("marker").doesNotContainIgnoringCase("example.com");
     }
 
     /** 다른 구성원이 있는 장부(내가 OWNER든 MEMBER든)에 속한 계정은 공유 장부 처리(#109) 전까지 지우지 않는다. */
@@ -303,7 +344,8 @@ class WithdrawalPurgeTest {
     }
 
     private WithdrawalPurge purgeAt(Instant now) {
-        return new WithdrawalPurge(withdrawnUsers, jdbcClient, transactionTemplate, Clock.fixed(now, ZoneOffset.UTC));
+        return new WithdrawalPurge(withdrawnUsers, userService, audit, jdbcClient, transactionTemplate,
+                Clock.fixed(now, ZoneOffset.UTC));
     }
 
     /** 가입한 사용자: 사용자, 개인 장부, OWNER 구성원, 기본 카테고리가 커밋된다. */
@@ -311,6 +353,7 @@ class WithdrawalPurgeTest {
         User user = userService.createUser("marker-purge-" + label + "-" + UUID.randomUUID() + "@example.com",
                 PASSWORD, NAME, Fixtures.AGREED);
         userIds.add(user.getId());
+        emails.add(user.getEmail());
         ledgerIds.add(fixtures.personalLedgerId(user));
         return user;
     }
@@ -366,6 +409,31 @@ class WithdrawalPurgeTest {
                 .until(() -> jdbc.queryForObject(sql, Boolean.class));
     }
 
+    /** 이 테스트의 사용자들의 WITHDRAWAL_PURGE 줄. */
+    private List<PurgeEvent> purgeEvents() {
+        List<String> hashes = emails.stream().map(WithdrawalPurgeTest::sha256Hex).toList();
+        return jdbc.query("""
+                        select outcome, email_hash, host(ip) as ip, occurrences from security_audit_event
+                         where kind = 'WITHDRAWAL_PURGE'
+                        """,
+                (rs, row) -> new PurgeEvent(rs.getString("outcome"), rs.getString("email_hash"), rs.getString("ip"),
+                        rs.getLong("occurrences")))
+                .stream().filter(event -> hashes.contains(event.emailHash())).toList();
+    }
+
+    /** 가입 때 맞춘 이메일(소문자)의 SHA-256 16진수. 보안 감사 기록의 이메일 칸과 같은 값이다. */
+    private static String sha256Hex(String email) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(email.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private record Reference(String table, String column) {
+    }
+
+    private record PurgeEvent(String outcome, String emailHash, String ip, long occurrences) {
     }
 }
