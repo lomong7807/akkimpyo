@@ -257,11 +257,11 @@ describe('주소와 공통 틀', () => {
 })
 
 describe('하단 탭과 사이드바의 "홈"', () => {
-  it('하단 탭은 홈, 내역, 거래 입력, 통계, 더보기 칸이고 홈은 맨 앞의 House 24px다', async () => {
+  it('하단 탭은 홈, 내역, 거래 입력, 통계, 이벤트, 더보기 칸이고 홈은 맨 앞의 House 24px다', async () => {
     putTransactions()
     await openHome()
     const cells = within(tabBar()).getAllByRole('listitem')
-    expect(cells.map((cell) => cell.textContent)).toEqual(['홈', '내역', '', '통계', '더보기'])
+    expect(cells.map((cell) => cell.textContent)).toEqual(['홈', '내역', '', '통계', '이벤트', '더보기'])
     const link = within(cells[0]).getByRole('link', { name: '홈' })
     expect(link.getAttribute('href')).toBe('/home')
     const icon = link.querySelector('svg')!
@@ -276,13 +276,13 @@ describe('하단 탭과 사이드바의 "홈"', () => {
     expect(within(tabBar()).getByRole('link', { name: '내역' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('넓은 화면의 사이드바 주 메뉴는 홈, 내역, 통계 순서이고 홈이 지금 화면이다', async () => {
+  it('넓은 화면의 사이드바 주 메뉴는 홈, 내역, 통계, 이벤트 순서이고 홈이 지금 화면이다', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(1280)
     const menu = within(sidebar()).getAllByRole('list')[0]
     const links = within(menu).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['홈', '내역', '통계'])
+    expect(links.map((link) => link.textContent)).toEqual(['홈', '내역', '통계', '이벤트'])
     expect(links[0].getAttribute('aria-current')).toBe('page')
     expect(links[0].querySelector('svg')).not.toBeNull()
   })

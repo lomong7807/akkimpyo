@@ -1,5 +1,5 @@
 import type { IconSvg } from '../components/Icon'
-import { ChartBar, DotsThree, House, ListBullets } from '../components/icons'
+import { CalendarBlank, ChartBar, DotsThree, House, ListBullets } from '../components/icons'
 
 export interface NavigationItem {
   label: string
@@ -15,14 +15,14 @@ export interface MainNavigationItem extends NavigationItem {
 export const QUICK_ENTRY = 'quick-entry'
 
 export interface Navigation {
-  /** 하단 탭의 칸. 적은 순서대로 같은 폭으로 놓인다: 홈, 내역, 거래 입력(QUICK_ENTRY), 통계, 더보기 */
+  /** 하단 탭의 칸. 적은 순서대로 같은 폭으로 놓인다: 홈, 내역, 거래 입력(QUICK_ENTRY), 통계, 이벤트, 더보기 */
   tabs: (MainNavigationItem | typeof QUICK_ENTRY)[]
   /** 거래 입력을 여는 곳. 하단 탭의 거래 입력 칸과 사이드바의 "거래 입력" 버튼이 연다. */
   quickEntry?: NavigationItem
   /** tabs 가운데 하나. 어느 탭에도 속하지 않는 화면에서 강조한다(더보기). */
   fallbackTab?: MainNavigationItem
   sidebar: {
-    /** 주 메뉴: 홈, 내역, 통계 */
+    /** 주 메뉴: 홈, 내역, 통계, 이벤트 */
     main: MainNavigationItem[]
     /** 구분선 아래 더보기 항목 */
     more: NavigationItem[]
@@ -45,6 +45,8 @@ export const homeItem: MainNavigationItem = { label: '홈', to: '/home', icon: H
 export const transactionsItem: MainNavigationItem = { label: '내역', to: '/transactions', icon: ListBullets }
 /** 통계 탭(B-01 5-3). 누르면 월별 통계(E-01)이고, 화면이 주소에 기억한 달이나 이번 달을 붙인다 */
 export const statsItem: MainNavigationItem = { label: '통계', to: '/stats/monthly', icon: ChartBar }
+/** 이벤트 탭(00-common 5-4, 2단계). 누르면 이벤트 목록(F-01) */
+export const eventsItem: MainNavigationItem = { label: '이벤트', to: '/events', icon: CalendarBlank }
 export const moreItem: MainNavigationItem = { label: '더보기', to: '/more', icon: DotsThree }
 export const accountsItem: NavigationItem = { label: '계좌', to: '/accounts' }
 export const categoriesItem: NavigationItem = { label: '카테고리', to: '/categories' }
@@ -55,11 +57,12 @@ export const quickEntryItem: NavigationItem = { label: '거래 입력', to: '/tr
 
 /**
  * 하단 탭과 사이드바의 항목. 화면을 만드는 이슈가 자기 항목을 더한다.
- * 1단계의 하단 탭은 [홈, 내역, 거래 입력, 통계, 더보기] 다섯 칸이다(00-common 6.2, #242). 이벤트 탭은 2단계다.
+ * 1단계의 하단 탭은 [홈, 내역, 거래 입력, 통계, 더보기] 다섯 칸이었고(00-common 6.2, #242), 2단계부터 통계 뒤에 이벤트를 더한
+ * 여섯 칸이다(00-common 5, #629).
  */
 export const navigation: Navigation = {
-  tabs: [homeItem, transactionsItem, QUICK_ENTRY, statsItem, moreItem],
+  tabs: [homeItem, transactionsItem, QUICK_ENTRY, statsItem, eventsItem, moreItem],
   quickEntry: quickEntryItem,
   fallbackTab: moreItem,
-  sidebar: { main: [homeItem, transactionsItem, statsItem], more: [accountsItem, categoriesItem, exportItem] },
+  sidebar: { main: [homeItem, transactionsItem, statsItem, eventsItem], more: [accountsItem, categoriesItem, exportItem] },
 }

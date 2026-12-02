@@ -172,10 +172,10 @@ describe('주소와 공통 틀', () => {
     expect(styleOf(title).clipPath).toBe('inset(50%)')
   })
 
-  it('하단 탭은 홈, 내역, 거래 입력, 통계, 더보기 다섯 칸이고 통계는 ChartBar 24px다', async () => {
+  it('하단 탭은 홈, 내역, 거래 입력, 통계, 이벤트, 더보기 여섯 칸이고 통계는 ChartBar 24px다', async () => {
     await openStats()
     const cells = within(tabBar()).getAllByRole('listitem')
-    expect(cells.map((cell) => cell.textContent)).toEqual(['홈', '내역', '', '통계', '더보기'])
+    expect(cells.map((cell) => cell.textContent)).toEqual(['홈', '내역', '', '통계', '이벤트', '더보기'])
     const link = within(cells[3]).getByRole('link', { name: '통계' })
     expect(link.getAttribute('href')).toBe('/stats/monthly')
     const icon = link.querySelector('svg')!
@@ -189,12 +189,12 @@ describe('주소와 공통 틀', () => {
     expect(current.map((link) => link.textContent)).toEqual(['통계'])
   })
 
-  it('넓은 화면의 사이드바 주 메뉴는 홈, 내역, 통계 순서이고 통계가 지금 화면이다', async () => {
+  it('넓은 화면의 사이드바 주 메뉴는 홈, 내역, 통계, 이벤트 순서이고 통계가 지금 화면이다', async () => {
     await openStats()
     setViewportWidth(1280)
     const sidebar = document.querySelector<HTMLElement>('[class*="sidebar"]')!
     const links = within(within(sidebar).getAllByRole('list')[0]).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['홈', '내역', '통계'])
+    expect(links.map((link) => link.textContent)).toEqual(['홈', '내역', '통계', '이벤트'])
     expect(links[2].getAttribute('aria-current')).toBe('page')
     expect(links[2].querySelector('svg')).not.toBeNull()
   })
