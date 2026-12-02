@@ -18,6 +18,7 @@
 | 되돌리지 않고 멈췄다 | 앞 버전으로 같은 명령을 실행한다([deploy.md](deploy.md) 4절) |
 | 교체 중에 예상하지 못하게 끝났다 | `docker ps --filter label=com.docker.compose.project=akkimpyo`로 도는 것을 본다 |
 | 대기 중이던 배포를 취소했다 | 내가 취소한 것이 아니면 서버 접속 자격이 새었는지 본다([secrets.md](secrets.md)) |
+| 교체하지 않았다: … 이미지의 빌드 증명을 확인하지 못했다 | 그 커밋의 Image 실행에서 `Attest server`·`Attest web`이 성공했는지 본다. 증명이 없는 이미지는 배포하지 않는다(#477). 내가 실행하지 않았거나 다른 곳의 증명이면 레지스트리 쓰기 자격과 서버 접속 자격이 새었는지 본다 |
 
 보내지 못한 결과 알림은 `/var/lib/akkimpyo-deploy/unsent.*`에 남고 다음 명령이나 배포 서비스 실행이 다시 보낸다.
 
@@ -28,6 +29,7 @@
 | 백업이 실패했다. 단계: …, 종료 코드: … | 어느 단계든 실패 | `journalctl -u akkimpyo-backup.service`(추정)로 원인을 본다. 고친 뒤 한 번 돌려 본다 |
 | 덤프 크기가 직전보다 20% 넘게 줄었다 | 백업은 올라갔다. 알림에 객체 이름이 있다 | 데이터가 지워졌는지 본다. 의도한 삭제가 아니면 그 앞 백업을 지키며 복원을 검토한다. 7일 보존 규칙 안에 판단한다 |
 | 성공한 백업이 26시간 넘게 없다 | `akkimpyo-backup-check.timer`가 매시간 보고, 같은 문제는 6시간마다 | 타이머가 멈춰 있는지(`systemctl list-timers 'akkimpyo-*'`), 앞의 실패 알림을 놓쳤는지 본다 |
+| 메타데이터 차단 규칙을 확인하지 못했다 | 같은 점검이 매시간 `block-metadata --check`로 본다(#477). 같은 문제는 6시간마다 | 그동안 컨테이너가 백업 자격을 얻을 수 있었다. `sudo systemctl restart akkimpyo-block-metadata.service` 뒤 `--check`. 그 사이 낯선 백업 객체가 올라갔는지 본다([server-setup.md](server-setup.md) 3절) |
 
 보내지 못한 백업 알림은 `/var/lib/akkimpyo-backup/unsent-alerts`에 남고 `backup-check`가 다시 보낸다.
 
