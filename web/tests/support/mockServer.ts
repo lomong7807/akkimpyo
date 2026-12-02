@@ -90,6 +90,6 @@ export function startMockServer() {
   }
   server.events.on('unhandledException', ({ requestId }) => void unanswered.delete(requestId))
   afterAll(() => server.close())
-  /** 가짜 서버가 아직 응답을 만들지 않은 요청의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
-  return Object.assign(server, { unanswered: () => unanswered.size })
+  /** 보냈지만 핸들러를 고르지 못했거나 응답을 만들지 않은 요청의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
+  return Object.assign(server, { unanswered: () => undispatched.size + unanswered.size })
 }
