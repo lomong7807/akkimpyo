@@ -31,7 +31,7 @@ import { useRestoredDraft } from '../drafts/restoreDraft'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { EntryCopiesContext, useEntryAccounts, useEntryCategories } from '../transactions/entryLists'
 import { enterToNext, isComposingKey, keepComposingEnter } from '../transactions/fieldKeys'
-import { categoryKindOf, defaultAccountOf } from '../transactions/formDefaults'
+import { categoryKindOf, refreshedDefaultAccount } from '../transactions/formDefaults'
 import { handOffToEntry, newMark } from '../transactions/oneLineHandoff'
 import { DuplicateWarningDialog, SaveChoiceDialog, SaveFailureMessages } from '../transactions/SaveParts'
 import { oneLineDraftOf, type OneLineDraft } from '../transactions/transactionDraft'
@@ -328,7 +328,9 @@ function OneLineSession({
   const categories = useEntryCategories(true)
   const [owner] = useState(() => ({ userId: sessionUserId(), ledgerId: ledger.id }))
   const [defaultAccountId, setDefaultAccountId] = useState<string>()
-  if (defaultAccountId === undefined && accounts.data) setDefaultAccountId(defaultAccountOf(owner, accounts.data))
+  // 사본으로 연 뒤 서버의 목록에서 그 계좌가 숨겨졌거나 지워졌으면 다시 정한다(F-102)
+  const nextDefault = accounts.data && refreshedDefaultAccount(owner, accounts.data, defaultAccountId)
+  if (nextDefault !== undefined && nextDefault !== defaultAccountId) setDefaultAccountId(nextDefault)
   // 기본값: 지출, 기기의 지금, 마지막으로 쓴 계좌, 미분류(D-05 해석 규칙 5~7, 1B 임시)
   const form = useTransactionForm(defaultAccountId ?? '', () => ({ ...newTransactionValues(), ...session.values }))
   const save = useNewTransactionSave({

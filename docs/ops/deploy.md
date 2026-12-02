@@ -127,5 +127,5 @@ sudo akkimpyo-deploy            # 대기 중인 배포: 없음
 
 ## 9. 아직 없는 것
 
-- 토큰이 든 주소(`/invite`, `/view`)를 access log에서 가리는 설정. `deploy/Caddyfile`에 자리 주석만 있다. 2단계·3단계 기능을 배포하기 **전에** 더한다(아직 없음, #52).
+- 토큰이 든 주소(`/invite`, `/view`)를 access log에서 가리는 설정. `deploy/Caddyfile`에 자리 주석만 있다. 2단계·3단계 기능을 배포하기 **전에** 그 기능의 작업에서 더한다(아직 없음, ADR 005 결정 6. 그 기능의 이슈는 아직 없다). 지금 main에는 경로에 토큰이 든 주소가 없다. 비밀번호 재설정 링크는 토큰을 `#` 뒤에 둬 서버와 접근 로그로 가지 않는다(확인, `PasswordResetService`의 `LINK_PATH`).
 - ghcr.io의 옛 이미지 정리. 안만 있다(`deploy/deploy.md` 'ghcr.io의 옛 이미지').
