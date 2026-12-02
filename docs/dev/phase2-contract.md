@@ -64,7 +64,12 @@ ADR 002를 따른다.
 
 - `Member`: `{id, displayName, role, email, joinedAt}`. `id`는 사용자 id. `email`은 요청한 사람이 소유자일 때만 값이 있고 아니면 `null`(F-809).
 - `Invite`: `{id, role, token, code, expiresAt, createdAt, joinedCount}`.
-- `EventRequest`: `{name, startDate, startTime, endDate, endTime, excludeRecurring}`. 이름은 1~30자, 넷(`startDate`, `startTime`, `endDate`, `endTime`)은 필수, 종료가 시작보다 뒤(P-402). `excludeRecurring`을 빼면 `true`.
+- `EventRequest`: `{name, startDate, startTime, endDate, endTime, excludeRecurring}`. 이름은 1~30자, 넷(`startDate`, `startTime`, `endDate`, `endTime`)은 필수, 종료가 시작보다 뒤(P-402). `excludeRecurring`을 빼거나 `null`이면 `true`.
+  - 시작일과 종료일은 거래 날짜와 같은 범위다: 2000-01-01부터 장부 시간대의 오늘로부터 1년 뒤까지. 밖이면 그 입력란의 `OUT_OF_RANGE`.
+  - 종료가 시작보다 뒤가 아니면 `endDate`의 `NOT_ALLOWED`.
+  - 시각은 `HH:mm`이다(초와 24:00은 `INVALID_FORMAT`).
+- 이벤트 경로에서 고치기·지우기는 이 장부의 이벤트가 아니면 본문이 틀려도 `404`가 먼저다. 목록에서 시작이 같으면 id 순이다.
+- 이벤트를 만들거나 고치거나 지울 때 장부 행을 잠근다(`FOR NO KEY UPDATE`, ADR 010 결정 1). 이벤트 지우기는 삭제 기록에 넣지 않는다(ADR 010 결정 1, ADR 008 결정 8).
 - `Event`: `{id, name, startDate, startTime, endDate, endTime, excludeRecurring, totalAmount, createdAt, updatedAt}`.
 - `EventDetail`: `Event`에 `{days, dailyAverage, outOfPeriodCount, categories: [{categoryId, amount}]}`를 더한 것.
 - `Transaction`(지금의 `TransactionResponse`)에 더한다: `eventMode`(`AUTO`·`INCLUDED`·`EXCLUDED`), `event`(`{id, name}` 또는 `null`, 지금 소속된 이벤트).
