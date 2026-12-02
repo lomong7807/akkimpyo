@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
-import { useNavigate, type RouteObject } from 'react-router'
+import { useLocation, useNavigate, type RouteObject } from 'react-router'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { watchConnection } from '../src/api/connection'
 import { login } from '../src/api/session'
@@ -54,11 +54,17 @@ function Login({ sessionEnded = false, initialEmail = '' }) {
   )
 }
 
+function ResetStub() {
+  const state = useLocation().state as { email?: string } | null
+  return <input aria-label="이메일" readOnly value={state?.email ?? ''} />
+}
+
 function routesWith(login: ReactNode): RouteObject[] {
   return [
     { element: <PlainLayout />, children: [{ path: '/login', element: login }] },
     { path: '/home', element: <h1>홈</h1> },
     { path: '/signup', element: <h1>가입</h1> },
+    { path: '/password-reset', element: <ResetStub /> },
   ]
 }
 
@@ -142,9 +148,8 @@ describe('로그인(A-02)의 요소', () => {
     await vi.waitFor(() => expect(bodies).toEqual([{ email: ' Name@example.com', password: 'pass1234' }]))
   })
 
-  it('1단계에 없는 요소를 두지 않는다', () => {
+  it('처음에는 알림 문구를 두지 않는다', () => {
     openLogin()
-    expect(screen.queryByText('비밀번호를 잊었어요')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
   })
@@ -809,5 +814,28 @@ describe('가입 링크', () => {
     expect(router.state.location.search).toBe('')
     expect(router.state.location.hash).toBe('')
     expect(router.state.location.state).toEqual({ email: 'name@example.com' })
+  })
+})
+
+describe('비밀번호 재설정 링크', () => {
+  it('"비밀번호를 잊었어요"가 /password-reset으로 가는 링크로 보인다', () => {
+    openLogin()
+    const link = screen.getByRole('link', { name: '비밀번호를 잊었어요' })
+    expect(link.getAttribute('href')).toBe('/password-reset')
+  })
+
+  it('쓴 이메일을 주소에 담지 않고 넘겨 A-05의 이메일 칸에 채운다', async () => {
+    const { user, router } = openLogin()
+    await user.type(email(), 'name@example.com')
+    await user.click(screen.getByRole('link', { name: '비밀번호를 잊었어요' }))
+    expect(router.state.location.pathname).toBe('/password-reset')
+    expect(router.state.location.search).toBe('')
+    expect(screen.getByLabelText<HTMLInputElement>('이메일').value).toBe('name@example.com')
+  })
+
+  it('이메일이 비어 있으면 빈 칸으로 간다', async () => {
+    const { user } = openLogin()
+    await user.click(screen.getByRole('link', { name: '비밀번호를 잊었어요' }))
+    expect(screen.getByLabelText<HTMLInputElement>('이메일').value).toBe('')
   })
 })
