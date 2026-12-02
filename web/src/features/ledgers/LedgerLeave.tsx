@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
@@ -24,14 +24,18 @@ import { switchLedger } from './switchLedger'
 const LAST = '마지막 장부는 나갈 수 없어요. 다른 장부를 만들거나 참여한 뒤 나갈 수 있어요.'
 const membersPath = (id: string) => `/ledgers/${id}/members`
 
-/** L-04 (3) 구성원 줄. 구성원 전체에게 보이고 누르면 그 장부의 구성원 목록(L-05)이다(F-809) */
-export function MembersRow({ ledger }: { ledger: LedgerSummary }) {
+/**
+ * L-04 (3) 구성원 줄. 구성원 전체에게 보이고 누르면 그 장부의 구성원 목록(L-05)이다(F-809).
+ * 소유자의 (4)(5) 줄(`children`)은 같은 묶음의 이 줄 아래다(와이어프레임 L-04, designer 결정 2026-12-02)
+ */
+export function MembersRow({ ledger, children }: { ledger: LedgerSummary; children?: ReactNode }) {
   return (
     <div className={styles.rows}>
       <ListGroup>
         <ListLink icon={Users} to={membersPath(ledger.id)} value={`${ledger.memberCount}명`}>
           구성원
         </ListLink>
+        {children}
       </ListGroup>
     </div>
   )

@@ -154,7 +154,8 @@ describe('L-06 초대 만들기', () => {
     await user.click(screen.getByRole('button', { name: '초대 링크 복사' }))
     expect(await navigator.clipboard.readText()).toBe(linkOf(token))
     await waitFor(() => expect(toastRegion().textContent).toBe('복사했어요'))
-    await user.click(screen.getByRole('button', { name: '초대 코드 복사' }))
+    const copyCode = await screen.findByRole('button', { name: '초대 코드 복사' })
+    await user.click(copyCode)
     expect(await navigator.clipboard.readText()).toBe(code)
   })
 
