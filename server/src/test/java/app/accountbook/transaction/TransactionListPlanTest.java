@@ -190,8 +190,71 @@ class TransactionListPlanTest {
             assertThat(custom).contains("ix_transaction_ledger_occurred_on");
             assertThat(mostRowsReadExceptLineSeqScan(custom)).as("%s: 큰 장부 %d건 가운데 한 훑기가 읽은 행", kind, BIG)
                     .isLessThan(500);
-            assertThat(explain(statement, "force_generic_plan")).doesNotContain("Seq Scan");
+            String generic = explain(statement, "force_generic_plan");
+            assertThat(generic).doesNotContain("Seq Scan");
+            if (kind == Kind.TOTALS) {
+                assertThat(mostRowsReadExceptLineSeqScan(generic))
+                        .as("%s generic: 큰 장부 %d건 가운데 한 훑기가 읽은 행", kind, BIG).isLessThan(500);
+            }
         }
+    }
+
+    /** 측정용(#535). 머지 전에 지운다. 필터 2026-11의 합계와 날마다 합계를 확장 통계 전후, REINDEX 전후로 본다. */
+    @Test
+    void 측정_확장_통계_전후의_필터_합계_계획() {
+        TransactionFilter filter = new TransactionFilter(Set.of(id(ACCOUNT, 1)), Set.of(id(CATEGORY, 1)),
+                Set.of(TransactionType.EXPENSE), TransactionStatus.POSTED);
+        List<Statement> month = statements("필터 2026-11", () -> assertThat(listQuery.page(BIG_OWNER, BIG_LEDGER,
+                new Month(YearMonth.of(2026, 11)), filter, null, TransactionListQuery.MAX_LIMIT).items())
+                .hasSize(TransactionListQuery.MAX_LIMIT));
+        List<Statement> sums = List.of(pick(month, Kind.TOTALS), pick(month, Kind.DAYS));
+
+        measure("A 통계 없음, REINDEX 전", sums);
+        createStatistics("ledger_id, account_id");
+        measure("B 통계(ledger_id, account_id), REINDEX 전", sums);
+        jdbc.execute("drop statistics st_measure_535");
+        jdbc.execute("analyze transaction_line");
+        print("측정 페이지 수: REINDEX 전", pages());
+        jdbc.execute("reindex table transaction_line");
+        jdbc.execute("reindex table transaction");
+        print("측정 페이지 수: REINDEX 뒤", pages());
+        jdbc.execute("analyze transaction, transaction_line");
+        measure("C 통계 없음, REINDEX 뒤", sums);
+        createStatistics("ledger_id, account_id");
+        measure("D 통계(ledger_id, account_id), REINDEX 뒤", sums);
+        jdbc.execute("drop statistics st_measure_535");
+        createStatistics("ledger_id, account_id, category_id");
+        measure("E 통계(ledger_id, account_id, category_id), REINDEX 뒤", List.of(pick(month, Kind.TOTALS)));
+    }
+
+    private void createStatistics(String columns) {
+        jdbc.execute("create statistics st_measure_535 (dependencies) on " + columns + " from transaction_line");
+        jdbc.execute("analyze transaction_line");
+        print("측정 확장 통계 " + columns, jdbc.queryForList("""
+                select statistics_name || ' ' || coalesce(dependencies::text, '(없음)')
+                from pg_stats_ext where tablename = 'transaction_line'
+                """, String.class));
+    }
+
+    private void measure(String variant, List<Statement> statements) {
+        for (Statement statement : statements) {
+            Statement labeled = new Statement("[측정 " + variant + "] " + statement.label(), statement.sql(),
+                    statement.values());
+            explain(labeled, "force_generic_plan");
+            explain(labeled, "force_custom_plan");
+        }
+    }
+
+    /** 라인·거래 테이블과 그 인덱스가 디스크에서 차지하는 페이지 수. 플래너는 인덱스 비용을 이 실제 크기로 낸다. */
+    private List<String> pages() {
+        return jdbc.queryForList("""
+                select c.relname || ' ' || pg_relation_size(c.oid) / current_setting('block_size')::int
+                from pg_class c
+                where c.oid in ('transaction_line'::regclass, 'transaction'::regclass)
+                   or c.oid in (select indexrelid from pg_index
+                                where indrelid in ('transaction_line'::regclass, 'transaction'::regclass))
+                order by c.relname
+                """, String.class);
     }
 
     /**
