@@ -100,8 +100,8 @@ describe('F-02 이벤트 수정', () => {
         body: { name: '겨울 등산', startDate: '2026-12-05', startTime: '07:00', endDate: '2026-12-06', endTime: '15:00', excludeRecurring: true },
       },
     ])
+    expect(await screen.findByText('2일')).toBeTruthy()
     await waitFor(() => expect(toastRegion().textContent).toBe('저장했어요'))
-    expect(screen.getByText('2일')).toBeTruthy()
   })
 
   it('바꾼 값이 없으면 요청 없이 상세로 돌아간다', async () => {
