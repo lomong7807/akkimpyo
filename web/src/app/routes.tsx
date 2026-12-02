@@ -155,11 +155,16 @@ export const routes: RouteObject[] = [
                     ),
                     // 내역에서 누른 사이드바의 "거래 입력"은 오른쪽 칸에 연다(entryInPane)
                     handle: { navigationItem: transactionsItem, entryInPane: true },
-                    // 목록에서 연 입력·수정(D-04)은 넓은 화면에서 오른쪽 칸이고, 아니면 전체 화면이다(00-common 5.5)
+                    // 목록에서 연 입력·수정(D-04)은 넓은 화면에서 오른쪽 칸이고, 아니면 전체 화면이다(00-common 5.5).
+                    // 입력·수정 동안 사이드바는 그것을 연 화면을 고른 것으로 보인다(#415)
                     children: [
                       { path: ':id', element: <transactionDetailScreen.Screen /> },
-                      { path: 'new', element: <transactionNewScreen.Screen />, handle: { fullScreen: true } },
-                      { path: ':id/edit', element: <transactionEditScreen.Screen />, handle: { fullScreen: true } },
+                      { path: 'new', element: <transactionNewScreen.Screen />, handle: { fullScreen: true, followsOpener: true } },
+                      {
+                        path: ':id/edit',
+                        element: <transactionEditScreen.Screen />,
+                        handle: { fullScreen: true, followsOpener: true },
+                      },
                     ],
                   },
                   // 거래 상세(/transactions/:id)보다 앞에 둔다(정적 경로가 이기지만 순서로도 분명히 한다, architect #300 C)
