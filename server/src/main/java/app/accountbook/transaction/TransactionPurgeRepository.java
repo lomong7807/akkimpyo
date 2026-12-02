@@ -9,8 +9,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * 거래 완전 삭제(F-231), 30일 자동 삭제(#9), 탈퇴 영구 삭제의 장부 삭제(#506)만 쓰는 저장소. 이력 행을 지우는 앱 경로는
- * 여기뿐이다(ADR 007 결정 2).
+ * 거래 완전 삭제(F-231), 30일 자동 삭제(#9), 탈퇴 영구 삭제의 장부 삭제(#506)와 탈퇴 정리(#109)만 쓰는 저장소. 이력 행을
+ * 지우거나 고치는 앱 경로는 여기뿐이다(ADR 007 결정 2, 5).
  * 일반 경로의 {@link ChangeLogRepository}는 더하고 읽기만 한다. 라인은 거래를 지우면 FK(ON DELETE CASCADE)로 같이 지워진다.
  */
 interface TransactionPurgeRepository extends Repository<ChangeLog, UUID> {
@@ -51,6 +51,51 @@ interface TransactionPurgeRepository extends Repository<ChangeLog, UUID> {
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from transaction where ledger_id = :ledgerId", nativeQuery = true)
     int deleteTransactionsOfLedger(UUID ledgerId);
+
+    /**
+     * 탈퇴 정리(#109)만 쓴다. 그 사용자가 만든 거래의 만든 사람을 비운다. 사람을 가리키는 값만 비우므로 version과 updated_at은
+     * 그대로 두고 이력을 더하지 않는다(ADR 006 결정 3, ADR 007 결정 5). 비운 행의 수다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update transaction set created_by = null where created_by = :userId", nativeQuery = true)
+    int clearCreatedBy(UUID userId);
+
+    /** 탈퇴 정리(#109)만 쓴다. 결제한 사람이 그 사용자인 거래의 결제한 사람을 비운다. {@link #clearCreatedBy}와 같다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update transaction set paid_by = null where paid_by = :userId", nativeQuery = true)
+    int clearPaidBy(UUID userId);
+
+    /**
+     * 탈퇴 정리(#109)만 쓴다. 그 사용자가 남긴 이력 행의 누가와 기기 값을 한 문장에서 비운다. 그 행을 누가로 찾으므로 누가를 먼저
+     * 비우면 기기 값을 비울 행을 찾을 수 없다(ADR 007 결정 5). 비운 행의 수다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update change_log set actor_id = null, device_id = null where actor_id = :userId",
+            nativeQuery = true)
+    int clearLogActor(UUID userId);
+
+    /**
+     * 탈퇴 정리(#109)만 쓴다. 전후 값의 {@code createdBy}, {@code paidBy} 가운데 그 사용자인 것만 JSON {@code null}로 바꾼다.
+     * 필드는 빼지 않는다(ADR 007 결정 4). 다른 필드와 다른 사람의 값, 형식 버전은 그대로다. 전후 값이 없는 행(만들기의 전 값, 완전
+     * 삭제 기록)은 NULL 그대로다. 사용자 id는 JSON에 적힌 글자(소문자 UUID)로 비교한다. 바꾼 행의 수다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            update change_log
+               set before_value = before_value
+                       || case when before_value ->> 'createdBy' = :userId
+                               then jsonb_build_object('createdBy', cast(null as text)) else jsonb_build_object() end
+                       || case when before_value ->> 'paidBy' = :userId
+                               then jsonb_build_object('paidBy', cast(null as text)) else jsonb_build_object() end,
+                   after_value = after_value
+                       || case when after_value ->> 'createdBy' = :userId
+                               then jsonb_build_object('createdBy', cast(null as text)) else jsonb_build_object() end
+                       || case when after_value ->> 'paidBy' = :userId
+                               then jsonb_build_object('paidBy', cast(null as text)) else jsonb_build_object() end
+             where before_value ->> 'createdBy' = :userId or before_value ->> 'paidBy' = :userId
+                or after_value ->> 'createdBy' = :userId or after_value ->> 'paidBy' = :userId
+            """, nativeQuery = true)
+    int clearLogValues(String userId);
 
     /** 지울 거래. 기록 행에는 거래 id, 장부 id, 거래 version + 1만 쓴다. */
     interface Expired {

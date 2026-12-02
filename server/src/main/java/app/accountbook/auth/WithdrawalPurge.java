@@ -21,10 +21,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 날짜)보다 앞인 계정이다. 마지막 날 당일은 아직 취소할 수 있어 두고 다음 날 0시 뒤 첫 실행에서 지운다.
  *
  * <p>계정마다 트랜잭션 하나다. 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본 뒤(그사이 취소가 이겼으면 건너뛴다), 혼자
- * 쓰던 장부를 그 안의 모든 행과 함께 지우고, refresh 토큰과 계열, 비밀번호 재설정 토큰, 약관 동의 기록, 마지막으로 사용자
- * 행을 지운다. FK cascade에 기대지 않는다. 재설정 요청은 사용자 행을 FOR NO KEY UPDATE로 잠그므로 지우는 사이에 새 토큰이 생기지 않는다.
- * 다른 구성원이 있는 장부에 속한 계정은 공유 장부 처리(#109) 전까지 건너뛴다. 한 계정이 실패하면 그 계정만 되돌리고 다음
- * 계정을 처리하며, 다음 날 다시 본다.
+ * 쓰던 장부를 그 안의 모든 행과 함께 지우고, 공유 장부에 남는 거래와 변경 이력에서 그 사용자를 가리키는 값을 비운 뒤 구성원
+ * 행을 지우고(#109, ADR 007 결정 5), refresh 토큰과 계열, 비밀번호 재설정 토큰, 약관 동의 기록, 마지막으로 사용자 행을
+ * 지운다. FK cascade나 SET NULL에 기대지 않는다. 재설정 요청은 사용자 행을 FOR NO KEY UPDATE로 잠그므로 지우는 사이에 새
+ * 토큰이 생기지 않는다. 다른 구성원이 있는 장부의 소유자인 계정은 건너뛴다. 한 계정이 실패하면 그 계정만 되돌리고 다음 계정을
+ * 처리하며, 다음 날 다시 본다.
  *
  * <p>로그에는 처리 건수, 건너뛴 건수, 실패한 사용자 id만 남긴다. 이메일, 이름, 토큰 값은 남기지 않는다. 실패해도 예외를
  * 스케줄러로 내지 않는다.
@@ -88,7 +89,7 @@ final class WithdrawalPurge {
         return new Result(purged, skipped, List.copyOf(failed));
     }
 
-    /** 지웠으면 참, 그사이 취소됐거나 공유 장부에 속해 건너뛰었으면 거짓이다. */
+    /** 지웠으면 참, 그사이 취소됐거나 다른 구성원이 있는 장부의 소유자라 건너뛰었으면 거짓이다. */
     private boolean purge(UUID userId, LocalDate today) {
         Optional<DueWithdrawal> locked = withdrawnUsers.lockDue(userId, today);
         if (locked.isEmpty()) {
@@ -96,6 +97,7 @@ final class WithdrawalPurge {
         }
         DueWithdrawal due = locked.get();
         withdrawnUsers.deleteLedgers(due);
+        withdrawnUsers.leaveSharedLedgers(due);
         jdbc.sql("""
                         delete from refresh_token
                          where family_id in (select id from refresh_token_family where user_id = :userId)

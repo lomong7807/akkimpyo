@@ -2,6 +2,9 @@ package app.accountbook.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import app.accountbook.account.Account;
 import app.accountbook.account.AccountType;
@@ -48,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 탈퇴 영구 삭제(#506, F-020, P-110, ADR 001·007). 계정마다 실제로 커밋해야 하므로 테스트 트랜잭션 없이 돌고, 남은 행은 끝에
  * 지운다. 작업은 고정 시계로 직접 만들어 부른다(예약 실행은 테스트 설정이 끈다). 공유 장부는 2단계 전이라 ledger_member 행을 직접
- * 넣는다.
+ * 넣는다. 공유 장부에 남는 값 비우기(#109)는 {@link WithdrawalSharedLedgerTest}가 본다.
  */
 @IntegrationTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -205,14 +208,16 @@ class WithdrawalPurgeTest {
         assertThat(exists("users", user.getId())).isFalse();
     }
 
-    /** 다른 구성원이 있는 장부(내가 OWNER든 MEMBER든)에 속한 계정은 공유 장부 처리(#109) 전까지 지우지 않는다. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void 다른_구성원이_있는_장부에_속하면_지우지_않고_사용자_id만_WARN으로_남긴다(boolean ownsShared) {
+    /**
+     * 다른 구성원이 있는 장부의 소유자인 계정은 지우지 않는다(탈퇴 요청 뒤 소유권을 받은 경우, F-018). 구성원으로만 속한 공유
+     * 장부는 나가고 지운다(#109, {@link WithdrawalSharedLedgerTest}).
+     */
+    @Test
+    void 다른_구성원이_있는_장부의_소유자이면_지우지_않고_사용자_id만_WARN으로_남긴다() {
         User user = signUp("shared");
         User other = signUp("other");
-        UUID shared = fixtures.personalLedgerId(ownsShared ? user : other);
-        fixtures.addMember(shared, ownsShared ? other : user, LedgerRole.MEMBER);
+        UUID shared = fixtures.personalLedgerId(user);
+        fixtures.addMember(shared, other, LedgerRole.MEMBER);
         withdraw(user, LAST_DAY);
 
         WithdrawalPurge.Result result;
@@ -222,20 +227,21 @@ class WithdrawalPurgeTest {
             assertThat(logs.events())
                     .filteredOn(event -> event.getLevel() == Level.WARN && from(event, WithdrawnUsers.class))
                     .extracting(ILoggingEvent::getFormattedMessage)
-                    .containsExactly("탈퇴 영구 삭제 건너뜀: 사용자 " + user.getId() + ", 다른 구성원이 있는 장부가 있음");
+                    .containsExactly("탈퇴 영구 삭제 건너뜀: 사용자 " + user.getId() + ", 다른 구성원이 있는 장부의 소유자임");
             assertThat(logs.text()).doesNotContain(user.getEmail(), other.getEmail(), NAME);
         }
 
         assertThat(result).isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
         assertThat(exists("users", user.getId())).isTrue();
-        assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
+        assertThat(exists("ledger", shared)).isTrue();
+        assertThat(count("ledger_member", "ledger_id", shared)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
                 user.getId())).as("유예는 그대로다").isEqualTo(LAST_DAY);
     }
 
     /**
-     * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고 다음 계정은 지운다. 실패는 다른 장부의 거래가 지울
-     * 사용자를 가리키게 해 만든다(2단계 전에는 생기지 않는 행). 로그에는 실패한 사용자 id만 남는다.
+     * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고(장부 삭제와 공유 장부의 값 비우기까지) 다음 계정은
+     * 지운다. 실패는 마지막 단계(사용자 행 삭제)가 그 계정에서만 예외를 내게 해 만든다. 로그에는 실패한 사용자 id만 남는다.
      */
     @Test
     void 한_계정이_실패해도_나머지는_지우고_실패한_사용자_id를_남긴다() {
@@ -243,14 +249,18 @@ class WithdrawalPurgeTest {
         User next = signUp("next");
         User other = signUp("other");
         UUID othersLedger = fixtures.personalLedgerId(other);
+        fixtures.addMember(othersLedger, failing, LedgerRole.MEMBER);
         Account cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY);
-        TransactionView paid = fixtures.expense(other, othersLedger, cash.getId(), null, DAY, 1_000);
-        jdbc.update("update transaction set created_by = ? where id = ?", failing.getId(), paid.id());
+        TransactionView written = fixtures.expense(failing, othersLedger, cash.getId(), null, DAY, 1_000);
         withdraw(failing, LAST_DAY.minusDays(1));
         withdraw(next, LAST_DAY);
+        WithdrawnUsers failsOnDelete = spy(withdrawnUsers);
+        doThrow(new IllegalStateException("test failure")).when(failsOnDelete)
+                .delete(argThat(due -> due.userId().equals(failing.getId())));
 
         try (CapturedLogs logs = CapturedLogs.start()) {
-            purgeAt(NEXT_DAY).run();
+            new WithdrawalPurge(failsOnDelete, jdbcClient, transactionTemplate,
+                    Clock.fixed(NEXT_DAY, ZoneOffset.UTC)).run();
 
             assertThat(logs.events())
                     .filteredOn(event -> event.getLevel() == Level.ERROR && from(event, WithdrawalPurge.class))
@@ -264,6 +274,9 @@ class WithdrawalPurgeTest {
         assertThat(exists("users", next.getId())).isFalse();
         assertThat(exists("users", failing.getId())).isTrue();
         assertThat(exists("ledger", fixtures.personalLedgerId(failing))).as("실패한 계정은 장부까지 되돌아간다").isTrue();
+        assertThat(jdbc.queryForObject("select created_by from transaction where id = ?", UUID.class, written.id()))
+                .as("공유 장부의 값 비우기도 되돌아간다").isEqualTo(failing.getId());
+        assertThat(count("ledger_member", "user_id", failing.getId())).as("구성원 행도 되돌아간다").isEqualTo(2);
     }
 
     /**

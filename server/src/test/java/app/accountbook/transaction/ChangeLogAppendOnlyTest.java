@@ -17,9 +17,10 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 /**
- * 이력을 고치거나 지우는 앱 경로는 정리 경로뿐이다(P-216, ADR 007 결정 2, 이슈 #60).
- * 지우는 경로는 거래 완전 삭제, 30일 자동 삭제(#9), 탈퇴 영구 삭제의 장부 삭제(#506)가 쓰는
- * {@link TransactionPurgeRepository} 하나다. 고치는 경로는 아직 없다. 생길 때 이 테스트를 같이 고친다.
+ * 이력을 고치거나 지우는 앱 경로는 정리 경로뿐이다(P-216, ADR 007 결정 2, 5, 이슈 #60).
+ * 지우는 경로는 거래 완전 삭제, 30일 자동 삭제(#9), 탈퇴 영구 삭제의 장부 삭제(#506)가, 고치는 경로는 탈퇴 정리(#109)가
+ * 쓰는 {@link TransactionPurgeRepository} 하나다. 고치는 경로는 탈퇴한 사람을 가리키는 값을 비우기만 한다. 다른 경로가
+ * 생길 때 이 테스트를 같이 고친다.
  */
 class ChangeLogAppendOnlyTest {
 
@@ -37,21 +38,25 @@ class ChangeLogAppendOnlyTest {
     }
 
     @Test
-    void 이력을_지우는_쿼리는_완전_삭제_저장소에만_있다() {
+    void 이력을_고치거나_지우는_쿼리는_완전_삭제_저장소에만_있다() {
         assertThat(APP.stream()
                 .flatMap(type -> type.getMethods().stream())
                 .filter(method -> method.isAnnotatedWith(Query.class))
                 .filter(method -> WRITES_LOG.matcher(method.getAnnotationOfType(Query.class).value()).matches())
                 .map(method -> method.getOwner().getSimpleName() + "." + method.getName()))
                 .containsExactlyInAnyOrder("TransactionPurgeRepository.deleteLogs",
-                        "TransactionPurgeRepository.deleteLogsOfLedger");
+                        "TransactionPurgeRepository.deleteLogsOfLedger", "TransactionPurgeRepository.clearLogActor",
+                        "TransactionPurgeRepository.clearLogValues");
     }
 
-    /** 완전 삭제 저장소는 사람이 한 완전 삭제, 자동 삭제, 탈퇴한 사용자의 장부 삭제만 쓴다. 다른 경로가 이력을 지울 수 없다. */
+    /**
+     * 완전 삭제 저장소는 사람이 한 완전 삭제, 자동 삭제, 탈퇴한 사용자의 장부 삭제와 탈퇴 정리만 쓴다. 다른 경로가 이력을
+     * 고치거나 지울 수 없다.
+     */
     @Test
-    void 완전_삭제_저장소는_완전_삭제와_자동_삭제와_장부_삭제만_쓴다() {
+    void 완전_삭제_저장소는_완전_삭제와_자동_삭제와_장부_삭제와_탈퇴_정리만_쓴다() {
         noClasses().that().doNotBelongToAnyOf(TransactionPurgeRepository.class, TransactionService.class,
-                        TrashAutoPurge.class, TransactionLedgerPurge.class)
+                        TrashAutoPurge.class, TransactionLedgerPurge.class, TransactionWithdrawnMemberTraces.class)
                 .should().dependOnClassesThat().belongToAnyOf(TransactionPurgeRepository.class)
                 .check(APP);
     }

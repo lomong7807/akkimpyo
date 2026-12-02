@@ -28,4 +28,9 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from ledger_member where ledger_id = :ledgerId", nativeQuery = true)
     int deleteAllOfLedger(UUID ledgerId);
+
+    /** 탈퇴 정리(#109, {@link WithdrawnMembers})만 쓴다. 그 사용자의 구성원 행을 모두 지운다. 지운 행의 수다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from ledger_member where user_id = :userId", nativeQuery = true)
+    int deleteAllOfUser(UUID userId);
 }

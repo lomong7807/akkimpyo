@@ -107,8 +107,8 @@ class ServiceMethodInventoryTest {
             "WithdrawnUsers.due",
             "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
             "WithdrawnUsers.lockDue",
-            "탈퇴 영구 삭제(#506)가 계정마다 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본다. 혼자 쓰는 장부만 있을 때만 "
-                    + "user 밖에서 만들 수 없는 결과를 준다",
+            "탈퇴 영구 삭제(#506)가 계정마다 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본다. 다른 구성원이 있는 장부의 "
+                    + "소유자가 아닐 때만 user 밖에서 만들 수 없는 결과를 준다(#109)",
             "WithdrawnUsers.deleteLedgers",
             "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
                     + "없다",
@@ -135,7 +135,15 @@ class ServiceMethodInventoryTest {
             "보안 감사 기록(#567)의 출처 거부. 호출자가 없다(인증 경로의 필터다). 인자를 받지 않고 기록 한 줄만 더하며 아무것도 "
                     + "돌려주지 않는다",
             "ForwardedClientAddress.current",
-            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"))
+            "보안 감사 기록(#567)의 클라이언트 IP. 지금 요청의 주소만 읽고 데이터를 읽거나 바꾸지 않는다"),
+            Map.of(
+            "WithdrawnUsers.leaveSharedLedgers",
+            "탈퇴 정리(#109). lockDue가 준 결과(잠그고 확인한 사용자)를 가리키는 값만 비우고 그 사용자의 구성원 행만 지운다. "
+                    + "다른 사용자를 고를 인자가 없다",
+            "WithdrawnMembers.remove",
+            "탈퇴 정리(#109). WithdrawnUsers.leaveSharedLedgers가 사용자 행을 잠그고 유예가 지났는지 확인한 뒤에만 부른다",
+            "TransactionWithdrawnMemberTraces.clear",
+            "탈퇴 정리용 포트(WithdrawnMemberTraces) 구현(#109). WithdrawnMembers가 구성원 행을 지우기 전에 부른다"))
             .flatMap(map -> map.entrySet().stream())
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
