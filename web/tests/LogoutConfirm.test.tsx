@@ -163,6 +163,39 @@ describe('보내지 않은 입력이 있으면', () => {
   })
 })
 
+describe('확인 창 코드를 받지 못하면', () => {
+  // 확인 창은 보내지 않은 입력이 있을 때만 띄우므로 첫 화면 JS에 두지 않고 따로 싣는다(main CI 첫 화면 JS 크기)
+  const confirmDialog = '../src/components/ConfirmDialog'
+
+  it('로그아웃하지 않고 대기열도 그대로다. 다시 누르면 코드를 받아 확인 창을 띄운다', async () => {
+    await seedPending(pending())
+    vi.doMock(confirmDialog, () => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/ConfirmDialog-x.js')
+    })
+    try {
+      const { user } = await open('/home', 1280)
+      const logoutButton = () =>
+        within(screen.getByRole('navigation', { name: '주 메뉴' })).getByRole('button', { name: '로그아웃' })
+      await user.click(logoutButton())
+      // 건수를 센 뒤 코드를 받으러 간다. 받기가 끝날(실패할) 때까지 기다린다
+      await waitFor(async () => {
+        await vi.dynamicImportSettled()
+        expect(backend.requests.logout).toEqual([])
+      })
+      expect(dialog()).toBeNull()
+      expect(await queueOf()).toHaveLength(1)
+      expect(logoutButton()).toBeTruthy()
+
+      vi.doUnmock(confirmDialog)
+      await user.click(logoutButton())
+      await untilOpened()
+      expect(within(dialog()!).getByText('보내지 않은 입력 1건이 이 기기에서 사라져요')).toBeTruthy()
+    } finally {
+      vi.doUnmock(confirmDialog)
+    }
+  })
+})
+
 describe('기기 저장소를 쓸 수 없으면', () => {
   it('셀 것이 없으므로 확인 없이 로그아웃한다', async () => {
     vi.stubGlobal('indexedDB', undefined)

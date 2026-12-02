@@ -12,12 +12,12 @@ import AppLayout from './AppLayout'
 import { navigation } from './navigation'
 import { preloadWhenIdle } from './preloadWhenIdle'
 import { transactionListScreen, transactionNewScreen } from './screens'
-import { useLogout } from './useLogout'
+import { logoutDialogPreload, useLogout } from './useLogout'
 import { useScreenHandle } from './useScreenHandle'
 
 /**
  * 현재 장부의 이름, 연결 없음 띠, 동기화 상태 표시(#235)를 보이는 공통 틀. 처음 그린 뒤 한가할 때 하단 탭에서 바로 가는 내역과 거래 입력(쓸 수 있을 때)의 코드를
- * 미리 받는다(#251). 쓸 수 있으면 홈의 한 줄 입력의 해석기와 결과 확인(D-05) 조각도 받는다(#233).
+ * 미리 받는다(#251). 쓸 수 있으면 홈의 한 줄 입력의 해석기와 결과 확인(D-05) 조각도 받는다(#233). 로그아웃 확인 창의 코드도 받는다.
  */
 export default function LedgerLayout() {
   const ledger = useCurrentLedger()
@@ -26,7 +26,9 @@ export default function LedgerLayout() {
   useEffect(
     () =>
       preloadWhenIdle(
-        canWrite ? [transactionListScreen, transactionNewScreen, oneLinePreload] : [transactionListScreen],
+        canWrite
+          ? [transactionListScreen, transactionNewScreen, oneLinePreload, logoutDialogPreload]
+          : [transactionListScreen, logoutDialogPreload],
       ),
     [canWrite],
   )
