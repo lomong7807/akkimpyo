@@ -110,6 +110,6 @@ describe('장부 전환기(B-02)', () => {
     await openPanel(user, () => wideSwitcher('우리 장부'))
     await choose(user, /데이트 장부/)
     await waitFor(() => expect(router.state.location.pathname).toBe('/transactions'))
-    expect(wideSwitcher('데이트 장부')).toBeTruthy()
+    await waitFor(() => expect(wideSwitcher('데이트 장부')).toBeTruthy())
   })
 })
