@@ -63,3 +63,24 @@
   font: var(--text-label);
   color: var(--color-text-secondary);
 }
+
+/* 나가기 확인 창 (12)의 덧붙인 줄. 창의 설명과 같은 글자로 바로 아래 줄이다 */
+.unsent {
+  margin: var(--space-8) 0 0;
+  color: var(--color-text-secondary);
+  font: var(--text-body);
+}
+
+/* (13) 설명 아래 24px. 이유·실패 문구는 버튼 바로 위 8px, 결과는 버튼 아래 8px이다 */
+.exportBefore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-24);
+}
+
+.exported {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+}

@@ -6,13 +6,17 @@ import { request } from '../../api/request'
 import { sessionUserId } from '../../api/session'
 import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
+import DisabledReason from '../../components/DisabledReason'
 import { Users } from '../../components/icons'
 import { ListGroup, ListLink } from '../../components/ListRow'
+import RetryMessage from '../../components/RetryMessage'
 import { useToast } from '../../components/ToastContext'
-import { failureTextOf, LEAVE_LEDGER, offlineReasonOf } from '../connection/offlineAction'
+import { DOWNLOAD, failureTextOf, LEAVE_LEDGER, offlineReasonOf } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
+import { exportLedger } from '../export/exportFile'
 import { chosenKey, pickLedger } from '../me/chosenLedger'
 import type { Me } from '../me/me'
+import { useAllPending } from '../transactions/pendingTransactions'
 import { LEDGERS_KEY, type LedgerSummary } from './ledgers'
 import styles from './LedgerSettingsPage.module.css'
 import { switchLedger } from './switchLedger'
@@ -132,7 +136,69 @@ function LeaveDialog({ ledger, onClosed }: { ledger: LedgerSummary; onClosed: ()
       reason={!online ? offlineReasonOf(LEAVE_LEDGER) : undefined}
       onClose={close}
       onAction={act}
-    />
+    >
+      <UnsentLine ledgerId={ledger.id} />
+      <ExportBeforeLeaving ledger={ledger} leaving={mutation.isPending || mutation.isSuccess} />
+    </ConfirmDialog>
+  )
+}
+
+/** (12) 이 기기에 쌓인 이 장부의 보내지 않은 입력(대기와 보낼 수 없음, B-05의 목록)은 나가면 보낼 수 없다(F-808) */
+function UnsentLine({ ledgerId }: { ledgerId: string }) {
+  const count = useAllPending().filter((item) => item.ledgerId === ledgerId).length
+  if (count === 0) return null
+  return <p className={styles.unsent}>이 기기에서 보내지 않은 입력 {count}건은 보낼 수 없게 돼요.</p>
+}
+
+type Exported = { kind: 'saved' | 'empty' } | { kind: 'failed'; text: string; count: number }
+
+/**
+ * (13) K-01을 열지 않고 이 장부의 전체 기간 엑셀을 바로 내려받는다(F-701, 파일 이름은 K-01 (5)). 창은 남고 결과는 버튼 아래,
+ * 연결이 없다는 것과 실패는 버튼 바로 위다(R1, 00-common 4.3). 나가는 동안은 누를 수 없다.
+ */
+function ExportBeforeLeaving({ ledger, leaving }: { ledger: LedgerSummary; leaving: boolean }) {
+  const online = useConnection() === 'online'
+  const [outcome, setOutcome] = useState<Exported>()
+  const [sender, setSender] = useState<'export' | 'retry'>('export')
+  const mutation = useMutation({ mutationFn: () => exportLedger(ledger, { format: 'xlsx' }, sessionUserId()) })
+  const busy = mutation.isPending
+
+  function start(by: 'export' | 'retry') {
+    setSender(by)
+    // 앞 결과의 안내는 지우고 실패 문구는 다시 보내는 동안에도 남긴다(K-01과 같다)
+    setOutcome((last) => (last?.kind === 'failed' ? last : undefined))
+    mutation.mutate(undefined, {
+      onSuccess: ({ kind }) => setOutcome({ kind }),
+      onError: (error) =>
+        setOutcome((last) => ({ kind: 'failed', text: failureTextOf(error, DOWNLOAD), count: (last?.kind === 'failed' ? last.count : 0) + 1 })),
+    })
+  }
+
+  return (
+    <div className={styles.exportBefore}>
+      {!online ? (
+        <DisabledReason>{offlineReasonOf(DOWNLOAD)}</DisabledReason>
+      ) : (
+        outcome?.kind === 'failed' && (
+          <RetryMessage
+            failures={outcome.count}
+            onRetry={() => start('retry')}
+            busy={busy && sender === 'retry'}
+            disabled={(busy && sender === 'export') || leaving}
+          >
+            {outcome.text}
+          </RetryMessage>
+        )
+      )}
+      <Button kind="secondary" busy={busy && sender === 'export'} disabled={!online || leaving || (busy && sender === 'retry')} onClick={() => start('export')}>
+        나가기 전에 엑셀로 내보내기
+      </Button>
+      {(outcome?.kind === 'saved' || outcome?.kind === 'empty') && (
+        <p role="status" className={styles.exported}>
+          {outcome.kind === 'saved' ? '파일을 내려받았어요' : '내보낼 거래가 없어요'}
+        </p>
+      )}
+    </div>
   )
 }
 

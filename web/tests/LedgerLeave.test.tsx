@@ -1,20 +1,23 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
-import { HttpResponse } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, startBackend, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline } from './support/connection'
+import { seedPending } from './support/device'
+import { untilOpened } from './support/dialog'
+import { watchDownloads } from './support/download'
+import { noTransactions, startExports } from './support/exports'
 import { otherLedgerId, startLedgers, type Ledgers } from './support/ledgers'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
 import { problem } from './support/problem'
 import { toastRegion } from './support/toast'
-import { untilOpened } from './support/dialog'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 /*
  * L-04 장부 설정의 구성원 줄(3), 장부 나가기(7), 소유자가 나갈 수 없는 이유(8), 나가기 확인 창(11)(12)(14)(#624, F-808, F-809).
- * 창의 "나가기 전에 엑셀로 내보내기"(13)와 보내지 않은 입력 줄(12)은 다음 PR이 더한다.
+ * 창 안의 보내지 않은 입력 줄(12)과 "나가기 전에 엑셀로 내보내기"(13)도 여기서 본다.
  */
 
 const server = startMockServer()
@@ -120,6 +123,7 @@ describe('L-04 (11)(12)(14) 나가기 확인 창', () => {
   it('제목, 안내, 닫기와 위험 버튼 "나가기"이고 첫 초점은 닫기다', async () => {
     await openDialog()
     expect(dialog().textContent).toContain('내가 적은 거래는 장부에 남아요. 나가면 이 장부를 볼 수 없어요.')
+    expect(dialog().textContent).not.toContain('보내지 않은 입력')
     expect(within(dialog()).getByRole('button', { name: '나가기' })).toBeTruthy()
     await waitFor(() => expect(document.activeElement?.textContent).toBe('닫기'))
   })
@@ -168,9 +172,62 @@ describe('L-04 (11)(12)(14) 나가기 확인 창', () => {
     expect(within(dialog()).getByRole('button', { name: '다시 시도' })).toBeTruthy()
   })
 
-  it('창이 열린 채 연결이 끊기면 "나가기"가 비활성이고 그 위에 이유를 보인다', async () => {
+  it('창이 열린 채 연결이 끊기면 "나가기"와 (13)이 비활성이고 각각 그 위에 이유를 보인다', async () => {
     await openDialog()
     act(() => goOffline())
     await waitFor(() => expect(dialog().textContent).toContain('연결되면 나갈 수 있어요'))
+    expect(dialog().textContent).toContain('연결되면 내려받을 수 있어요')
+    expect(exportButton().getAttribute('aria-disabled') === 'true' || exportButton().hasAttribute('disabled')).toBe(true)
+  })
+
+  it('이 기기에 이 장부의 보내지 않은 입력이 있으면 그 건수를 한 줄 덧붙인다(F-808)', async () => {
+    ledgers.items[2] = { ...ledgers.items[2], role: 'MEMBER' }
+    // 저절로 보내기가 쌓인 입력을 지우지 않게 서버가 받지 않는다
+    server.use(http.post('/api/v1/ledgers/:ledgerId/transactions', () => problem(503, 'INTERNAL_ERROR')))
+    for (const [n, ledgerId] of [[1, WORK], [2, WORK], [3, HERE]] as const) {
+      await seedPending({
+        userId: 'user-1',
+        ledgerId,
+        queuedAt: Date.parse('2026-12-02T11:00:00+09:00'),
+        body: { id: `01900000-0000-7000-8000-00000000000${n}`, type: 'EXPENSE', occurredOn: '2026-12-02', occurredTime: '08:00', accountId: HERE, categoryId: null, amount: 1000, payee: '점심', memo: null },
+      })
+    }
+    await openDialog()
+    await waitFor(() => expect(dialog().textContent).toContain('이 기기에서 보내지 않은 입력 2건은 보낼 수 없게 돼요.'))
+  })
+})
+
+const exportButton = () => within(dialog()).getByRole('button', { name: '나가기 전에 엑셀로 내보내기' })
+
+describe('L-04 (13) 나가기 전에 엑셀로 내보내기', () => {
+  it('K-01을 열지 않고 이 장부의 전체 기간 엑셀을 바로 내려받고, 창은 남은 채 버튼 아래에 알린다', async () => {
+    const exports = startExports(server, backend)
+    const downloads = watchDownloads()
+    const { user } = await openDialog()
+    await user.click(exportButton())
+    await waitFor(() => expect(within(dialog()).getByText('파일을 내려받았어요')).toBeTruthy())
+    expect(exports.requests.map(({ ledgerId, query }) => [ledgerId, query])).toEqual([[WORK, { format: 'xlsx' }]])
+    expect(downloads.saved).toHaveLength(1)
+    expect(within(dialog()).getByRole('button', { name: '나가기' })).toBeTruthy()
+  })
+
+  it('거래가 없으면 "내보낼 거래가 없어요"다', async () => {
+    const exports = startExports(server, backend)
+    exports.response = noTransactions
+    const { user } = await openDialog()
+    await user.click(exportButton())
+    await waitFor(() => expect(within(dialog()).getByText('내보낼 거래가 없어요')).toBeTruthy())
+  })
+
+  it('서버 오류면 버튼 바로 위에 문구와 "다시 시도"를 보이고, 다시 시도하면 다시 받는다', async () => {
+    const exports = startExports(server, backend)
+    exports.response = () => HttpResponse.json({}, { status: 500 })
+    const { user } = await openDialog()
+    await user.click(exportButton())
+    await waitFor(() => expect(dialog().textContent).toContain('문제가 생겨 내려받지 못했어요. 잠시 후 다시 시도해 주세요.'))
+    exports.response = undefined
+    await user.click(within(dialog()).getByRole('button', { name: '다시 시도' }))
+    await waitFor(() => expect(within(dialog()).getByText('파일을 내려받았어요')).toBeTruthy())
+    expect(exports.requests).toHaveLength(2)
   })
 })
