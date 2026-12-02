@@ -202,6 +202,13 @@ export const newPasswordScreen = lazyScreen(() => import('./NewPasswordRoute'), 
  * SessionProvider와 api/session에 있어 첫 묶음에 남는다(architect 기준 나). 기기에 로그인 기록이 없으면 SessionProvider가
  * 갱신의 답을 기다리지 않고 미리 받는다.
  */
+/** F-02 이벤트 수정(#629). 고칠 이벤트를 받는 동안의 뼈대는 화면이 그린다. 닫으면 앞 화면(상세)으로 간다 */
+export const eventEditScreen = lazyScreen(() => import('../features/events/EventEditPage'), {
+  Frame: fullScreenForm('이벤트 수정', '/events'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 export const loginScreen = lazyScreen(() => import('./LoginRoute'), { Frame: NoFrame, Placeholder: Loading })
 
 /** F-02 이벤트 만들기(#629). 닫으면 이벤트 목록으로 간다 */

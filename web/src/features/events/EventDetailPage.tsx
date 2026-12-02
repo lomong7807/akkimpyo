@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { use, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Button } from '../../components/Button'
+import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
+import { openedFromList } from '../../components/openedFromList'
 import { SubScreen } from '../../components/Screen'
+import { InPaneContext } from '../../components/sidePane'
 import { useToast } from '../../components/ToastContext'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
@@ -32,7 +34,7 @@ export default function EventDetailPage() {
     const event = shown.data.find((item) => item.id === id)
     if (!event) return <NotFoundPage />
     return (
-      <SubScreen title={event.name} parent="/events">
+      <SubScreen title={event.name} parent="/events" action={canEdit(ledger) && <EditLink id={event.id} />}>
         <EventSummary event={event} basis={shown.basis} />
         {canEdit(ledger) && <DeleteEvent key={event.id} event={event} />}
       </SubScreen>
@@ -62,6 +64,19 @@ function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | un
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * (1) 수정. 상단 바 오른쪽 끝의 글자 버튼이고 이벤트 수정(F-02)을 연다(F-403). 편집 이상만 본다.
+ * 수정은 연결이 없어도 열리고 저장만 막으므로 이 버튼은 막지 않는다. 넓은 화면 오른쪽 칸의 상세면 수정도 그 칸에 연다.
+ */
+function EditLink({ id }: { id: string }) {
+  const inPane = use(InPaneContext)
+  return (
+    <ButtonLink kind="text" to={`/events/${id}/edit`} state={inPane ? openedFromList : undefined} preventScrollReset={inPane}>
+      수정
+    </ButtonLink>
   )
 }
 

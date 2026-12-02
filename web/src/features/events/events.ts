@@ -51,6 +51,13 @@ export async function deleteEvent(ledgerId: string, eventId: string): Promise<vo
   await request<unknown>(ledgerPath(ledgerId, `events/${encodeURIComponent(eventId)}`), { method: 'DELETE' })
 }
 
+/** 이벤트를 고친다(200). 만들기와 같이 기간이 겹치면 OVERLAP으로 거부하고, 그사이 지워졌으면 404다. 실패하면 ApiError를 던진다. */
+export async function updateEvent(ledgerId: string, eventId: string, event: EventRequest): Promise<LedgerEvent> {
+  const body = await request<unknown>(ledgerPath(ledgerId, `events/${encodeURIComponent(eventId)}`), { method: 'PUT', body: event })
+  if (!isEvent(body)) throw ApiError.unreadable()
+  return body
+}
+
 /** 약속(계약 3절)대로인 이벤트 하나. 총액과 일수는 빠져도 되지만 있으면 정수다(일수는 1 이상). */
 export function isEvent(value: unknown): value is LedgerEvent {
   const event = value as Partial<LedgerEvent> | null | undefined
