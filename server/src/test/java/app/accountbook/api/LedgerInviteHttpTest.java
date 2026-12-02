@@ -261,6 +261,40 @@ class LedgerInviteHttpTest {
         cancel(asOwner, UUID.randomUUID().toString()).assertProblem(404, "Not Found", "NOT_FOUND");
     }
 
+    // ---------------------------------------------------------------- 소유권 넘기기
+
+    /** 넘기기가 같은 트랜잭션에서 끝나지 않은 초대를 모두 끝낸다(#686, ADR 009 결정 7). 이미 취소한 초대의 이유는 그대로다. */
+    @Test
+    void 소유권을_넘기면_넘기기_전_초대가_모두_끝나_새_소유자의_목록이_비고_취소는_409다() throws Exception {
+        String member = id(create(asOwner, "MEMBER", 30));
+        String viewer = id(create(asOwner, "VIEWER", 1));
+        String expired = expiredInvite();
+        String canceled = id(create(asOwner, "MEMBER", 7));
+        assertThat(cancel(asOwner, canceled).status()).isEqualTo(204);
+        User heir = joined(LedgerRole.MEMBER);
+        ServerClient asHeir = signedIn(heir, NOW);
+        Instant transferredAt = NOW.plusSeconds(5);
+        clock.stopAt(transferredAt);
+
+        Reply transferred = asOwner.postJson("/api/v1/ledgers/" + ledgerId + "/transfer-ownership",
+                "{\"userId\":\"" + heir.getId() + "\"}");
+
+        assertThat(transferred.status()).as(transferred.body()).isEqualTo(204);
+        Reply listed = asHeir.get(invites());
+        assertThat(listed.status()).as(listed.body()).isEqualTo(200);
+        assertThat(listed.json().get("items")).isEmpty();
+        for (String invite : List.of(member, viewer, expired)) {
+            assertThat(endReason(invite)).as(invite).isEqualTo("OWNERSHIP_TRANSFERRED");
+            assertThat(jdbc.queryForObject("select ended_at from ledger_invite where id = ?", Timestamp.class,
+                    UUID.fromString(invite)).toInstant()).isEqualTo(transferredAt);
+            cancel(asHeir, invite).assertProblem(409, "Conflict", "INVALID_STATE");
+        }
+        assertThat(endReason(canceled)).isEqualTo("CANCELED");
+        String fresh = id(create(asHeir, "MEMBER", 7));
+        assertThat(asHeir.get(invites()).json().get("items")).extracting(item -> item.get("id").asString())
+                .as("넘긴 뒤 새 소유자가 만든 초대는 쓸 수 있다").containsExactly(fresh);
+    }
+
     // ---------------------------------------------------------------- 권한과 다른 장부
 
     @Test
