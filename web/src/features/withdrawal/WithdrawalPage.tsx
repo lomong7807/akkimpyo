@@ -203,7 +203,7 @@ function Apply({ preview, onStale, onWithdrawn }: { preview: WithdrawalPreview; 
       <ConfirmDialog
         open={asking !== undefined}
         title="탈퇴를 신청할까요?"
-        description={`${lastDay}에 계정이 영구 삭제돼요. 그 전에 로그인하면 탈퇴가 취소돼요.${lost}`}
+        description={`${lastDay}까지 로그인하면 탈퇴가 취소되고, 그 뒤 계정이 영구 삭제돼요.${lost}`}
         closeLabel="닫기"
         actionLabel={failure ? '다시 시도' : '탈퇴 신청'}
         busy={busy}
