@@ -1,0 +1,24 @@
+/*
+ * 로그인하지 않고 연 문서(A-08, A-09). 공통 틀이 없고, 넓은 화면은 상단 바와 글을 640px 열로 가운데에 모은다
+ * (화면설계서는 680px, 가까운 토큰을 쓴다). 기다림 글과 아래 여백은 가입의 틀과 같다(designer #257).
+ */
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-bottom: calc(var(--space-24) + env(safe-area-inset-bottom));
+}
+
+/* .contentWidth가 넓은 화면에 거는 폭보다 앞서도록 요소까지 적는다 */
+@media (width >= 1024px) {
+  .page > header,
+  .page > main {
+    --content-width: var(--width-content-narrow);
+  }
+}

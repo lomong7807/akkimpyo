@@ -66,17 +66,34 @@ describe('더보기(M-01)', () => {
     expect(screen.getByRole('main').firstElementChild).toBe(title)
   })
 
-  it('1B에는 계좌, 카테고리, 내보내기 묶음과 로그아웃 묶음, 맨 아래의 회원 탈퇴(#509) 묶음만 있고 자리 표시가 없다', async () => {
+  it('계좌, 카테고리, 내보내기 묶음, 약관 묶음(M-01 (13), (14)), 로그아웃 묶음, 맨 아래의 회원 탈퇴(#509) 묶음만 있고 자리 표시가 없다', async () => {
     await open('/more')
     // 더보기는 따로 싣는다. 틀(상단 바와 불러오는 중)이 아니라 화면이 그려진 뒤에 센다
     await screen.findByRole('button', { name: '로그아웃' })
     const groups = content()
       .getAllByRole('list')
       .map((list) => within(list).getAllByRole('listitem').map((item) => item.textContent))
-    expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['로그아웃'], ['회원 탈퇴']])
-    expect(content().getAllByRole('link')).toHaveLength(4)
+    expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['이용약관', '개인정보 처리방침'], ['로그아웃'], ['회원 탈퇴']])
+    expect(content().getAllByRole('link')).toHaveLength(6)
     expect(content().getAllByRole('button')).toHaveLength(1)
-    expect(screen.getByRole('main').textContent).toBe('더보기계좌카테고리내보내기로그아웃회원 탈퇴')
+    expect(screen.getByRole('main').textContent).toBe(
+      '더보기계좌카테고리내보내기이용약관개인정보 처리방침로그아웃회원 탈퇴',
+    )
+  })
+
+  it.each([
+    ['이용약관', '/terms'],
+    ['개인정보 처리방침', '/privacy'],
+  ])('%s 줄은 아이콘과 화살표가 있고 누르면 그 문서를 공통 틀 안에 연다', async (name, path) => {
+    const { router, user } = await open('/more')
+    const row = content().getByRole('link', { name })
+    expect(row.querySelectorAll('svg')).toHaveLength(2)
+    await user.click(row)
+    expect(await screen.findByRole('heading', { level: 1, name })).toBeTruthy()
+    expect(router.state.location.pathname).toBe(path)
+    expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '뒤로' }))
+    expect(await screen.findByRole('heading', { level: 1, name: '더보기' })).toBeTruthy()
   })
 
   it('계좌 줄은 아이콘과 화살표가 있고 누르면 계좌 목록으로 간다', async () => {

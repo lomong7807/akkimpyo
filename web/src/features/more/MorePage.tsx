@@ -1,4 +1,4 @@
-import { DownloadSimple, SignOut, Tag, UserMinus, Wallet } from '../../components/icons'
+import { DownloadSimple, FileText, ShieldCheck, SignOut, Tag, UserMinus, Wallet } from '../../components/icons'
 import { ListButton, ListGroup, ListLink } from '../../components/ListRow'
 import { MainScreen } from '../../components/Screen'
 import SyncedTime from '../sync/SyncedTime'
@@ -19,6 +19,15 @@ export default function MorePage({ onLogout }: { onLogout: () => void }) {
           {/* (6) 1·2단계 이름은 "내보내기"다(F-901). 아이콘은 designer #240 D2 */}
           <ListLink icon={DownloadSimple} to="/export">
             내보내기
+          </ListLink>
+        </ListGroup>
+        {/* 약관 묶음(M-01 (13), (14)). 문서를 공통 틀 안에 연다(A-08, A-09) */}
+        <ListGroup>
+          <ListLink icon={FileText} to="/terms">
+            이용약관
+          </ListLink>
+          <ListLink icon={ShieldCheck} to="/privacy">
+            개인정보 처리방침
           </ListLink>
         </ListGroup>
         <ListGroup>

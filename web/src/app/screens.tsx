@@ -10,6 +10,7 @@ import CalendarSkeleton from '../features/transactions/CalendarSkeleton'
 import { DetailSkeleton } from '../features/transactions/TransactionDetailSkeleton'
 import TransactionFieldsSkeleton from '../features/transactions/TransactionFieldsSkeleton'
 import { HistorySkeleton } from '../features/transactions/TransactionListSkeleton'
+import { LegalFrame } from './LegalArea'
 import { lazyScreen, type ScreenShell } from './lazyScreen'
 import Loading from './Loading'
 import PlainLayout from './PlainLayout'
@@ -30,6 +31,13 @@ function subScreen(title: string, parent: string, action?: ReactNode, fullWidth 
         {children}
       </SubScreen>
     )
+  }
+}
+
+/** 문서 화면(A-08, A-09)의 틀. 로그인했으면 하위 화면, 아니면 공통 틀 없는 상단 바다 */
+function legalFrame(title: string): Frame {
+  return function LegalFrameWithTitle({ children }) {
+    return <LegalFrame title={title}>{children}</LegalFrame>
   }
 }
 
@@ -144,6 +152,20 @@ export const notFoundScreen = lazyScreen(() => import('../features/not-found/Not
 
 export const signupScreen = lazyScreen(() => import('./SignupRoute'), {
   Frame: SignupFrame,
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** A-08. 앱과 함께 배포하는 문서라 뼈대가 없다 */
+export const termsScreen = lazyScreen(() => import('./TermsRoute'), {
+  Frame: legalFrame('이용약관'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** A-09 */
+export const privacyScreen = lazyScreen(() => import('./PrivacyRoute'), {
+  Frame: legalFrame('개인정보 처리방침'),
   Placeholder: Loading,
   headingLevel: 2,
 })

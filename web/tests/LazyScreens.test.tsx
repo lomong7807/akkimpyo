@@ -174,6 +174,20 @@ const splits: Split[] = [
     signedOut: true,
   },
   {
+    name: '이용약관',
+    module: '../src/app/TermsRoute',
+    path: '/terms',
+    drawn: () => screen.findByRole('article'),
+  },
+  {
+    name: '로그인하지 않고 연 개인정보 처리방침',
+    module: '../src/app/PrivacyRoute',
+    path: '/privacy',
+    drawn: () => screen.findByRole('article'),
+    plain: true,
+    signedOut: true,
+  },
+  {
     name: '첫 실행 안내',
     module: '../src/app/WelcomeRoute',
     path: '/welcome',
