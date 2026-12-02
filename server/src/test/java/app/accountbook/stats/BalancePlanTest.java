@@ -24,7 +24,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * 장부 전체 잔액({@link BalanceQuery#balances})이 큰 장부에서도 라인 테이블을 통째로 읽지 않는다(#501, #113 결정,
  * docs/db/schema-standards.md 4절). 장부 1,000개가 섞인 DB의 큰 장부에서 앱이 보낸 문장을 그 값 그대로
- * {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다. 계획을 흔들리지 않게 하는 방법은 {@code TransactionListPlanTest}와 같다:
+ * {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다. 계획을 흔들리지 않게 하는 방법은 {@code TransactionListPlanTest}의 옛 방식이다(그쪽은 #520에서
+ * seed를 클래스당 한 번 트랜잭션 밖에 넣고 VACUUM ANALYZE로 바꿨다):
  * 고정 id를 SQL로 만들고, 테이블마다 3만 행 이하라 ANALYZE가 모든 행을 읽으며, ANALYZE를 테스트 트랜잭션 안에서 한다.
  * 계획은 "[plan] " 줄로 빌드 로그에 남는다.
  *
