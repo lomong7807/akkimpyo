@@ -72,7 +72,7 @@ function pending(payee: string, userId = 'user-1') {
  * 따로 받는 보내기 조각이 로그인하지 않은 새 세션 모듈에 묶인다.
  */
 async function queueInApp(item: ReturnType<typeof pending>) {
-  const { queueTransaction } = await import('../src/device/pendingQueue')
+  const { queueTransaction } = await import('../src/device/pendingWrites')
   await queueTransaction(item)
 }
 

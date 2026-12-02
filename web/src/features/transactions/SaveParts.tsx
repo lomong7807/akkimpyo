@@ -3,7 +3,7 @@ import DialogFrame from '../../components/DialogFrame'
 import RetryMessage from '../../components/RetryMessage'
 import ConflictPanel, { DuplicateRows } from './ConflictPanel'
 import IdConflictChoice, { SAVE_FAILED } from './IdConflictChoice'
-import { QUEUE_FAILED } from './pendingTransactions'
+import { QUEUE_FAILED } from './offlineSave'
 import type { NewTransactionSave } from './useNewTransactionSave'
 import type { TransactionForm } from './useTransactionForm'
 

@@ -129,7 +129,8 @@ interface Refusal {
 async function seedRejected(item: Item, { status = 400, code = 'VALIDATION_FAILED', fieldErrors = [], current }: Refusal = {}) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   const rejection = { kind: 'rejected' as const, status, code, fieldErrors, at: now, ...(current !== undefined && { current }) }
   await settlePending(seen, rejection)

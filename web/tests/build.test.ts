@@ -52,6 +52,28 @@ describe('배포 빌드', () => {
   })
 })
 
+describe('첫 화면 JS의 여유 (#692)', () => {
+  /** index.html이 처음 싣는 JS. 첫 묶음은 한 파일이다(#268) */
+  function initialScript(): string {
+    const html = builtFile('/index.html').toString()
+    const sources = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(([, src]) => src)
+    expect(sources).toHaveLength(1)
+    return builtFile(sources[0]).toString()
+  }
+
+  it('대기열 읽기(B-04의 건수)는 첫 화면 JS에 있고, 대기열을 바꾸는 쓰기는 따로 싣는 조각에 있다', () => {
+    // 실패할 때 첫 화면 JS 전체를 찍지 않게 찾은 글자만 견준다
+    const initial = initialScript()
+    expect(/\[["'`]queue["'`]\],\s*["'`]readonly["'`]/.exec(initial)?.[0]).toBeDefined()
+    expect(/\[["'`]queue["'`]\],\s*["'`]readwrite["'`]/.exec(initial)?.[0]).toBeUndefined()
+  })
+
+  it('연결이 없을 때 쌓는 저장의 문구와 마지막으로 쓴 계좌는 첫 화면 JS에 없다', () => {
+    const initial = initialScript()
+    for (const text of ['기기에 저장했어요', 'akkimpyo-last-account']) expect(initial.includes(text), text).toBe(false)
+  })
+})
+
 describe('홈 화면 설치 (F-120)', () => {
   type Icon = { src: string; sizes: string; type: string; purpose: string }
 
