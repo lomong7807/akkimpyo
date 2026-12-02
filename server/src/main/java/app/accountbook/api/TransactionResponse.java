@@ -1,5 +1,7 @@
 package app.accountbook.api;
 
+import app.accountbook.event.CurrentEvent;
+import app.accountbook.transaction.EventMode;
 import app.accountbook.transaction.RefundKind;
 import app.accountbook.transaction.TransactionStatus;
 import app.accountbook.transaction.TransactionType;
@@ -25,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  * @param occurredTime 사용자가 고른 {@code HH:mm}. 시각 없음이면 {@code null}
  * @param categoryId   저장된 값이다. 미분류로 보냈으면 미분류 카테고리의 id다
  * @param refundKind   저장된 환불 구분(#8, #102 계약). 일반 지출과 수입·이체는 {@code null}
+ * @param eventMode    이벤트 소속 방식(#619). {@code AUTO}는 기간 규칙, {@code INCLUDED}는 직접 넣음, {@code EXCLUDED}는 직접 뺌
+ * @param event        지금 소속된 이벤트(#619). 없으면 {@code null}이다. 자동이면 기간 규칙으로 판단한 이벤트다
  * @param purgeAt      휴지통 거래가 영구 삭제 대상이 되는 시각({@code deletedAt} + 30일). 실제 삭제는 최대 하루 늦다(#9)
  */
 record TransactionResponse(UUID id, TransactionType type, LocalDate occurredOn,
@@ -32,7 +36,7 @@ record TransactionResponse(UUID id, TransactionType type, LocalDate occurredOn,
                            @Nullable UUID accountId, @Nullable UUID categoryId, long amount, @Nullable String payee,
                            @Nullable String memo, @Nullable RefundKind refundKind, @Nullable Person paidBy,
                            @Nullable UUID fromAccountId, @Nullable UUID toAccountId, TransactionStatus status,
-                           long version, String createdAt, @Nullable Person createdBy, String updatedAt,
+                           EventMode eventMode, @Nullable Event event, long version, String createdAt, @Nullable Person createdBy, String updatedAt,
                            @Nullable Person updatedBy, @Nullable String deletedAt, @Nullable String purgeAt) {
 
     /** 휴지통에 두는 기간(IA 5절 1번). */
@@ -43,8 +47,9 @@ record TransactionResponse(UUID id, TransactionType type, LocalDate occurredOn,
     private static final DateTimeFormatter SERVER_TIME =
             DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
-    /** @param names 장부 구성원의 표시 이름({@code UserService.memberDisplayNames}) */
-    static TransactionResponse of(TransactionView tx, Map<UUID, String> names) {
+    /** @param labels 장부 구성원의 표시 이름과 거래들의 이벤트 소속({@link TransactionLabels.Reader}) */
+    static TransactionResponse of(TransactionView tx, TransactionLabels labels) {
+        Map<UUID, String> names = labels.names();
         boolean transfer = tx.type() == TransactionType.TRANSFER;
         Line entry = transfer ? null : tx.lines().getFirst();
         Line from = transfer ? line(tx, false) : null;
@@ -57,7 +62,8 @@ record TransactionResponse(UUID id, TransactionType type, LocalDate occurredOn,
                 tx.refundKind(),
                 transfer ? null : Person.of(tx.paidBy(), names),
                 transfer ? from.accountId() : null, transfer ? to.accountId() : null,
-                tx.status(), tx.version(), serverTime(tx.createdAt()), Person.of(tx.createdBy(), names),
+                tx.status(), tx.eventMode(), Event.of(labels.events().get(tx.id())), tx.version(),
+                serverTime(tx.createdAt()), Person.of(tx.createdBy(), names),
                 serverTime(tx.updatedAt()), Person.of(tx.updatedBy(), names), serverTime(tx.deletedAt()),
                 tx.deletedAt() == null ? null : serverTime(tx.deletedAt().plus(TRASH_RETENTION)));
     }
@@ -75,6 +81,20 @@ record TransactionResponse(UUID id, TransactionType type, LocalDate occurredOn,
     @Override
     public String toString() {
         return "TransactionResponse[]";
+    }
+
+    /** 거래가 지금 소속된 이벤트(계약 3절 {@code {id, name}}). */
+    record Event(UUID id, String name) {
+
+        static Event of(CurrentEvent current) {
+            return current == null ? null : new Event(current.id(), current.name());
+        }
+
+        /** 스프링이 응답 객체를 로그에 남길 때 이벤트 이름이 나가지 않게 한다(ADR 001 결정 10). */
+        @Override
+        public String toString() {
+            return "Event[]";
+        }
     }
 
     /** 거래에 남은 사람. 이름은 api가 응답을 만들 때 붙인다(ADR 002 2절). */

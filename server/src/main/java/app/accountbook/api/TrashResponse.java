@@ -2,8 +2,6 @@ package app.accountbook.api;
 
 import app.accountbook.transaction.TrashPage;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,9 +13,9 @@ import org.jspecify.annotations.Nullable;
  */
 record TrashResponse(List<TransactionResponse> items, @Nullable String nextCursor) {
 
-    /** @param names 장부 구성원의 표시 이름. 쪽마다 한 번 읽는다 */
-    static TrashResponse of(TrashPage page, Map<UUID, String> names, String nextCursor) {
-        return new TrashResponse(page.items().stream().map(tx -> TransactionResponse.of(tx, names)).toList(),
+    /** @param labels 구성원의 표시 이름과 이벤트 소속. 쪽마다 한 번 읽는다 */
+    static TrashResponse of(TrashPage page, TransactionLabels labels, String nextCursor) {
+        return new TrashResponse(page.items().stream().map(tx -> TransactionResponse.of(tx, labels)).toList(),
                 nextCursor);
     }
 

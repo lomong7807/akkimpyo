@@ -23,6 +23,7 @@ import app.accountbook.support.CheckConstraints;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.transaction.ChangeAction;
+import app.accountbook.transaction.EventMode;
 import app.accountbook.transaction.RefundKind;
 import app.accountbook.transaction.TransactionStatus;
 import app.accountbook.transaction.TransactionType;
@@ -68,6 +69,7 @@ class SchemaValueMatchTest {
                 arguments(TransactionType.class, "transaction", "type", "ck_transaction_type_values"),
                 arguments(TransactionStatus.class, "transaction", "status", "ck_transaction_status_values"),
                 arguments(RefundKind.class, "transaction", "refund_kind", "ck_transaction_refund_kind_values"),
+                arguments(EventMode.class, "transaction", "event_mode", "ck_transaction_event_mode_values"),
                 arguments(ChangeAction.class, "change_log", "action", "ck_change_log_action_values"),
                 arguments(ConsentKind.class, "user_consent", "kind", "ck_user_consent_kind_values"),
                 arguments(SecurityAuditKind.class, "security_audit_event", "kind",

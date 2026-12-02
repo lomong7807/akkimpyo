@@ -102,9 +102,11 @@ class CategoryDeleteTest {
             assertThat(fresh.getLines()).extracting(TransactionLine::getCategoryId).containsOnly(leisure);
             assertThat(moved.getActorId()).isEqualTo(owner);
             assertThat(moved.getDeviceId()).isEqualTo(DEVICE);
-            // 라인의 순서는 뜻이 없다(ADR 007 결정 4).
+            // 라인의 순서는 뜻이 없다(ADR 007 결정 4). 소속이 자동인 거래는 형식 2로 써서 소속 칸이 없다(#619).
             assertThat(value(moved.getAfterValue())).usingRecursiveComparison().ignoringCollectionOrder()
-                    .isEqualTo(ChangeLogValue.of(fresh));
+                    .ignoringFields("eventMode").isEqualTo(ChangeLogValue.of(fresh));
+            assertThat(moved.getFormatVersion()).isEqualTo(ChangeLogValue.FORMAT_VERSION);
+            assertThat(value(moved.getAfterValue()).eventMode()).isNull();
         }
         assertThat(stored(untouched).version()).isEqualTo(untouched.version());
         assertThat(changeLogRepository.findByTransactionIdOrderByVersionAsc(untouched.id())).hasSize(1);

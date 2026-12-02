@@ -88,6 +88,7 @@ class LedgerPermissionTableTest {
             "PUT /transactions/{transactionId}", EDITORS,
             "DELETE /transactions/{transactionId}", EDITORS,
             "POST /transactions/{transactionId}/cancel", EDITORS,
+            "PUT /transactions/{transactionId}/event", EDITORS,
             "GET /transactions/{transactionId}/history", ALL_MEMBERS,
             "POST /transactions/{transactionId}/purge", EDITORS,
             "POST /transactions/{transactionId}/restore", EDITORS,

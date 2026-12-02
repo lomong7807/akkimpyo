@@ -4,7 +4,6 @@ import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.transaction.TransactionTrashQuery;
 import app.accountbook.transaction.TrashPage;
-import app.accountbook.user.UserService;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,11 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 class TransactionTrashController {
 
     private final TransactionTrashQuery transactionTrashQuery;
-    private final UserService userService;
+    private final TransactionLabels.Reader labelReader;
 
-    TransactionTrashController(TransactionTrashQuery transactionTrashQuery, UserService userService) {
+    TransactionTrashController(TransactionTrashQuery transactionTrashQuery, TransactionLabels.Reader labelReader) {
         this.transactionTrashQuery = transactionTrashQuery;
-        this.userService = userService;
+        this.labelReader = labelReader;
     }
 
     /** 한 쪽은 {@value TransactionTrashQuery#PAGE_SIZE}건이다. 이름은 쪽마다 한 번 읽는다. */
@@ -40,6 +39,6 @@ class TransactionTrashController {
                         "이 목록에서 받은 cursor가 아닙니다."));
         TrashPage page = transactionTrashQuery.page(actorId, ledgerId, after);
         String nextCursor = page.next() == null ? null : TrashCursor.encode(ledgerId, page.next());
-        return TrashResponse.of(page, userService.memberDisplayNames(actorId, ledgerId), nextCursor);
+        return TrashResponse.of(page, labelReader.read(actorId, ledgerId, page.items()), nextCursor);
     }
 }
