@@ -1,6 +1,7 @@
 package app.accountbook.api;
 
 import app.accountbook.ledger.LedgerAccess;
+import app.accountbook.ledger.LedgerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -16,9 +17,14 @@ import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
- * 장부 경로({@value #PATH})의 구성원 확인(ADR 002 5절, #13). 컨트롤러가 인자(본문, {@code @Valid})를 읽기 전에 돌아,
- * 구성원이 아닌 사람은 요청이 틀려도 404를 받는다. 본문 검증이 먼저면 400이 나가 장부가 있다는 것이 드러난다.
- * 형식이 틀린 장부 id도 없는 장부와 같은 404다. 서비스의 구성원 확인은 그대로 둔다. 보기 전용의 쓰기 거절(#11)도 이 자리다.
+ * 장부 경로({@value #PATH})의 구성원 확인과 권한 확인(ADR 002 5절, #13, ADR 009 결정 2, #11). 컨트롤러가 인자(본문,
+ * {@code @Valid})를 읽기 전에 돌아, 구성원이 아닌 사람은 요청이 틀려도 404를, 권한이 모자란 구성원은 403을 받는다.
+ * 본문 검증이 먼저면 400이 나가 장부가 있다는 것이 드러난다. 형식이 틀린 장부 id도 없는 장부와 같은 404다.
+ * 서비스의 구성원 확인은 그대로 둔다.
+ *
+ * <p>권한은 기본 규칙으로 정한다: {@code GET}·{@code HEAD}는 구성원 전체, 그 밖의 메서드는 편집 이상({@code OWNER},
+ * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 경로마다의 단계는
+ * {@code docs/dev/phase2-contract.md} 4절의 표이고 {@code LedgerPermissionTableTest}가 견준다.
  *
  * <p>빈으로 두지 않는다. 빈이면 공개 메서드가 서비스 목록({@code ServiceMethodInventoryTest})에 든다.
  */
@@ -38,15 +44,28 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
         this.ledgerAccess = ledgerAccess;
     }
 
-    /** 본문은 {@link ApiErrorController}가 쓴다. 없는 경로와 같은 응답이다. */
+    /** 본문은 {@link ApiErrorController}가 쓴다. 404는 없는 경로와 같은 응답이고 403은 {@code FORBIDDEN}이다. */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws IOException {
-        if (ledgerId(request).filter(ledgerId -> ledgerAccess.isMember(actorId(), ledgerId)).isPresent()) {
-            return true;
+        Optional<LedgerRole> role = ledgerId(request).flatMap(ledgerId -> ledgerAccess.role(actorId(), ledgerId));
+        if (role.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return false;
         }
-        response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        return false;
+        if (!allows(role.get(), request.getMethod())) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return false;
+        }
+        return true;
+    }
+
+    /** 기본 규칙(ADR 009 결정 2). 역할이 늘면 컴파일이 여기서 멈춰 그 역할의 권한을 정하게 한다. */
+    private static boolean allows(LedgerRole role, String method) {
+        return switch (role) {
+            case OWNER, MEMBER -> true;
+            case VIEWER -> "GET".equals(method) || "HEAD".equals(method);
+        };
     }
 
     private static Optional<UUID> ledgerId(HttpServletRequest request) {

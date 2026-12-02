@@ -536,6 +536,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -578,6 +581,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -636,6 +642,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -696,6 +705,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -786,6 +798,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -842,6 +857,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -900,6 +918,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -1447,6 +1468,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1746,6 +1770,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1856,6 +1883,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -1925,6 +1955,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -2029,6 +2062,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -2099,6 +2135,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
           "404" : {
             "$ref" : "#/components/responses/Error404"
           },
@@ -2168,6 +2207,9 @@
           },
           "401" : {
             "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
           },
           "404" : {
             "$ref" : "#/components/responses/Error404"
@@ -2805,7 +2847,7 @@
           },
           "role" : {
             "type" : "string",
-            "enum" : [ "OWNER", "MEMBER" ]
+            "enum" : [ "OWNER", "MEMBER", "VIEWER" ]
           }
         },
         "required" : [ "id", "name", "role" ]

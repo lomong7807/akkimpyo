@@ -147,6 +147,19 @@ describe('개인정보 처리방침(A-09)', () => {
     ])
   })
 
+  it('보안 감사 기록의 이메일은 구현대로 원문 대신 해시값(키 없는 SHA-256)이라고 적는다(#600)', async () => {
+    await open('/privacy')
+    await shown('개인정보 처리방침')
+    const audit = within(section('제1조 (처리하는 개인정보)'))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent ?? '')
+      .filter((text) => text.startsWith('보안 감사 기록:'))
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toContain('이메일은 원문 대신 해시값(SHA-256)으로 남겨요.')
+    // 키 없는 해시는 이메일을 아는 사람이 맞춰 볼 수 있어 "알아볼 수 없게"라고 쓰지 않는다
+    expect(audit[0]).not.toContain('알아볼 수 없게')
+  })
+
   it('기기에 남는 최근 31일 내역은 서버가 모으는 것이 아니라고 따로 적는다(planner #511 3d)', async () => {
     await open('/privacy')
     await shown('개인정보 처리방침')

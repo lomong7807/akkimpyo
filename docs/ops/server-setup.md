@@ -146,7 +146,7 @@ grep -h -E '^(Storage|SystemMaxUse|MaxRetentionSec)=' /etc/systemd/journald.conf
 - journald 설정은 바꾸지 않는다. 다른 서비스의 로그 보관도 같이 바뀐다. 바꿀지는 owner가 정한다.
 - **접근 로그 14일(owner 결정 2026-12-01)과 어긋나지 않는다.** journald를 35일 이상 남겨도 사용자 IP가 그만큼 남지 않는 근거는 이렇다.
   - IP가 남는 프록시 접근 로그는 journald가 아니라 프록시 볼륨의 파일(`/data/access-log/access.log`)이다. `deploy/Caddyfile`의 `roll_at 00:00`, `roll_keep_for 11d`로 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(확인: 설정과 `deploy/tests/proxy-suite`). 한계: 나누기와 지우기는 로그를 쓸 때 일어난다. 요청이 하나도 없으면 미뤄진다.
-  - 아낌표의 세 컨테이너(프록시, 서버, DB) 로그는 Docker json-file로 간다(`deploy/compose.yaml`의 `x-logging`, 10MB × 5개, 확인). journald로 가지 않는다. 크기 기준이라 날짜로 지워지지 않지만, 배포 때 컨테이너를 다시 만들면 함께 지워진다(추정).
+  - 아낌표의 세 컨테이너(프록시, 서버, DB) 로그는 Docker json-file로 간다(`deploy/compose.yaml`의 `x-logging`, 10MB × 5개, 확인). journald로 가지 않는다. json-file은 크기로만 나누므로 `akkimpyo-trim-logs.timer`(6.1)가 매일 12일 지난 줄을 지운다. 줄은 최대 13일 남짓 남는다(14일까지 하루 여유)(#600, 확인: `deploy/tests/deploy-suite`). 서버 로그에는 사용자 id와 로그인·재설정 시각이 있다.
   - 프록시 자체 로그는 IP, 포트, 헤더, 쿼리를 지우고 남긴다(`deploy/Caddyfile`의 `log default`, 확인). Go 표준 라이브러리가 내는 TLS 오류 줄에는 IP가 들어갈 수 있다(추정). 이 줄도 위 json-file에만 남는다.
   - 서버 앱 코드는 요청 IP를 로그에 쓰지 않는다(확인: `server/` 코드 검색). 배포·백업 단위가 journald에 쓰는 것은 버전, digest, 백업 이름이다(확인: `deploy/bin/`).
   - journald에 남는 IP는 owner 자신의 SSH 접속(sshd) 정도다(추정). 서비스 사용자의 IP가 아니다. 첫 배포 뒤 아래로 본다.
@@ -507,6 +507,24 @@ install -m 755 deploy/db-init.sh /opt/akkimpyo/deploy/
 - 약관·처리방침의 버전이 바뀌면 `app.env`의 두 `ACCOUNTBOOK_CONSENT_*_VERSION` 값을 바꾸고, 서버의 `/opt/akkimpyo/deploy/compose.yaml`도 레포의 새 판으로 다시 설치한다(위 첫 `install` 줄). 그다음 배포한다.
 - compose는 `Caddyfile`과 `db-init.sh`를 자기와 같은 폴더(`./`)에서 붙인다. 셋을 같은 폴더에 둔다.
 
+컨테이너 실행 로그 정리(#600). 세 컨테이너의 로그(json-file)에서 12일 지난 줄을 매일 04:10에 지운다. 처리방침의 보관 14일에 맞춘다.
+
+```
+install -d -m 755 /opt/akkimpyo/bin
+install -m 755 deploy/bin/trim-container-logs /opt/akkimpyo/bin/
+install -m 644 deploy/systemd/akkimpyo-trim-logs.service deploy/systemd/akkimpyo-trim-logs.timer /etc/systemd/system/
+systemctl daemon-reload
+docker info --format '{{.DockerRootDir}}'                # /var/lib/docker
+systemctl enable --now akkimpyo-trim-logs.timer
+systemctl start akkimpyo-trim-logs.service
+journalctl -u akkimpyo-trim-logs -o cat -n 3             # '기준: …(UTC)보다 앞선 줄을 지운다'. 첫 배포 전에는 지울 것이 없다
+```
+
+- Docker 데이터 폴더가 `/var/lib/docker`가 아니면 서비스 파일의 `ReadWritePaths=`를 `<그 폴더>/containers`로 바꿔 설치한다. 다르면 정리가 `Read-only file system`으로 실패한다.
+- journald 설정과 Docker 데몬 설정(`daemon.json`)은 바꾸지 않는다(1.2, 1.8). akkimpyo 프로젝트의 컨테이너만 본다.
+- 파일 크기를 줄이지 않고 지난 줄을 공백으로 덮는다. Docker가 연 채로 쓰는 파일을 줄이면 로그가 깨지기 때문이다(이유는 스크립트 머리말). 디스크 사용량은 그대로다(컨테이너마다 최대 50MB).
+- 실패하면 `notify-telegram`(6.2)으로 `[아낌표 로그 정리]` 알림이 온다(`docs/ops/monitoring.md` 3절).
+
 ### 6.2 백업(`deploy/backup.md`)
 
 `deploy/backup.md`를 따른다. 여기에는 그 문서와 다르게 하는 것만 적는다.
@@ -565,7 +583,7 @@ SERVER_IMAGE=x WEB_IMAGE=x SW_DISABLE=no docker compose --project-name akkimpyo 
 | `/etc/akkimpyo/docker`(비공개 패키지일 때) | root 700. 안의 `config.json`은 600(추정) |
 | `/opt/akkimpyo/deploy/compose.yaml`, `Caddyfile`, `env.allowlist`, `github-known-hosts` | root 644 |
 | `/opt/akkimpyo/deploy/db-init.sh` | root 755 |
-| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `block-metadata`, `notify-telegram` | root 755 |
+| `/opt/akkimpyo/bin/deploy`, `backup`, `backup-check`, `block-metadata`, `notify-telegram`, `trim-container-logs` | root 755 |
 | `/usr/local/bin/cosign` | root 755 |
 | `/opt/akkimpyo/bin/backup-lib.sh` | root 644 |
 
@@ -724,7 +742,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
   systemctl start akkimpyo-backup.service
   journalctl -u akkimpyo-backup -o cat              # '올렸다: daily/akkimpyo-…KST.tar.age' 줄이 있다
   systemctl enable --now akkimpyo-backup.timer akkimpyo-backup-check.timer
-  systemctl list-timers 'akkimpyo*'                 # backup, backup-check 두 타이머(배포 타이머는 없다)
+  systemctl list-timers 'akkimpyo*'                 # backup, backup-check, trim-logs 세 타이머(배포 타이머는 없다)
   ```
 
   그다음 `deploy/backup.md` '권한 확인'의 여섯 명령을 한다. 첫째만 성공하고 나머지는 거부돼야 한다. 이 권한 확인은 DB가 필요 없으므로, 정책을 넣은 뒤라면 첫 배포 전에 해도 된다. 파일 권한은 6.4의 표로 다시 본다.
@@ -740,6 +758,16 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
      처리 시간에는 해시 시간이 들어 있으므로, 처리 시간이 0.5초 이하면 해시도 0.5초 이하다. 접근 로그 줄에는 IP가 있으니 처리 시간만 꺼내 본다.
   3. 0.5초를 넘으면 security와 perf에게 값을 알린다. 값을 바꾸는 판단은 두 봇이 한다. 네트워크 시간이 섞여 판단이 안 되면, 서버 안에서 해시만 따로 재는 방법은 owner OK를 받아 그때 정한다(#54 댓글).
 - [ ] **접근 로그가 나뉘고 지워진다**(서버, 첫 배포 15일쯤 뒤). `docker exec akkimpyo-proxy-1 ls -l /data/access-log/`에 나뉜 파일이 날마다 생기고, 이름의 시각이 13일보다 오래된 파일이 없다(추정: Caddy가 나눈 시각을 이름에 붙인다). 오래된 것이 남아 있으면 devops에게 알린다(owner 결정 14일).
+- [ ] **컨테이너 로그가 날짜로 지워진다**(서버, 첫 배포 14일쯤 뒤, #600). 가장 오래된 줄의 시각(UTC)만 꺼내 본다. 줄 내용에는 사용자 id가 있다.
+
+  ```
+  for c in akkimpyo-proxy-1 akkimpyo-server-1 akkimpyo-db-1; do
+    printf '%s ' "$c"; docker logs --timestamps "$c" 2>&1 | head -n 1 | cut -d ' ' -f 1
+  done                                                  # 셋 다 13일보다 오래되지 않았다
+  journalctl -u akkimpyo-trim-logs -o cat --since -3d   # 날마다 '기준:' 줄이 있고 '오류:'가 없다
+  ```
+
+  오래된 것이 남아 있거나 '오류:'가 있으면 devops에게 알린다.
 - [ ] **알림이 온다.** 미리 알림과 완료 알림(7.2), 6.2의 알림 시험이 왔다. 백업은 실패할 때만 알린다(`deploy/backup.md` '알림').
 - [ ] **배포 서비스가 격리 아래에서 돌았다.** `journalctl -u akkimpyo-deploy -o cat`에 첫 배포가 오류 없이 "배포가 끝났다"까지 있다. 격리 설정 아래의 docker는 여기서 처음 확인된다(#311의 남은 위험).
 - [ ] **첫 복원 훈련.** owner가 실제 지출을 넣기 전에 운영 백업으로 한 번 통과한다(#54 댓글). `deploy/backup.md`의 '복원 훈련'과 '서버 설치 전 조건' 2(훈련 전용 읽기 사용자)를 따른다.
@@ -790,7 +818,7 @@ docker logs akkimpyo-proxy-1 2>&1 | grep -i 'certificate obtained'
 - 서버: grafana·prometheus 포트가 밖에 열려 있는지, 공인 IP의 종류, 스왑, journal 보존 기간, Docker의 방화벽 방식
 - ghcr.io 패키지의 공개 여부, classic 토큰만 받는지
 - DuckDNS, GitHub(Deploy keys, 토큰, 패키지 설정), 텔레그램(BotFather) 화면
-- 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅과 Docker 다시 시작 뒤 `akkimpyo-block-metadata.service`가 규칙을 다시 넣는지(3.3), IPv6 체인과 규칙, grafana·prometheus가 메타데이터를 쓰는지(3.4), 접근 로그가 14일 안에 지워지는지(8절), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지
+- 실제 VM에서: 메타데이터 차단의 결과(3.5), 재부팅과 Docker 다시 시작 뒤 `akkimpyo-block-metadata.service`가 규칙을 다시 넣는지(3.3), IPv6 체인과 규칙, grafana·prometheus가 메타데이터를 쓰는지(3.4), 접근 로그가 14일 안에 지워지는지(8절), 서비스 격리 아래의 docker·git·ssh, 공개 인증서 발급, 밖에서 80·443으로 닿는지, 로그 정리 서비스가 격리(`ProtectSystem=strict`, `ReadWritePaths`) 아래에서 로그 파일을 덮는지(8절)
 - 아이폰 실기기에서 경고 없이 열리는지, 운영 VM의 로그인 해시 시간
 - `docker compose config --quiet`가 값을 전혀 내지 않는지(6.4), 텔레그램 `getUpdates` 응답의 모양(4.4)
 - 빌드 증명(#477): main의 Image 실행이 증명을 ghcr.io에 올리는지, 서버의 cosign이 그 증명을 받아들이는지(7.1의 첫 배포 명령), 서버에서 `tuf-repo-cdn.sigstore.dev`에 닿는지(1.7). 백업 점검 단위의 격리(`ProtectSystem=strict`) 아래에서 `block-metadata --check`가 도는지(3.3. 알림이 오는데 셸에서 `sudo /opt/akkimpyo/bin/block-metadata --check`는 통과하면 격리 때문이다. devops에게 알린다)

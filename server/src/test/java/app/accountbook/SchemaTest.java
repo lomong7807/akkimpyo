@@ -694,11 +694,30 @@ class SchemaTest {
     // 대소문자와 앞뒤 공백도 그대로 비교한다. 빈 문자열도 목록 밖이다.
 
     @ParameterizedTest
-    @ValueSource(strings = {"ADMIN", "owner", "OWNER ", ""})
+    @ValueSource(strings = {"ADMIN", "owner", "viewer", "OWNER ", ""})
     void ledgerMemberRoleOutsideEnumIsRejectedByDatabase(String role) {
         assertThatThrownBy(() -> insertLedgerMember(role))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("ck_ledger_member_role_values");
+    }
+
+    /** 장부마다 OWNER는 한 명이다(ADR 009 결정 1, #11). 편집 가능과 보기 전용은 여럿이어도 되고, 다른 장부의 소유자는 따로다. */
+    @Test
+    void secondOwnerOfLedgerIsRejectedByDatabase() {
+        UUID ledger = ledgerRepository.saveAndFlush(Ledger.personal()).getId();
+        insertMemberOf(ledger, "OWNER");
+        insertMemberOf(ledger, "MEMBER");
+        insertMemberOf(ledger, "MEMBER");
+        insertMemberOf(ledger, "VIEWER");
+        insertMemberOf(ledger, "VIEWER");
+
+        assertRejectedBy("uq_ledger_member_owner", () -> insertMemberOf(ledger, "OWNER"));
+        // 소유자를 넘기려면 먼저 내린다. 같은 장부의 다른 사람을 OWNER로 올리면 그 순간 둘이라 막힌다.
+        assertRejectedBy("uq_ledger_member_owner", () -> jdbc.update(
+                "update ledger_member set role = 'OWNER' where ledger_id = ? and role = 'VIEWER'", ledger));
+        insertMemberOf(ledgerRepository.saveAndFlush(Ledger.personal()).getId(), "OWNER");
+        assertThat(jdbc.queryForObject("select count(*) from ledger_member where ledger_id = ? and role = 'OWNER'",
+                Long.class, ledger)).isOne();
     }
 
     @ParameterizedTest
@@ -837,6 +856,19 @@ class SchemaTest {
                 insert into ledger_member (id, ledger_id, user_id, role, created_at)
                 select ?, ledger_id, created_by, ?, now() from transaction where id = ?
                 """, UUID.randomUUID(), role, tx);
+    }
+
+    /** 앱 검사와 엔터티를 거치지 않고 DB에 바로 넣는다. 구성원은 새로 만든 사용자다. */
+    private void insertMemberOf(UUID ledgerId, String role) {
+        UUID user = UUID.randomUUID();
+        jdbc.update("""
+                insert into users (id, email, password_hash, display_name, created_at)
+                values (?, ?, 'hash', '구성원', now())
+                """, user, user + "@example.com");
+        jdbc.update("""
+                insert into ledger_member (id, ledger_id, user_id, role, created_at)
+                values (?, ?, ?, ?, now())
+                """, UUID.randomUUID(), ledgerId, user, role);
     }
 
     /** 앱 검사와 엔터티를 거치지 않고 DB에 바로 넣는다. 거래가 있는지는 보지 않는다(transaction_id는 FK가 아니다). */
