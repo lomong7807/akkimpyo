@@ -245,6 +245,7 @@ describe('그사이 그 장부에서 내가 빠졌으면(403 NO_LONGER_MEMBER, #
     await user.click(dialog.getByRole('button', { name: run }))
     expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '이 장부를 볼 수 없어요.' })))
     expect(screen.getByRole('heading', { level: 1, name: '구성원' })).toBeTruthy()
     expect(screen.queryByRole('list', { name: '구성원' })).toBeNull()
     expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()

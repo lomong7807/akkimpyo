@@ -261,6 +261,7 @@ describe('L-04 장부 설정', () => {
     await user.click(save())
     expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
     expect(screen.getByText('장부에서 나갔거나 내보내졌거나, 장부가 삭제됐어요.')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '이 장부를 볼 수 없어요.' })))
     expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '장부 목록으로' }))
     expect(await screen.findByRole('button', { name: /우리 장부/ })).toBeTruthy()

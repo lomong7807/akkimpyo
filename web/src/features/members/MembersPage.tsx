@@ -81,7 +81,8 @@ function Members({ ledgerId }: { ledgerId: string }) {
           )}
         </SubScreen>
       </SidePaneContext>
-      {actions.dialog}
+      {/* 볼 수 없게 됐으면 닫는 움직임을 기다리지 않고 뺀다. 모달이 남아 있는 동안 안내 제목이 초점을 받지 못한다 */}
+      {!gone && actions.dialog}
     </>
   )
 }

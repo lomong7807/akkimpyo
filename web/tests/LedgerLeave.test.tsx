@@ -180,6 +180,7 @@ describe('L-04 (11)(12)(14) 나가기 확인 창', () => {
     const { user, router } = await openDialog()
     await user.click(within(dialog()).getByRole('button', { name: '나가기' }))
     expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '이 장부를 볼 수 없어요.' })))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.body.textContent).not.toContain('나가지 못했어요')
     expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()

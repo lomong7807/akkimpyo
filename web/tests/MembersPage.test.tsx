@@ -136,6 +136,7 @@ describe('구성원 목록(L-05)', () => {
     expect(await screen.findByText('이 장부를 볼 수 없어요.')).toBeTruthy()
     expect(screen.getByText('장부에서 나갔거나 내보내졌거나, 장부가 삭제됐어요.')).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: '구성원' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: '이 장부를 볼 수 없어요.' }))
     expect(screen.queryByRole('button', { name: '다른 장부로 가기' })).toBeNull()
     expect(screen.queryByText('불러오지 못했어요.')).toBeNull()
     await user.click(screen.getByRole('button', { name: '장부 목록으로' }))
