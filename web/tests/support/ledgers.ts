@@ -32,6 +32,9 @@ export function startLedgers(server: SetupServer, backend: Backend, user = 'user
     listResponse: undefined as Respond | undefined,
     createResponse: undefined as Respond | undefined,
     renameResponse: undefined as Respond | undefined,
+    /** 받은 나가기 요청의 장부 id */
+    left: [] as string[],
+    leaveResponse: undefined as Respond | undefined,
   }
   const item = (ledger: LedgerItem) => ({ ...ledger, deletedAt: null, purgeAt: null })
   backend.meResponse = () =>
@@ -59,6 +62,13 @@ export function startLedgers(server: SetupServer, backend: Backend, user = 'user
       const ledger = ledgers.items.find(({ id }) => id === params.ledgerId)!
       ledger.name = body.name
       return HttpResponse.json(item(ledger))
+    }),
+    http.post('/api/v1/ledgers/:ledgerId/leave', ({ params, request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      ledgers.left.push(params.ledgerId as string)
+      if (ledgers.leaveResponse) return ledgers.leaveResponse()
+      ledgers.items = ledgers.items.filter(({ id }) => id !== params.ledgerId)
+      return new HttpResponse(null, { status: 204 })
     }),
   )
   return ledgers
