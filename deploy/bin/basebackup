@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# 시점 복구(#141)의 기본 백업. DB 클러스터 전체를 pg_basebackup으로 받아 압축하고 age 공개키로 암호화해 Object Storage의
+# base/에 올린다. 되돌릴 때는 이것에 wal/의 WAL을 이어 적용한다(scripts/pitr-restore). 설계 기준은 docs/db/backup-restore.md 2절이다.
+# 타이머(akkimpyo-basebackup.timer)가 매일 인자 없이 부른다. 성공하면 0으로 끝나고 표준 출력 마지막 줄이 올린 객체 이름이다.
+# 나머지 출력은 모두 표준 오류로 나간다. WAL 보관이 꺼져 있으면 올리지 않고 실패로 알린다.
+set -euo pipefail
+umask 077
+export LC_ALL=C.UTF-8 TZ=Asia/Seoul
+
+exec 3>&1 1>&2
+# shellcheck source=deploy/bin/backup-lib.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/backup-lib.sh"
+
+step='시작'
+work=''
+
+# 성공하든 실패하든 작업 폴더(암호문만 있다)를 지우고, 실패면 알린다.
+# shellcheck disable=SC2317  # trap이 부른다.
+finish() {
+  local rc=$?
+  trap - EXIT
+  trap '' HUP INT TERM
+  set +e
+  [[ -z $work ]] || rm -rf -- "$work"
+  if ((rc != 0)); then
+    send_alert '시점 복구' "기본 백업이 실패했다. 단계: $step, 종료 코드: $rc, 시각: $(date '+%F %T')"
+  fi
+  exit "$rc"
+}
+
+set_defaults
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 141' PIPE
+trap 'exit 143' TERM
+
+step='설정'
+(($# == 0)) || die '인자를 받지 않는다'
+load_config
+[[ $(date +%z) == +0900 ]] || die '시간대 자료(tzdata)가 없다'
+for tool in docker gzip openssl flock "$AGE_BIN"; do
+  command -v -- "$tool" >/dev/null || die "명령이 없다: $tool"
+done
+[[ -s $AGE_RECIPIENTS_FILE ]] || die "공개키 파일이 없다: $AGE_RECIPIENTS_FILE"
+[[ -n $BACKUP_LOCAL_DIR || (-n $OCI_NAMESPACE && -n $OCI_BUCKET) ]] || die 'OCI_NAMESPACE와 OCI_BUCKET을 정한다'
+
+step='작업 폴더'
+for dir in "$BACKUP_WORK_DIR" "$BACKUP_STATE_DIR"; do
+  mkdir -p -- "$dir"
+  [[ $(stat -c %a "$dir") == 700 ]] || die "$dir 의 권한이 700이 아니다"
+done
+
+step='잠금'
+exec 9>"$BACKUP_WORK_DIR/base-lock"
+flock -w "$BACKUP_LOCK_WAIT_SECONDS" 9 || die "다른 기본 백업이 ${BACKUP_LOCK_WAIT_SECONDS}초 안에 끝나지 않았다"
+rm -rf -- "$BACKUP_WORK_DIR"/base.*
+work=$(mktemp -d "$BACKUP_WORK_DIR/base.XXXXXX")
+
+step='DB 컨테이너 찾기'
+container=$(find_db_container)
+[[ $container =~ ^[0-9a-f]+$ ]] || die "돌고 있는 DB 컨테이너가 하나가 아니다($COMPOSE_PROJECT/$COMPOSE_DB_SERVICE)"
+set_db_login "$container"
+
+# WAL이 보관되지 않으면 이 기본 백업으로는 백업이 끝난 시점에만 돌아갈 수 있다. 켜는 것을 잊은 것으로 보고 멈춘다.
+step='WAL 보관 확인'
+psql_db() { docker exec "$container" psql -X -q -A -t -w -v ON_ERROR_STOP=1 -U "$db_user" -d "$db_name" -c "$1"; }
+mode=$(psql_db "SELECT current_setting('archive_mode')")
+[[ $mode == on ]] || die "WAL 보관이 꺼져 있다(archive_mode=$mode). 켜는 순서는 docs/ops/server-setup.md 6.2다"
+db_bytes=$(psql_db 'SELECT sum(pg_database_size(oid)) FROM pg_database')
+
+# 작업 폴더(/run)는 메모리다. 압축한 암호문이 클러스터 크기를 넘지 않는다고 본다.
+step='여유 공간'
+free_bytes=$(df --output=avail --block-size=1 "$work" | tail -n 1)
+((free_bytes >= db_bytes)) || die "$BACKUP_WORK_DIR 의 여유(${free_bytes}바이트)가 DB 크기(${db_bytes}바이트)보다 작다"
+
+# 표준 출력으로 받는 tar 하나에 데이터 폴더와 backup_manifest, 백업 동안의 WAL(--wal-method=fetch)이 들어간다.
+# 그래서 wal/이 없어도 이 백업이 끝난 시점으로는 돌아갈 수 있다. 평문은 파이프로만 지난다.
+step='기본 백업'
+now=$(date +%s)
+stamp=$(date -d "@$now" +%Y%m%dT%H%M%S)
+bundle=akkimpyo-base-${stamp}KST.tar.gz.age
+docker exec "$container" pg_basebackup --pgdata=- --format=tar --wal-method=fetch --checkpoint=fast \
+  --label="akkimpyo-base-$stamp" --no-password --username="$db_user" |
+  gzip -c | "$AGE_BIN" --encrypt --recipients-file "$AGE_RECIPIENTS_FILE" --output "$work/$bundle.partial"
+[[ -s $work/$bundle.partial ]] || die '기본 백업이 비었다'
+mv -- "$work/$bundle.partial" "$work/$bundle"
+(cd -- "$work" && sha256sum -- "$bundle" >"$bundle.sha256")
+bundle_bytes=$(stat -c %s "$work/$bundle")
+
+step='올리기'
+put_object "$work/$bundle" "base/$bundle"
+put_object "$work/$bundle.sha256" "base/$bundle.sha256"
+
+step='결과 기록'
+printf 'epoch=%s\nobject=%s\nbytes=%s\n' "$now" "base/$bundle" "$bundle_bytes" | state_put base-last-success
+log "올렸다: base/$bundle (암호문 ${bundle_bytes}바이트)"
+printf '%s\n' "base/$bundle" >&3
