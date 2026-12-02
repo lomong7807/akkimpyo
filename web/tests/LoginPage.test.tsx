@@ -727,7 +727,7 @@ describe('성공', () => {
     await user.click(screen.getByRole('link', { name: '가입' }))
     answer.resolve(success())
     expect(signIn).toHaveBeenCalledExactlyOnceWith({ email: 'name@example.com', password: 'pass1234' })
-    await expect(signIn.mock.results[0].value).resolves.toBeUndefined()
+    await expect(signIn.mock.results[0].value).resolves.toEqual({ withdrawalCancelled: false })
   })
 
   it('로그인 뒤 저장소와 쿠키, 주소, 캐시에 토큰과 비밀번호가 남지 않는다', async () => {

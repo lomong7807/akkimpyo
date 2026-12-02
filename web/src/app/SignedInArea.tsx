@@ -137,7 +137,14 @@ function Gate() {
         <ToastProvider>
           <AutoSend signedIn={signedIn} />
           <ListMemoryProvider>
-            {entry === 'stay' ? <Outlet /> : <Navigate to={entry === 'welcome' ? WELCOME : '/home'} replace />}
+            {entry === 'stay' ? (
+              <>
+                <WithdrawalCancelledNotice />
+                <Outlet />
+              </>
+            ) : (
+              <Navigate to={entry === 'welcome' ? WELCOME : '/home'} replace />
+            )}
           </ListMemoryProvider>
         </ToastProvider>
       </CurrentLedgerContext>
@@ -169,6 +176,25 @@ function Gate() {
 function AutoSend({ signedIn }: { signedIn: boolean }) {
   const showToast = useToast()
   useAutoSend(signedIn, (count) => showToast(resendNoticeText(count), undefined, { behindAction: true }))
+  return null
+}
+
+/**
+ * 탈퇴 유예 중인 계정의 로그인이 탈퇴를 취소했으면 도착한 화면(홈, 원래 가려던 화면, 첫 실행 안내)에서 토스트로 한 번 알린다
+ * (A-02 F-019, #510). 알린 뒤 세션에서 지우므로 뒤로 가거나 이 문을 다시 열어도 또 알리지 않고, 새로고침하면 남지 않는다.
+ */
+function WithdrawalCancelledNotice() {
+  const { session, withdrawalNoticeShown } = useSession()
+  const showToast = useToast()
+  const pending = session.withdrawalCancelled === true
+  // 개발 모드(StrictMode)는 효과를 두 번 돌린다
+  const shown = useRef(false)
+  useEffect(() => {
+    if (!pending || shown.current) return
+    shown.current = true
+    showToast('탈퇴 신청이 취소됐어요')
+    withdrawalNoticeShown()
+  }, [pending, showToast, withdrawalNoticeShown])
   return null
 }
 

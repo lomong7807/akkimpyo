@@ -39,6 +39,7 @@ const nameTooLong = '1자부터 20자까지 쓸 수 있어요'
 const nameUnusable = '쓸 수 없는 글자가 있어요. 모두 지우고 다시 써 주세요.'
 const duplicate = '이미 가입된 이메일이에요. 로그인해 주세요.'
 const notAllowed = '지금은 허용된 이메일만 가입할 수 있어요'
+const withdrawalPending = '탈퇴 처리 중인 이메일이에요. 로그인하면 탈퇴가 취소돼요.'
 const failed = '문제가 생겨 가입하지 못했어요. 잠시 후 다시 시도해 주세요.'
 const lost = '연결이 끊겨 가입하지 못했어요. 연결되면 다시 시도해 주세요.'
 const offlineReason = '연결되면 가입할 수 있어요'
@@ -635,6 +636,7 @@ describe('서버가 거부함', () => {
   it.each([
     ['이미 가입된 이메일', ['email', 'DUPLICATE'], email, duplicate],
     ['허용 목록 밖 이메일', ['email', 'NOT_ALLOWED'], email, notAllowed],
+    ['탈퇴 유예 중인 이메일(P-110, #510)', ['email', 'WITHDRAWAL_PENDING'], email, withdrawalPending],
     ['이메일의 형식', ['email', 'INVALID_FORMAT'], email, emailFormat],
     ['이메일의 모르는 code', ['email', 'SOMETHING_NEW'], email, emailFormat],
     ['비밀번호의 길이', ['password', 'TOO_LONG'], password, passwordTooLong],
