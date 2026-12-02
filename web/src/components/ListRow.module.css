@@ -69,6 +69,9 @@
   min-width: 0;
 }
 
+/* 이름이 길어도 값은 줄지 않고 한 줄이다 */
 .value {
+  flex: none;
   color: var(--color-text-secondary);
+  white-space: nowrap;
 }
