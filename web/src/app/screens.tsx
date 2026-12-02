@@ -108,6 +108,13 @@ export const exportScreen = lazyScreen(() => import('../features/export/ExportPa
   headingLevel: 2,
 })
 
+/** M-05 회원 탈퇴(#509) */
+export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
+  Frame: subScreen('회원 탈퇴', '/more'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 /** B-05. 기기 데이터라 뼈대가 없다(#236) */
 export const pendingScreen = lazyScreen(() => import('../features/pending/PendingPage'), {
   Frame: subScreen('보내지 않은 입력', '/more'),

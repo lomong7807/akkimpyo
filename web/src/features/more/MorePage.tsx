@@ -1,4 +1,4 @@
-import { DownloadSimple, SignOut, Tag, Wallet } from '../../components/icons'
+import { DownloadSimple, SignOut, Tag, UserMinus, Wallet } from '../../components/icons'
 import { ListButton, ListGroup, ListLink } from '../../components/ListRow'
 import { MainScreen } from '../../components/Screen'
 import SyncedTime from '../sync/SyncedTime'
@@ -25,6 +25,12 @@ export default function MorePage({ onLogout }: { onLogout: () => void }) {
           <ListButton icon={SignOut} onClick={onLogout}>
             로그아웃
           </ListButton>
+        </ListGroup>
+        {/* M-05 회원 탈퇴. 로그아웃 아래 따로 떨어진 묶음이다. 프로필(M-02)이 들어오면 함께 옮긴다(designer #509, #557) */}
+        <ListGroup>
+          <ListLink icon={UserMinus} to="/settings/withdrawal">
+            회원 탈퇴
+          </ListLink>
         </ListGroup>
       </div>
       {/* 마지막으로 맞춘 시각(M-01 (16)). 목록 맨 아래, 누를 수 없다 */}
