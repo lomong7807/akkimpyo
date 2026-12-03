@@ -8,12 +8,14 @@ on:
     paths:
       - 'server/**'
       - '.github/workflows/server.yml'
+      - '.github/gradle/**'
       - '!**/*.md'
   push:
     branches: [main]
     paths:
       - 'server/**'
       - '.github/workflows/server.yml'
+      - '.github/gradle/**'
       - '!**/*.md'
 
 permissions:
