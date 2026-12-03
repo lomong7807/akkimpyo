@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 이벤트의 숫자와 거래 목록(2단계 E3, #620, 계약 3절, F-404, F-407, F-408, P-408). 소속은 저장하지 않고 읽을 때
- * {@link MembershipSql}로 정한다(ADR 010 결정 2). 모든 문장은 장부와 날짜 조건이 먼저다: 이벤트의 첫날~마지막 날
+ * {@link EventMembership#RULE}로 정한다(ADR 010 결정 2). 모든 문장은 장부와 날짜 조건이 먼저다: 이벤트의 첫날~마지막 날
  * (후보는 앞뒤 7일을 더한 날)로 {@code ix_transaction_ledger_occurred_on}을 읽고, 기간 밖에 직접 넣은 거래만
  * {@code ix_transaction_manual_event}로 더 읽는다(ADR 010 결정 4). 새 인덱스는 없다.
  *
@@ -37,6 +37,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @Transactional(readOnly = true)
 public class EventQuery {
+
+    /**
+     * 거래가 이벤트의 기간 안인가(시작 포함·종료 제외, P-401). 시각이 있으면 시작 ≤ 날짜+시각 < 종료이고, 시각이 없으면 그날
+     * 하루 [날짜, 다음 날)가 기간과 겹치면 안이다.
+     */
+    private static final String IN_PERIOD = """
+            ((t.occurred_time is not null
+              and e.starts_at <= t.occurred_on + t.occurred_time and t.occurred_on + t.occurred_time < e.ends_at)
+             or (t.occurred_time is null
+              and e.starts_at < cast(t.occurred_on + 1 as timestamp) and e.ends_at > cast(t.occurred_on as timestamp)))\
+            """;
 
     /** 후보(F-407)는 이벤트의 첫날 7일 전부터 마지막 날 7일 뒤까지의 지출이다. */
     static final int CANDIDATE_DAYS = 7;
@@ -57,13 +68,13 @@ public class EventQuery {
             + " and t.occurred_on >= cast(e.starts_at as date)"
             + " and t.occurred_on <= cast(e.ends_at - interval '1 minute' as date)"
             + " where e.ledger_id = :ledgerId and t.ledger_id = :ledgerId and t.event_mode = 'AUTO'" + COUNTED
-            + " and " + MembershipSql.BELONGS
+            + " and " + EventMembership.RULE
             + " union all"
             + " select e.id, t.id"
             + " from event e"
             + " join transaction t on t.manual_event_id = e.id"
             + " where e.ledger_id = :ledgerId and t.ledger_id = :ledgerId and t.event_mode = 'INCLUDED'" + COUNTED
-            + " and " + MembershipSql.BELONGS + ") m"
+            + " and " + EventMembership.RULE + ") m"
             + " join transaction_line l on l.transaction_id = m.transaction_id"
             + " group by m.event_id";
 
@@ -72,7 +83,7 @@ public class EventQuery {
 
     /** 한 이벤트의 거래를 고르는 문장의 열. 목록의 쪽({@link #PAGE})이 이 열을 읽는다. */
     private static final String COLUMNS = "select t.id as id, t.occurred_on as occurred_on, t.occurred_time as occurred_time,"
-            + " " + MembershipSql.IN_PERIOD + " as in_period";
+            + " " + IN_PERIOD + " as in_period";
 
     /**
      * 한 이벤트의 숫자. 최상위 카테고리마다의 행과 전체 행({@code grouping = 1})이다. 전체 행은 총액과 기간 밖(직접 넣은 거래
@@ -98,7 +109,7 @@ public class EventQuery {
     private static final String EXCLUDED = COLUMNS
             + " from event e join transaction t on t.ledger_id = e.ledger_id" + ONE_EVENT
             + " and t.occurred_on >= :firstDay and t.occurred_on <= :lastDay and t.deleted_at is null"
-            + " and t.event_mode = 'EXCLUDED' and t.type = 'EXPENSE' and " + MembershipSql.IN_PERIOD;
+            + " and t.event_mode = 'EXCLUDED' and t.type = 'EXPENSE' and " + IN_PERIOD;
 
     /**
      * 넣을 수 있는 거래(F-407): 앞뒤 7일 안의 지출 가운데 지금 이 이벤트 소속이 아닌 것. 다른 이벤트 소속이나 직접 뺀 거래도
@@ -109,7 +120,7 @@ public class EventQuery {
             + " from event e join transaction t on t.ledger_id = e.ledger_id" + ONE_EVENT
             + " and t.occurred_on >= :firstDay and t.occurred_on <= :lastDay and t.deleted_at is null"
             + " and t.type = 'EXPENSE' and t.status <> 'CANCELED'"
-            + " and (" + MembershipSql.BELONGS + ") is not true";
+            + " and (" + EventMembership.RULE + ") is not true";
 
     private static final String ASCENDING = "t.occurred_on, t.occurred_time nulls last, t.id";
     private static final String DESCENDING = "t.occurred_on desc, t.occurred_time desc nulls last, t.id desc";
@@ -189,19 +200,19 @@ public class EventQuery {
     }
 
     /**
-     * 소속 거래({@link EventMembership#BOUND}) 또는 기간 안에서 직접 뺀 지출({@link EventMembership#EXCLUDED})의 한 쪽.
+     * 소속 거래({@link EventTransactionList#BOUND}) 또는 기간 안에서 직접 뺀 지출({@link EventTransactionList#EXCLUDED})의 한 쪽.
      * 날짜 오름차순이고 같은 날은 시각 있는 거래가 시각 순으로 먼저, 시각 없는 거래가 그 아래, 그다음 id 순이다. 검사 순서는
      * 구성원 → 이벤트(404) → limit(400)이다.
      *
      * @param after 앞 쪽의 {@link EventTransactions#next()}. 첫 쪽이면 null
      * @param limit 1~{@value TransactionListQuery#MAX_LIMIT}. 밖이면 {@code limit}의 {@code OUT_OF_RANGE}다
      */
-    public EventTransactions transactions(UUID actorId, UUID ledgerId, UUID eventId, EventMembership membership,
+    public EventTransactions transactions(UUID actorId, UUID ledgerId, UUID eventId, EventTransactionList membership,
                                           TransactionKey after, int limit) {
         ledgerAccess.requireMember(actorId, ledgerId);
         Period period = Period.of(event(ledgerId, eventId));
         requireLimit(limit);
-        String source = membership == EventMembership.BOUND ? BOUND : EXCLUDED;
+        String source = membership == EventTransactionList.BOUND ? BOUND : EXCLUDED;
         return page(actorId, ledgerId, eventId, source, period.firstDay(), period.lastDay(), true, after, limit);
     }
 
@@ -227,7 +238,7 @@ public class EventQuery {
     /**
      * 한 이벤트의 소속 거래를 두 갈래로 모은다: 자동 소속은 기간의 날짜({@code :firstDay}~{@code :lastDay})로 장부·날짜
      * 인덱스를, 직접 넣은 거래는 이벤트 id로 {@code ix_transaction_manual_event}를 읽는다. 두 갈래는 소속 방식이 달라 겹치지
-     * 않고, 소속은 둘 다 {@link MembershipSql#BELONGS}로 가린다. 두 조건을 또는으로 이으면 값을 모르는 generic 계획이 장부의
+     * 않고, 소속은 둘 다 {@link EventMembership#RULE}로 가린다. 두 조건을 또는으로 이으면 값을 모르는 generic 계획이 장부의
      * 거래를 모두 읽는다({@code EventPlanTest}).
      *
      * @param condition 두 갈래에 함께 거는 조건. {@code " and "}로 시작한다
@@ -235,10 +246,10 @@ public class EventQuery {
     private static String members(String condition) {
         return COLUMNS + " from event e join transaction t on t.ledger_id = e.ledger_id" + ONE_EVENT
                 + " and t.occurred_on >= :firstDay and t.occurred_on <= :lastDay and t.event_mode = 'AUTO'" + condition
-                + " and " + MembershipSql.BELONGS
+                + " and " + EventMembership.RULE
                 + " union all "
                 + COLUMNS + " from event e join transaction t on t.manual_event_id = e.id" + ONE_EVENT
-                + " and t.event_mode = 'INCLUDED'" + condition + " and " + MembershipSql.BELONGS;
+                + " and t.event_mode = 'INCLUDED'" + condition + " and " + EventMembership.RULE;
     }
 
     private EventTransactions page(UUID actorId, UUID ledgerId, UUID eventId, String source, LocalDate from,

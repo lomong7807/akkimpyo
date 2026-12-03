@@ -217,14 +217,14 @@ class AccountVisibilityTest {
         fixtures.transfer(owner, ledgerId, bank, cash, DAY, 3_000);
         YearMonth november = YearMonth.of(2026, 11);
         var balancesBefore = balanceQuery.balances(actor, ledgerId);
-        var statsBefore = monthlyStatsQuery.monthly(actor, ledgerId, november);
+        var statsBefore = monthlyStatsQuery.monthly(actor, ledgerId, november, false);
         var daysBefore = transactionListQuery.dailyTotals(actor, ledgerId, november);
 
         accountService.setHidden(actor, ledgerId, bank, true);
 
         assertThat(balanceQuery.balance(actor, bank)).isEqualTo(100_000 - 12_000 + 50_000 - 3_000);
         assertThat(balanceQuery.balances(actor, ledgerId)).isEqualTo(balancesBefore);
-        assertThat(monthlyStatsQuery.monthly(actor, ledgerId, november)).isEqualTo(statsBefore);
+        assertThat(monthlyStatsQuery.monthly(actor, ledgerId, november, false)).isEqualTo(statsBefore);
         assertThat(statsBefore.income()).isEqualTo(50_000);
         assertThat(statsBefore.expense()).isEqualTo(12_000);
         assertThat(transactionListQuery.dailyTotals(actor, ledgerId, november)).isEqualTo(daysBefore)

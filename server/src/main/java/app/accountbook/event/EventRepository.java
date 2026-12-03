@@ -44,15 +44,16 @@ interface EventRepository extends JpaRepository<Event, UUID> {
     Optional<UUID> lockToInclude(UUID ledgerId, UUID id);
 
     /**
-     * 거래들이 지금 소속된 이벤트(ADR 010 결정 2, P-405, P-408). 그 장부의 거래만 본다. 규칙은 {@link MembershipSql#BELONGS}다.
-     * 한 장부의 이벤트는 기간이 겹치지 않아 거래마다 많아야 한 행이다.
+     * 거래들이 지금 소속된 이벤트(ADR 010 결정 2, P-405, P-408). 그 장부의 거래만 본다. 규칙은
+     * {@link EventMembership#RULE}이고 통계의 이벤트 지출 제외(#621)와 같은 글이다. 한 장부의 이벤트는 기간이 겹치지 않아
+     * 거래마다 많아야 한 행이다.
      */
     @Query(value = """
             select t.id as transactionId, e.id as eventId, e.name as name
               from transaction t
               join event e on e.ledger_id = t.ledger_id
              where t.ledger_id = :ledgerId and t.id in (:transactionIds)
-               and """ + MembershipSql.BELONGS, nativeQuery = true)
+               and\s""" + EventMembership.RULE, nativeQuery = true)
     List<Membership> findCurrent(UUID ledgerId, Collection<UUID> transactionIds);
 
     /** {@link #findCurrent}의 한 행. */

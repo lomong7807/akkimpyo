@@ -166,7 +166,7 @@ class EventPlanTest {
     @Test
     void 소속_거래_목록은_그_이벤트의_날짜와_직접_넣은_거래만_읽는다() {
         Statement page = pick(statements("소속 거래", () -> assertThat(eventQuery.transactions(BIG_OWNER, BIG_LEDGER,
-                TRIP, EventMembership.BOUND, null, 10).next()).isNotNull()), Kind.BOUND);
+                TRIP, EventTransactionList.BOUND, null, 10).next()).isNotNull()), Kind.BOUND);
 
         assertReadsOnlyEventDays(page, true, 500);
     }
@@ -174,7 +174,7 @@ class EventPlanTest {
     @Test
     void 직접_뺀_거래_목록은_그_이벤트의_날짜만_읽는다() {
         Statement page = pick(statements("직접 뺀 거래", () -> eventQuery.transactions(BIG_OWNER, BIG_LEDGER, TRIP,
-                EventMembership.EXCLUDED, null, 50)), Kind.EXCLUDED);
+                EventTransactionList.EXCLUDED, null, 50)), Kind.EXCLUDED);
 
         assertReadsOnlyEventDays(page, false, 500);
     }

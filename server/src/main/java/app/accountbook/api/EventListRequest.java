@@ -1,7 +1,7 @@
 package app.accountbook.api;
 
 import app.accountbook.common.InvalidRequestException;
-import app.accountbook.event.EventMembership;
+import app.accountbook.event.EventTransactionList;
 import app.accountbook.transaction.TransactionKey;
 import app.accountbook.transaction.TransactionListQuery;
 import java.util.ArrayList;
@@ -19,15 +19,16 @@ import java.util.UUID;
  * @param membership 넣을 수 있는 거래면 null
  * @param after      cursor의 키. 첫 쪽이면 null
  */
-record EventListRequest(EventMembership membership, int limit, TransactionKey after) {
+record EventListRequest(EventTransactionList membership, int limit, TransactionKey after) {
 
     /** 넣을 수 있는 거래의 cursor에 쓰는 목록 이름. */
     static final String CANDIDATES = "CANDIDATES";
 
     static EventListRequest transactions(UUID ledgerId, UUID eventId, String membership, String limit, String cursor) {
         List<InvalidRequestException> errors = new ArrayList<>();
-        Optional<EventMembership> chosen = membership == null ? Optional.of(EventMembership.BOUND)
-                : Arrays.stream(EventMembership.values()).filter(value -> value.name().equals(membership)).findFirst();
+        Optional<EventTransactionList> chosen = membership == null ? Optional.of(EventTransactionList.BOUND)
+                : Arrays.stream(EventTransactionList.values()).filter(value -> value.name().equals(membership))
+                        .findFirst();
         if (chosen.isEmpty()) {
             errors.add(TransactionListRequest.invalidFormat("membership", "membership은 BOUND나 EXCLUDED입니다."));
         }

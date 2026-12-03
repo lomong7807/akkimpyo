@@ -243,7 +243,7 @@ class TransactionListQueryTest {
 
         assertThat(first.totals()).isEqualTo(new Totals(3_000_000, 10_900));
         assertThat(second.totals()).as("다음 쪽").isNull();
-        MonthlySummary stats = monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER.month());
+        MonthlySummary stats = monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER.month(), false);
         assertThat(first.totals()).isEqualTo(new Totals(stats.income(), stats.expense()));
         assertThat(page(new WholeLedger(), null, 50).totals()).as("장부 전체").isNull();
         assertThat(page(month(2026, 10), null, 50)).isEqualTo(new TransactionPage(List.of(), null, new Totals(0, 0),

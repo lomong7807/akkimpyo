@@ -166,7 +166,7 @@ class EventNumbersTest {
         assertThat(detail.days()).isEqualTo(2);
         assertThat(detail.dailyAverage()).isEqualTo(5_555);
         assertThat(eventQuery.list(owner, ledgerId)).extracting(EventTotal::totalAmount).containsExactly(11_110L);
-        assertThat(ids(eventQuery.transactions(owner, ledgerId, night, EventMembership.BOUND, null, 50)))
+        assertThat(ids(eventQuery.transactions(owner, ledgerId, night, EventTransactionList.BOUND, null, 50)))
                 .containsExactly(start.id(), lastDayOfMonth.id(), lastMinute.id(), firstDayOfMonth.id());
     }
 
@@ -188,13 +188,13 @@ class EventNumbersTest {
         List<UUID> noons = List.of(noon.id(), noonToo.id()).stream()
                 .sorted(Comparator.comparing(UUID::toString)).toList();
 
-        List<UUID> paged = pages(after -> eventQuery.transactions(owner, ledgerId, trip, EventMembership.BOUND, after,
-                2));
+        List<UUID> paged = pages(after -> eventQuery.transactions(owner, ledgerId, trip, EventTransactionList.BOUND,
+                after, 2));
 
         // 취소한 거래도 목록에는 나온다(거래 목록과 같다). 숫자에서만 빠진다.
         assertThat(paged).containsExactly(included.id(), first.id(), firstDay.id(), canceled.id(), noons.get(0),
                 noons.get(1), last.id());
-        assertThat(eventQuery.transactions(owner, ledgerId, trip, EventMembership.BOUND, null, 7).next())
+        assertThat(eventQuery.transactions(owner, ledgerId, trip, EventTransactionList.BOUND, null, 7).next())
                 .as("마지막 쪽이면 다음 키가 없다").isNull();
     }
 
@@ -211,7 +211,8 @@ class EventNumbersTest {
         change(fixtures.income(user, ledgerId, cash, null, LocalDate.parse("2026-11-11"), 1), EventMode.EXCLUDED, null);
         spend("2026-11-11", "14:00", food, 1); // 소속
 
-        assertThat(pages(after -> eventQuery.transactions(owner, ledgerId, trip, EventMembership.EXCLUDED, after, 1)))
+        assertThat(pages(after -> eventQuery.transactions(owner, ledgerId, trip, EventTransactionList.EXCLUDED, after,
+                1)))
                 .containsExactly(firstDay.id(), inside.id(), lastMinute.id());
     }
 
@@ -262,10 +263,10 @@ class EventNumbersTest {
         for (UUID eventId : List.of(otherEvent, UUID.randomUUID())) {
             assertThatThrownBy(() -> eventQuery.detail(owner, ledgerId, eventId))
                     .isInstanceOf(NotLedgerMemberException.class);
-            assertThatThrownBy(() -> eventQuery.transactions(owner, ledgerId, eventId, EventMembership.BOUND, null, 50))
-                    .isInstanceOf(NotLedgerMemberException.class);
-            assertThatThrownBy(() -> eventQuery.transactions(owner, ledgerId, eventId, EventMembership.EXCLUDED, null,
-                    50)).isInstanceOf(NotLedgerMemberException.class);
+            assertThatThrownBy(() -> eventQuery.transactions(owner, ledgerId, eventId, EventTransactionList.BOUND,
+                    null, 50)).isInstanceOf(NotLedgerMemberException.class);
+            assertThatThrownBy(() -> eventQuery.transactions(owner, ledgerId, eventId,
+                    EventTransactionList.EXCLUDED, null, 50)).isInstanceOf(NotLedgerMemberException.class);
             assertThatThrownBy(() -> eventQuery.candidates(owner, ledgerId, eventId, null, 50))
                     .isInstanceOf(NotLedgerMemberException.class);
         }
@@ -277,7 +278,7 @@ class EventNumbersTest {
         UUID trip = event("여행", "2026-11-10 09:30", "2026-11-12 18:00");
 
         assertThat(codes(catchThrowableOfType(InvalidRequestException.class,
-                () -> eventQuery.transactions(owner, ledgerId, trip, EventMembership.BOUND, null, limit))))
+                () -> eventQuery.transactions(owner, ledgerId, trip, EventTransactionList.BOUND, null, limit))))
                 .containsExactly("limit:OUT_OF_RANGE");
         assertThat(codes(catchThrowableOfType(InvalidRequestException.class,
                 () -> eventQuery.candidates(owner, ledgerId, trip, null, limit))))
