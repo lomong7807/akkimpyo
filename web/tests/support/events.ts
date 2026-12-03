@@ -47,6 +47,12 @@ export function startEvents(server: SetupServer, backend: Backend) {
     changeResponse: undefined as ((id: string, body: Record<string, unknown>) => Response | undefined) | undefined,
     /** 자동으로 되돌린 거래가 다시 속할 이벤트 */
     autoEvent: null as { id: string; name: string } | null,
+    /** 거래 넣기 판의 기본 목록(GET .../candidates). 서버 순서(날짜 역순)대로 둔다 */
+    candidates: [] as object[],
+    /** 검색어마다 검색(GET /transactions/search)이 줄 거래 */
+    found: {} as Record<string, object[]>,
+    /** 받은 후보와 검색 요청의 경로와 쿼리 */
+    pickQueries: [] as string[],
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/events', ({ request, params }) => {
@@ -91,6 +97,14 @@ export function startEvents(server: SetupServer, backend: Backend) {
       const next = from + size < items.length ? String(from + size) : null
       return HttpResponse.json({ items: items.slice(from, from + size), nextCursor: next })
     }),
+    http.get('/api/v1/ledgers/:ledgerId/events/:eventId/candidates', ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      return pageOf(request, events.candidates)
+    }),
+    http.get('/api/v1/ledgers/:ledgerId/transactions/search', ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      return pageOf(request, events.found[new URL(request.url).searchParams.get('q') ?? ''] ?? [])
+    }),
     http.put('/api/v1/ledgers/:ledgerId/transactions/:transactionId/event', async ({ request, params }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
       const id = String(params.transactionId)
@@ -98,7 +112,7 @@ export function startEvents(server: SetupServer, backend: Backend) {
       events.changes.push({ id, body })
       const answered = events.changeResponse?.(id, body)
       if (answered) return answered
-      const item = [...events.bound, ...events.excluded].find((each) => (each as { id: string }).id === id) as
+      const item = [...events.bound, ...events.excluded, ...events.candidates, ...Object.values(events.found).flat()].find((each) => (each as { id: string }).id === id) as
         | { version: number }
         | undefined
       if (!item) return problem(404, 'NOT_FOUND')
@@ -114,6 +128,15 @@ export function startEvents(server: SetupServer, backend: Backend) {
       return new HttpResponse(null, { status: 204 })
     }),
   )
+  /** pageSize만큼 자른 한 쪽. 커서는 다음 줄의 순번이다 */
+  function pageOf(request: Request, items: object[]) {
+    const url = new URL(request.url)
+    events.pickQueries.push(`${url.pathname.split('/').at(-1)}${url.search}`)
+    const from = Number(url.searchParams.get('cursor') ?? 0)
+    const size = events.pageSize ?? items.length
+    const next = from + size < items.length ? String(from + size) : null
+    return HttpResponse.json({ items: items.slice(from, from + size), nextCursor: next })
+  }
   return events
 }
 

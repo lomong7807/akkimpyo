@@ -97,7 +97,13 @@ export function isEventTransaction(value: unknown): value is EventTransaction {
   return eventModes.some((mode) => mode === eventMode) && eventOk
 }
 
-function isEventPage(value: unknown): value is { items: EventTransaction[]; nextCursor: string | null } {
+/** 쪽으로 받는 거래(이벤트 상세의 두 목록, 거래 넣기 판의 후보와 검색 결과) */
+export interface EventTransactionPage {
+  items: EventTransaction[]
+  nextCursor: string | null
+}
+
+export function isEventPage(value: unknown): value is EventTransactionPage {
   const page = value as { items?: unknown; nextCursor?: unknown } | null | undefined
   return (
     Array.isArray(page?.items) &&

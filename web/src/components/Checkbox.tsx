@@ -4,8 +4,8 @@ import { Check } from './icons'
 import styles from './Checkbox.module.css'
 
 type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className' | 'children'> & {
-  /** 줄의 글자. 확인란의 이름이다 */
-  label: string
+  /** 줄의 글자. 확인란의 이름이다. 여러 줄이면(거래 넣기 판의 거래 줄) 그 글자 전체가 이름이다 */
+  label: ReactNode
   /** 줄 오른쪽에 두는 것(글자 버튼 "보기" 등). 누르면 확인란이 바뀌는 영역 밖이다 */
   trailing?: ReactNode
 }

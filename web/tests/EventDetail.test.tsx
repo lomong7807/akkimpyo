@@ -301,6 +301,169 @@ describe('줄 아래 동작(F-03 (12)(13), F-409, F-410)', () => {
   })
 })
 
+describe('거래 넣기 판(F-03 (8)(18)~(21), F-408)', () => {
+  const hiking = { id: 'id-주말 등산', name: '주말 등산' }
+  const cafe = spent('2026-11-30', '카페', 6000, id.dining, { eventMode: 'EXCLUDED', event: null })
+  const bus = spent('2026-11-22', '공항버스', 12000, id.traffic, { event: null })
+  const gear = spent('2026-11-21', '등산 장비', 45000, id.traffic, { event: hiking })
+  const panel = () => screen.getByRole('dialog', { name: '거래 넣기' })
+  const pick = (user: Awaited<ReturnType<typeof open>>['user'], name: string) =>
+    user.click(within(panel()).getByRole('checkbox', { name: new RegExp(`^${name}`) }))
+  const addButton = () => within(panel()).getByRole('button', { name: /^(넣기|다시 시도)/ })
+
+  async function openPanel(changes: Parameters<typeof prepare>[0] = {}) {
+    events.candidates = [cafe, bus, gear]
+    const opened = await open(changes)
+    await opened.user.click(main().getByRole('button', { name: '거래 넣기' }))
+    await untilOpened()
+    await within(panel()).findByRole('checkbox', { name: /^카페/ })
+    return opened
+  }
+
+  it('편집 이상이면 묶인 거래 머리에, 묶인 거래가 없으면 빈 안내에만 버튼이 있고 보기 전용은 없다', async () => {
+    await open()
+    expect(main().getAllByRole('button', { name: '거래 넣기' })).toHaveLength(1)
+    cleanup()
+    await open({ bound: [] })
+    expect(main().getAllByRole('button', { name: '거래 넣기' })).toHaveLength(1)
+    expect(main().getByText(/^아직 묶인 거래가 없어요/)).toBeTruthy()
+    cleanup()
+    asViewer()
+    await open()
+    expect(main().queryByRole('button', { name: '거래 넣기' })).toBeNull()
+  })
+
+  it('기본 목록은 후보를 서버 순서로 보이고 줄마다 날짜·카테고리·계좌와 지금 소속을 둔다', async () => {
+    await openPanel()
+    const names = within(panel()).getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)
+    expect(names).toEqual([
+      '카페6,000원11월 30일 (월) · 외식 · 신한카드직접 뺀 거래',
+      '공항버스12,000원11월 22일 (일) · 교통 · 신한카드이벤트 없음',
+      '등산 장비45,000원11월 21일 (토) · 교통 · 신한카드주말 등산',
+    ])
+    expect(events.pickQueries).toEqual([`candidates?limit=50`])
+  })
+
+  it('고른 것 없이 넣으면 알리고, 고른 거래마다 직접 포함을 보낸 뒤 판을 닫고 다시 받는다', async () => {
+    const { user } = await openPanel()
+    await user.click(addButton())
+    expect(within(panel()).getByText('넣을 거래를 골라 주세요')).toBeTruthy()
+    await pick(user, '카페')
+    await pick(user, '공항버스')
+    expect(addButton().textContent).toBe('넣기 (2건)')
+    events.bound = [pork, bus, car, cafe, souvenir]
+    await user.click(addButton())
+    expect(await screen.findByText('2건을 넣었어요')).toBeTruthy()
+    expect(events.changes).toEqual([
+      { id: cafe.id, body: { version: 1, eventMode: 'INCLUDED', eventId: jeju.id } },
+      { id: bus.id, body: { version: 1, eventMode: 'INCLUDED', eventId: jeju.id } },
+    ])
+    expect(await main().findByRole('heading', { level: 2, name: '묶인 거래 5건' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('다른 이벤트에 속한 거래가 있으면 옮기기를 묻고, 닫으면 보내지 않는다', async () => {
+    const { user } = await openPanel()
+    await pick(user, '등산 장비')
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    const question = await screen.findByRole('dialog', { name: '이 이벤트로 옮길까요?' })
+    expect(within(question).getByText('1건은 다른 이벤트에 속해 있어요.')).toBeTruthy()
+    expect(within(question).getByRole('listitem').textContent).toBe('주말 등산')
+    await user.click(within(question).getAllByRole('button', { name: '닫기' }).at(-1)!)
+    expect(within(panel()).getByRole('checkbox', { name: /^등산 장비/ })).toHaveProperty('checked', true)
+    expect(events.changes).toEqual([])
+    await user.click(addButton())
+    await user.click(within(await screen.findByRole('dialog', { name: '이 이벤트로 옮길까요?' })).getByRole('button', { name: '옮기고 넣기' }))
+    expect(await screen.findByText('2건을 넣었어요')).toBeTruthy()
+    expect(events.changes.map((change) => change.id)).toEqual([gear.id, bus.id])
+  })
+
+  it('검색어는 0.4초 뒤 기간과 관계없이 지출을 찾고, 이 이벤트의 거래는 빼며, 바꿔도 고른 것은 남는다', async () => {
+    const { user } = await openPanel()
+    await pick(user, '카페')
+    events.found = { 렌터: [car, { ...bus, id: '01900000-0000-7000-8000-0000000000f1', payee: '렌터카 반납 주유', occurredOn: '2025-06-01', event: null }] }
+    await user.type(within(panel()).getByRole('textbox', { name: '검색' }), '렌터')
+    expect(await within(panel()).findByRole('checkbox', { name: /^렌터카 반납 주유/ })).toBeTruthy()
+    expect(within(panel()).getAllByRole('checkbox')).toHaveLength(1)
+    expect(events.pickQueries.at(-1)).toBe(`search?q=${encodeURIComponent('렌터')}&type=EXPENSE&status=POSTED`)
+    expect(addButton().textContent).toBe('넣기 (1건)')
+    await user.type(within(panel()).getByRole('textbox', { name: '검색' }), '없는')
+    expect(await within(panel()).findByText('조건에 맞는 거래가 없어요')).toBeTruthy()
+    await user.type(within(panel()).getByRole('textbox', { name: '검색' }), 'ㄱ'.repeat(100))
+    expect(within(panel()).getByText('100자까지 쓸 수 있어요')).toBeTruthy()
+  })
+
+  it('일부만 넣으면 판을 열어 두고 버튼 위에 원인과 건수를, 넣은 줄은 빼고 다시 시도는 남은 것만 보낸다', async () => {
+    const { user } = await openPanel()
+    events.changeResponse = (changed) => (changed === bus.id ? problem(500, 'INTERNAL_ERROR') : undefined)
+    await pick(user, '카페')
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    expect(await within(panel()).findByText('1건을 넣었어요. 문제가 생겨 1건은 넣지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeTruthy()
+    expect(within(panel()).queryByRole('checkbox', { name: /^카페/ })).toBeNull()
+    expect(addButton().textContent).toBe('다시 시도 (1건)')
+    expect(screen.queryByText(/^1건을 넣었어요$/)).toBeNull()
+    events.changeResponse = undefined
+    await user.click(addButton())
+    expect(await screen.findByText('1건을 넣었어요')).toBeTruthy()
+    expect(events.changes.map((change) => change.id)).toEqual([cafe.id, bus.id, bus.id])
+  })
+
+  it('하나도 못 넣고 연결이 끊겼으면 00-common 문구다', async () => {
+    const { user } = await openPanel()
+    events.changeResponse = () => HttpResponse.error()
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    expect(await within(panel()).findByText('연결이 끊겨 넣지 못했어요. 연결되면 다시 시도해 주세요.')).toBeTruthy()
+  })
+
+  it('충돌만 있으면 판을 닫고 토스트로, 다른 실패와 섞이면 그 줄을 최신으로 그리고 고른 것에서 뺀다', async () => {
+    const { user } = await openPanel()
+    const current = { ...bus, version: 2, event: hiking }
+    events.changeResponse = (changed) => (changed === bus.id ? problem(409, 'STALE_VERSION', { current }) : undefined)
+    await pick(user, '카페')
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    expect(await screen.findByText('1건을 넣었어요. 1건은 다른 기기에서 먼저 고쳐 넣지 못했어요.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    await user.click(main().getByRole('button', { name: '거래 넣기' }))
+    await untilOpened()
+    events.changeResponse = (changed) =>
+      changed === bus.id ? problem(409, 'STALE_VERSION', { current }) : problem(500, 'INTERNAL_ERROR')
+    await pick(user, '카페')
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    expect(
+      await within(panel()).findByText('문제가 생겨 넣지 못했어요. 잠시 후 다시 시도해 주세요. 1건은 다른 기기에서 먼저 고쳐 넣지 못했어요.'),
+    ).toBeTruthy()
+    const redrawn = within(panel()).getByRole('checkbox', { name: /^공항버스/ })
+    expect(redrawn).toHaveProperty('checked', false)
+    expect(redrawn.closest('label')?.textContent).toContain('주말 등산')
+    expect(within(panel()).getByText('다른 기기에서 먼저 고쳤어요')).toBeTruthy()
+    await user.click(redrawn)
+    expect(within(panel()).queryByText('다른 기기에서 먼저 고쳤어요')).toBeNull()
+  })
+
+  it('연결이 없으면 넣기를 누를 수 없고 바로 위에 까닭을 둔다', async () => {
+    const { user } = await openPanel()
+    await pick(user, '카페')
+    act(() => goOffline())
+    expect(within(panel()).getByText('연결되면 넣을 수 있어요')).toBeTruthy()
+    const button = addButton()
+    expect(button.hasAttribute('disabled') || button.getAttribute('aria-disabled') === 'true').toBe(true)
+  })
+
+  it('기본 목록이 비면 검색을 권한다', async () => {
+    const { user } = await open()
+    events.candidates = []
+    await user.click(main().getByRole('button', { name: '거래 넣기' }))
+    await untilOpened()
+    expect(await within(panel()).findByText('기간 앞뒤 7일 안에 넣을 지출이 없어요. 검색으로 찾아보세요.')).toBeTruthy()
+  })
+})
+
 /** N-04 동작 충돌 판이 다 열리기를 기다린다 */
 async function conflictBoard() {
   await untilOpened()
