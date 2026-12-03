@@ -31,3 +31,24 @@ dialog[data-closing] > .window {
   margin-bottom: var(--space-8);
   font: var(--text-title);
 }
+
+/*
+ * 머리 오른쪽 X(closeButton). 누르는 영역과 아이콘의 차이만큼 당겨, 아이콘이 창 안쪽 선에 맞고 줄 높이는 X가 없을 때와 같다
+ */
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.titleRow > .title {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.titleRow > button {
+  margin-block: calc((var(--size-icon-24) - var(--size-touch)) / 2);
+  margin-inline-end: calc((var(--size-icon-24) - var(--size-touch)) / 2);
+}

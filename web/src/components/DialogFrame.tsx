@@ -15,6 +15,8 @@ interface DialogFrameProps {
    * 닫을 때 움직임 없이 그 처리 안에서 뺀다(Overlay). 닫은 처리 안에서 뒤 화면의 입력칸에 초점을 줘야 할 때 쓴다(D-05 저장)
    */
   instantClose?: boolean
+  /** 넓은 화면의 가운데 창에도 머리 오른쪽 X를 둔다(바닥 시트에는 늘 있다). 안에 닫기 버튼이 없는 판에서 켠다(designer #630) */
+  closeButton?: boolean
   onClose: () => void
   children: ReactNode
 }
@@ -30,6 +32,7 @@ export default function DialogFrame({
   busy = false,
   titleFocusable = false,
   instantClose = false,
+  closeButton = false,
   onClose,
   children,
 }: DialogFrameProps) {
@@ -38,7 +41,15 @@ export default function DialogFrame({
   const close = busy ? ignore : onClose
   if (wide) {
     return (
-      <CenterDialog open={open} title={title} titleFocusable={titleFocusable} instantClose={instantClose} onClose={close}>
+      <CenterDialog
+        open={open}
+        title={title}
+        titleFocusable={titleFocusable}
+        instantClose={instantClose}
+        closeButton={closeButton}
+        closeDisabled={busy}
+        onClose={close}
+      >
         {children}
       </CenterDialog>
     )
