@@ -214,13 +214,17 @@ describe('넓은 화면의 확인 창', () => {
     expect(styleOf(dialog()!.firstElementChild!).overflowY).toBe('auto')
   })
 
-  it('200ms 투명도로 나타나고 사라진다. 자리와 크기는 움직이지 않는다', () => {
+  it('200ms 동안 투명도와 크기(--motion-press-scale에서 1로)로 나타나고 거꾸로 사라진다. 자리는 움직이지 않는다(guide 7.3, #774)', () => {
     const rule = readCssRule(CENTER_CSS, '.window')
     expect(rule).toContain('animation: appear var(--motion-sheet-duration) var(--motion-sheet-easing)')
-    expect(rule).toContain('transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing)')
+    expect(rule).toContain(
+      'transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing), scale var(--motion-sheet-duration) var(--motion-sheet-easing)',
+    )
     expect(readCssRule(CENTER_CSS, 'from')).toContain('opacity: 0')
+    expect(readCssRule(CENTER_CSS, 'from')).toContain('scale: var(--motion-press-scale)')
     expect(readCssRule(CENTER_CSS, 'dialog[data-closing] > .window')).toContain('opacity: 0')
-    expect(rule).not.toMatch(/translate|transform|scale/)
+    expect(readCssRule(CENTER_CSS, 'dialog[data-closing] > .window')).toContain('scale: var(--motion-press-scale)')
+    expect(rule).not.toMatch(/translate|transform/)
   })
 
   it('고대비 모드에서도 경계가 보이게 투명한 테두리를 둔다', () => {

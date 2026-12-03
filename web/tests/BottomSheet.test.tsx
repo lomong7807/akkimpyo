@@ -462,6 +462,11 @@ describe('긴 글을 읽는 시트(size="full", A-03 (6) 보기)', () => {
     expect(style.animationName).toMatch(/appear/)
     expect(rule('.sheet.full')).toContain('width: min(var(--width-content-narrow), 100% - 2 * var(--space-24))')
     expect(rule('dialog[data-closing] > .full')).toContain('opacity: 0')
+    // 가운데 창(CenterDialog)과 같이 --motion-press-scale에서 1로 커지며 나타나고 거꾸로 사라진다(#774)
+    expect(rule('.sheet.full')).toContain(
+      'transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing), scale var(--motion-sheet-duration) var(--motion-sheet-easing)',
+    )
+    expect(rule('dialog[data-closing] > .full')).toContain('scale: var(--motion-press-scale)')
     expect(getComputedStyle(dialog()!.querySelector('[class*="handle"]')!).display).toBe('none')
     expect(getComputedStyle(screen.getByText('시트의 내용').parentElement!).paddingInline).toBe('var(--space-24)')
   })
