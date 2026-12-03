@@ -1,0 +1,19 @@
+// CI에서만 쓰는 Gradle init script. 앱의 build.gradle/settings.gradle과 로컬 빌드는 바꾸지 않는다.
+// Maven Central이 요청 한도(429)로 거절하는 일이 있어(#759) Google의 Maven Central 미러를 앞에 두고,
+// 원래 저장소는 그대로 뒤에 남긴다. 미러가 실패하거나 없는 파일이면 Gradle이 다음(원래) 저장소로 넘어간다.
+// 파일 내용은 같은 좌표의 같은 아티팩트이고, 의존성 검증 설정은 이 스크립트가 건드리지 않는다.
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def isCentral = { repo ->
+    repo instanceof MavenArtifactRepository &&
+        repo.url.toString().replaceAll('/+$', '') == 'https://repo.maven.apache.org/maven2'
+}
+def addMirrorFirst = { RepositoryHandler repos ->
+    def centrals = repos.findAll(isCentral)
+    if (centrals.isEmpty()) return
+    def mirror = repos.maven { name = 'ciCentralMirror'; url = mirrorUrl }
+    repos.remove(mirror)
+    repos.add(repos.indexOf(centrals.first()), mirror)
+}
+allprojects {
+    afterEvaluate { addMirrorFirst(it.repositories) }
+}
