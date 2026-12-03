@@ -41,6 +41,12 @@ export function startEvents(server: SetupServer, backend: Backend) {
     pageSize: undefined as number | undefined,
     /** 받은 거래 목록 요청의 쿼리 */
     listQueries: [] as string[],
+    /** 소속 바꾸기(PUT .../transactions/{id}/event)로 받은 거래 id와 본문 */
+    changes: [] as { id: string; body: Record<string, unknown> }[],
+    /** 정해 두면 소속 바꾸기에 그 응답을 준다. undefined를 돌려주면 아래 기본 응답이다 */
+    changeResponse: undefined as ((id: string, body: Record<string, unknown>) => Response | undefined) | undefined,
+    /** 자동으로 되돌린 거래가 다시 속할 이벤트 */
+    autoEvent: null as { id: string; name: string } | null,
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/events', ({ request, params }) => {
@@ -84,6 +90,21 @@ export function startEvents(server: SetupServer, backend: Backend) {
       const size = events.pageSize ?? items.length
       const next = from + size < items.length ? String(from + size) : null
       return HttpResponse.json({ items: items.slice(from, from + size), nextCursor: next })
+    }),
+    http.put('/api/v1/ledgers/:ledgerId/transactions/:transactionId/event', async ({ request, params }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const id = String(params.transactionId)
+      const body = (await request.json()) as Record<string, unknown>
+      events.changes.push({ id, body })
+      const answered = events.changeResponse?.(id, body)
+      if (answered) return answered
+      const item = [...events.bound, ...events.excluded].find((each) => (each as { id: string }).id === id) as
+        | { version: number }
+        | undefined
+      if (!item) return problem(404, 'NOT_FOUND')
+      const mode = body.eventMode
+      const event = mode === 'EXCLUDED' ? null : mode === 'AUTO' ? events.autoEvent : { id: body.eventId, name: '넣은 이벤트' }
+      return HttpResponse.json({ ...item, version: item.version + 1, eventMode: mode, event })
     }),
     http.delete('/api/v1/ledgers/:ledgerId/events/:eventId', ({ request, params }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')

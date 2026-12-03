@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
 import Card from '../../components/Card'
@@ -28,6 +28,8 @@ interface DayGroupProps<T extends ShownTransaction> {
   names: NameBook
   /** 줄마다 상태 칩 앞에 붙일 칩의 글자. 이벤트 상세의 "직접 넣음"(F-03 (11))이 쓴다 */
   leadChipOf?: (item: T) => string | undefined
+  /** 줄(링크) 바로 아래에 둘 것. 이벤트 상세의 줄 동작(F-03 (12)(13))이 쓴다 */
+  afterRow?: (item: T) => ReactNode
   /** 강조할 거래 id */
   highlighted?: string
   /** 넓은 화면 오른쪽 칸에 상세를 연 거래 id(D-01 (13)). 지금 것으로 표시하고 면 색으로 칠한다 */
@@ -43,7 +45,7 @@ interface DayGroupProps<T extends ShownTransaction> {
 }
 
 export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
-  const { date, today, total, items, names, leadChipOf, highlighted, selected, preventScrollReset, headingLevel } = props
+  const { date, today, total, items, names, leadChipOf, afterRow, highlighted, selected, preventScrollReset, headingLevel } = props
   const { card = false, onCard = false } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
@@ -64,6 +66,7 @@ export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
               transaction={item}
               names={names}
               leadChip={leadChipOf?.(item)}
+              after={afterRow?.(item)}
               dateId={headingId}
               highlighted={item.id === highlighted}
               selected={item.id === selected}
@@ -109,6 +112,7 @@ interface TransactionRowProps {
   transaction: ShownTransaction
   names: NameBook
   leadChip: string | undefined
+  after: ReactNode
   /** 날짜 묶음 머리의 id. 링크 이름에 날짜를 넣는다. */
   dateId: string
   highlighted: boolean
@@ -128,7 +132,7 @@ interface TransactionRowProps {
  * 환불·돌려받음 지출은 수입과 같은 강조색과 "+"이고 칩 글자로 수입과 구분한다(00-common 2.2, 판단 7, #395). 칩이 여럿이면
  * 0.4의 순서(보내지 않음·보낼 수 없음, 취소, 환불·돌려받음)로 한 자리에 놓는다. 이벤트 상세의 "직접 넣음"은 그 앞이다(designer #630).
  */
-function TransactionRow({ transaction, names, leadChip, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
+function TransactionRow({ transaction, names, leadChip, after, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
   const id = useId()
   const title = titleOf(transaction, names)
   const detail = detailOf(transaction, names)
@@ -207,6 +211,7 @@ function TransactionRow({ transaction, names, leadChip, dateId, highlighted, sel
       >
         {content}
       </Link>
+      {after}
     </li>
   )
 }

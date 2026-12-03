@@ -73,3 +73,25 @@
 .deleteSlot > * {
   margin-inline-start: calc(-1 * var(--space-8));
 }
+
+/* 줄 아래 동작(F-03 (12)(13)). 왼쪽은 줄의 제목 선(아이콘 다음)에 맞춘다(designer #630) */
+.rowActions {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--row-inset, var(--space-16)) var(--space-8)
+    calc(var(--row-inset, var(--space-16)) + var(--size-category-icon) + var(--space-12));
+}
+
+/* 글자 버튼 안쪽 여백만큼 당겨 글자가 제목 선에 오게 한다 */
+.rowButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-inline-start: calc(-1 * var(--space-8));
+}
+
+.rowFailure {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
