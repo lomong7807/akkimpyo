@@ -308,9 +308,9 @@ class StatsExcludeEventsTest {
         String where = withoutCondition.substring(0, withoutCondition.indexOf(" group by"));
         String rest = withoutCondition.substring(where.length());
         String sql = statements.getFirst();
-        assertThat(sql).startsWith(where + " and not(").endsWith(rest);
+        assertThat(sql).startsWith(where + " and (not exists (").endsWith(rest);
         assertThat(sql.substring(where.length(), sql.length() - rest.length())).as(sql)
-                .startsWith(" and not(exists (select 1 from event e where e.ledger_id = t1_0.ledger_id and ")
+                .startsWith(" and (not exists (select 1 from event e where e.ledger_id = t1_0.ledger_id and ")
                 .doesNotContainPattern("\\bt\\.");
     }
 
