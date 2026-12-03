@@ -75,6 +75,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """)
     List<LedgerMemberProfile> findMemberProfiles(@Param("actorId") UUID actorId, @Param("ledgerId") UUID ledgerId);
 
+    /**
+     * 소유권 넘기기(#685): 받는 사람의 사용자 행을 FOR SHARE로 잠그고 탈퇴 유예 중인지 읽는다. 없는 사용자면 빈 값이다.
+     * 탈퇴 신청·로그인({@link #lockPasswordHashForChange}의 FOR NO KEY UPDATE)과 영구 삭제({@link #lockDueWithdrawal}의
+     * FOR UPDATE)와 서로 기다리고, 같은 사람에게 넘기는 다른 장부의 넘기기와 구성원 행의 외래 키 확인(FOR KEY SHARE)은
+     * 막지 않는다.
+     */
+    @Query(value = "select withdrawal_last_day is not null from users where id = :id for share", nativeQuery = true)
+    Optional<Boolean> lockWithdrawalPending(@Param("id") UUID id);
+
     /** 있고 탈퇴 유예 중이 아닌 사용자인가(#502). 칸이 엔터티에 없어 값으로 본다. */
     @Query(value = "select exists (select 1 from users where id = :id and withdrawal_last_day is null)",
             nativeQuery = true)

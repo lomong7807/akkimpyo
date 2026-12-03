@@ -82,8 +82,8 @@ class LedgerController {
 
     /**
      * 소유권 넘기기(F-811). 소유자만이고 204다. 받는 사람은 본문의 {@code userId}라, 이 장부의 구성원이 아니면(다른 장부의
-     * 사용자여도) 404가 아니라 400 {@code userId} {@code NOT_FOUND}다. 받는 사람이 편집 가능({@code MEMBER})이 아니면 409
-     * {@code INVALID_STATE}다. 소유자가 아닌 구성원은 본문이 틀려도 403이다(장부 경로의 인터셉터).
+     * 사용자여도) 404가 아니라 400 {@code userId} {@code NOT_FOUND}다. 받는 사람이 편집 가능({@code MEMBER})이 아니거나 탈퇴
+     * 유예 중이면(#685) 409 {@code INVALID_STATE}다. 소유자가 아닌 구성원은 본문이 틀려도 403이다(장부 경로의 인터셉터).
      */
     @PostMapping(path = "/{ledgerId}/transfer-ownership", consumes = MediaType.APPLICATION_JSON_VALUE)
     @OwnerOnly

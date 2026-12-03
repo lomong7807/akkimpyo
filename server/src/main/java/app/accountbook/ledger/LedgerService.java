@@ -23,13 +23,16 @@ public class LedgerService {
     private final LedgerMemberRepository memberRepository;
     private final LedgerContentSeed contentSeed;
     private final LedgerInviteService inviteService;
+    private final WithdrawalStanding withdrawalStanding;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
-                  LedgerContentSeed contentSeed, LedgerInviteService inviteService) {
+                  LedgerContentSeed contentSeed, LedgerInviteService inviteService,
+                  WithdrawalStanding withdrawalStanding) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
         this.inviteService = inviteService;
+        this.withdrawalStanding = withdrawalStanding;
     }
 
     /**
@@ -184,7 +187,14 @@ public class LedgerService {
      *       아니다.</li>
      *   <li>받는 사람이 편집 가능({@link LedgerRole#MEMBER})이 아니면 {@link InvalidStateException}(409). 나 자신과 보기 전용이
      *       여기 든다.</li>
+     *   <li>받는 사람이 탈퇴 유예 중이면 {@link InvalidStateException}(409, #685). 다른 구성원이 있는 장부의 소유자는 영구
+     *       삭제가 건너뛰므로, 넘기면 그 사람의 계정이 삭제 기한을 넘겨 남는다. 마지막 취소 가능일이 지났어도 영구 삭제 전이면
+     *       유예 중이다.</li>
      * </ol>
+     * 받는 사람의 유예는 장부 행보다 먼저 그 사용자 행을 {@code FOR SHARE}로 잠그고 읽는다({@link WithdrawalStanding}). 탈퇴
+     * 신청은 같은 행을 잠근 뒤 다른 구성원이 있는 내 장부를 다시 세므로, 신청과 넘기기가 겹치면 뒤에 온 쪽이 앞의 커밋을 기다렸다가
+     * 거절된다. 사용자 행을 먼저 잠그는 것은 사용자 행 → 장부 행 순서로 잠그는 영구 삭제와 교착하지 않기 위해서다(ADR 009 결정 6).
+     * 판정은 장부 행을 잠근 뒤 위 순서대로 하므로, 구성원이 아닌 사람의 유예 여부는 응답에 드러나지 않는다.
      * 나를 편집 가능으로 내린 뒤 받는 사람을 소유자로 올린다. 소유자는 장부마다 하나라는 부분 고유 인덱스가 문장마다 확인되므로
      * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 그다음 같은 잠금과 트랜잭션 안에서 이 장부의 끝나지 않은 초대를 모두
      * {@link InviteEndReason#OWNERSHIP_TRANSFERRED}로 끝낸다(ADR 009 결정 7, #686). 앞 소유자가 만든 초대로 새 소유자가 모르는
@@ -192,6 +202,7 @@ public class LedgerService {
      */
     @Transactional
     public void transferOwnership(UUID actorId, UUID ledgerId, @Nullable UUID userId) {
+        boolean heirWithdrawing = userId != null && withdrawalStanding.lockPending(userId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new);
@@ -204,6 +215,9 @@ public class LedgerService {
                         "이 장부의 구성원이 아니에요."));
         if (heir.getRole() != LedgerRole.MEMBER) {
             throw new InvalidStateException("편집 가능한 구성원에게만 넘길 수 있어요.");
+        }
+        if (heirWithdrawing) {
+            throw new InvalidStateException("탈퇴를 신청한 구성원에게는 넘길 수 없어요.");
         }
         me.changeRole(LedgerRole.MEMBER);
         memberRepository.flush();

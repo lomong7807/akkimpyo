@@ -151,7 +151,11 @@ class ServiceMethodInventoryTest {
                     + "장부에서 읽은 거래의 id로 부른다. 장부 조건으로 그 장부의 거래만 보고 이벤트 id와 이름만 준다",
             "TransactionService.releaseEvent",
             "이벤트 지우기(#619)가 구성원을 확인하고 장부와 그 이벤트 행을 잠근 뒤 같은 트랜잭션에서 부른다. 그 장부에서 그 "
-                    + "이벤트를 직접 넣은 거래만 자동으로 되돌리고 개수만 준다"),
+                    + "이벤트를 직접 넣은 거래만 자동으로 되돌리고 개수만 준다",
+            "UserWithdrawalStanding.lockPending",
+            "소유권 넘기기용 포트(WithdrawalStanding) 구현(#685). LedgerService.transferOwnership이 같은 트랜잭션에서 받는 "
+                    + "사람의 사용자 행을 잠그고 탈퇴 유예 여부만 참거짓으로 받는다. 그 값은 소유자인지와 받는 사람이 이 장부의 "
+                    + "편집 가능 구성원인지 확인한 뒤에만 판정에 쓴다"),
             replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
                     "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
                     "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",
