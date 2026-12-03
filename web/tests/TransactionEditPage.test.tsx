@@ -70,7 +70,8 @@ afterEach(() => {
   resetGlobals()
 })
 
-const typeValue = () => screen.getByText(TYPE_HELP).closest('[class*="field"]')!
+// 고정된 유형의 줄(밑줄 칸의 한 줄)
+const typeValue = () => screen.getByText(TYPE_HELP).closest('[class*="row"]')!
 
 describe('거래 상세의 "수정"(D-06 (1))', () => {
   it('상단 바 오른쪽 끝의 글자 버튼이고 이 거래의 수정 주소로 간다', async () => {
@@ -323,6 +324,20 @@ describe('유형(D-04 (2), P-213)', () => {
       '0px',
     ])
     expect(style.borderTopStyle === '' || style.borderTopStyle === 'none').toBe(true)
+  })
+
+  it('고정된 유형도 다른 칸과 같은 밑줄 줄이다. 이름 열에 이름, 값 열에 48px 높이의 값 글자와 도움말이 있다(guide 10.4)', async () => {
+    const item = lunch()
+    put(item)
+    await openEdit(item)
+    const row = typeValue() as HTMLElement
+    const value = within(row).getByText('지출')
+    expect(getComputedStyle(row).gridTemplateColumns).toBe('subgrid')
+    expect(getComputedStyle(row).getPropertyValue('--underline-width')).toBe('1px')
+    expect(getComputedStyle(within(row).getByText('유형').parentElement!).gridColumn).toBe('1')
+    expect(getComputedStyle(value.parentElement!).gridColumn).toBe('2')
+    expect(getComputedStyle(value).minHeight).toBe('var(--size-field)')
+    expect(getComputedStyle(within(row).getByText(TYPE_HELP).parentElement!).gridColumn).toBe('2')
   })
 
   it('유형, 금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기, 시각, 메모, 저장이 위에서부터 놓인다', async () => {

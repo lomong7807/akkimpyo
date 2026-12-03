@@ -1,15 +1,21 @@
-/* 카드 안의 칸 묶음(guide 9.3). 칸 사이는 카드가 없던 때와 같은 16px이고, 칸 이름은 보조 글자색이다 */
+/* 카드 안의 칸 묶음(guide 9.3, 10.4). 줄은 밑줄로 나뉘어 사이를 띄우지 않는다. 상자로 남는 메모의 이름도 보조 글자색이다 */
 .cardFields {
   --field-label-color: var(--color-text-secondary);
-
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
 }
 
-/* 글자 버튼의 안쪽 8px만큼 당겨 글자를 칸의 왼쪽 선에 맞춘다 */
+/* 유형 고르기(상자) 아래는 16px 띄우고 첫 줄이 온다. 위에 장부 줄이 있으면 위도 16px이다 */
+.typeChoice {
+  margin-bottom: var(--space-16);
+}
+
+.typeChoice:not(:first-child) {
+  margin-top: var(--space-16);
+}
+
+/* 글자 버튼의 안쪽 8px만큼 당겨 글자를 줄의 왼쪽 선에 맞춘다. 위 밑줄과는 8px 띄운다 */
 .more {
   display: flex;
+  margin-top: var(--space-8);
   margin-inline-start: calc(-1 * var(--space-8));
 }
 
@@ -19,19 +25,16 @@
   gap: var(--space-4);
 }
 
-/* 접힌 동안에도 칸은 남아 값을 지킨다. 칸 사이는 다른 칸과 같은 16px이다 */
-.folded {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-}
-
+/* 접힌 동안에도 칸은 남아 값을 지킨다 */
 .folded[hidden] {
   display: none;
 }
 
-/* 수정의 유형(D-04 (2)): 상자 없이 값 글자만, 높이는 글자 높이다 */
+/* 수정의 유형(D-04 (2)): 칸 없이 값 글자만. 다른 줄처럼 칸 높이의 가운데에 둔다 */
 .typeValue {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-field);
   margin: 0;
   color: var(--color-text);
   font: var(--text-body);
