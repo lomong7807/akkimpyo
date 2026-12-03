@@ -15,11 +15,20 @@ interface ListRowProps {
   children: ReactNode
 }
 
-/** 누르면 다른 화면으로 가는 줄. value는 화살표 앞의 보조 글자다(예: L-04 구성원 줄의 "6명") */
-export function ListLink({ icon, to, value, children }: ListRowProps & { to: string; value?: ReactNode }) {
+/**
+ * 누르면 다른 화면으로 가는 줄. value는 화살표 앞의 보조 글자다(예: L-04 구성원 줄의 "6명").
+ * current는 두 칸 화면에서 오른쪽 칸에 연 줄이다(넓은 화면 설정 목록 M-02 (13)).
+ */
+export function ListLink({
+  icon,
+  to,
+  value,
+  current = false,
+  children,
+}: ListRowProps & { to: string; value?: ReactNode; current?: boolean }) {
   return (
     <li>
-      <Link to={to} className={styles.row}>
+      <Link to={to} className={styles.row} aria-current={current ? 'page' : undefined}>
         <RowIcon icon={icon} />
         <span className={styles.name}>{children}</span>
         {value !== undefined && <span className={styles.value}>{value}</span>}
