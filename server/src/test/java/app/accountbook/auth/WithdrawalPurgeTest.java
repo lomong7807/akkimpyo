@@ -16,6 +16,7 @@ import app.accountbook.common.deletionlog.TestDeletionLog;
 import app.accountbook.event.EventCommand;
 import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerRole;
+import app.accountbook.ledger.LedgerService;
 import app.accountbook.support.CapturedLogs;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
@@ -44,6 +45,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +82,13 @@ class WithdrawalPurgeTest {
     private static final String BLOCKED_BY_THIS = """
             select exists (select 1 from pg_locks where not granted and pg_backend_pid() = any (pg_blocking_pids(pid)))
             """;
+    /** 이 트랜잭션을 기다리는 연결을 또 다른 연결이 기다린다. */
+    private static final String BLOCKED_BEHIND_WAITER = """
+            select exists (select 1 from pg_locks waiter
+                             join pg_locks first on first.pid = any (pg_blocking_pids(waiter.pid))
+                            where not waiter.granted and not first.granted
+                              and pg_backend_pid() = any (pg_blocking_pids(first.pid)))
+            """;
     /** 이 표의 이 칸을 가리키는 FK 칸(복합 FK면 그 칸에 대응하는 칸). */
     private static final String REFERENCES = """
             select fk.table_name, fk.column_name
@@ -104,11 +113,13 @@ class WithdrawalPurgeTest {
     @Autowired JdbcClient jdbcClient;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired DeletionLog deletionLog;
+    @Autowired LedgerService ledgerService;
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<String> emails = new ArrayList<>();
     private final List<UUID> ledgerIds = new ArrayList<>();
     private CompletableFuture<WithdrawalPurge.Result> purge;
+    private CompletableFuture<Void> exit;
 
     /**
      * 다른 스레드가 끝난 뒤 지운다. 장부의 내용, 초대, 구성원, 지난 구성원 기록, 장부, 그다음 재설정 토큰, 동의 기록, 지난 구성원
@@ -116,8 +127,10 @@ class WithdrawalPurgeTest {
      */
     @AfterEach
     void deleteCommittedRows() {
-        if (purge != null) {
-            purge.handle((result, error) -> null).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+        for (CompletableFuture<?> other : new CompletableFuture<?>[] {purge, exit}) {
+            if (other != null) {
+                other.handle((result, error) -> null).orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+            }
         }
         for (UUID ledgerId : ledgerIds) {
             jdbc.update("delete from change_log where ledger_id = ?", ledgerId);
@@ -454,6 +467,54 @@ class WithdrawalPurgeTest {
         assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
         assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
                 user.getId())).as("다른 트랜잭션이 남긴 값 그대로다").isEqualTo(cancelled ? null : today);
+    }
+
+    /**
+     * 나가기·내보내기와 영구 삭제가 같은 사람·장부에서 겹칠 때(#751). 둘 다 그 사람의 사용자 행 → 장부 행 순서로 잠가 교착하지
+     * 않고 하나씩 끝난다(ADR 009 결정 6). 테스트가 다른 구성원 변경처럼 장부 행을 쥔 채, 나가기(또는 내보내기)가 그 장부 행에서
+     * 기다리고 영구 삭제가 다시 그 뒤에서 기다리는 것을 확인한 뒤 커밋한다. 나가기·내보내기가 사용자 행을 장부 행 뒤에(지난 구성원
+     * 기록의 외래 키 확인으로) 잡던 때는 영구 삭제가 사용자 행을 먼저 쥐고 장부 행에서 기다려, 둘 중 하나가 교착(40P01)으로
+     * 실패했다. 나가거나 내보내진 뒤 남은 장부가 혼자 쓰던 장부뿐이라 영구 삭제는 그 사람을 지운다.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void 나가기나_내보내기와_영구_삭제가_겹쳐도_교착_없이_하나씩_끝난다(boolean leaves) {
+        User owner = signUp("exit-owner");
+        User member = signUp("exit-member");
+        UUID shared = fixtures.personalLedgerId(owner);
+        fixtures.addMember(shared, member, LedgerRole.MEMBER);
+        withdraw(member, LAST_DAY);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbc.queryForObject("select id from ledger where id = ? for update", UUID.class, shared);
+            exit = CompletableFuture.runAsync(() -> {
+                if (leaves) {
+                    ledgerService.leave(member.getId(), shared);
+                } else {
+                    ledgerService.remove(owner.getId(), shared, member.getId());
+                }
+            });
+            awaitTrue(BLOCKED_BY_THIS);
+            purge = CompletableFuture.supplyAsync(() -> purgeAt(NEXT_DAY).purgeDue());
+            awaitTrue(BLOCKED_BEHIND_WAITER);
+        });
+
+        assertThat(outcome(exit)).as("나가기·내보내기는 성공한다").isNull();
+        assertThat(purge.orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join()).as("영구 삭제는 그 뒤에 지운다")
+                .isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+        assertThat(exists("users", member.getId())).isFalse();
+        assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class, shared))
+                .containsExactly(owner.getId());
+        assertThat(count("ledger_past_member", "user_id", member.getId())).as("나간 기록도 영구 삭제가 지운다").isZero();
+    }
+
+    /** 끝난 결과. 실패했으면 그 예외이고 성공했으면 null이다. */
+    private static Object outcome(CompletableFuture<?> future) {
+        try {
+            return future.orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS).join();
+        } catch (CompletionException e) {
+            return e.getCause();
+        }
     }
 
     private static boolean from(ILoggingEvent event, Class<?> type) {
