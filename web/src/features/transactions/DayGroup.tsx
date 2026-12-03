@@ -19,13 +19,15 @@ import styles from './TransactionList.module.css'
  * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 홈의 최근 거래 카드는 0, 내역의 날짜 카드는 20px).
  */
 
-interface DayGroupProps {
+interface DayGroupProps<T extends ShownTransaction> {
   date: string
   today: string
   /** 서버가 준 그날 전체 합계(보이는 보내지 않음 줄을 더한 것) */
   total: DayTotal | undefined
-  items: ShownTransaction[]
+  items: T[]
   names: NameBook
+  /** 줄마다 상태 칩 앞에 붙일 칩의 글자. 이벤트 상세의 "직접 넣음"(F-03 (11))이 쓴다 */
+  leadChipOf?: (item: T) => string | undefined
   /** 강조할 거래 id */
   highlighted?: string
   /** 넓은 화면 오른쪽 칸에 상세를 연 거래 id(D-01 (13)). 지금 것으로 표시하고 면 색으로 칠한다 */
@@ -40,9 +42,9 @@ interface DayGroupProps {
   onCard?: boolean
 }
 
-export function DayGroup(props: DayGroupProps) {
-  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel, card = false, onCard = false } =
-    props
+export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
+  const { date, today, total, items, names, leadChipOf, highlighted, selected, preventScrollReset, headingLevel } = props
+  const { card = false, onCard = false } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
   const group = (
@@ -61,6 +63,7 @@ export function DayGroup(props: DayGroupProps) {
               key={item.id}
               transaction={item}
               names={names}
+              leadChip={leadChipOf?.(item)}
               dateId={headingId}
               highlighted={item.id === highlighted}
               selected={item.id === selected}
@@ -105,6 +108,7 @@ function DaySums({ total }: { total: DayTotal }) {
 interface TransactionRowProps {
   transaction: ShownTransaction
   names: NameBook
+  leadChip: string | undefined
   /** 날짜 묶음 머리의 id. 링크 이름에 날짜를 넣는다. */
   dateId: string
   highlighted: boolean
@@ -122,9 +126,9 @@ interface TransactionRowProps {
  * 없어 상세를 열 수 없으므로 누르면 보내지 않은 입력 목록(B-05)으로 간다(0.4, C-01 (10), 작성자 판단 42, #236).
  * 제목과 둘째 줄은 한 덩어리(lead)다. 휴대폰 배치는 둘째 줄이 금액 아래로 내려가고, 넓은 화면 내역은 제목 옆에 둔다(D-01 넓은 화면).
  * 환불·돌려받음 지출은 수입과 같은 강조색과 "+"이고 칩 글자로 수입과 구분한다(00-common 2.2, 판단 7, #395). 칩이 여럿이면
- * 0.4의 순서(보내지 않음·보낼 수 없음, 취소, 환불·돌려받음)로 한 자리에 놓는다.
+ * 0.4의 순서(보내지 않음·보낼 수 없음, 취소, 환불·돌려받음)로 한 자리에 놓는다. 이벤트 상세의 "직접 넣음"은 그 앞이다(designer #630).
  */
-function TransactionRow({ transaction, names, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
+function TransactionRow({ transaction, names, leadChip, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
   const id = useId()
   const title = titleOf(transaction, names)
   const detail = detailOf(transaction, names)
@@ -133,6 +137,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
   const canceled = transaction.status === 'CANCELED'
   const refund = refundNameOf(transaction)
   const chips = [
+    leadChip && <StatusChip key="lead">{leadChip}</StatusChip>,
     transaction.pending &&
       (transaction.rejected ? (
         <StatusChip key="pending" danger>

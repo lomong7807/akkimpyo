@@ -1,0 +1,163 @@
+import { cleanup, screen, within } from '@testing-library/react'
+import { HttpResponse } from 'msw'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { byAmount } from './support/amount'
+import { meOf, type Backend } from './support/backend'
+import { setDeviceClock } from './support/clock'
+import { eventOf, startEvents, type Events } from './support/events'
+import { installIntersectionObserver } from './support/intersection'
+import { startMockServer } from './support/mockServer'
+import { problem } from './support/problem'
+import { expenseOf } from './support/transactionList'
+import { id, openApp, resetGlobals, startServer } from './support/transactionScreen'
+import { resetViewport } from './support/viewport'
+
+/*
+ * 이벤트 상세(F-03)의 숫자(3)~(6), 묶인 거래(7)(9)~(11), 제외한 거래(14).
+ * 계약 3절과 서버 #729(E3): GET /events/{id}, GET /events/{id}/transactions?membership=BOUND|EXCLUDED.
+ */
+
+const server = startMockServer()
+let backend: Backend
+let events: Events
+
+beforeEach(() => {
+  setDeviceClock('2026-11-26T12:00:00+09:00')
+  vi.stubGlobal('scrollTo', vi.fn())
+  ;({ backend } = startServer(server))
+  events = startEvents(server, backend)
+  installIntersectionObserver()
+  localStorage.clear()
+  sessionStorage.clear()
+})
+
+afterEach(() => {
+  cleanup()
+  resetViewport()
+  resetGlobals()
+})
+
+const jeju = eventOf('제주 여행', '2026-11-24 10:00', '2026-11-29 16:00', { totalAmount: 684500 })
+const jejuRef = { id: jeju.id, name: jeju.name }
+
+/** 숫자: 기간 밖에서 직접 넣은 2만 원은 하루 평균에서 뺀다((684,500 − 20,000) ÷ 6 = 110,750) */
+const categories = [
+  { categoryId: id.food, amount: 500000 },
+  { categoryId: id.traffic, amount: 204500 },
+  { categoryId: id.expenseNone, amount: -20000 },
+]
+const numbers = { ...jeju, days: 6, dailyAverage: 110750, outOfPeriodCount: 1, categories }
+
+function spent(occurredOn: string, payee: string, amount: number, categoryId: string, membership: object) {
+  return expenseOf({ occurredOn, payee, amount, categoryId, accountId: id.card }, { eventMode: 'AUTO', event: jejuRef, ...membership })
+}
+
+const pork = spent('2026-11-24', '흑돼지 식당', 120000, id.dining, { occurredTime: '12:30' })
+const car = spent('2026-11-25', '렌터카', 204500, id.traffic, {})
+const souvenir = spent('2026-11-30', '기념품 가게', 20000, id.expenseNone, { eventMode: 'INCLUDED' })
+const store = spent('2026-11-26', '편의점', 8000, id.grocery, { eventMode: 'EXCLUDED', event: null })
+
+const main = () => within(screen.getByRole('main'))
+const headings = () => main().queryAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+const rowsOf = (name: string) => within(main().getByRole('region', { name })).getAllByRole('link')
+
+function prepare(changes: { bound?: object[]; excluded?: object[]; numbers?: object } = {}) {
+  events.items = [jeju]
+  events.numbers[jeju.id] = { ...numbers, ...changes.numbers }
+  events.bound = changes.bound ?? [pork, car, souvenir]
+  events.excluded = changes.excluded ?? [store]
+}
+
+async function open(changes: Parameters<typeof prepare>[0] = {}) {
+  prepare(changes)
+  await openApp(`/events/${jeju.id}`)
+  // 화면 조각을 받은 뒤 main이 바뀌므로 화면 전체에서 기다린다
+  await screen.findByRole('heading', { level: 2, name: /^묶인 거래/ })
+}
+
+function asViewer() {
+  const me = meOf('user-1')
+  backend.meResponse = () => HttpResponse.json({ ...me, ledgers: [{ ...me.ledgers[0], role: 'VIEWER' }] })
+}
+
+describe('이벤트 숫자(F-03 (3)~(6), F-406)', () => {
+  it('총액, 하루 평균, 기간 밖 안내, 카테고리별 금액을 서버 값으로 보인다', async () => {
+    await open()
+    const numbersArea = within(main().getByRole('region', { name: '총액' }))
+    expect(numbersArea.getAllByText(byAmount('684,500원'))).toHaveLength(2)
+    expect(numbersArea.getByText('하루 평균')).toBeTruthy()
+    expect(numbersArea.getByText(byAmount('110,750원'))).toBeTruthy()
+    expect(numbersArea.getByText('기간 밖 거래 1건은 하루 평균에서 뺐어요')).toBeTruthy()
+    // 일수도 서버 값이다
+    expect(main().getByText('6일')).toBeTruthy()
+    const categories = within(main().getByRole('region', { name: '카테고리별' })).getAllByRole('listitem')
+    expect(categories.map((row) => row.textContent)).toEqual(['식비500,000원', '교통204,500원', '미분류-20,000원'])
+  })
+
+  it('기간 밖 거래가 없으면 안내가 없다', async () => {
+    await open({ numbers: { outOfPeriodCount: 0 } })
+    expect(main().queryByText(/하루 평균에서 뺐어요/)).toBeNull()
+  })
+
+  it('묶인 거래가 없으면 0원과 빈 안내를 보이고 카테고리별을 숨긴다', async () => {
+    await open({ bound: [], excluded: [], numbers: { totalAmount: 0, dailyAverage: 0, outOfPeriodCount: 0, categories: [] } })
+    // 총액은 큰 금액과 좁을 때의 작은 짝 둘이다(HeroAmount)
+    expect(main().getAllByText(byAmount('0원'))).toHaveLength(3)
+    expect(main().getByText('아직 묶인 거래가 없어요. 기간 안에 쓴 지출은 자동으로 묶여요.')).toBeTruthy()
+    expect(headings()).toEqual(['총액', '묶인 거래 0건'])
+  })
+})
+
+describe('불러오지 못함(F-03 예외 처리)', () => {
+  it('숫자를 받지 못하면 그 자리에 다시 시도를 두고, 누르면 다시 받는다', async () => {
+    prepare()
+    events.detailResponse = () => problem(500, 'INTERNAL_ERROR')
+    const { user } = await openApp(`/events/${jeju.id}`)
+    const retry = await screen.findByRole('button', { name: '다시 시도' })
+    expect(screen.getByText('불러오지 못했어요.')).toBeTruthy()
+    events.detailResponse = undefined
+    await user.click(retry)
+    expect(await screen.findByRole('heading', { level: 2, name: '묶인 거래 3건' })).toBeTruthy()
+  })
+
+  it('그사이 지워진 이벤트(404)면 이벤트 목록을 다시 받아 찾을 수 없음이다', async () => {
+    let lists = 0
+    events.response = () => HttpResponse.json({ items: lists++ === 0 ? [jeju] : [] })
+    await openApp(`/events/${jeju.id}`)
+    expect(await screen.findByText('찾을 수 없어요.')).toBeTruthy()
+  })
+})
+
+describe('묶인 거래와 제외한 거래(F-03 (7)~(14), F-407)', () => {
+  it('묶인 거래는 날짜 묶음으로 서버 순서대로 보이고 직접 넣은 줄에 칩을 붙인다', async () => {
+    await open()
+    expect(headings()).toEqual(['총액', '카테고리별', '묶인 거래 3건', '제외한 거래 1건'])
+    const rows = rowsOf('묶인 거래 3건')
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([pork, car, souvenir].map((item) => `/transactions/${item.id}`))
+    expect(within(rows[2]).getByText('직접 넣음')).toBeTruthy()
+    expect(within(rows[0]).queryByText('직접 넣음')).toBeNull()
+    expect(main().getByRole('heading', { level: 3, name: '11월 24일 (화)' })).toBeTruthy()
+    expect(rowsOf('제외한 거래 1건').map((row) => row.getAttribute('href'))).toEqual([`/transactions/${store.id}`])
+  })
+
+  it('제외한 거래가 없으면 그 묶음이 없다', async () => {
+    await open({ excluded: [] })
+    expect(headings()).toEqual(['총액', '카테고리별', '묶인 거래 3건'])
+  })
+
+  it('보기 전용도 숫자와 두 목록을 같게 본다', async () => {
+    asViewer()
+    await open()
+    expect(headings()).toEqual(['총액', '카테고리별', '묶인 거래 3건', '제외한 거래 1건'])
+  })
+
+  it('거래가 50건을 넘으면 다음 쪽까지 받아 모두 센다', async () => {
+    events.pageSize = 2
+    await open()
+    expect(main().getByRole('heading', { level: 2, name: '묶인 거래 3건' })).toBeTruthy()
+    expect(events.listQueries.filter((query) => query.includes('BOUND'))).toEqual([
+      '?membership=BOUND&limit=50',
+      '?membership=BOUND&limit=50&cursor=2',
+    ])
+  })
+})

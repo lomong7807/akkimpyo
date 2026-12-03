@@ -1,0 +1,81 @@
+import { useMemo } from 'react'
+import { AmountRowSkeleton } from '../../components/AmountRow'
+import Card from '../../components/Card'
+import Skeleton, { SkeletonBar } from '../../components/Skeleton'
+import { useAccounts } from '../accounts/useAccounts'
+import { useCategories } from '../categories/useCategories'
+import LoadFailureHere from '../connection/LoadFailureHere'
+import { useConnection } from '../connection/useConnection'
+import { nameBookOf } from '../transactions/listedText'
+import { DayHeadSkeleton, RowsSkeleton } from '../transactions/TransactionListSkeleton'
+import EventFigures from './EventFigures'
+import EventTransactionList from './EventTransactionList'
+import { useEventDetail, useEventTransactions } from './useEventDetail'
+import list from '../transactions/TransactionList.module.css'
+import styles from './EventDetail.module.css'
+
+/**
+ * 이벤트 상세(F-03)의 숫자(3)~(6), 묶인 거래(7)(9)~(11), 제외한 거래(14). 넷(숫자, 두 목록, 계좌·카테고리 이름)이 모두 오면 그린다.
+ * 이벤트 상세는 기기에 남기지 않는다. 연결이 끊기면 받아 둔 것을 그대로 두고(기준 시각은 (2) 아래), 받은 것이 없으면
+ * 이 자리에 "불러오지 못했어요."다(F-03 네트워크 오류, deviceFirst의 규칙).
+ */
+export default function EventDetailBody({ eventId }: { eventId: string }) {
+  const online = useConnection() === 'online'
+  const detail = useEventDetail(eventId)
+  const bound = useEventTransactions(eventId, 'BOUND')
+  const excluded = useEventTransactions(eventId, 'EXCLUDED')
+  const accounts = useAccounts()
+  const categories = useCategories()
+  const names = useMemo(() => accounts.data && categories.data && nameBookOf(accounts.data, categories.data), [accounts.data, categories.data])
+
+  if (detail.data && bound.data && excluded.data && names) {
+    return (
+      <div className={styles.body}>
+        <EventFigures detail={detail.data} names={names} />
+        <EventTransactionList
+          title="묶인 거래"
+          items={bound.data}
+          names={names}
+          empty="아직 묶인 거래가 없어요. 기간 안에 쓴 지출은 자동으로 묶여요."
+        />
+        <EventTransactionList title="제외한 거래" items={excluded.data} names={names} />
+      </div>
+    )
+  }
+  // 다시 받는 동안에는 isError가 풀리므로 이 화면에서 받아 본 적이 있는지로 본다(deviceFirst)
+  const queries = [detail, bound, excluded, accounts, categories]
+  if (queries.some((query) => query.data === undefined && (query.isFetchedAfterMount || !online))) {
+    return (
+      <div className={styles.body}>
+        <LoadFailureHere
+          headingLevel={2}
+          onRetry={() => queries.forEach((query) => query.data === undefined && void query.refetch())}
+          busy={queries.some((query) => query.isFetching)}
+        />
+      </div>
+    )
+  }
+  return <EventDetailSkeleton />
+}
+
+/** 불러오는 중(F-03 상태): 숫자 카드와 거래 줄 3개 모양. 이름과 기간(2)은 이벤트 목록의 값으로 먼저 보인다 */
+function EventDetailSkeleton() {
+  return (
+    <Skeleton>
+      <div className={styles.body}>
+        <Card>
+          <SkeletonBar kind="name" text="hero" />
+          <div className={styles.average}>
+            <AmountRowSkeleton nameTone="secondary" />
+          </div>
+        </Card>
+        <Card>
+          <div className={list.cardGroup}>
+            <DayHeadSkeleton />
+            <RowsSkeleton count={3} />
+          </div>
+        </Card>
+      </div>
+    </Skeleton>
+  )
+}
