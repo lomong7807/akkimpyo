@@ -21,6 +21,7 @@ import { usePressShield } from './pressGuard'
 import { shellRiseElapsed, ShellShownContext } from './shellShown'
 import { InPaneContext } from './sidePane'
 import { ShellContext } from './ShellContext'
+import { clearToastAbove, placeToastAbove } from './toastAbove'
 import type { LeaveGuard } from './useLeaveGuard'
 import { visibleArea } from './visibleArea'
 import styles from './FullScreenForm.module.css'
@@ -176,15 +177,12 @@ function isComposing(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229
 }
 
-/** 저장 자리의 윗선을 화면 아래에서 잰 거리. 토스트(ToastProvider)가 이 화면에 남으면 그 위 16px에 놓인다. */
-const TOAST_ABOVE_FORM = '--toast-above-form'
-
 /**
  * 화면 키보드가 올라오면 화면을 보이는 영역에 맞춘다. 브라우저는 키보드가 올라와도 화면 높이(dvh)를 줄이지 않는다.
  * 다른 화면의 배치까지 바꾸는 viewport의 interactive-widget은 쓰지 않는다.
  *
  * 되돌리기가 있는 토스트는 이 화면을 열어도 걷지 않고 저장 자리 위에 남는다(00-common 5.7, designer 결정 2026-11-26).
- * 토스트는 이 화면 밖에 있어 저장 자리의 윗선을 문서의 맨 위 요소에 알린다. 저장 자리는 화면 아래에 붙어 있으므로
+ * 토스트는 이 화면 밖에 있어 저장 자리의 윗선을 알린다(toastAbove, 맨 아래 고정 영역이 있는 화면과 같다). 저장 자리는 화면 아래에 붙어 있으므로
  * 저장 자리의 높이에 보이는 영역 아래의 틈(화면 키보드)을 더해 센다. 화면이 올라오는 움직임(translate) 중에도 맞다.
  * 저장 자리의 높이는 오류 문구와 글자 크기에 따라 바뀌므로 크기가 바뀔 때마다 다시 잰다.
  */
@@ -193,13 +191,12 @@ function useVisibleArea(screen: RefObject<HTMLElement | null>, bottom: RefObject
     const viewport = window.visualViewport
     const element = screen.current!
     const area = bottom.current!
-    const root = document.documentElement
 
     function fit() {
       const visible = visibleArea()
       element.style.setProperty('--visible-top', visible ? `${visible.top}px` : null)
       element.style.setProperty('--visible-height', visible ? `${visible.height}px` : null)
-      root.style.setProperty(TOAST_ABOVE_FORM, `${area.offsetHeight + (visible?.keyboard ?? 0)}px`)
+      placeToastAbove(area, visible?.keyboard ?? 0)
     }
 
     function fitAndReveal() {
@@ -220,7 +217,7 @@ function useVisibleArea(screen: RefObject<HTMLElement | null>, bottom: RefObject
       observer.disconnect()
       viewport?.removeEventListener('resize', fitAndReveal)
       viewport?.removeEventListener('scroll', fit)
-      root.style.removeProperty(TOAST_ABOVE_FORM)
+      clearToastAbove()
     }
   }, [screen, bottom])
 }

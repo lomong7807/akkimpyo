@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -246,6 +247,28 @@ public class TransactionListQuery {
         }
         // 라인을 함께 읽어 거래 하나가 라인 수만큼의 행으로 온다. 같은 거래는 같은 객체다.
         return views(query.getResultList().stream().distinct().toList());
+    }
+
+    /**
+     * 고른 거래들의 읽기 모델을 받은 id 순서대로(이벤트의 거래 목록, #620). 거래 목록의 항목과 같은 모양이다. 이 장부의 지우지
+     * 않은 거래만 주고, 아닌 id는 빠진다. 라인을 함께 읽는 한 문장과 고친 사람 한 문장이다.
+     *
+     * @param ids 많아야 {@value #MAX_LIMIT}개. 비었으면 질의하지 않는다
+     */
+    public List<TransactionView> views(UUID actorId, UUID ledgerId, List<UUID> ids) {
+        ledgerAccess.requireMember(actorId, ledgerId);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Transaction> found = entityManager.createQuery("""
+                        select t from Transaction t left join fetch t.lines
+                         where t.ledgerId = :ledgerId and t.id in :ids and t.deletedAt is null
+                        """, Transaction.class)
+                .setParameter("ledgerId", ledgerId)
+                .setParameter("ids", ids)
+                .getResultList().stream()
+                .collect(Collectors.toMap(Transaction::getId, Function.identity(), (same, again) -> same));
+        return views(ids.stream().map(found::get).filter(Objects::nonNull).toList());
     }
 
     /** 범위 전체에서 필터에 맞는 라인의 P-205 합계를 날마다. 한 문장이다. */

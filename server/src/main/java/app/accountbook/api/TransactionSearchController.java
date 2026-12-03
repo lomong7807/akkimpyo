@@ -3,7 +3,6 @@ package app.accountbook.api;
 import app.accountbook.transaction.TransactionListQuery;
 import app.accountbook.transaction.TransactionPage;
 import app.accountbook.transaction.TransactionType;
-import app.accountbook.user.UserService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -30,11 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 class TransactionSearchController {
 
     private final TransactionListQuery transactionListQuery;
-    private final UserService userService;
+    private final TransactionLabels.Reader labelReader;
 
-    TransactionSearchController(TransactionListQuery transactionListQuery, UserService userService) {
+    TransactionSearchController(TransactionListQuery transactionListQuery, TransactionLabels.Reader labelReader) {
         this.transactionListQuery = transactionListQuery;
-        this.userService = userService;
+        this.labelReader = labelReader;
     }
 
     /** 한 쪽은 {@value TransactionListQuery#MAX_LIMIT}건이다. 이름은 쪽마다 한 번 읽는다. */
@@ -60,6 +59,6 @@ class TransactionSearchController {
                 request.after());
         String nextCursor = page.next() == null ? null
                 : TransactionCursor.encode(ledgerId, request.search(), request.filter(), page.next());
-        return TransactionSearchResponse.of(page, userService.memberDisplayNames(actorId, ledgerId), nextCursor);
+        return TransactionSearchResponse.of(page, labelReader.read(actorId, ledgerId, page.items()), nextCursor);
     }
 }

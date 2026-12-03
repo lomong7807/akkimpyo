@@ -71,7 +71,7 @@ class YearlyStatsQueryTest {
     }
 
     private YearlySummary yearly(Year year) {
-        return yearlyStatsQuery.yearly(owner.getId(), ledgerId, year);
+        return yearlyStatsQuery.yearly(owner.getId(), ledgerId, year, false);
     }
 
     private void expense(String day, long amount) {
@@ -206,7 +206,7 @@ class YearlyStatsQueryTest {
 
         YearlySummary summary = yearly(YEAR);
         List<MonthlySummary> monthly = Arrays.stream(Month.values())
-                .map(month -> monthlyStatsQuery.monthly(owner.getId(), ledgerId, YEAR.atMonth(month)))
+                .map(month -> monthlyStatsQuery.monthly(owner.getId(), ledgerId, YEAR.atMonth(month), false))
                 .toList();
 
         assertThat(summary.months()).containsExactlyElementsOf(Arrays.stream(Month.values())
@@ -261,9 +261,9 @@ class YearlyStatsQueryTest {
     void yearly_rejectsOutsiderBeforeCheckingTheYear() {
         User outsider = fixtures.user("outsider@example.com");
 
-        assertThatThrownBy(() -> yearlyStatsQuery.yearly(outsider.getId(), ledgerId, YEAR))
+        assertThatThrownBy(() -> yearlyStatsQuery.yearly(outsider.getId(), ledgerId, YEAR, false))
                 .isInstanceOf(NotLedgerMemberException.class);
-        assertThatThrownBy(() -> yearlyStatsQuery.yearly(outsider.getId(), ledgerId, null))
+        assertThatThrownBy(() -> yearlyStatsQuery.yearly(outsider.getId(), ledgerId, null, false))
                 .isInstanceOf(NotLedgerMemberException.class);
     }
 }

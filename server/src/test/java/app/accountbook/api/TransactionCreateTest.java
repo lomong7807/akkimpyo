@@ -82,8 +82,8 @@ class TransactionCreateTest {
         JsonNode tx = created.json();
         assertThat(tx.propertyNames()).containsExactlyInAnyOrder("id", "type", "occurredOn", "occurredTime",
                 "accountId", "categoryId", "amount", "payee", "memo", "refundKind", "paidBy", "fromAccountId",
-                "toAccountId", "status", "version", "createdAt", "createdBy", "updatedAt", "updatedBy", "deletedAt",
-                "purgeAt");
+                "toAccountId", "status", "eventMode", "event", "version", "createdAt", "createdBy", "updatedAt",
+                "updatedBy", "deletedAt", "purgeAt");
         assertThat(tx.get("id").asString()).as("소문자").isEqualTo(id.toString());
         assertThat(text(tx, "type", "occurredOn", "occurredTime", "accountId", "categoryId", "payee", "memo",
                 "status")).containsExactly("EXPENSE", "2026-11-18", "08:05", cash.toString(), food.toString(),
@@ -91,6 +91,8 @@ class TransactionCreateTest {
         assertThat(tx.get("amount").isIntegralNumber()).isTrue();
         assertThat(tx.get("amount").asLong()).as("양수").isEqualTo(12_000);
         assertThat(tx.get("refundKind").isNull()).isTrue();
+        assertThat(tx.get("eventMode").asString()).isEqualTo("AUTO");
+        assertThat(tx.get("event").isNull()).as("이벤트가 없는 장부").isTrue();
         assertThat(tx.get("version").asLong()).isEqualTo(1);
         assertThat(tx.get("createdAt").asString()).matches(SERVER_TIME).isEqualTo(tx.get("updatedAt").asString());
         JsonNode me = person(owner);

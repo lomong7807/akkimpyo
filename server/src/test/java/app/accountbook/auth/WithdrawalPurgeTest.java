@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -257,6 +258,36 @@ class WithdrawalPurgeTest {
         assertThat(jdbc.queryForList("select user_id from ledger_past_member where ledger_id in (?, ?)", UUID.class,
                 othersLedger, thirdsLedger)).as("남의 장부에 남은 남의 기록").containsExactly(other.getId());
         assertThat(exists("ledger", othersLedger)).isTrue();
+    }
+
+    /**
+     * 나간 사람의 이름(#696)은 탈퇴가 확정되면 거래 응답에 나오지 않는다(#696 정한 것 2). 지난 구성원 기록과 사용자 행이 지워져
+     * 이름이 없다. 그 사람이 승인취소한 남의 장부 거래의 변경 이력 누가(actor_id)는 탈퇴 정리(#109)가 비운다. 지난 구성원 기록이
+     * 있는 사람도 값을 비운 뒤 기록을 지운다(ADR 007 결정 5).
+     */
+    @Test
+    void 나간_사람의_이름은_탈퇴가_확정되면_주지_않는다() {
+        User user = signUp("leaver");
+        User other = signUp("other");
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        UUID cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY).getId();
+        fixtures.addMember(othersLedger, user, LedgerRole.MEMBER);
+        TransactionView canceled = fixtures.cancel(user, fixtures.expense(other, othersLedger, cash, null, DAY, 5_000));
+        fixtures.endMembership(othersLedger, user, "LEFT");
+        assertThat(userService.memberDisplayNames(other.getId(), othersLedger)).as("나간 뒤")
+                .containsEntry(user.getId(), NAME);
+        withdraw(user, LAST_DAY);
+
+        assertThat(purgeAt(NEXT_DAY).purgeDue()).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+
+        assertThat(exists("users", user.getId())).isFalse();
+        assertThat(canceled.updatedBy()).as("지우기 전 응답의 고친 사람").isEqualTo(user.getId());
+        assertThat(count("change_log", "actor_id", user.getId())).as("이력의 누가는 #109가 비운다").isZero();
+        assertThat(jdbc.queryForObject("select count(*) from change_log where transaction_id = ? and actor_id is null",
+                Long.class, canceled.id())).as("승인취소 이력 행은 남고 누가만 비었다").isEqualTo(1);
+        assertThat(count("ledger_past_member", "user_id", user.getId())).as("지난 구성원 기록").isZero();
+        assertThat(userService.memberDisplayNames(other.getId(), othersLedger)).as("탈퇴 확정 뒤")
+                .isEqualTo(Map.of(other.getId(), NAME));
     }
 
     /**

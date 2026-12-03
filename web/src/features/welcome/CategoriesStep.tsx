@@ -18,15 +18,17 @@ const kinds: { kind: CategoryKind; name: string }[] = [
 const bars = Array.from({ length: 10 }, (_, index) => index)
 
 interface CategoriesStepProps {
+  steps: 2 | 3
   heading: Ref<HTMLHeadingElement>
   onNext: () => void
 }
 
 /** 첫 장: 장부에 들어 있는 기본 카테고리(C-02 (1)~(6)). 여기서는 고치지 않는다. */
-export default function CategoriesStep({ heading, onNext }: CategoriesStepProps) {
+export default function CategoriesStep({ steps, heading, onNext }: CategoriesStepProps) {
   return (
     <WelcomeStep
       step={1}
+      steps={steps}
       title="기본 카테고리를 넣어 두었어요"
       heading={heading}
       bottom={

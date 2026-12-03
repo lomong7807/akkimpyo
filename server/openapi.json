@@ -1312,6 +1312,54 @@
         },
         "tags" : [ "event-controller" ]
       },
+      "get" : {
+        "operationId" : "getEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      },
       "put" : {
         "operationId" : "updateEvent",
         "parameters" : [ {
@@ -1366,6 +1414,151 @@
           },
           "415" : {
             "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      }
+    },
+    "/api/v1/ledgers/{ledgerId}/events/{eventId}/candidates" : {
+      "get" : {
+        "operationId" : "listEventCandidates",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventTransactionPage"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "event-controller" ]
+      }
+    },
+    "/api/v1/ledgers/{ledgerId}/events/{eventId}/transactions" : {
+      "get" : {
+        "operationId" : "listEventTransactions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "eventId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "query",
+          "name" : "membership",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : "BOUND",
+            "enum" : [ "BOUND", "EXCLUDED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 50,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EventTransactionPage"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
           },
           "500" : {
             "$ref" : "#/components/responses/Error500"
@@ -1810,6 +2003,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "excludeEvents",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
         } ],
         "responses" : {
           "200" : {
@@ -1858,6 +2059,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeEvents",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
           }
         } ],
         "responses" : {
@@ -1908,6 +2117,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "excludeEvents",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
+          }
         } ],
         "responses" : {
           "200" : {
@@ -1956,6 +2173,14 @@
           "required" : false,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "excludeEvents",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean",
+            "default" : false
           }
         } ],
         "responses" : {
@@ -2640,6 +2865,79 @@
             "application/json" : {
               "schema" : {
                 "$ref" : "#/components/schemas/TransactionVersionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TransactionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Error400"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Error401"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Error403"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Error404"
+          },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
+          "415" : {
+            "$ref" : "#/components/responses/Error415"
+          },
+          "500" : {
+            "$ref" : "#/components/responses/Error500"
+          }
+        },
+        "tags" : [ "transaction-change-controller" ]
+      }
+    },
+    "/api/v1/ledgers/{ledgerId}/transactions/{transactionId}/event" : {
+      "put" : {
+        "operationId" : "changeTransactionEvent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "ledgerId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "path",
+          "name" : "transactionId",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Akkimpyo-Device",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TransactionEventRequest"
               }
             }
           },
@@ -3440,6 +3738,93 @@
         },
         "required" : [ "displayName" ]
       },
+      "Event" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "name" ]
+      },
+      "EventCategoryAmount" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "categoryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        },
+        "required" : [ "amount", "categoryId" ]
+      },
+      "EventDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EventCategoryAmount"
+            }
+          },
+          "createdAt" : {
+            "type" : "string"
+          },
+          "dailyAverage" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "days" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "endDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "endTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "excludeRecurring" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "outOfPeriodCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startTime" : {
+            "type" : "string",
+            "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "totalAmount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "updatedAt" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "categories", "createdAt", "dailyAverage", "days", "endDate", "endTime", "excludeRecurring", "id", "name", "outOfPeriodCount", "startDate", "startTime", "totalAmount", "updatedAt" ]
+      },
       "EventItems" : {
         "type" : "object",
         "properties" : {
@@ -3513,11 +3898,30 @@
             "type" : "string",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
           },
+          "totalAmount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
           "updatedAt" : {
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "endDate", "endTime", "excludeRecurring", "id", "name", "startDate", "startTime", "updatedAt" ]
+        "required" : [ "createdAt", "endDate", "endTime", "excludeRecurring", "id", "name", "startDate", "startTime", "totalAmount", "updatedAt" ]
+      },
+      "EventTransactionPage" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/TransactionResponse"
+            }
+          },
+          "nextCursor" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "items", "nextCursor" ]
       },
       "HistoryResponse" : {
         "type" : "object",
@@ -3609,7 +4013,7 @@
         "properties" : {
           "action" : {
             "type" : "string",
-            "enum" : [ "CREATE", "UPDATE", "CANCEL", "UNCANCEL", "DELETE", "RESTORE", "PURGE", "AUTO_PURGE", "CATEGORY_MOVE" ]
+            "enum" : [ "CREATE", "UPDATE", "CANCEL", "UNCANCEL", "DELETE", "RESTORE", "PURGE", "AUTO_PURGE", "CATEGORY_MOVE", "EVENT_CHANGE" ]
           },
           "actor" : {
             "oneOf" : [ {
@@ -4053,6 +4457,26 @@
         },
         "required" : [ "items" ]
       },
+      "TransactionEventRequest" : {
+        "type" : "object",
+        "properties" : {
+          "eventId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "eventMode가 INCLUDED일 때만 준다"
+          },
+          "eventMode" : {
+            "type" : "string",
+            "enum" : [ "AUTO", "INCLUDED", "EXCLUDED" ]
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "바꾸기 전에 본 version"
+          }
+        },
+        "required" : [ "eventMode", "version" ]
+      },
       "TransactionListResponse" : {
         "type" : "object",
         "properties" : {
@@ -4136,6 +4560,11 @@
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
           },
+          "paidBy" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "결제한 사람(수입에서는 받은 사람)의 사용자 id. 지출·수입에만. 지금 그 장부의 구성원(보기 전용 포함)이어야 한다. 없거나 null이면 입력한 사람"
+          },
           "payee" : {
             "type" : [ "string", "null" ],
             "description" : "지출·수입에만."
@@ -4184,6 +4613,17 @@
           },
           "deletedAt" : {
             "type" : [ "string", "null" ]
+          },
+          "event" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/Event"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "eventMode" : {
+            "type" : "string",
+            "enum" : [ "AUTO", "INCLUDED", "EXCLUDED" ]
           },
           "fromAccountId" : {
             "type" : [ "string", "null" ],
@@ -4248,7 +4688,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "accountId", "amount", "categoryId", "createdAt", "createdBy", "deletedAt", "fromAccountId", "id", "memo", "occurredOn", "occurredTime", "paidBy", "payee", "purgeAt", "refundKind", "status", "toAccountId", "type", "updatedAt", "updatedBy", "version" ]
+        "required" : [ "accountId", "amount", "categoryId", "createdAt", "createdBy", "deletedAt", "event", "eventMode", "fromAccountId", "id", "memo", "occurredOn", "occurredTime", "paidBy", "payee", "purgeAt", "refundKind", "status", "toAccountId", "type", "updatedAt", "updatedBy", "version" ]
       },
       "TransactionSearchResponse" : {
         "type" : "object",
@@ -4326,6 +4766,11 @@
             "type" : [ "string", "null" ],
             "description" : "없거나 null이면 시각 없음",
             "pattern" : "^[0-9]{2}:[0-9]{2}$"
+          },
+          "paidBy" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid",
+            "description" : "결제한 사람(수입에서는 받은 사람)의 사용자 id. 지출·수입에만. 지금 그 장부의 구성원(보기 전용 포함)이어야 한다. 없거나 null이면 저장된 값을 둔다"
           },
           "payee" : {
             "type" : [ "string", "null" ],

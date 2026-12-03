@@ -38,6 +38,14 @@ describe('거부 이유 문구 표', () => {
     expect(rejectionText({ code, fieldErrors, current })).toBe(text)
   })
 
+  it('장부 거부인데 고를 다른 장부가 없으면 끝 문장이 "버려 주세요."다(designer #102). 다른 거부는 그대로다', () => {
+    expect(rejectionText({ code: 'NO_LONGER_MEMBER', fieldErrors: [] }, false)).toBe(
+      '이 장부의 구성원이 아니어서 보낼 수 없어요. 버려 주세요.',
+    )
+    expect(rejectionText({ code: 'FORBIDDEN', fieldErrors: [] }, false)).toBe('이 장부에서 보기 전용이 되어 보낼 수 없어요. 버려 주세요.')
+    expect(rejectionText({ code: 'ID_CONFLICT', fieldErrors: [] }, false)).toBe(TAKEN_ID)
+  })
+
   it('다른 판의 앱이 남긴 모양이 틀린 칸은 무시한다', () => {
     const fieldErrors = [null, 'accountId', { field: 3, code: 'NOT_FOUND' }, field('categoryId', 'NOT_FOUND')] as never
     expect(rejectionText({ code: 'VALIDATION_FAILED', fieldErrors })).toBe(CATEGORY_GONE)

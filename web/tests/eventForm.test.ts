@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../src/api/apiError'
 import {
+  copiedValues,
   eventDateRange,
   eventDays,
   eventValuesOf,
+  followedEnd,
   isOverlap,
   newEventValues,
   overlappingEvents,
+  periodMinutes,
   rejectedEventFields,
   startDateChanged,
   toEventRequest,
@@ -105,6 +108,35 @@ describe('일수와 보내는 값', () => {
       ...valid,
       excludeRecurring: false,
     })
+  })
+})
+
+describe('복제(F-412)', () => {
+  const trip = eventOf('제주 여행', '2026-12-14 10:00', '2026-12-19 16:00', { excludeRecurring: false })
+
+  it('이름과 반복 거래 제외만 채우고 시작·종료는 비운다', () => {
+    expect(copiedValues(trip)).toEqual({ name: '제주 여행', startDate: '', startTime: '', endDate: '', endTime: '', excludeRecurring: false })
+  })
+
+  it('원본 길이는 분으로 센다', () => {
+    expect(periodMinutes(trip)).toBe(5 * 24 * 60 + 6 * 60)
+    expect(periodMinutes(eventOf('등산', '2026-12-05 07:00', '2026-12-05 15:30'))).toBe(8 * 60 + 30)
+  })
+
+  it('시작 일시가 모두 맞으면 종료를 원본 길이만큼 뒤로 채운다(달·해·윤일·자정 경계)', () => {
+    const start = (startDate: string, startTime: string) => ({ ...copiedValues(trip), startDate, startTime })
+    const length = periodMinutes(trip)
+    expect(followedEnd(start('2026-12-28', '10:00'), length)).toEqual({ endDate: '2027-01-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-11-28', '20:00'), length)).toEqual({ endDate: '2026-12-04', endTime: '02:00' })
+    expect(followedEnd(start('2028-02-25', '10:00'), length)).toEqual({ endDate: '2028-03-01', endTime: '16:00' })
+    expect(followedEnd(start('2027-02-25', '10:00'), length)).toEqual({ endDate: '2027-03-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-12-31', '23:00'), 60)).toEqual({ endDate: '2027-01-01', endTime: '00:00' })
+  })
+
+  it('시작 날짜나 시각이 비었거나 틀리면 종료를 건드리지 않는다', () => {
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28', startTime: '25:00' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startTime: '10:00' }, 60)).toEqual({})
   })
 })
 

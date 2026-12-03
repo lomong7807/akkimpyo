@@ -2,6 +2,9 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ledgerIdOf, meOf } from './support/backend'
 import { seedPending } from './support/device'
+import { inviteOf, startInvites } from './support/invites'
+import { startLedgers } from './support/ledgers'
+import { startMembers } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { detailPath, editPath, lunch, startEditServer, untilDetail, untilEditForm } from './support/transactionEdit'
 import { amount, openApp, resetGlobals, type Opened } from './support/transactionScreen'
@@ -81,7 +84,7 @@ async function seedRejected() {
   }
   await seedPending(pending)
   vi.resetModules()
-  const { readPending, settlePending } = await import('../src/device/pendingQueue')
+  const { readPending, settlePending } = await import('../src/device/pendingWrites')
   const seen = (await readPending('user-1', rejectedId))!
   await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: pending.queuedAt })
 }
@@ -152,6 +155,51 @@ const splits: Split[] = [
     module: '../src/features/export/ExportPage',
     path: '/export',
     drawn: () => screen.findByRole('radiogroup', { name: '기간' }),
+  },
+  {
+    name: '구성원',
+    module: '../src/features/members/MembersPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/members`,
+    drawn: () => screen.findByRole('list', { name: '구성원' }),
+    seed: async () => void startMembers(server, started.backend),
+  },
+  {
+    name: '장부 목록',
+    module: '../src/features/ledgers/LedgersPage',
+    path: '/ledgers',
+    drawn: () => screen.findByRole('button', { name: /소유자, 구성원 1명/ }),
+    seed: async () => void startLedgers(server, started.backend),
+  },
+  {
+    name: '장부 만들기',
+    module: '../src/features/ledgers/LedgerNewPage',
+    path: '/ledgers/new',
+    drawn: () => screen.findByLabelText('장부 이름'),
+    fullScreen: true,
+  },
+  {
+    name: '초대 만들기',
+    module: '../src/features/invites/InviteNewPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/invites/new`,
+    drawn: () => screen.findByRole('radiogroup', { name: '권한' }),
+    fullScreen: true,
+  },
+  {
+    name: '대기 중인 초대',
+    module: '../src/features/invites/InvitesPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}/invites`,
+    drawn: () => screen.findByRole('list', { name: '대기 중인 초대' }),
+    seed: async () => void startInvites(server, started.backend).byLedger.set(ledgerIdOf('user-1'), [inviteOf(1)]),
+  },
+  {
+    name: '장부 설정',
+    module: '../src/features/ledgers/LedgerSettingsPage',
+    path: `/ledgers/${ledgerIdOf('user-1')}`,
+    drawn: () => screen.findByLabelText('장부 이름'),
+    seed: async () => {
+      startLedgers(server, started.backend)
+      startInvites(server, started.backend)
+    },
   },
   {
     name: '더보기',

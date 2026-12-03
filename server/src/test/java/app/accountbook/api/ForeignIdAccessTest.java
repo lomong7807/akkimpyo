@@ -33,7 +33,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * 다른 장부 접근 거부(#19)의 나머지 절반: A가 <b>자기 장부</b> 경로에 B의 계좌·카테고리·거래 id를 경로, 본문, 쿼리로 넣는다.
+ * 다른 장부 접근 거부(#19)의 나머지 절반: A가 <b>자기 장부</b> 경로에 B의 계좌·카테고리·거래·이벤트 id를 경로, 본문, 쿼리로 넣는다.
  * 장부 자리에 B의 장부를 넣는 절반은 {@link AccountAccessTest}가 본다. 줄마다 B의 id와 없는 id의 응답이 id 글자만 빼고
  * 같고(P-903), 정한 거부(404 또는 그 입력란의 NOT_FOUND)이며, 응답에 B의 값이 없고, DB가 그대로다.
  */
@@ -125,6 +125,11 @@ class ForeignIdAccessTest {
                 notFound("이벤트 고치기(틀린 본문)", (c, ids) -> c.send("PUT", events() + "/" + ids.event(), "{}",
                         "Content-Type", "application/json")),
                 notFound("이벤트 지우기", (c, ids) -> c.send("DELETE", events() + "/" + ids.event(), null)),
+                notFound("이벤트 상세", (c, ids) -> c.get(events() + "/" + ids.event())),
+                notFound("이벤트 소속 거래", (c, ids) -> c.get(events() + "/" + ids.event() + "/transactions")),
+                notFound("이벤트 제외 거래", (c, ids) ->
+                        c.get(events() + "/" + ids.event() + "/transactions?membership=EXCLUDED")),
+                notFound("이벤트에 넣을 수 있는 거래", (c, ids) -> c.get(events() + "/" + ids.event() + "/candidates")),
                 notFound("거래 상세", (c, ids) -> c.get(transactions() + "/" + ids.transaction())),
                 notFound("변경 이력", (c, ids) -> c.get(transactions() + "/" + ids.transaction() + "/history")),
                 notFound("거래 고치기", (c, ids) -> c.send("PUT", transactions() + "/" + ids.transaction(),
@@ -139,6 +144,12 @@ class ForeignIdAccessTest {
                         c.postJson(transactions() + "/" + ids.transaction() + "/cancel", "{\"version\":1}")),
                 notFound("거래 취소 되돌리기", (c, ids) ->
                         c.postJson(transactions() + "/" + ids.transaction() + "/uncancel", "{\"version\":1}")),
+                notFound("거래 이벤트 소속", (c, ids) -> c.send("PUT", transactions() + "/" + ids.transaction()
+                        + "/event", "{\"version\":1,\"eventMode\":\"EXCLUDED\"}", "Content-Type", "application/json")),
+                field("A의 거래를 B의 이벤트에 넣기", "eventId:NOT_FOUND", (c, ids) -> c.send("PUT",
+                        transactions() + "/" + aExpense.id() + "/event", "{\"version\":" + aExpense.version()
+                                + ",\"eventMode\":\"INCLUDED\",\"eventId\":\"" + ids.event() + "\"}",
+                        "Content-Type", "application/json")),
                 field("거래 만들기(B의 계좌)", "accountId:NOT_FOUND", (c, ids) ->
                         c.postJson(transactions(), expense(UUID.randomUUID(), ids.account(), aFood, null))),
                 field("거래 만들기(B의 카테고리)", "categoryId:NOT_FOUND", (c, ids) ->

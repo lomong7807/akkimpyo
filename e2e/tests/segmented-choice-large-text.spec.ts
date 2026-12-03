@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/test'
 import { fixBrowserClock } from './support/clock'
-import { createFirstBankAccount, newUser, signUp } from './support/ledger'
+import { createFirstBankAccount, finishWelcomeLater, newUser, signUp } from './support/ledger'
 
 /*
  * 유형 고르기(SegmentedChoice)의 칸 글자가 글자 200%에서도 칸 안에 든다(#387).
@@ -209,7 +209,7 @@ for (const [width, height] of [
       await page.getByRole('textbox', { name: '계좌 이름', exact: true }).fill('월급 통장')
       await page.getByRole('textbox', { name: '시작 잔액' }).fill('1000000')
       await page.getByRole('button', { name: '계좌 만들기', exact: true }).click()
-      await expect(page).toHaveURL('/home')
+      await finishWelcomeLater(page)
 
       // K-01 기간("기간 정하기"에서 #386이 봤다)·형식
       await page.goto('/export')

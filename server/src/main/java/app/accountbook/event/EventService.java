@@ -9,14 +9,20 @@ import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerDates;
 import app.accountbook.ledger.LedgerRepository;
+import app.accountbook.transaction.EventMode;
+import app.accountbook.transaction.TransactionService;
+import app.accountbook.transaction.TransactionView;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,21 +44,16 @@ public class EventService {
     private final EventRepository eventRepository;
     private final LedgerAccess ledgerAccess;
     private final LedgerRepository ledgerRepository;
+    private final TransactionService transactionService;
     private final Clock clock;
 
     EventService(EventRepository eventRepository, LedgerAccess ledgerAccess, LedgerRepository ledgerRepository,
-                 Clock clock) {
+                 TransactionService transactionService, Clock clock) {
         this.eventRepository = eventRepository;
         this.ledgerAccess = ledgerAccess;
         this.ledgerRepository = ledgerRepository;
+        this.transactionService = transactionService;
         this.clock = clock;
-    }
-
-    /** 그 장부의 이벤트 전부. 시작이 늦은 순이고 쪽으로 나누지 않는다(계약 3절). */
-    @Transactional(readOnly = true)
-    public List<Event> list(UUID actorId, UUID ledgerId) {
-        ledgerAccess.requireMember(actorId, ledgerId);
-        return eventRepository.findByLedgerIdOrderByStartsAtDescIdAsc(ledgerId);
     }
 
     /**
@@ -90,15 +91,48 @@ public class EventService {
 
     /**
      * 바로 지운다(휴지통 없음, F-411). 그 장부의 이벤트가 아니면(다른 장부의 이벤트, 없는 이벤트, 이미 지운 이벤트)
-     * {@link NotLedgerMemberException}(404)이다.
+     * {@link NotLedgerMemberException}(404)이다. 그 이벤트를 직접 넣은 거래는 같은 트랜잭션에서 자동으로 되돌린다(#619).
+     * 거래의 version과 이력은 그대로다(ADR 010 결정 2). 이벤트 지우기는 삭제 기록의 대상이 아니다.
      */
     @Transactional
     public void delete(UUID actorId, UUID ledgerId, UUID eventId) {
         ledgerAccess.requireMember(actorId, ledgerId);
         lockLedger(ledgerId);
+        eventRepository.lockToDelete(ledgerId, eventId).orElseThrow(NotLedgerMemberException::new);
+        transactionService.releaseEvent(ledgerId, eventId);
         if (eventRepository.deleteInLedger(ledgerId, eventId) == 0) {
             throw new NotLedgerMemberException();
         }
+    }
+
+    /**
+     * 거래의 이벤트 소속을 바꾼다(F-408~F-410, #619, 계약 {@code PUT .../transactions/{id}/event}). 검사와 version, 이력은 거래
+     * 서비스가 한다({@link TransactionService#changeEvent}). 여기서는 넣을 이벤트가 그 거래의 장부에 있는지만 본다: 다른
+     * 장부의 이벤트, 없는 이벤트, 이미 지운 이벤트는 {@code eventId:NOT_FOUND}(400)다(계약 3절).
+     *
+     * @param eventId {@link EventMode#INCLUDED}일 때만 준다
+     */
+    @Transactional
+    public TransactionView changeTransactionEvent(UUID actorId, UUID transactionId, long expectedVersion,
+                                                  EventMode mode, UUID eventId, String deviceId) {
+        return transactionService.changeEvent(actorId, transactionId, expectedVersion, mode, eventId, deviceId,
+                (ledgerId, id) -> eventRepository.lockToInclude(ledgerId, id).orElseThrow(
+                        () -> new InvalidRequestException("eventId", FieldErrorCode.NOT_FOUND, "이벤트가 없습니다.")));
+    }
+
+    /**
+     * 거래들이 지금 소속된 이벤트(계약 3절, ADR 010 결정 3). 거래 id로 한 번만 묻는다. 소속된 이벤트가 없는 거래는 결과에
+     * 없다. 구성원을 확인하지 않는다: api가 구성원을 확인하고 그 장부의 거래를 읽은 뒤 응답에 붙일 때 부른다. 그 장부의
+     * 거래만 보고 이벤트 id와 이름만 준다.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, CurrentEvent> currentEvents(UUID ledgerId, Collection<UUID> transactionIds) {
+        if (transactionIds.isEmpty()) {
+            return Map.of();
+        }
+        return eventRepository.findCurrent(ledgerId, transactionIds).stream()
+                .collect(Collectors.toUnmodifiableMap(EventRepository.Membership::getTransactionId,
+                        row -> new CurrentEvent(row.getEventId(), row.getName())));
     }
 
     /** 구성원 확인 뒤에 부른다. 그사이 장부가 지워졌으면 구성원이 아닌 것과 같다. */

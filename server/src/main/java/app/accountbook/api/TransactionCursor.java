@@ -38,12 +38,17 @@ import java.util.stream.Collectors;
  *
  * <p>거래 검색(#64)의 cursor도 같은 꼴이다. 범위 자리가 {@code S}이고, 끝의 지문이 늘 붙으며 필터에 기간과 검색어를 더해
  * 만든다({@link #encode(UUID, TransactionSearch, TransactionFilter, TransactionKey)}).
+ *
+ * <p>이벤트의 거래 목록과 넣을 수 있는 거래(#620)의 cursor도 같은 꼴이다. 범위 자리가 {@code E}와 목록 이름이고, 끝의 지문이
+ * 늘 붙으며 이벤트 id로 만든다({@link #encode(UUID, UUID, String, TransactionKey)}). 그래서 다른 목록, 다른 이벤트, 거래
+ * 목록의 cursor는 서로 받지 않는다.
  */
 final class TransactionCursor {
 
     private static final String FORMAT = "1";
     private static final String SEPARATOR = "|";
     private static final String SEARCH = "S";
+    private static final String EVENT = "E";
     /** 만드는 cursor는 150자 안팎이고 필터 지문이 붙어도 175자를 넘지 않는다. 그보다 훨씬 긴 글자는 풀어 보지 않는다. */
     private static final int MAX_LENGTH = 256;
     /** 0~9999년만. 더 큰 해는 DB의 날짜 범위를 넘을 수 있다. */
@@ -64,6 +69,11 @@ final class TransactionCursor {
         return encode(ledgerId, SEARCH, key, fingerprint(String.join(SEPARATOR, filterText(filter),
                 Objects.toString(search.from(), ""), Objects.toString(search.to(), ""),
                 Objects.toString(search.text(), ""))));
+    }
+
+    /** 이벤트 목록의 cursor. {@code list}는 {@code BOUND}, {@code EXCLUDED}, {@code CANDIDATES}다. */
+    static String encode(UUID ledgerId, UUID eventId, String list, TransactionKey key) {
+        return encode(ledgerId, EVENT + list, key, fingerprint(eventId.toString()));
     }
 
     private static String encode(UUID ledgerId, String label, TransactionKey key, String fingerprint) {
@@ -90,6 +100,13 @@ final class TransactionCursor {
         return key(cursor)
                 .filter(key -> contains(new WholeLedger(), key.occurredOn()))
                 .filter(key -> encode(ledgerId, search, filter, key).equals(cursor));
+    }
+
+    /** 이 장부, 이 이벤트, 이 목록에서 받은 이벤트 목록 cursor의 키. 날짜는 장부 전체의 범위처럼 본다. */
+    static Optional<TransactionKey> decode(String cursor, UUID ledgerId, UUID eventId, String list) {
+        return key(cursor)
+                .filter(key -> contains(new WholeLedger(), key.occurredOn()))
+                .filter(key -> encode(ledgerId, eventId, list, key).equals(cursor));
     }
 
     /**

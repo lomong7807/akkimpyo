@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param updatedBy 마지막으로 고친 사람(만든 뒤 고친 적이 없으면 만든 사람). 탈퇴로 비워졌으면 null이다(ADR 002 2절)
  * @param deletedAt 휴지통에 넣은 시각. 휴지통이 아니면 null이다
  * @param refundKind 지출의 환불 구분(#8). 일반 지출과 수입·이체는 null이다
+ * @param eventMode 이벤트 소속 방식(#619). 지금 소속된 이벤트는 event 모듈이 판단해 api가 붙인다(ADR 010 결정 3)
  */
 public record TransactionView(
         UUID id,
@@ -25,6 +26,7 @@ public record TransactionView(
         UUID createdBy,
         UUID paidBy,
         RefundKind refundKind,
+        EventMode eventMode,
         UUID updatedBy,
         long version,
         Instant deletedAt,
@@ -45,6 +47,7 @@ public record TransactionView(
                 tx.getCreatedBy(),
                 tx.getPaidBy(),
                 tx.getRefundKind(),
+                tx.getEventMode(),
                 updatedBy,
                 tx.getVersion(),
                 tx.getDeletedAt(),

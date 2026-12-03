@@ -23,11 +23,12 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * 거래 만들기 요청의 본문(#14 요청 계약). {@code type}으로 지출·수입과 이체의 모양이 갈린다.
- * 지출·수입: {@code id, type, occurredOn, occurredTime, accountId, categoryId, amount, payee, memo, refundKind}.
+ * 지출·수입: {@code id, type, occurredOn, occurredTime, accountId, categoryId, amount, payee, memo, refundKind, paidBy}.
  * 이체: {@code id, type, occurredOn, occurredTime, fromAccountId, toAccountId, amount, memo}.
- * 그 종류의 모양에 없는 입력란과 1A에서 보내지 않는 {@code paidBy}(결제한 사람은 작성자), 예전의 {@code refund}는 읽지 않는다.
+ * 그 종류의 모양에 없는 입력란과 예전의 {@code refund}는 읽지 않는다.
  * {@code refundKind}는 예외로 수입·이체에서도 읽어, 값이 있으면 {@code NOT_ALLOWED}로 거부한다(#102 계약). 빠졌거나
- * {@code null}이면 일반 지출이다.
+ * {@code null}이면 일반 지출이다. {@code paidBy}(결제한 사람, 수입에서는 받은 사람)도 이체에서 읽어 값이 있으면
+ * {@code NOT_ALLOWED}다(#618, P-313). 빠졌거나 {@code null}이면 입력한 사람이다. 지금 그 장부의 구성원인지는 서비스가 본다.
  *
  * <p>입력란을 하나씩 읽어 빠졌거나({@code REQUIRED}) 읽을 수 없는({@code INVALID_FORMAT}) 칸을 모두 알린다. 값을 다른 형으로
  * 바꿔 받지 않는다(ADR 002 2절). 범위, 글자 수, 같은 계좌 이체, 계좌·카테고리가 있는지는 서비스가 본다.
@@ -48,11 +49,15 @@ record TransactionRequest(@Schema(requiredMode = REQUIRED, implementation = UUID
                           @Schema(implementation = String.class) @Nullable JsonNode memo,
                           @Schema(implementation = RefundKind.class, description = "지출에만. 없거나 null이면 일반 지출")
                           @Nullable JsonNode refundKind,
+                          @Schema(implementation = UUID.class, description = PAID_BY + " 없거나 null이면 입력한 사람")
+                          @Nullable JsonNode paidBy,
                           @Schema(implementation = UUID.class, description = TRANSFER_ONLY) JsonNode fromAccountId,
                           @Schema(implementation = UUID.class, description = TRANSFER_ONLY) JsonNode toAccountId) {
 
     static final String ENTRY_ONLY = "지출·수입에만.";
     static final String TRANSFER_ONLY = "이체에만 필수.";
+    static final String PAID_BY = "결제한 사람(수입에서는 받은 사람)의 사용자 id. 지출·수입에만. "
+            + "지금 그 장부의 구성원(보기 전용 포함)이어야 한다.";
     static final String TIME_PATTERN = "^[0-9]{2}:[0-9]{2}$";
 
     /** 36자 표준 표기만 받고 대소문자는 가리지 않는다. 응답은 소문자다(architect 결정 2026-11-26, #102). */
@@ -83,10 +88,13 @@ record TransactionRequest(@Schema(requiredMode = REQUIRED, implementation = UUID
         LocalTime time = time(errors);
         Long amountValue = amount(errors);
         RefundKind kind = refundKind(txType, errors);
+        if (txType == TransactionType.TRANSFER && !isAbsent(paidBy)) {
+            errors.add(new InvalidRequestException("paidBy", FieldErrorCode.NOT_ALLOWED, "이체에는 결제한 사람이 없습니다."));
+        }
         return switch (txType) {
             case EXPENSE, INCOME -> new Entry(txId, txType, date, time, uuid("accountId", accountId, true, errors),
                     uuid("categoryId", categoryId, false, errors), orZero(amountValue), kind,
-                    text("payee", payee, errors), text("memo", memo, errors), null);
+                    text("payee", payee, errors), text("memo", memo, errors), uuid("paidBy", paidBy, false, errors));
             case TRANSFER -> new Transfer(txId, date, time, uuid("fromAccountId", fromAccountId, true, errors),
                     uuid("toAccountId", toAccountId, true, errors), orZero(amountValue), text("memo", memo, errors));
             case null -> null;

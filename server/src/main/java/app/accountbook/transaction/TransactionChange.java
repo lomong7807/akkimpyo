@@ -36,12 +36,14 @@ public record TransactionChange(ChangeAction action, UUID actorId, String device
      *
      * @param paidBy     사용자 id. 탈퇴로 비워졌으면 null이다
      * @param refundKind 지출의 환불 구분(#8). 일반 지출과 수입·이체는 null이다
+     * @param eventMode  이벤트 소속 방식(#619). 소속 칸이 없는 형식(2 이하)의 값이면 null이고, 그때는 자동이다
+     * @param eventId    직접 넣은 이벤트. {@code INCLUDED}일 때만 있다
      * @param deleted    휴지통에 있었는가
      * @param lines      분개 라인. 순서는 뜻이 없다(ADR 007 결정 4)
      */
     public record Value(TransactionType type, LocalDate occurredOn, LocalTime occurredTime, String payee, String memo,
-                        TransactionStatus status, UUID paidBy, RefundKind refundKind, boolean deleted,
-                        List<Line> lines) {
+                        TransactionStatus status, UUID paidBy, RefundKind refundKind, EventMode eventMode,
+                        UUID eventId, boolean deleted, List<Line> lines) {
 
         public Value {
             lines = List.copyOf(lines);
@@ -50,7 +52,7 @@ public record TransactionChange(ChangeAction action, UUID actorId, String device
         static Value of(ChangeLogValue stored) {
             return stored == null ? null : new Value(stored.type(), stored.occurredOn(), stored.occurredTime(),
                     stored.payee(), stored.memo(), stored.status(), stored.paidBy(), stored.refundKind(),
-                    stored.deleted(),
+                    stored.eventMode(), stored.manualEventId(), stored.deleted(),
                     stored.lines().stream()
                             .map(line -> new Line(line.accountId(), line.categoryId(), line.amount()))
                             .toList());

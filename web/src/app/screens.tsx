@@ -15,7 +15,7 @@ import { LegalFrame } from './LegalArea'
 import { lazyScreen, type ScreenShell } from './lazyScreen'
 import Loading from './Loading'
 import PlainLayout from './PlainLayout'
-import { NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
+import { InviteNewFrame, InvitesFrame, MembersFrame, NoFrame, PasswordResetRequestFrame, SignupFrame, TransactionEditFrame } from './screenFrames'
 
 /*
  * 따로 싣는 화면(#251). 첫 묶음에는 세션과 로그인 가드, 공통 틀(사이드바, 하단 탭), 홈만 둔다. 로그인 화면도 따로 싣는다(#355).
@@ -117,6 +117,48 @@ export const exportScreen = lazyScreen(() => import('../features/export/ExportPa
   headingLevel: 2,
 })
 
+/** L-05 구성원 목록(#624). 목록은 기기에 남기지 않아 뼈대는 화면이 그린다 */
+export const membersScreen = lazyScreen(() => import('../features/members/MembersPage'), {
+  Frame: MembersFrame,
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-01 장부 목록(#623). 뼈대는 화면이 그린다 */
+export const ledgersScreen = lazyScreen(() => import('../features/ledgers/LedgersPage'), {
+  Frame: subScreen('장부 목록', '/more'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-02 장부 만들기(#623). 판(B-02)이나 L-01에서 연다 */
+export const ledgerNewScreen = lazyScreen(() => import('../features/ledgers/LedgerNewPage'), {
+  Frame: fullScreenForm('장부 만들기', '/ledgers'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-04 장부 설정(#623). L-01의 줄에서 열고 넓은 화면은 목록 오른쪽 칸이다 */
+export const ledgerSettingsScreen = lazyScreen(() => import('../features/ledgers/LedgerSettingsPage'), {
+  Frame: subScreen('장부 설정', '/ledgers'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-06 초대 만들기(#625). L-04의 줄에서 연다 */
+export const inviteNewScreen = lazyScreen(() => import('../features/invites/InviteNewPage'), {
+  Frame: InviteNewFrame,
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** L-07 대기 중인 초대(#625). 목록은 기기에 남기지 않아 뼈대는 화면이 그린다 */
+export const invitesScreen = lazyScreen(() => import('../features/invites/InvitesPage'), {
+  Frame: InvitesFrame,
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 /** M-05 회원 탈퇴(#509) */
 export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
   Frame: subScreen('회원 탈퇴', '/more'),
@@ -202,6 +244,13 @@ export const newPasswordScreen = lazyScreen(() => import('./NewPasswordRoute'), 
  * SessionProvider와 api/session에 있어 첫 묶음에 남는다(architect 기준 나). 기기에 로그인 기록이 없으면 SessionProvider가
  * 갱신의 답을 기다리지 않고 미리 받는다.
  */
+/** F-02 이벤트 수정(#629). 고칠 이벤트를 받는 동안의 뼈대는 화면이 그린다. 닫으면 앞 화면(상세)으로 간다 */
+export const eventEditScreen = lazyScreen(() => import('../features/events/EventEditPage'), {
+  Frame: fullScreenForm('이벤트 수정', '/events'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
 export const loginScreen = lazyScreen(() => import('./LoginRoute'), { Frame: NoFrame, Placeholder: Loading })
 
 /** F-02 이벤트 만들기(#629). 닫으면 이벤트 목록으로 간다 */

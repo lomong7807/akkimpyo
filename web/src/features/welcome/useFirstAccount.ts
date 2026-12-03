@@ -15,6 +15,8 @@ import { useCurrentLedger } from '../me/CurrentLedgerContext'
 
 /** 안내를 마치고 가는 곳. 로그인하기 전에 가려던 주소(복귀 주소)는 쓰지 않는다. */
 const HOME = '/home'
+/** 소유자는 홈 대신 셋째 장(사람 초대하기)으로 간다(C-02 (12)(13), F-119 `[2]`) */
+const INVITE_STEP = { search: '?step=3' }
 
 /** C-02 입력값 오류(#84). 계좌 추가(G-02)와 다른 것만 바꾼다. */
 const firstAccountMessages: AccountMessages = {
@@ -36,8 +38,8 @@ type Sender = Action | 'retry'
 export type FirstAccount = ReturnType<typeof useFirstAccount>
 
 /**
- * 둘째 장의 칸과 두 동작(C-02 (8)~(13)). 만들면 /home으로 가고 토스트를 보인다.
- * 장을 오가도 쓰던 값이 남도록 안내 화면이 쥔다.
+ * 둘째 장의 칸과 두 동작(C-02 (8)~(13)). 만들면 /home(소유자는 셋째 장)으로 가고 토스트를 보인다.
+ * 장을 오가도 쓰던 값이 남도록 안내 화면이 쥔다. `done`은 이 안내에서 계좌가 생겼다는 것이다. 그 뒤로는 앞 장으로 돌아가지 않는다.
  */
 export function useFirstAccount() {
   const ledger = useCurrentLedger()
@@ -55,15 +57,19 @@ export function useFirstAccount() {
   // 버튼 위의 실패 문구. 다시 보내는 동안에도 남기고, 실패마다 올려 새로 그려 다시 읽히게 한다. 없으면 없다.
   // 칸에 보인 거부와, 계좌가 생긴 것으로 보는 거부는 실패가 아니다
   const [failure, setFailure] = useState<{ count: number; text: string; lost: boolean }>()
+  // 계좌가 생겼다(만들었거나 다른 구성원이 먼저 "현금"을 만듦)
+  const [done, setDone] = useState(false)
 
-  const busy = creation.isPending || creation.isSuccess
+  const busy = creation.isPending || creation.isSuccess || done
   // 연결이 끊기면 안내 줄이 앞선 실패 문구를 대신하고 다시 연결돼도 되살리지 않는다. 한 버튼 위에는 한 줄만(designer #238)
   if (!online && failure && !failure.lost) setFailure(undefined)
 
   // 안내를 떠난 뒤에 온 응답으로는 불리지 않는다
   function finish(message?: string) {
+    setDone(true)
     if (message) showToast(message)
-    navigate(HOME, { replace: true })
+    if (ledger.role === 'OWNER') navigate(INVITE_STEP, { replace: true })
+    else navigate(HOME, { replace: true })
   }
 
   /** 실패 문구를 새로 그린다. 연결이 끊긴 것과 그 밖을 나눈다(00-common 4.3) */
@@ -119,5 +125,5 @@ export function useFirstAccount() {
   }
 
   // 누른 버튼의 이벤트가 보낸 버튼(from)으로 들어가지 않게 감싼다
-  return { form, busy, online, sender, failure, create: () => create(), skip: () => skip(), retry }
+  return { form, busy, online, sender, failure, done, create: () => create(), skip: () => skip(), retry }
 }
