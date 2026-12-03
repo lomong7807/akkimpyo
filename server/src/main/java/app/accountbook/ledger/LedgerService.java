@@ -160,9 +160,12 @@ public class LedgerService {
      *   <li>내 구성원 행을 잠그고 세어 이 장부가 마지막이면 {@link LastLedgerException}(P-307). 지난 구성원 기록은 세지 않는다.</li>
      * </ol>
      * 통과하면 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#LEFT}로 쓴다. 내가 쓴 거래와 기록은 남는다.
+     * 장부 행보다 먼저 내 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751).
      */
     @Transactional
     public void leave(UUID actorId, UUID ledgerId) {
+        // 잠금 순서: 사용자 행 → 장부 행. 영구 삭제와 같은 순서라 교착하지 않는다(ADR 009 결정 6).
+        withdrawalStanding.lockForExit(actorId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new);
@@ -187,9 +190,13 @@ public class LedgerService {
      * 다시 들어올 수 없다(ADR 009 결정 6, 초대 참여 S8). 내보내도 열린 초대는 그대로다. 그 사람이 쓴 거래와 기록은 남는다.
      * 그 사람에게 남은 장부가 없으면 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를 만들어
      * 준다(F-831). 남은 장부 수는 대상의 구성원 행을 잠그고 세므로, 두 장부에서 동시에 내보내도 한 번만 만든다.
+     * 장부 행보다 먼저 대상의 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751). 판정은
+     * 그 뒤라 대상이 구성원인지와 상관없이 잠그지만, 영구 삭제만 잠시 기다리게 하고 응답은 바뀌지 않는다.
      */
     @Transactional
     public void remove(UUID actorId, UUID ledgerId, UUID userId) {
+        // 잠금 순서: 사용자 행 → 장부 행. 영구 삭제와 같은 순서라 교착하지 않는다(ADR 009 결정 6).
+        withdrawalStanding.lockForExit(userId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new).getRole());

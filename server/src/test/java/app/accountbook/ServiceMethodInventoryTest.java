@@ -156,6 +156,10 @@ class ServiceMethodInventoryTest {
             "소유권 넘기기용 포트(WithdrawalStanding) 구현(#685). LedgerService.transferOwnership이 같은 트랜잭션에서 받는 "
                     + "사람의 사용자 행을 잠그고 탈퇴 유예 여부만 참거짓으로 받는다. 그 값은 소유자인지와 받는 사람이 이 장부의 "
                     + "편집 가능 구성원인지 확인한 뒤에만 판정에 쓴다",
+            "UserWithdrawalStanding.lockForExit",
+            "나가기·내보내기용 포트(WithdrawalStanding) 구현(#751). LedgerService.leave·remove가 같은 트랜잭션에서 장부 행보다 "
+                    + "먼저 나가거나 내보내지는 사람의 사용자 행을 FOR KEY SHARE로 잠그는 것뿐이다. 아무것도 읽어 돌려주거나 "
+                    + "바꾸지 않는다",
             "UserLedgerCreatorLock.lock",
             "장부 만들기용 포트(LedgerCreatorLock) 구현(#664). LedgerService.createWithinLimit이 같은 트랜잭션에서 호출자 "
                     + "자신의 사용자 행을 잠그는 것뿐이다. 아무것도 읽어 돌려주거나 바꾸지 않는다"),
