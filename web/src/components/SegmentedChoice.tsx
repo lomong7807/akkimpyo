@@ -1,4 +1,5 @@
 import type { KeyboardEvent, Ref } from 'react'
+import { segmentMark } from './segmentMark'
 import styles from './SegmentedChoice.module.css'
 
 // 모양은 화면에서 덮어쓰지 않는다
@@ -59,6 +60,10 @@ export default function SegmentedChoice<T extends string>({
         aria-describedby={describedBy}
         aria-readonly={readOnly || undefined}
         className={styles.box}
+        style={segmentMark(
+          options.findIndex((option) => option.value === value),
+          options.length,
+        )}
         onKeyDown={handleKeyDown}
       >
         {options.map((option) => {
