@@ -153,7 +153,7 @@ export default function HomePage() {
     </div>
   )
   return (
-    <MainScreen title="홈" titleHidden>
+    <MainScreen title="홈" mark>
       {/* 뼈대는 구역마다 있지만 화면 읽기에는 한 번만 알린다 */}
       <LoadingStatus message={loading ? message : undefined} />
       <div className={styles.home}>

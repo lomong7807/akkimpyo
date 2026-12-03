@@ -7,7 +7,7 @@ import styles from './MorePage.module.css'
 /** M-01 더보기. 로그아웃은 1A 동안 맨 아래 묶음에 둔다. 프로필(M-02)이 들어오면 그 화면으로 옮긴다. 맨 아래에 마지막으로 맞춘 시각. */
 export default function MorePage({ onLogout }: { onLogout: () => void }) {
   return (
-    <MainScreen title="더보기" titleHidden>
+    <MainScreen title="더보기">
       <div className={styles.groups}>
         <ListGroup>
           <ListLink icon={Wallet} to="/accounts">

@@ -272,13 +272,14 @@ describe('간격, 모서리, 크기, 선', () => {
     expect(declaredNames('--space-')).toEqual(Object.keys(spaces).sort())
   })
 
-  it('모서리는 10px, 12px, 16px, 완전히 둥글게 네 값뿐이다', () => {
+  it('모서리는 6px(앱 표식 아이콘, 시안 E), 10px, 12px, 16px, 완전히 둥글게 다섯 값뿐이다', () => {
     const token = tokensIn()
+    expect(token('--radius-6')).toBe(rem(6))
     expect(token('--radius-10')).toBe(rem(10))
     expect(token('--radius-12')).toBe(rem(12))
     expect(token('--radius-16')).toBe(rem(16))
     expect(token('--radius-full')).toBe('9999px')
-    expect(declaredNames('--radius-')).toHaveLength(4)
+    expect(declaredNames('--radius-')).toHaveLength(5)
   })
 
   it('초점 테두리와 강조 선의 2px는 변수로 있다 (T-1)', () => {

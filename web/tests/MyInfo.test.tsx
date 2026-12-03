@@ -85,7 +85,8 @@ describe('내 정보', () => {
     await open()
     await content()
     expect(within(screen.getByRole('banner')).getByText(name)).toBeTruthy()
-    expect(document.querySelector('img')).toBeNull()
+    // 그림은 앱 표식 아이콘(#787)뿐이고 장부 이름에서 나온 요소는 없다
+    expect(document.querySelector('img:not([src="/icons/icon-192.png"]), [onerror]')).toBeNull()
   })
 
   it('저장소에 남기지 않는다', async () => {

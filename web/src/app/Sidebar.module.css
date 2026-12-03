@@ -20,6 +20,16 @@
   }
 }
 
+/*
+ * 앱 표식(guide 10.2, 시안 E E-7). 장부 줄과 같은 안쪽 8px이라 아이콘 왼쪽 끝이 장부 이름 왼쪽 끝(사이드바 왼쪽에서 24px)이다.
+ * 장부 전환기까지는 요소 사이 16px에 8px을 더한다
+ */
+.mark {
+  flex: none;
+  margin-bottom: var(--space-8);
+  padding-inline: var(--space-8);
+}
+
 .ledger {
   display: flex;
   flex: none;
