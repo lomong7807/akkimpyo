@@ -93,6 +93,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query(value = "select id from users where id = :id for no key update", nativeQuery = true)
     Optional<UUID> lockForLedgerCreate(@Param("id") UUID id);
 
+    /**
+     * 나가기·내보내기(#751): 나가거나 내보내지는 사람의 사용자 행을 FOR KEY SHARE로 잠그고 id를 준다. 없는 사용자면 빈 값이다.
+     * 지난 구성원 기록의 외래 키 확인과 같은 잠금을 장부 행보다 먼저 잡는 것이다. 영구 삭제({@link #lockDueWithdrawal}의
+     * FOR UPDATE)와만 서로 기다리고, 로그인·탈퇴 신청·장부 만들기(FOR NO KEY UPDATE)와 소유권 넘겨받기(FOR SHARE)는 막지
+     * 않는다.
+     */
+    @Query(value = "select id from users where id = :id for key share", nativeQuery = true)
+    Optional<UUID> lockForMemberExit(@Param("id") UUID id);
+
     /** 있고 탈퇴 유예 중이 아닌 사용자인가(#502). 칸이 엔터티에 없어 값으로 본다. */
     @Query(value = "select exists (select 1 from users where id = :id and withdrawal_last_day is null)",
             nativeQuery = true)

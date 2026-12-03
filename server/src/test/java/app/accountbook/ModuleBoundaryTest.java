@@ -82,7 +82,7 @@ class ModuleBoundaryTest {
 
     /**
      * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge, DeletionReplay와 그 구현), 장부 만들기용
-     * 포트(LedgerContentSeed와 그 구현), 소유권 넘기기용 포트(WithdrawalStanding과 그 구현, #685), 장부 만들기의 잠금 포트
+     * 포트(LedgerContentSeed와 그 구현), 소유권 넘기기·나가기·내보내기용 포트(WithdrawalStanding과 그 구현, #685·#751), 장부 만들기의 잠금 포트
      * (LedgerCreatorLock과 그 구현, #664), {@link #NOT_FOR_API}를
      * 직접 쓰지 않는다.
      * 이것들은 구성원 확인을 하지 않으므로 서비스가 확인한 뒤에 부른다(security, PR #142 검토).
