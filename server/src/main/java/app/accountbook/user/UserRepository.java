@@ -100,15 +100,26 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """, nativeQuery = true)
     int cancelWithdrawal(@Param("id") UUID id);
 
-    /** 사용자가 속한 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다). */
+    /**
+     * 사용자가 속한 살아 있는 장부마다 그 역할과 구성원 수(그 사용자 포함). 그 장부에 들어간 순서다(내 장부 목록과 같다).
+     * 삭제된 장부(#614)는 탈퇴를 막지 않으므로 빠진다(ADR 009 결정 4).
+     */
     @Query("""
             select new app.accountbook.user.WithdrawalLedger(l.id, l.name, m.role, count(o))
               from LedgerMember m join Ledger l on l.id = m.ledgerId join LedgerMember o on o.ledgerId = m.ledgerId
-             where m.userId = :userId
+             where m.userId = :userId and l.deletedAt is null
              group by l.id, l.name, m.role, m.createdAt
              order by m.createdAt, l.id
             """)
     List<WithdrawalLedger> findLedgersForWithdrawal(@Param("userId") UUID userId);
+
+    /** 탈퇴 영구 삭제(#614): 사용자가 소유한 삭제된 장부의 id. 탈퇴가 확정되면 30일을 기다리지 않고 같이 지운다. */
+    @Query("""
+            select l.id
+              from LedgerMember m join Ledger l on l.id = m.ledgerId
+             where m.userId = :userId and m.role = app.accountbook.ledger.LedgerRole.OWNER and l.deletedAt is not null
+            """)
+    List<UUID> findOwnedDeletedLedgerIds(@Param("userId") UUID userId);
 
     /** 탈퇴 영구 삭제(#506)의 대상. 마지막 취소 가능일이 {@code today}보다 앞인 사용자를 오래된 순으로 읽는다. */
     @Query(value = "select id from users where withdrawal_last_day < :today order by withdrawal_last_day, id",
