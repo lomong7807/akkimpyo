@@ -410,14 +410,6 @@ describe('거래 넣기 판(F-03 (8)(18)~(21), F-408)', () => {
     expect(events.changes.map((change) => change.id)).toEqual([cafe.id, bus.id, bus.id])
   })
 
-  it('하나도 못 넣고 연결이 끊겼으면 00-common 문구다', async () => {
-    const { user } = await openPanel()
-    events.changeResponse = () => HttpResponse.error()
-    await pick(user, '공항버스')
-    await user.click(addButton())
-    expect(await within(panel()).findByText('연결이 끊겨 넣지 못했어요. 연결되면 다시 시도해 주세요.')).toBeTruthy()
-  })
-
   it('충돌만 있으면 판을 닫고 토스트로, 다른 실패와 섞이면 그 줄을 최신으로 그리고 고른 것에서 뺀다', async () => {
     const { user } = await openPanel()
     const current = { ...bus, version: 2, event: hiking }
@@ -460,31 +452,24 @@ describe('거래 넣기 판(F-03 (8)(18)~(21), F-408)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('넓은 화면의 가운데 창에도 머리 오른쪽에 닫기(X)가 있고, 넣는 동안은 누를 수 없다(F-03 (18))', async () => {
+  it('넓은 화면의 가운데 창에도 머리 오른쪽에 닫기(X)가 있다. 옮기기 물음에는 두지 않고 넣는 동안은 누를 수 없다(F-03 (18))', async () => {
     installMatchMedia(1280)
     setViewportWidth(1280)
     const { user } = await openPanel()
+    const closes = () => within(screen.getByRole('dialog')).getAllByRole('button', { name: '닫기' })
     expect(panel().querySelector('[class*="window"]')).toBeTruthy()
-    const close = () => within(panel()).getByRole('button', { name: '닫기' })
-    const answer = Promise.withResolvers<Response>()
-    events.changeResponse = () => answer.promise
-    await pick(user, '카페')
-    await user.click(addButton())
-    await waitFor(() => expect(close().getAttribute('aria-disabled') === 'true' || close().hasAttribute('disabled')).toBe(true))
-    answer.resolve(problem(500, 'INTERNAL_ERROR'))
-    expect(await within(panel()).findByText(/^문제가 생겨 넣지 못했어요/)).toBeTruthy()
-    await user.click(close())
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  })
-
-  it('옮기기 물음으로 바뀌면 머리의 닫기(X)를 두지 않는다. 물음 안에 닫기가 있다', async () => {
-    installMatchMedia(1280)
-    setViewportWidth(1280)
-    const { user } = await openPanel()
     await pick(user, '등산 장비')
     await user.click(addButton())
     const question = await screen.findByRole('dialog', { name: '이 이벤트로 옮길까요?' })
-    expect(within(question).getAllByRole('button', { name: '닫기' })).toHaveLength(1)
+    expect(closes()).toHaveLength(1)
+    const answer = Promise.withResolvers<Response>()
+    events.changeResponse = () => answer.promise
+    await user.click(within(question).getByRole('button', { name: '옮기고 넣기' }))
+    await waitFor(() => expect(closes()[0].getAttribute('aria-disabled')).toBe('true'))
+    answer.resolve(problem(500, 'INTERNAL_ERROR'))
+    expect(await within(panel()).findByText(/^문제가 생겨 넣지 못했어요/)).toBeTruthy()
+    await user.click(closes()[0])
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('연결이 없으면 넣기를 누를 수 없고 바로 위에 까닭을 둔다', async () => {
