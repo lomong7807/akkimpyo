@@ -39,17 +39,12 @@ export default function BottomSheet({
 }: BottomSheetProps) {
   const titleId = useId()
   const sheet = useRef<HTMLDivElement>(null)
-  const dragHandlers = useDragDown(sheet, onClose)
+  // 넓은 화면의 가운데 창(size=full)은 끌지 않는다
+  const drag = useDragDown(sheet, onClose, { overdrag: true, enabled: () => size === 'fit' || !wideScreen().matches })
   return (
     <Overlay open={open} instantClose={instantClose} aria-labelledby={titleId} scrim onClose={onClose}>
       <div ref={sheet} className={size === 'full' ? `${styles.sheet} ${styles.full}` : styles.sheet}>
-        <div
-          className={styles.head}
-          {...dragHandlers}
-          onPointerDown={(event) => {
-            if (size === 'fit' || !wideScreen().matches) dragHandlers.onPointerDown(event)
-          }}
-        >
+        <div className={styles.head} {...drag.head}>
           <div className={styles.handle} aria-hidden="true" />
           <div className={styles.titleRow}>
             <h2 id={titleId} className={styles.title} tabIndex={titleFocusable ? -1 : undefined}>
@@ -58,7 +53,7 @@ export default function BottomSheet({
             <Button kind="icon" icon={X} aria-label="닫기" disabled={closeDisabled} onClick={onClose} />
           </div>
         </div>
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content} {...drag.content}>{children}</div>
       </div>
     </Overlay>
   )

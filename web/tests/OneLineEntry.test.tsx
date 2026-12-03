@@ -10,6 +10,7 @@ import { ledgerCopy, queueOf } from './support/device'
 import { untilOpened, untilUnshielded } from './support/dialog'
 import { installIntersectionObserver } from './support/intersection'
 import { startMockServer } from './support/mockServer'
+import { MOVING } from './support/motion'
 import { problem } from './support/problem'
 import { holdClock, passTime } from './support/testClock'
 import { toastRegion } from './support/toast'
@@ -38,6 +39,10 @@ import {
 } from './support/transactionScreen'
 import { savedOf, type SentTransaction, type Transactions } from './support/transactions'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
+
+/** 움직임 토큰(guide 7.1). jsdom은 var()를 풀지 않아 끌어 닫는 테스트가 값을 정해 준다(시트 끌기의 닫는 거리, #774) */
+const tokens = vi.hoisted(() => ({}) as Record<string, number | string>)
+vi.mock(import('../src/components/motionToken'), () => ({ motionToken: ((name: string) => tokens[name]) as never }))
 
 /*
  * 홈의 한 줄 입력(C-01 (1), F-114, F-210)과 결과 확인(D-05, F-211, #233). 해석 규칙 자체는 oneLine.test.ts가 본다.
@@ -519,6 +524,7 @@ describe('닫기(D-05 (1))', () => {
     [
       '아래로 끌어내리기',
       async () => {
+        Object.assign(tokens, MOVING)
         vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(800)
         const head = within(resultDialog()!).getByRole('heading', { name: RESULT }).closest('header')!
         const pointer = { pointerId: 1, isPrimary: true, button: 0 }
