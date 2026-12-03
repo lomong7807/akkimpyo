@@ -89,13 +89,16 @@ dialog[data-closing] > .sheet {
     padding-top: 0;
     border-radius: var(--radius-12);
     box-shadow: var(--shadow-dialog);
-    transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing);
+    transition:
+      opacity var(--motion-sheet-duration) var(--motion-sheet-easing),
+      scale var(--motion-sheet-duration) var(--motion-sheet-easing);
     animation-name: appear;
   }
 
   dialog[data-closing] > .full {
     translate: none;
     opacity: 0;
+    scale: var(--motion-press-scale);
   }
 
   .full .handle {
@@ -114,5 +117,6 @@ dialog[data-closing] > .sheet {
 @keyframes appear {
   from {
     opacity: 0;
+    scale: var(--motion-press-scale);
   }
 }
