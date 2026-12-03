@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dragOffset, positionAt, releaseVelocity, shouldClose, springPath } from '../src/components/sheetDrag'
+import { dragOffset, positionAt, releaseVelocity, returnVelocity, shouldClose, springPath } from '../src/components/sheetDrag'
 
 /*
  * 시트 끌기의 판정(guide 7.3 "시트 끌기", 7.6, #774). 값은 토큰 값(7.1)을 넣어 본다: 닫히는 거리 0.3, 닫히는 속도 500px/s,
@@ -115,6 +115,24 @@ describe('놓은 뒤의 움직임(스프링, 시작 속도는 놓은 속도)', (
   it('반응 시간이 0이면(움직임 줄이기, 배율 0) 바로 목표에 놓는다', () => {
     expect(path(100, 0, -800, { duration: 0, bounce: 0 })).toEqual({ points: [0], duration: 0 })
     expect(path(228, 760, 3000, { duration: 0, bounce: 0 })).toEqual({ points: [760], duration: 0 })
+  })
+})
+
+describe('돌아올 때 이어받는 속도(designer #797)', () => {
+  it('제자리이거나 그 위에서 놓으면 위쪽 속도는 버린다. 아래쪽 속도와 제자리 아래에서 놓은 위쪽 속도는 그대로다', () => {
+    expect(returnVelocity(-23, -3000)).toBe(0)
+    expect(returnVelocity(0, -2000)).toBe(0)
+    expect(returnVelocity(-23, 400)).toBe(400)
+    expect(returnVelocity(0, 400)).toBe(400)
+    expect(returnVelocity(80, -800)).toBe(-800)
+  })
+
+  it('그래서 놓은 자리보다 위로 가지 않는다(전체 화면 입력은 0에서 놓으면 움직이지 않는다)', () => {
+    for (const [from, velocity] of [[-23, -3000], [-5, -2000], [0, -2000]]) {
+      const { points } = springPath({ from, to: 0, velocity: returnVelocity(from, velocity), ...SPRING })
+      expect(Math.min(...points)).toBe(from)
+    }
+    expect(springPath({ from: 0, to: 0, velocity: returnVelocity(0, -2000), ...SPRING })).toEqual({ points: [0], duration: 0 })
   })
 })
 
