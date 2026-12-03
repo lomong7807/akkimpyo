@@ -364,7 +364,7 @@ public class TransactionService {
         }
         TransactionView current = view(existing);
         boolean neverChanged = existing.getVersion() == Transaction.INITIAL_VERSION;
-        if (neverChanged && !Content.of(existing).sameAs(requested)) {
+        if (neverChanged && !Content.of(existing).sameAsResent(requested)) {
             throw IdConflictException.differentContent(current);
         }
         return current;
@@ -614,12 +614,25 @@ public class TransactionService {
 
         /** 같은 내용: type, 날짜, 시각, payee, memo, paidBy, 환불 구분과 라인 (계좌, 카테고리, 금액)의 다중집합이 같다. */
         boolean sameAs(Content other) {
+            return sameExceptPayer(other) && Objects.equals(paidBy, other.paidBy);
+        }
+
+        /**
+         * 저장된 내용(this)과 같은 id로 다시 온 만들기 요청의 비교. 탈퇴 정리로 결제한 사람이 비워진 지출·수입은 결제한 사람을
+         * 빼고 비교한다(#109, ADR 006 결정 3). 지출·수입은 만들 때 결제한 사람이 늘 채워지므로 비어 있으면 탈퇴로 비워진 것이다.
+         * 이체는 원래 비어 있어 {@link #sameAs}와 같다.
+         */
+        boolean sameAsResent(Content requested) {
+            boolean payerCleared = paidBy == null && type != TransactionType.TRANSFER;
+            return payerCleared ? sameExceptPayer(requested) : sameAs(requested);
+        }
+
+        private boolean sameExceptPayer(Content other) {
             return type == other.type
                     && Objects.equals(occurredOn, other.occurredOn)
                     && Objects.equals(occurredTime, other.occurredTime)
                     && Objects.equals(payee, other.payee)
                     && Objects.equals(memo, other.memo)
-                    && Objects.equals(paidBy, other.paidBy)
                     && refundKind == other.refundKind
                     && lineCounts().equals(other.lineCounts());
         }
