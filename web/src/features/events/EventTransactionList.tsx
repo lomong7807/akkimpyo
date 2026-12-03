@@ -56,6 +56,7 @@ export default function EventTransactionList({
       ) : (
         groupsOf(items).map(([date, group]) => (
           <DayGroup
+            showEvent={false}
             key={date}
             date={date}
             today={today}

@@ -90,6 +90,11 @@ export async function changeTransactionEvent(
   return body
 }
 
+/** 이벤트가 있는 거래. 지출이고 응답에 소속이 실렸을 때다(기기에 남긴 옛 사본에는 없다) */
+export function eventTransactionOf(transaction: TransactionDetail): EventTransaction | undefined {
+  return transaction.type === 'EXPENSE' && isEventTransaction(transaction) ? transaction : undefined
+}
+
 export function isEventTransaction(value: unknown): value is EventTransaction {
   if (!isTransactionDetail(value)) return false
   const { eventMode, event } = value as { eventMode?: unknown; event?: { id?: unknown; name?: unknown } | null }

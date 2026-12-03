@@ -154,3 +154,30 @@
   justify-items: start;
   gap: var(--space-4);
 }
+
+/* 거래 상세의 이벤트 아래 글자 버튼(D-06 (13)). 실패 문구가 버튼 바로 위다. 안쪽 여백은 상세의 줄과 같아 글자가 이름 선에 온다 */
+.detailActions {
+  display: grid;
+  gap: var(--space-4);
+  padding-inline: var(--space-16);
+}
+
+/* 이벤트 고르기 판. 목록만 스크롤되고 끊김 문구는 맨 위에 남는다 */
+.picker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pickerOffline {
+  padding: var(--space-8) var(--space-16);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}
+
+/* 거래 상세 이벤트 값의 이벤트 이름(F-03으로 가는 링크) */
+.eventLink {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
