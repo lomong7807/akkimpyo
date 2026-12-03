@@ -67,7 +67,7 @@ stylelint가 허용하는 것과 이유:
 | 금액 | 화면에 보이는 글자가 곧 접근 이름이다("895,700원", "-5,000원", "+50,000원"). 링크나 버튼의 이름에 금액을 넣을 때도 같은 함수 `amountText`로 만든다 | `AccountsPage.tsx`의 `aria-label={`${account.name} ${amountText('balance', …)}, 수정`}` |
 | 색만으로 뜻을 전하지 않음 | 수입 "+", 환불·취소 칩 글자, 예산 "초과" 글자를 함께 쓴다 | guide.md 1절 |
 | 터치 영역 | 누르는 것은 44px 이상이다. `min-width`/`min-height: var(--size-touch)`(44px)를 쓴다. 고르는 칩(32px)도 누르는 영역은 44px이다 | guide.md 4.1 |
-| 초점 | 초점 테두리는 `--focus-ring-width`, `--focus-ring-offset`으로 그린다 | guide.md 7.4 |
+| 초점 | 초점 테두리는 `--focus-ring-width`, `--focus-ring-offset`으로 그린다 | guide.md 7.8 |
 
 ## 5. 테스트에서 요소 찾기
 
