@@ -7,6 +7,7 @@ import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
+import FoldingItems from '../../components/FoldingItems'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
@@ -120,7 +121,8 @@ export default function TransactionListPage() {
     return {
       closeAfterDelete() {
         const root = history.current
-        const rows = [...(root?.querySelectorAll<HTMLElement>('li > a') ?? [])]
+        // 빠지며 접히는 줄(inert)은 고르지 않는다
+        const rows = [...(root?.querySelectorAll<HTMLElement>('li a') ?? [])].filter((row) => !row.closest('[inert]'))
         const at = rows.findIndex((row) => row.getAttribute('aria-current') === 'page')
         // 달 이름(첫 h2, 달 이동 안)이다
         const heading = root?.querySelector<HTMLElement>('h2') ?? null
@@ -331,11 +333,11 @@ function MonthContent(props: MonthContentProps) {
       .filter((row) => monthOf(row.occurredOn) === month && !serverIds.has(row.id.toLowerCase()))
   }, [pending, categories, serverItems, month])
   const items = useMemo(() => mergeMonth(serverItems, monthPending, rows.complete), [serverItems, monthPending, rows.complete])
-  const groups = useMemo(() => groupByDate(items), [items])
-  const dayTotals = useMemo(
-    () => withPendingDays(new Map(rows.days.map((day) => [day.date, day])), items),
-    [rows.days, items],
-  )
+  // 날짜마다 그날 합계를 함께 둔다. 빠지며 접히는 날짜 카드도 빠지기 전 합계를 그대로 보인다
+  const days = useMemo(() => {
+    const dayTotals = withPendingDays(new Map(rows.days.map((day) => [day.date, day])), items)
+    return groupByDate(items).map((group) => ({ ...group, total: dayTotals.get(group.date) }))
+  }, [rows.days, items])
   const totals = useMemo(() => {
     const added = pendingSums(monthPending)
     return { income: rows.totals.income + added.income, expense: rows.totals.expense + added.expense }
@@ -367,22 +369,27 @@ function MonthContent(props: MonthContentProps) {
   return (
     <>
       <Totals totals={totals} basis={basis} />
-      <div ref={list} className={styles.days}>
-        {groups.map((group) => (
-          <DayGroup
-            key={group.date}
-            date={group.date}
-            today={today}
-            total={dayTotals.get(group.date)}
-            items={group.items}
-            names={names}
-            highlighted={highlighted}
-            selected={selected}
-            preventScrollReset={preventScrollReset}
-            headingLevel={2}
-            card
-          />
-        ))}
+      {/* 날짜 카드와 그 안의 줄은 들어오고 빠질 때 펴지고 접힌다(guide 7.3) */}
+      <div ref={list}>
+        <FoldingItems items={days} keyOf={({ date }) => date}>
+          {(day) => (
+            <div className={styles.dayCard}>
+              <DayGroup
+                date={day.date}
+                today={today}
+                total={day.total}
+                items={day.items}
+                names={names}
+                highlighted={highlighted}
+                selected={selected}
+                preventScrollReset={preventScrollReset}
+                headingLevel={2}
+                card
+                moving
+              />
+            </div>
+          )}
+        </FoldingItems>
       </div>
       {end === 'out-of-range' ? <OutOfRange /> : end && <ListEnd list={end.list} rows={list} />}
     </>

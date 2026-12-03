@@ -73,7 +73,7 @@ const main = () => screen.getByRole('main')
 const pane = () => main().children[1] as HTMLElement
 const paneHeading = (name: string) => within(pane()).queryByRole('heading', { level: 2, name })
 /** 목록 칸의 거래 줄 */
-const listRows = () => main().children[0].querySelectorAll('li > a[href^="/transactions/"]')
+const listRows = () => main().children[0].querySelectorAll('li a[href^="/transactions/"]')
 const address = ({ router }: Opened) => router.state.location.pathname
 const sidebar = () => document.querySelector<HTMLElement>('[class*="sidebar"]')!
 /** 사이드바의 "거래 입력". 넓은 화면의 CSS를 다시 쓰지 않으므로 사이드바는 접근성 트리에서 숨은 채다 */
@@ -213,7 +213,7 @@ describe('내역에서 사이드바의 "거래 입력"(D-01 넓은 화면)', () 
     await opened.user.click(await waitFor(quickEntry))
     await screen.findByRole('heading', { level: 1, name: '거래 입력' })
     expect(address(opened)).toBe('/transactions/new')
-    expect(main().querySelector('li > a')).toBeNull()
+    expect(main().querySelector('li a')).toBeNull()
   })
 })
 

@@ -3,6 +3,7 @@ import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
 import Card from '../../components/Card'
 import CategoryIcon from '../../components/CategoryIcon'
+import FoldingItems from '../../components/FoldingItems'
 import { Link } from '../../components/Link'
 import StatusChip from '../../components/StatusChip'
 import { formatDate } from '../../lib/calendarDate'
@@ -44,13 +45,28 @@ interface DayGroupProps<T extends ShownTransaction> {
   card?: boolean
   /** 이미 카드 안에 놓인다(홈의 최근 거래 카드, guide 10.2). 날짜 머리는 카드 면 색이고 날짜는 내역의 날짜 카드와 같은 모양이다 */
   onCard?: boolean
+  /** 처음 뒤에 들어오고 빠지는 줄을 펴고 접는다(guide 7.3, FoldingItems). 내역이 켠다 */
+  moving?: boolean
 }
 
 export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
   const { date, today, total, items, names, leadChipOf, afterRow, showEvent = true, highlighted, selected, preventScrollReset, headingLevel } = props
-  const { card = false, onCard = false } = props
+  const { card = false, onCard = false, moving = false } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
+  const row = (item: T) => (
+    <TransactionRow
+      transaction={item}
+      names={names}
+      leadChip={leadChipOf?.(item)}
+      eventName={showEvent ? eventNameOf(item) : undefined}
+      after={afterRow?.(item)}
+      dateId={headingId}
+      highlighted={item.id === highlighted}
+      selected={item.id === selected}
+      preventScrollReset={preventScrollReset}
+    />
+  )
   const group = (
     <div className={card ? styles.cardGroup : styles.group}>
       <div className={onCard ? `${styles.dayHead} ${styles.onCard}` : styles.dayHead}>
@@ -62,20 +78,14 @@ export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
       {/* Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다. 줄이 없으면(달력의 빈 날) 목록을 두지 않는다 */}
       {items.length > 0 && (
         <ul role="list" aria-labelledby={headingId} className={styles.rows}>
-          {items.map((item) => (
-            <TransactionRow
-              key={item.id}
-              transaction={item}
-              names={names}
-              leadChip={leadChipOf?.(item)}
-              eventName={showEvent ? eventNameOf(item) : undefined}
-              after={afterRow?.(item)}
-              dateId={headingId}
-              highlighted={item.id === highlighted}
-              selected={item.id === selected}
-              preventScrollReset={preventScrollReset}
-            />
-          ))}
+          {moving ? (
+            // 보내지 않은 줄이 서버에 닿아 같은 id의 서버 줄이 되어도 같은 줄로 본다(id 대소문자를 가리지 않는다)
+            <FoldingItems items={items} keyOf={({ id }) => id.toLowerCase()} as="li">
+              {row}
+            </FoldingItems>
+          ) : (
+            items.map((item) => <li key={item.id}>{row(item)}</li>)
+          )}
         </ul>
       )}
     </div>
@@ -212,8 +222,9 @@ function TransactionRow({ transaction, names, leadChip, eventName, after, dateId
       </span>
     </>
   )
+  // 줄을 감싸는 li는 놓는 쪽(DayGroup)이 둔다
   return (
-    <li>
+    <>
       <Link
         to={transaction.pending ? PENDING_PATH : `/transactions/${transaction.id}`}
         className={className}
@@ -224,6 +235,6 @@ function TransactionRow({ transaction, names, leadChip, eventName, after, dateId
         {content}
       </Link>
       {after}
-    </li>
+    </>
   )
 }

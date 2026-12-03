@@ -53,8 +53,9 @@ export default function ListEnd({ list, rows }: ListEndProps) {
 
   function retry() {
     // 누른 버튼이 사라지므로 마지막 줄로 초점을 옮겨, 받은 뒤 다음 Tab이 새 줄로 이어지게 한다
-    const links = rows.current?.querySelectorAll<HTMLElement>('li > a, li input')
-    links?.item(links.length - 1)?.focus()
+    // 빠지며 접히는 줄(inert)에는 초점을 둘 수 없다
+    const links = [...(rows.current?.querySelectorAll<HTMLElement>('li a, li input') ?? [])].filter((link) => !link.closest('[inert]'))
+    links.at(-1)?.focus()
     if (!isFetching) void fetchNextPage({ cancelRefetch: false })
   }
 
