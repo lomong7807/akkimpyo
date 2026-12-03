@@ -117,26 +117,130 @@ describe('F-02 이벤트 만들기', () => {
     expect(screen.getByRole('gridcell', { name: /^2027년 12월 1일/ }).hasAttribute('aria-disabled')).toBe(false)
     expect(screen.getByRole('gridcell', { name: /^2027년 12월 2일/ }).getAttribute('aria-disabled')).toBe('true')
   })
+})
 
-  it('겹침으로 거부되면 목록을 다시 받아 겹친 이벤트를 보이고, 기간을 바꾸면 안내가 사라진다', async () => {
-    const trip = eventOf('겨울 여행', '2026-12-02 08:00', '2026-12-03 10:00')
-    const { user } = await openForm([trip])
+describe('겹침 안내(F-02 (11), (12), F-404)', () => {
+  const TEXT = '기간이 겹치는 이벤트가 있어요. 시작 일시나 종료 일시를 바꿔 주세요.'
+  const notice = () => screen.queryAllByRole('alert').find((alert) => alert.textContent?.startsWith(TEXT))
+  const rows = () => within(notice()!).queryAllByRole('listitem').map((row) => row.textContent)
+  const lunch = eventOf('점심 약속', '2026-12-02 12:00', '2026-12-02 13:00')
+
+  type User = Awaited<ReturnType<typeof openForm>>['user']
+  async function pickDate(user: User, label: string, day: number) {
+    await user.click(dateButton(label))
+    await untilOpened()
+    await user.click(screen.getByRole('gridcell', { name: new RegExp(`^2026년 12월 ${day}일`) }))
+  }
+  async function setTime(user: User, label: string, value: string) {
+    await user.clear(time(label))
+    await user.type(time(label), value)
+  }
+
+  it('저장 전에 이 장부의 이벤트 목록과 견줘 저장 버튼 위에 보이고, 겹친 이벤트를 개수 제한 없이 시작이 이른 순으로 보조 글자로 둔다', async () => {
+    // 서버는 시작이 늦은 순으로 준다
+    const { user } = await openForm([
+      eventOf('저녁 모임', '2026-12-02 18:00', '2026-12-02 21:00'),
+      eventOf('오후 회의', '2026-12-02 14:00', '2026-12-02 15:00'),
+      lunch,
+      eventOf('오전 운동', '2026-12-02 09:00', '2026-12-02 10:00'),
+      eventOf('지난 여행', '2026-11-28 10:00', '2026-12-01 16:00'),
+    ])
+    expect(notice()).toBeUndefined()
+    await pickDate(user, '종료 날짜', 2)
+    await setTime(user, '종료 시각', '2000')
+    const shown = notice()!
+    expect(rows()).toEqual([
+      '오전 운동 · 12월 2일 (수) 09:00 ~ 10:00',
+      '점심 약속 · 12월 2일 (수) 12:00 ~ 13:00',
+      '오후 회의 · 12월 2일 (수) 14:00 ~ 15:00',
+      '저녁 모임 · 12월 2일 (수) 18:00 ~ 21:00',
+    ])
+    expect(getComputedStyle(within(shown).getByText(TEXT).parentElement!).color).toBe('var(--color-danger)')
+    expect(getComputedStyle(within(shown).getByRole('list')).color).toBe('var(--color-text-secondary)')
+    expect(shown.compareDocumentPosition(save()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(events.created).toEqual([])
+  })
+
+  it('앞에 저장 실패 안내와 같은 WarningCircle 아이콘이 있다', async () => {
+    const { user } = await openForm([lunch])
+    events.createResponse = () => problem(500, 'INTERNAL_ERROR')
+    await user.type(name(), '출장')
+    await pickDate(user, '종료 날짜', 2)
+    await setTime(user, '종료 시각', '1100')
+    await user.click(save())
+    const failure = await screen.findByText('문제가 생겨 저장하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    const failureIcon = failure.parentElement!.querySelector('svg')!
+    await setTime(user, '종료 시각', '1230')
+    const icon = within(notice()!).getByText(TEXT).parentElement!.querySelector('svg')!
+    expect(icon.outerHTML).toBe(failureIcon.outerHTML)
+    expect(icon.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('끝과 시작이 맞닿기만 하면 겹치지 않고, 1분이라도 들어오면 겹친다(P-401 시작 포함·종료 제외)', async () => {
+    const { user } = await openForm([lunch, eventOf('아침 회의', '2026-12-02 07:00', '2026-12-02 09:41')])
+    // 시작은 지금(09:41)이다
+    await pickDate(user, '종료 날짜', 2)
+    await setTime(user, '종료 시각', '1200')
+    expect(screen.getByText('1일')).toBeTruthy()
+    expect(notice()).toBeUndefined()
+    await setTime(user, '종료 시각', '1201')
+    expect(rows()).toEqual(['점심 약속 · 12월 2일 (수) 12:00 ~ 13:00'])
+    await setTime(user, '시작 시각', '0940')
+    expect(rows()).toEqual(['아침 회의 · 12월 2일 (수) 07:00 ~ 09:41', '점심 약속 · 12월 2일 (수) 12:00 ~ 13:00'])
+    await setTime(user, '시작 시각', '0941')
+    await setTime(user, '종료 시각', '1200')
+    expect(notice()).toBeUndefined()
+  })
+
+  it('자정을 넘는 이벤트는 다음 날의 몫과도 겹친다', async () => {
+    const { user } = await openForm([eventOf('야간 산행', '2026-12-02 22:00', '2026-12-03 02:00')])
+    // 종료 날짜가 비어 있어 시작 날짜와 같은 날로 채워진다
+    await pickDate(user, '시작 날짜', 3)
+    await setTime(user, '시작 시각', '0100')
+    await setTime(user, '종료 시각', '0500')
+    expect(rows()).toEqual(['야간 산행 · 12월 2일 (수) 22:00 ~ 12월 3일 (목) 02:00'])
+    await setTime(user, '시작 시각', '0200')
+    expect(screen.getByText('1일')).toBeTruthy()
+    expect(notice()).toBeUndefined()
+  })
+
+  it('서버가 겹침(OVERLAP)으로 거절하면 목록을 다시 받아 같은 안내를 보이고 그 자리로 화면을 옮긴다. 겹침이 풀리면 사라진다', async () => {
+    const { user } = await openForm()
+    const trip = eventOf('겨울 여행', '2026-12-02 15:00', '2026-12-03 10:00')
+    // 그사이 다른 구성원이 만들었다
+    events.createResponse = () => {
+      events.items = [trip, ...events.items]
+      return problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'startDate', code: 'OVERLAP' }] })
+    }
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    await user.type(name(), '출장')
+    await pickDate(user, '종료 날짜', 2)
+    await setTime(user, '종료 시각', '1800')
+    expect(notice()).toBeUndefined()
+    await user.click(save())
+    await waitFor(() => expect(rows()).toEqual(['겨울 여행 · 12월 2일 (수) 15:00 ~ 12월 3일 (목) 10:00']))
+    expect(scroll.mock.contexts).toContain(notice())
+    scroll.mockRestore()
+    expect(screen.queryByText('겹친 이벤트를 찾지 못했어요. 다시 저장해 보세요.')).toBeNull()
+    await setTime(user, '종료 시각', '1500')
+    expect(notice()).toBeUndefined()
+  })
+
+  it('다시 받은 목록에서 겹친 이벤트를 찾지 못하면 줄 없이 첫 문장만 보이고, 기간을 바꾸면 사라진다', async () => {
+    const { user } = await openForm()
     events.createResponse = () =>
       problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'startDate', code: 'OVERLAP' }] })
     await user.type(name(), '출장')
-    await user.click(dateButton('종료 날짜'))
-    await untilOpened()
-    await user.click(screen.getByRole('gridcell', { name: /^2026년 12월 2일/ }))
-    await user.type(time('종료 시각'), '1800')
+    await pickDate(user, '종료 날짜', 2)
+    await setTime(user, '종료 시각', '1800')
     const before = events.requests.length
     await user.click(save())
-    const notice = await screen.findByRole('alert')
-    expect(notice.textContent).toContain('기간이 겹치는 이벤트가 있어요')
-    await waitFor(() => expect(notice.textContent).toContain('겨울 여행 · 12월 2일 (수) 08:00 ~ 12월 3일 (목) 10:00'))
-    expect(events.requests.length).toBeGreaterThan(before)
-    await user.clear(time('종료 시각'))
-    await user.type(time('종료 시각'), '1700')
-    expect(screen.queryByText('기간이 겹치는 이벤트가 있어요')).toBeNull()
+    await waitFor(() => expect(notice()).toBeDefined())
+    await waitFor(() => expect(events.requests.length).toBeGreaterThan(before))
+    expect(notice()!.textContent).toBe(TEXT)
+    expect(within(notice()!).queryByRole('list')).toBeNull()
+    await setTime(user, '종료 시각', '1700')
+    expect(notice()).toBeUndefined()
   })
 })
 

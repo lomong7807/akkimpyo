@@ -90,11 +90,16 @@ export function validateEvent(values: EventValues): FieldErrors<EventField> {
   return errors
 }
 
+/** 시작과 종료가 모두 맞다: 날짜와 시각이 다 있고 종료가 시작보다 뒤다(P-402). */
+export function isPeriodReady(period: Period): boolean {
+  const { startDate, startTime, endDate, endTime } = period
+  const filled = isDate(startDate) && isValidTime(startTime) && isDate(endDate) && isValidTime(endTime)
+  return filled && startOf(period) < endOf(period)
+}
+
 /** 걸친 날 수. 시작과 종료가 모두 맞을 때만 있다. */
 export function eventDays(values: EventValues): number | undefined {
-  const errors = validateEvent(values)
-  const periodReady = !errors.startDate && !errors.startTime && !errors.endDate && !errors.endTime
-  return periodReady ? dayCount(values) : undefined
+  return isPeriodReady(values) ? dayCount(values) : undefined
 }
 
 export function toEventRequest(values: EventValues): EventRequest {
@@ -126,10 +131,12 @@ export function isOverlap(error: Error): boolean {
 }
 
 /**
- * 기간이 겹치는 이벤트, 시작이 빠른 순(F-404). 시작은 넣고 종료는 넣지 않으므로 끝과 시작이 맞닿기만 하면 겹치지 않는다.
- * 고치는 중이면 그 이벤트 자신(`selfId`)은 뺀다.
+ * 기간이 겹치는 이벤트, 시작이 빠른 순(F-404). 시작과 종료가 모두 맞을 때만 견준다. 시작은 넣고 종료는 넣지 않으므로(P-401)
+ * 끝과 시작이 맞닿기만 하면 겹치지 않는다. 서버의 판정(EventRepository.existsOverlap: 다른 시작 < 새 종료 and 다른 종료 > 새 시작)과 같다.
+ * 고치는 중이면 그 이벤트 자신(`selfId`)은 뺀다(F-403).
  */
 export function overlappingEvents(events: LedgerEvent[], period: Period, selfId?: string): LedgerEvent[] {
+  if (!isPeriodReady(period)) return []
   return events
     .filter((event) => event.id !== selfId && startOf(event) < endOf(period) && startOf(period) < endOf(event))
     .sort((a, b) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0))
