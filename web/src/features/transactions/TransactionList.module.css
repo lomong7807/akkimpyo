@@ -340,3 +340,13 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 셋째 줄의 이벤트 이름(D-01 (12)). 둘째 줄과 같은 보조 글자이고 길면 말줄임이다 */
+.event {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
