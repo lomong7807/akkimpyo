@@ -156,6 +156,7 @@ export default function TransactionListPage() {
               last={range.last}
               onMove={move}
               headingLevel={2}
+              asTitle
             />
           </div>
           {/* 목록 | 달력 전환(guide 9.3, B-6). 켠 필터는 넘기지 않는다(F-222) */}

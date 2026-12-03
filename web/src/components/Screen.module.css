@@ -82,22 +82,12 @@
   margin-inline-start: 0;
 }
 
-/*
- * 탭 첫 화면의 이름(시안 D D-2). 상단 바 아래 내용 맨 위에 text-title로 두고, 내용과 함께 스크롤된다.
- * 넓은 화면은 화면 읽기에만 둔다. 홈, 통계, 이벤트, 더보기는 어느 폭이든 화면 읽기에만 둔다(.titleHidden, 시안 E E-1).
- */
+/* 탭 첫 화면(홈, 내역, 통계, 이벤트, 더보기)의 이름은 어느 폭이든 화면 읽기에만 둔다(시안 E E-1) */
 .screenTitle {
-  margin-top: var(--space-16);
-  margin-bottom: var(--space-8);
-  font: var(--text-title);
-}
-
-.screenTitle.titleHidden {
   position: absolute;
   width: 1px;
   height: 1px;
-  margin-top: 0;
-  margin-bottom: 0;
+  margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -128,19 +118,6 @@
     padding-block: 0;
     border-bottom: 0;
     background-color: transparent;
-  }
-}
-
-@media (width >= 1024px) {
-  .screenTitle {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin-top: 0;
-    margin-bottom: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
