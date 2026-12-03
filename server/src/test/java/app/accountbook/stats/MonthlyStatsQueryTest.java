@@ -58,7 +58,7 @@ class MonthlyStatsQueryTest {
     }
 
     private MonthlySummary november() {
-        return monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER);
+        return monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER, false);
     }
 
     @Test
@@ -161,7 +161,7 @@ class MonthlyStatsQueryTest {
         assertThat(summary.expense()).isEqualTo(3_000);
         assertThat(summary.categories()).containsExactly(
                 new CategoryTotal(food.getId(), CategoryKind.EXPENSE, 3_000));
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2026, 10)).expense())
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2026, 10), false).expense())
                 .isEqualTo(4_000);
     }
 
@@ -173,9 +173,9 @@ class MonthlyStatsQueryTest {
                     LocalDate.parse(day).getDayOfMonth());
         }
 
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2024, 2)).expense())
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2024, 2), false).expense())
                 .as("1일 + 29일").isEqualTo(30);
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2025, 2)).expense())
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2025, 2), false).expense())
                 .as("28일").isEqualTo(28);
     }
 
@@ -218,7 +218,7 @@ class MonthlyStatsQueryTest {
         assertThat(summary.expense()).isEqualTo(8_000);
         assertThat(summary.topExpenses()).containsExactly(
                 new CategoryTotal(food.getId(), CategoryKind.EXPENSE, 10_000));
-        MonthlySummary october = monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2026, 10));
+        MonthlySummary october = monthlyStatsQuery.monthly(owner.getId(), ledgerId, YearMonth.of(2026, 10), false);
         assertThat(List.of(october.expense(), october.net())).as("환불만 있는 달").containsExactly(-5_000L, 5_000L);
         assertThat(october.topExpenses()).isEmpty();
     }
@@ -227,7 +227,7 @@ class MonthlyStatsQueryTest {
     void monthly_rejectsOutsider() {
         User outsider = fixtures.user("outsider@example.com");
 
-        assertThatThrownBy(() -> monthlyStatsQuery.monthly(outsider.getId(), ledgerId, NOVEMBER))
+        assertThatThrownBy(() -> monthlyStatsQuery.monthly(outsider.getId(), ledgerId, NOVEMBER, false))
                 .isInstanceOf(NotLedgerMemberException.class);
     }
 }

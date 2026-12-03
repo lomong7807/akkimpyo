@@ -44,27 +44,16 @@ interface EventRepository extends JpaRepository<Event, UUID> {
     Optional<UUID> lockToInclude(UUID ledgerId, UUID id);
 
     /**
-     * 거래들이 지금 소속된 이벤트(ADR 010 결정 2, P-405, P-408). 그 장부의 거래만 본다. 직접 넣었으면 그 이벤트, 직접 뺐으면
-     * 없음이다. 자동이면 지출만 기간 규칙으로 본다: 시각이 있으면 시작 ≤ 날짜+시각 < 종료이고, 시각이 없으면 그날 하루
-     * [날짜, 다음 날)와 기간이 겹치는 이벤트가 하나뿐일 때 그 이벤트다. 날짜와 시각, 이벤트 기간은 모두 저장된 벽시계 값
-     * 그대로 비교한다(장부 시간대로 바꾸지 않는다, P-202). 한 장부의 이벤트는 기간이 겹치지 않아 거래마다 많아야 한 행이다.
+     * 거래들이 지금 소속된 이벤트(ADR 010 결정 2, P-405, P-408). 그 장부의 거래만 본다. 규칙은
+     * {@link EventMembership#RULE}이고 통계의 이벤트 지출 제외(#621)와 같은 글이다. 한 장부의 이벤트는 기간이 겹치지 않아
+     * 거래마다 많아야 한 행이다.
      */
     @Query(value = """
             select t.id as transactionId, e.id as eventId, e.name as name
               from transaction t
               join event e on e.ledger_id = t.ledger_id
              where t.ledger_id = :ledgerId and t.id in (:transactionIds)
-               and ((t.event_mode = 'INCLUDED' and e.id = t.manual_event_id)
-                 or (t.event_mode = 'AUTO' and t.type = 'EXPENSE' and t.occurred_time is not null
-                     and e.starts_at <= t.occurred_on + t.occurred_time
-                     and t.occurred_on + t.occurred_time < e.ends_at)
-                 or (t.event_mode = 'AUTO' and t.type = 'EXPENSE' and t.occurred_time is null
-                     and e.starts_at < (t.occurred_on + 1)::timestamp and e.ends_at > t.occurred_on::timestamp
-                     and not exists (select 1 from event o
-                                      where o.ledger_id = t.ledger_id and o.id <> e.id
-                                        and o.starts_at < (t.occurred_on + 1)::timestamp
-                                        and o.ends_at > t.occurred_on::timestamp)))
-            """, nativeQuery = true)
+               and\s""" + EventMembership.RULE, nativeQuery = true)
     List<Membership> findCurrent(UUID ledgerId, Collection<UUID> transactionIds);
 
     /** {@link #findCurrent}의 한 행. */
