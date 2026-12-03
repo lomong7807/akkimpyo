@@ -376,6 +376,117 @@ describe('사이드바', () => {
   })
 })
 
+describe('앱 표식(guide 10.2, 시안 E E-7, #787)', () => {
+  /** 표식을 두는 주 화면(홈), 두지 않는 주 화면(내역), 하위 화면(계좌). 동기화 상태 자리에 링크 하나를 넣는다 */
+  function openMarked(path: string, { width = 390, sync = true }: { width?: number; sync?: boolean } = {}) {
+    const shell = { syncStatus: sync ? <Link to="/pending">보내지 않은 입력 1건</Link> : undefined }
+    renderRoutes(
+      [
+        {
+          element: <AppLayout navigation={navigation} ledgerName="내 가계부" onLogout={onLogout} shell={shell} />,
+          children: [
+            { path: '/home', element: <MainScreen mark>홈 내용</MainScreen>, handle: { navigationItem: home } },
+            { path: '/transactions', element: <MainScreen>내역 내용</MainScreen>, handle: { navigationItem: transactions } },
+            { path: '/accounts', element: sub('계좌'), handle: { navigationItem: accounts } },
+          ],
+        },
+      ],
+      path,
+    )
+    setViewportWidth(width)
+  }
+  const sub = (title: string) => (
+    <SubScreen title={title} parent="/more">
+      {title} 내용
+    </SubScreen>
+  )
+  const bar = () => screen.getByRole('banner')
+  const sidebar = () => menu().parentElement!
+  /** 표식 줄. 글자 "아낌표"를 가진 요소다 */
+  const markIn = (area: HTMLElement) => within(area).getByText('아낌표')
+
+  it('홈 상단 바 왼쪽에 장식 아이콘(이름 없음)과 "아낌표"를 두고, 장부 전환기는 오른쪽 동기화 상태 바로 앞으로 옮긴다', () => {
+    openMarked('/home')
+    const mark = markIn(bar())
+    // 아이콘은 빈 대체 글이라 이름 있는 이미지로 읽히지 않고, 화면 읽기는 글자 "아낌표"를 읽는다
+    const icon = within(bar()).getByRole('presentation')
+    expect(icon.getAttribute('alt')).toBe('')
+    expect(within(bar()).queryByRole('img')).toBeNull()
+    expect(mark.contains(icon)).toBe(true)
+    const switcher = within(bar()).getByRole('button', { name: '장부 바꾸기, 지금 내 가계부' })
+    const sync = within(bar()).getByRole('link', { name: '보내지 않은 입력 1건' })
+    expect([...bar().children]).toEqual([mark, switcher, sync.parentElement])
+    // 표식이 남는 폭을 가져가 장부 전환기와 동기화 상태를 오른쪽 끝으로 민다. 표식은 줄지 않고 장부 이름이 말줄임표로 준다
+    expect(styleOf(mark).flexGrow).toBe('1')
+    expect(styleOf(mark).flexShrink).toBe('0')
+  })
+
+  it('표식은 누를 수 없다(링크·버튼이 아니다)', () => {
+    openMarked('/home')
+    expect(markIn(bar()).closest('a, button')).toBeNull()
+    expect(within(bar()).queryByRole('link', { name: /아낌표/ })).toBeNull()
+    expect(within(bar()).queryByRole('button', { name: /아낌표/ })).toBeNull()
+  })
+
+  it('아이콘은 앱 아이콘 28px(받기 전에도 자리를 잡는다), 모서리 --radius-6이고, 글자는 한 줄 text-card-title, 사이 8px, 줄 높이 44px 이상이다', () => {
+    openMarked('/home')
+    const mark = markIn(bar())
+    const icon = within(bar()).getByRole('presentation')
+    expect(icon.getAttribute('src')).toBe('/icons/icon-192.png')
+    expect([icon.getAttribute('width'), icon.getAttribute('height')]).toEqual(['28', '28'])
+    expect(icon.getAttribute('loading')).toBeNull() // 첫 화면 맨 위라 늦추지 않는다
+    expect(styleOf(icon).width).toBe('var(--size-category-icon-small)')
+    expect(styleOf(icon).height).toBe('var(--size-category-icon-small)')
+    expect(styleOf(icon).borderRadius).toBe('var(--radius-6)')
+    expect(styleOf(mark).font).toBe('var(--text-card-title)')
+    expect(styleOf(mark).color).toBe('var(--color-text)')
+    expect(styleOf(mark).whiteSpace).toBe('nowrap')
+    expect(styleOf(mark).gap).toBe('var(--space-8)')
+    expect(styleOf(mark).alignItems).toBe('center')
+    expect(styleOf(mark).minHeight).toBe('var(--size-touch)')
+  })
+
+  it('동기화 상태가 없으면 장부 전환기의 오른쪽 끝이 내용의 오른쪽 선이다(동기화 상태 자리를 바깥으로 당기지 않는다)', () => {
+    openMarked('/home', { sync: false })
+    expect(readCssRule('src/components/Screen.module.css', '.sync:empty')).toContain('margin-inline-end: 0;')
+  })
+
+  it.each(['/transactions', '/accounts'])('홈이 아닌 화면(%s)의 상단 바에는 표식이 없다', (path) => {
+    openMarked(path)
+    expect(within(bar()).queryByText('아낌표')).toBeNull()
+    expect(within(bar()).queryByRole('presentation')).toBeNull()
+  })
+
+  it('내역 같은 주 화면의 장부 전환기는 그대로 상단 바 왼쪽이다', () => {
+    openMarked('/transactions')
+    expect(bar().firstElementChild).toBe(within(bar()).getByRole('button', { name: /내 가계부/ }))
+  })
+
+  it.each(['/home', '/transactions', '/accounts'])('넓은 화면(%s)은 사이드바 맨 위에 표식, 그 아래 장부 전환기를 둔다', (path) => {
+    openMarked(path, { width: 1280 })
+    const mark = markIn(sidebar())
+    expect(sidebar().firstElementChild).toBe(mark)
+    expect(mark.nextElementSibling!.contains(within(sidebar()).getByRole('button', { name: /내 가계부/ }))).toBe(true)
+    expect(within(sidebar()).getByRole('presentation').getAttribute('alt')).toBe('')
+    expect(within(sidebar()).queryByRole('img')).toBeNull()
+  })
+
+  it('사이드바 표식의 아이콘 왼쪽 끝은 장부 전환기 글자 왼쪽 끝(안쪽 16px + 8px)이고, 장부 전환기까지 16px에 8px을 더한다', () => {
+    openMarked('/home', { width: 1280 })
+    const mark = styleOf(markIn(sidebar()))
+    const ledger = styleOf(markIn(sidebar()).nextElementSibling!)
+    expect(styleOf(sidebar()).paddingInline).toBe('var(--space-16)')
+    expect(mark.paddingInline).toBe(ledger.paddingInline)
+    expect(mark.paddingInline).toBe('var(--space-8)')
+    expect(styleOf(sidebar()).gap).toBe('var(--space-16)')
+    expect(mark.marginBottom).toBe('var(--space-8)')
+    expect(mark.flexGrow).toBe('0')
+    expect(mark.flexShrink).toBe('0')
+    expect(mark.font).toBe('var(--text-card-title)')
+    expect(mark.minHeight).toBe('var(--size-touch)')
+  })
+})
+
 describe('하단 탭', () => {
   it('적은 순서대로 같은 폭의 칸에 24px 아이콘과 이름(text-caption)을 둔다', () => {
     open('/home')

@@ -1,0 +1,17 @@
+/* 앱 표식(guide 10.2, 시안 E E-7). 아이콘 28px과 "아낌표" 한 줄이다. 자리(상단 바, 사이드바)는 그리는 곳이 정한다 */
+.mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-touch);
+  color: var(--color-text);
+  font: var(--text-card-title);
+  white-space: nowrap;
+}
+
+.icon {
+  flex: none;
+  width: var(--size-category-icon-small);
+  height: var(--size-category-icon-small);
+  border-radius: var(--radius-6);
+}

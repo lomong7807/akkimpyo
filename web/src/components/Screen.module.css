@@ -57,6 +57,16 @@
   margin-inline: auto calc(-1 * var(--space-8));
 }
 
+/* 보이는 것이 없으면 당기지 않는다. 홈은 장부 전환기가 그 앞이라 오른쪽 끝이 내용의 오른쪽 선에 맞는다(시안 E E-7) */
+.sync:empty {
+  margin-inline-end: 0;
+}
+
+/* 홈의 앱 표식(시안 E E-7). 남는 폭을 가져가 장부 전환기와 동기화 상태를 오른쪽 끝으로 밀고, 줄지 않아 장부 이름이 먼저 준다 */
+.mark {
+  flex: 1 0 auto;
+}
+
 /* 하위 화면은 화면별 버튼이 오른쪽 끝이고 그 왼쪽에 둔다 */
 .subSync {
   margin-inline: auto 0;
