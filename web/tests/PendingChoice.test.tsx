@@ -7,6 +7,7 @@ import { goOffline } from './support/connection'
 import { seedPending } from './support/device'
 import { untilOpened, untilUnshielded } from './support/dialog'
 import { installIntersectionObserver } from './support/intersection'
+import { memberId, memberOf, type Members } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { holdClock, passTime, releaseClock } from './support/testClock'
@@ -28,6 +29,7 @@ const server = startMockServer()
 let backend: Backend
 let transactions: Transactions
 let detail: TransactionDetailServer
+let members: Members
 
 const NOW = '2026-11-26T12:30:00+09:00'
 const now = Date.parse(NOW)
@@ -51,7 +53,7 @@ let visibility: DocumentVisibilityState = 'hidden'
 beforeEach(() => {
   setDeviceClock(NOW)
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, transactions } = startServer(server))
+  ;({ backend, transactions, members } = startServer(server))
   startTransactionList(server, backend)
   detail = startTransactionDetail(server, backend)
   installIntersectionObserver()
@@ -204,6 +206,16 @@ describe('줄의 "비교해서 고르기"', () => {
     ])
     const buttons = [...board()!.querySelectorAll('[class*="actions"] button')].map((button) => button.textContent)
     expect(buttons).toEqual(['저장된 내용 그대로', '내 입력으로 고치기'])
+  })
+
+  it('쌓은 입력에서 고른 결제한 사람만 다르면 그 줄 하나이고, 이름은 판을 열며 받은 구성원 목록에서 찾는다(#732)', async () => {
+    const partner = memberOf(memberId(2), '박서준', 'MEMBER')
+    members.items = [memberOf('user-1', 'user-1의 이름', 'OWNER'), partner]
+    await seedConflict(expense({ payee: '점심', paidBy: partner.id }), {})
+    const opened = await openPending()
+    await choose(opened, '점심')
+    await waitFor(() => expect(compareRows()).toEqual([['결제한 사람', 'user-1의 이름', '박서준']]))
+    expect(within(board()!).getAllByRole('term').map((term) => term.textContent)).toEqual(['결제한 사람'])
   })
 
   it('줄의 다른 자리를 눌러도 판이 열린다', async () => {

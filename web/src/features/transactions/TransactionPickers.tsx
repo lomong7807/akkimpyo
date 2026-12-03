@@ -15,6 +15,7 @@ import LoadFailureHere from '../connection/LoadFailureHere'
 import { membersQuery, type Member } from '../members/members'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { OtherLedgerContext, useEntryAccounts, useEntryCategories } from './entryLists'
+import { payerNameOf, payerOf, type PayerBook } from './payerText'
 import type { Person } from './transactions'
 import styles from './TransactionNew.module.css'
 
@@ -129,10 +130,6 @@ export function AccountField({ label, value, onChange, editing = false, help, lo
   )
 }
 
-/** 거래의 사람 값이 null이다: 탈퇴했다(#696) */
-const WITHDRAWN = '탈퇴한 사용자'
-/** 지금 구성원이 아닌데 이름을 모른다(#696, 계약 3절). 고쳐서 보내기는 쌓은 본문에 id만 있다 */
-const LEFT = '나간 구성원'
 /** 수정에서 저장된 사람이 지금 구성원이 아닐 때 칸 아래의 도움말(D-04 (11)) */
 const NOT_MEMBER = '지금 구성원이 아니에요. 다른 사람으로 바꾸면 다시 고를 수 없어요.'
 
@@ -154,10 +151,11 @@ export function PayerField({ label, value, onChange, kept, locked = false, ...fi
   const members = useQuery({ ...membersQuery(ledger.id, !use(OtherLedgerContext)), enabled: !locked })
   const { data, refetch } = members
   const me = sessionUserId()
-  // 빈 칸은 새 입력이면 나, 수정이면 저장된 사람이다(보내지 않아 그대로 남는다)
-  const chosen = value !== '' ? value : kept === undefined ? me : (kept?.id ?? null)
   // 고른 사람이 그사이 나가 목록에서 빠져도 이름을 보인다
   const [picked, setPicked] = useState<Person>()
+  const book: PayerBook = { members: data, kept, me, known: picked ? [picked] : [] }
+  // 빈 칸은 새 입력이면 나, 수정이면 저장된 사람이다(보내지 않아 그대로 남는다)
+  const chosen = payerOf(value, book)
   const [shownIn, setShownIn] = useState<string>()
   const wanted = !locked && (chosen !== me || (data?.length ?? 0) >= 2)
   if (wanted && shownIn !== ledger.id) setShownIn(ledger.id)
@@ -172,7 +170,7 @@ export function PayerField({ label, value, onChange, kept, locked = false, ...fi
   return (
     <PickerField
       label={label}
-      valueText={chosen === null ? WITHDRAWN : nameOf(chosen)}
+      valueText={payerNameOf(chosen, book)}
       help={keptChosen && notMember ? NOT_MEMBER : undefined}
       {...field}
       readOnly={field.readOnly || locked}
@@ -198,11 +196,6 @@ export function PayerField({ label, value, onChange, kept, locked = false, ...fi
       )}
     </PickerField>
   )
-
-  function nameOf(id: string | undefined): string {
-    const known = [...(data ?? []), ...(kept ? [kept] : []), ...(picked ? [picked] : [])].find((person) => person.id === id)
-    return known?.displayName ?? (data === undefined ? '' : LEFT)
-  }
 }
 
 /** 내가 맨 위에 "나" 표시와 함께, 나머지는 서버 순서(소유자 먼저, 들어온 순)다(0.8) */

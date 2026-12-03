@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  use,
   useCallback,
   useEffect,
   useId,
@@ -29,6 +30,7 @@ import { parseAccounts } from '../accounts/accounts'
 import { categoriesQuery } from '../categories/useCategories'
 import { parseCategories, type Category } from '../categories/categories'
 import { useConnection } from '../connection/useConnection'
+import { CurrentLedgerContext } from '../me/CurrentLedgerContext'
 import { useLedgerCopy } from '../me/ledgerCopy'
 import { ledgerScope } from '../me/ledgerKey'
 import { onSendFinished, sendQueue, type SendResult } from '../sync/sendQueue'
@@ -427,6 +429,7 @@ function payeeOf({ body }: PendingTransaction): string {
  * 그 장부의 계좌·카테고리 이름. 이 탭이 받아 둔 목록이 있으면 그것을, 없으면 기기 사본을 쓴다. 쌓은 입력은 이 기기가 그때 본
  * 계좌·카테고리로 만든 것이라 보통 사본에 있다. 사본도 없을 때만(30일이 지나 지워짐 등) 서버에서 받는다. 받지 못하면 이름 없이 그린다.
  * 두 목록이 다 있을 때만 비교해서 고르기의 목록(`lists`)이 있다(planner #280 P2). 목록이 오면 그때 생긴다.
+ * 지금 장부가 아닌 장부의 구성원 목록(결제한 사람 줄, #732)은 볼 수 없게 된 것을 앱 전체로 알리지 않는다(meta.otherLedger).
  */
 function useNameBook(ledgerId: string): { names: NameBook; categories: Category[]; lists?: ChoiceLists } {
   // 사본은 받은 시각과 함께 온다(#238). 여기서는 값만 쓴다. 읽는 중이면 undefined, 없으면 null이다
@@ -434,6 +437,7 @@ function useNameBook(ledgerId: string): { names: NameBook; categories: Category[
   const categoriesCopy = useLedgerCopy(ledgerId, 'categories', parseCategories).data
   const accounts = useQuery({ ...accountsQuery(ledgerId), enabled: accountsCopy === null }).data
   const categories = useQuery({ ...categoriesQuery(ledgerId), enabled: categoriesCopy === null }).data
+  const current = use(CurrentLedgerContext)?.id === ledgerId
   return useMemo(() => {
     const accountList = accounts ?? accountsCopy?.value
     const categoryList = categories ?? categoriesCopy?.value
@@ -441,9 +445,9 @@ function useNameBook(ledgerId: string): { names: NameBook; categories: Category[
     return {
       names: nameBookOf(accountList ?? [], shownCategories),
       categories: shownCategories,
-      lists: accountList && categoryList ? choiceListsOf(accountList, categoryList) : undefined,
+      lists: accountList && categoryList ? choiceListsOf(accountList, categoryList, { id: ledgerId, current }) : undefined,
     }
-  }, [accounts, accountsCopy, categories, categoriesCopy])
+  }, [accounts, accountsCopy, categories, categoriesCopy, ledgerId, current])
 }
 
 const NO_CATEGORIES: Category[] = []

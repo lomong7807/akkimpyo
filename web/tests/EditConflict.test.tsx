@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byAmount } from './support/amount'
 import { setDeviceClock } from './support/clock'
 import { untilOpened } from './support/dialog'
+import { memberId, memberOf, type Members } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { trashed, type TransactionDetailServer } from './support/transactionDetail'
@@ -13,6 +14,7 @@ import {
   lunch,
   openFromDetail,
   pathOf,
+  salary,
   saving,
   startEditServer,
   toastText,
@@ -24,8 +26,10 @@ import {
   discardQuestion,
   id,
   memo,
+  moreButton,
   openApp,
   payee,
+  pick,
   resetGlobals,
   saveButton,
   settle,
@@ -47,11 +51,12 @@ const deletedTitle = '다른 기기에서 이 거래를 지웠어요'
 const server = startMockServer()
 let detail: TransactionDetailServer
 let put: (...items: Item[]) => void
+let members: Members
 
 beforeEach(() => {
   deviceNow()
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ detail, put } = startEditServer(server))
+  ;({ detail, put, members } = startEditServer(server))
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -235,6 +240,61 @@ describe('최신 내용과 내 입력', () => {
     const [latest, mine] = sheet()!.querySelectorAll('dl > div:first-child dd')
     expect(latest.textContent).toBe('최신 내용 40,000원')
     expect(mine.textContent).toBe('내 입력 30,000원')
+  })
+})
+
+describe('결제한 사람 줄(#732)', () => {
+  const partner = { id: memberId(2), displayName: '박서준' }
+  const viewer = { id: memberId(3), displayName: '이하늘' }
+
+  beforeEach(() => {
+    members.items = [
+      memberOf(partner.id, partner.displayName, 'OWNER'),
+      memberOf('user-1', 'user-1의 이름', 'MEMBER'),
+      memberOf(viewer.id, viewer.displayName, 'VIEWER'),
+    ]
+  })
+
+  /** 상세에서 연 수정 화면에서 결제한 사람(수입은 받은 사람)을 고르는 사이 다른 기기가 고치고, 저장해 판이 열릴 때까지 기다린다 */
+  async function conflictOnPayer(item: Item, chosen: string | undefined, elsewhere: object, label = '결제한 사람') {
+    put(item)
+    const opened = await openFromDetail(item)
+    // 시각·메모가 있는 거래는 "더 보기"가 펼쳐진 채 열린다
+    if (moreButton().getAttribute('aria-expanded') === 'false') await opened.user.click(moreButton())
+    const field = await screen.findByRole('button', { name: new RegExp(`^${label}( |$)`) })
+    if (chosen) await pick(opened.user, field, chosen)
+    else await changeAmount(opened.user)
+    Object.assign(item, { version: item.version + 1, updatedAt: '2026-11-26T03:20:00.000Z', ...elsewhere })
+    await opened.user.click(saveButton())
+    await waitFor(() => expect(sheet()).toBeTruthy())
+    await untilOpened()
+  }
+
+  it('결제한 사람만 다르면 그 줄 하나다. 최신 내용은 거래의 이름, 내 입력은 고른 구성원의 이름이다', async () => {
+    await conflictOnPayer(lunch(), '박서준', { paidBy: viewer })
+    expect(within(sheet()!).getAllByRole('term').map((term) => term.textContent)).toEqual(['결제한 사람'])
+    expect(compareRows()).toEqual([['결제한 사람', '이하늘', '박서준']])
+  })
+
+  it('메모 다음 줄이고, 수입은 "받은 사람"이다', async () => {
+    await conflictOnPayer(salary({ memo: '11월분' }), '박서준', { paidBy: viewer, memo: '11월 급여' }, '받은 사람')
+    expect(compareRows()).toEqual([
+      ['메모', '11월 급여', '11월분'],
+      ['받은 사람', '이하늘', '박서준'],
+    ])
+  })
+
+  it('최신 내용의 사람이 탈퇴했으면(null) "탈퇴한 사용자"다', async () => {
+    await conflictOnPayer(lunch(), '박서준', { paidBy: null })
+    expect(compareRows()).toEqual([['결제한 사람', '탈퇴한 사용자', '박서준']])
+  })
+
+  it('저장된 사람이 탈퇴해 고르지 않은 내 입력은 저장된 사람("탈퇴한 사용자")이다', async () => {
+    await conflictOnPayer(lunch({ paidBy: null }), undefined, { amount: 40000, paidBy: partner })
+    expect(compareRows()).toEqual([
+      ['금액', '40,000원', '30,000원'],
+      ['결제한 사람', '박서준', '탈퇴한 사용자'],
+    ])
   })
 })
 

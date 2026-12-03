@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareRows, reapplyMine } from '../src/features/transactions/conflictValues'
+import { compareRows, reapplyMine, type CompareValue, type PayerNames } from '../src/features/transactions/conflictValues'
 import type { NameBook } from '../src/features/transactions/listedText'
 import type { TransactionField, TransactionValues } from '../src/features/transactions/transactionForm'
 
@@ -20,6 +20,7 @@ const lunch: TransactionValues = {
   occurredOn: '2026-11-25',
   occurredTime: '13:05',
   memo: '팀 점심',
+  paidBy: 'user-1',
   refundKind: null,
 }
 
@@ -34,6 +35,7 @@ const saving: TransactionValues = {
   occurredOn: '2026-11-24',
   occurredTime: '09:00',
   memo: '비상금',
+  paidBy: '',
   refundKind: null,
 }
 
@@ -82,15 +84,21 @@ describe.each(fieldCases)('내 입력 다시 적용: $name', ({ field, opened, m
   })
 })
 
+const names = { account: () => '지갑', categoryWithParent: () => '식비' } as unknown as NameBook
+const me = { id: 'user-1', displayName: '김하나' }
+const partner = { id: 'user-2', displayName: '박서준' }
+const viewer = { id: 'user-3', displayName: '이하늘' }
+/** 새 입력: 빈 칸은 나다. 최신 내용(저장된 내용)의 사람도 나다 */
+const fresh: PayerNames = { latest: me, mine: { members: [partner, me, viewer], kept: undefined, me: me.id } }
+
 describe('비교 줄의 유형은 유형과 환불 구분을 합친 값이다(N-04 (2), planner #405)', () => {
-  const names = { account: () => '지갑', categoryWithParent: () => '식비' } as unknown as NameBook
 
   it('환불 구분만 다르면 유형 줄 하나이고 글자는 D-06 (2)와 같다', () => {
-    const rows = compareRows({ ...lunch, refundKind: 'REFUND' }, lunch, names, '2026-11-26')
+    const rows = compareRows({ ...lunch, refundKind: 'REFUND' }, lunch, names, '2026-11-26', fresh)
     expect(rows.map(({ name, latest, mine }) => [name, latest, mine])).toEqual([
       ['유형', { kind: 'text', text: '지출 · 환불' }, { kind: 'text', text: '지출' }],
     ])
-    expect(compareRows(lunch, { ...lunch, refundKind: 'REIMBURSEMENT' }, names, '2026-11-26')[0].mine).toEqual({
+    expect(compareRows(lunch, { ...lunch, refundKind: 'REIMBURSEMENT' }, names, '2026-11-26', fresh)[0].mine).toEqual({
       kind: 'text',
       text: '지출 · 돌려받음',
     })
@@ -98,7 +106,7 @@ describe('비교 줄의 유형은 유형과 환불 구분을 합친 값이다(N-
 
   it('금액 값은 환불 구분을 함께 준다(강조색 +)', () => {
     const back = { ...lunch, refundKind: 'REIMBURSEMENT' as const }
-    expect(compareRows({ ...back, amount: 30000 }, back, names, '2026-11-26')).toEqual([
+    expect(compareRows({ ...back, amount: 30000 }, back, names, '2026-11-26', fresh)).toEqual([
       {
         field: 'amount',
         name: '금액',
@@ -106,5 +114,76 @@ describe('비교 줄의 유형은 유형과 환불 구분을 합친 값이다(N-
         mine: { kind: 'amount', type: 'EXPENSE', refundKind: 'REIMBURSEMENT', value: 25000 },
       },
     ])
+  })
+})
+
+/*
+ * 결제한 사람 줄(N-04 (2), #732). 줄 이름은 D-04 칸 이름과 같다(일반 지출 "결제한 사람", 수입·환불·돌려받음 "받은 사람"). 최신 내용은
+ * 거래 응답의 이름(탈퇴는 "탈퇴한 사용자", #696), 내 입력은 구성원 목록의 이름이고 목록에 없으면 "나간 구성원"이다. 빈 칸(고르지 않음)은
+ * 새 입력이면 나, 수정이면 저장된 사람이다(#628). 이체는 줄이 없다.
+ */
+describe('결제한 사람 줄(N-04 (2), #732)', () => {
+  const text = (value: CompareValue) => (value.kind === 'text' ? value.text : value.value)
+  const rowsOf = (latest: TransactionValues, mine: TransactionValues, payers: PayerNames = fresh) =>
+    compareRows(latest, mine, names, '2026-11-26', payers).map((row) => [row.name, text(row.latest), text(row.mine)])
+  const withPayer = (paidBy: string, changes: Partial<TransactionValues> = {}) => ({ ...lunch, ...changes, paidBy })
+
+  it('결제한 사람만 다르면 그 줄 하나다. 최신 내용은 거래의 이름, 내 입력은 구성원의 이름이다', () => {
+    expect(rowsOf(withPayer(partner.id), withPayer(viewer.id), { ...fresh, latest: partner })).toEqual([
+      ['결제한 사람', '박서준', '이하늘'],
+    ])
+  })
+
+  it('메모 다음 줄이다', () => {
+    const rows = rowsOf(withPayer(partner.id, { memo: '다른 메모' }), withPayer(viewer.id), { ...fresh, latest: partner })
+    expect(rows.map(([name]) => name)).toEqual(['메모', '결제한 사람'])
+  })
+
+  it.each([
+    ['수입', { type: 'INCOME' as const }],
+    ['환불', { refundKind: 'REFUND' as const }],
+    ['돌려받음', { refundKind: 'REIMBURSEMENT' as const }],
+  ])('%s은 "받은 사람"이다', (_, changes) => {
+    expect(rowsOf(withPayer(partner.id, changes), withPayer(me.id, changes), { ...fresh, latest: partner })).toEqual([
+      ['받은 사람', '박서준', '김하나'],
+    ])
+  })
+
+  it('최신 내용의 사람이 탈퇴했으면(null) "탈퇴한 사용자"다', () => {
+    expect(rowsOf(withPayer(''), withPayer(viewer.id), { ...fresh, latest: null })).toEqual([
+      ['결제한 사람', '탈퇴한 사용자', '이하늘'],
+    ])
+  })
+
+  it('내 입력의 사람이 지금 구성원이 아니면 "나간 구성원"이다', () => {
+    expect(rowsOf(withPayer(me.id), withPayer('user-9'))).toEqual([['결제한 사람', '김하나', '나간 구성원']])
+  })
+
+  it('새 입력의 빈 칸은 나다. 저장된 사람이 나면 줄이 없고, 아니면 내 이름이다', () => {
+    expect(rowsOf(withPayer(me.id), withPayer(''))).toEqual([])
+    expect(rowsOf(withPayer(partner.id), withPayer(''), { ...fresh, latest: partner })).toEqual([
+      ['결제한 사람', '박서준', '김하나'],
+    ])
+  })
+
+  it('구성원 목록을 받기 전이면 나는 내 정보의 이름이다', () => {
+    const payers: PayerNames = { latest: partner, mine: { members: undefined, kept: undefined, me: me.id, known: [me] } }
+    expect(rowsOf(withPayer(partner.id), withPayer(''), payers)).toEqual([['결제한 사람', '박서준', '김하나']])
+  })
+
+  it('수정의 빈 칸은 저장된 사람이다. 탈퇴한 사람(null)이면 "탈퇴한 사용자"이고, 최신 내용도 탈퇴한 사람이면 줄이 없다', () => {
+    const edited: PayerNames = { latest: partner, mine: { ...fresh.mine, kept: null } }
+    expect(rowsOf(withPayer(partner.id), withPayer(''), edited)).toEqual([['결제한 사람', '박서준', '탈퇴한 사용자']])
+    expect(rowsOf(withPayer(''), withPayer(''), { ...edited, latest: null })).toEqual([])
+  })
+
+  it('수정에서 저장된 사람이 나갔으면 내 입력은 거래의 이름이다(D-04 칸과 같다)', () => {
+    const left = { id: 'user-9', displayName: '최나간' }
+    const edited: PayerNames = { latest: partner, mine: { ...fresh.mine, kept: left } }
+    expect(rowsOf(withPayer(partner.id), withPayer(left.id), edited)).toEqual([['결제한 사람', '박서준', '최나간']])
+  })
+
+  it('이체는 줄이 없다', () => {
+    expect(rowsOf(saving, { ...saving, memo: '여행' }, { ...fresh, latest: null })).toEqual([['메모', '비상금', '여행']])
   })
 })

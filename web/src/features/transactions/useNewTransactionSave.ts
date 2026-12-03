@@ -138,8 +138,9 @@ export function useNewTransactionSave({
     }
   }, [])
   const lists = useMemo(
-    () => (accounts && categories ? choiceListsOf(accounts, categories) : undefined),
-    [accounts, categories],
+    // 새 입력은 지금 장부에 저장한다(D-04, D-05)
+    () => (accounts && categories ? choiceListsOf(accounts, categories, { id: owner.ledgerId, current: true }) : undefined),
+    [accounts, categories, owner.ledgerId],
   )
 
   const busy =
