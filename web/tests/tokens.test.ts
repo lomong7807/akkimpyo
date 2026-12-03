@@ -1,5 +1,6 @@
+import { globSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readWebFile } from './support/webFile'
+import { readWebFile, webPath } from './support/webFile'
 
 // 값은 docs/design/tokens.md와 글자 그대로 같아야 한다. B안이 더하거나 바꾼 값은 docs/design/plan-b.md 2절을 따른다.
 const colors = {
@@ -339,5 +340,14 @@ describe('움직임', () => {
       '--motion-press-scale',
       '--motion-scale',
     ])
+  })
+
+  // 시간은 stylelint(unit-disallowed-list)가 막는다. 처리 중 원의 등속 회전(linear)은 곡선이 아니라 둔다
+  it('화면 CSS는 움직임 곡선을 직접 쓰지 않고 토큰으로 쓴다(guide 7.7)', () => {
+    const curve = /^\s*(?:transition|animation)(?:-timing-function)?\s*:[^;]*?(?<![\w-])(ease(?:-in|-out|-in-out)?|cubic-bezier|steps)(?![\w-])/gm
+    const found = globSync('src/**/*.module.css', { cwd: webPath('.') }).flatMap((file) =>
+      [...readWebFile(file).matchAll(curve)].map((match) => `${file} ${match[1]}`),
+    )
+    expect(found).toEqual([])
   })
 })
