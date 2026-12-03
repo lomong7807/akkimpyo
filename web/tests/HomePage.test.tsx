@@ -33,6 +33,7 @@ import { readWebFile } from './support/webFile'
 
 const CSS = 'src/features/home/Home.module.css'
 const CARD_CSS = 'src/components/Card.module.css'
+const ONE_LINE_CSS = 'src/features/home/OneLineInput.module.css'
 const HERO_CSS = 'src/components/HeroAmount.module.css'
 const LIST_CSS = 'src/features/transactions/TransactionList.module.css'
 const failed = '불러오지 못했어요.'
@@ -108,7 +109,7 @@ function putTransactions() {
 
 const main = () => screen.getByRole('main')
 const region = (name: string | RegExp) => screen.getByRole('region', { name })
-const totalsRegion = () => region(/월 합계$/)
+const totalsRegion = () => region(/월에 쓴 돈$/)
 const accountsRegion = () => region('계좌 잔액')
 const recentRegion = () => region('최근 거래')
 const addressOf = ({ router }: Opened) => router.state.location.pathname + router.state.location.search
@@ -146,9 +147,13 @@ function valueOf(scope: HTMLElement, name: string): HTMLElement {
 const totals = () =>
   [...totalsRegion().querySelectorAll('dt')].map((term) => [term.textContent, shownText(term.nextElementSibling!)])
 
-/** 계좌 잔액의 [이름, 값] */
+/** 계좌 잔액 카드 안 종류 줄의 [이름, 값] */
 const balances = () =>
   [...accountsRegion().querySelectorAll('dt')].map((term) => [term.textContent, shownText(term.nextElementSibling!)])
+
+/** 계좌 잔액 머리 줄의 모든 계좌 합계. "모든 계좌 합계"는 화면 읽기에만 있는 이름이다 */
+const headTotalOf = () => within(accountsRegion()).getByText('모든 계좌 합계').parentElement!
+const headTotal = () => headTotalOf().querySelector('.tabular-nums')!.textContent
 
 const recentRows = () => within(recentRegion()).queryAllByRole('link').filter((link) => link.closest('li'))
 const dayHeadings = () => within(recentRegion()).queryAllByRole('heading', { level: 3 }).map((each) => each.textContent)
@@ -194,29 +199,25 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('홈')
   })
 
-  it('휴대폰 배치에서 화면 이름 "홈"은 내용 맨 위에 text-title로 보이고 상단 바에는 없다(시안 D D-2, #529)', async () => {
-    putTransactions()
-    await openHome()
-    setViewportWidth(390)
-    const title = screen.getByRole('heading', { level: 1, name: '홈' })
-    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
-    expect(styleOf(title).position).not.toBe('absolute')
-    expect(styleOf(title).clipPath).not.toBe('inset(50%)')
-    expect(styleOf(title).font).toBe('var(--text-title)')
-    expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
-    expect(screen.getByRole('main').firstElementChild).toBe(title)
-  })
-
-  it('넓은 화면에서는 내용 맨 위에 화면 이름 "홈"(text-title)을 두고 아래 8px 뒤에 구역이 온다', async () => {
-    putTransactions()
-    await openHome()
-    setViewportWidth(1280)
-    const title = screen.getByRole('heading', { level: 1, name: '홈' })
-    expect(styleOf(title).position).toBe('static')
-    expect(styleOf(title).font).toBe('var(--text-title)')
-    expect(styleOf(title).minHeight).toBe('var(--size-topbar)')
-    expect(styleOf(title).marginBottom).toBe('var(--space-8)')
-  })
+  it.each([
+    [390, 'var(--space-16)'],
+    [1280, 'var(--space-24)'],
+  ])(
+    '%ipx에서 화면 이름 "홈"(h1)은 화면 읽기에만 두고 내용은 위 %s에서 시작한다(시안 E E-1, C-01, guide 9.2, #783)',
+    async (width, top) => {
+      putTransactions()
+      await openHome()
+      setViewportWidth(width)
+      const title = screen.getByRole('heading', { level: 1, name: '홈' })
+      expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
+      expect(styleOf(title).position).toBe('absolute')
+      expect(styleOf(title).clipPath).toBe('inset(50%)')
+      expect(styleOf(title).width).toBe('1px')
+      // 상단 바가 아니라 본문 맨 앞에 있다
+      expect(main().firstElementChild).toBe(title)
+      expect(styleOf(homeGrid()).paddingTop).toBe(top)
+    },
+  )
 
   it('/ 로 열면 /home으로 바꿔 간다', async () => {
     putTransactions()
@@ -228,19 +229,19 @@ describe('주소와 공통 틀', () => {
     putTransactions()
     await openHome()
     const headings = within(main()).getAllByRole('heading', { level: 2 })
-    expect(headings.map((each) => each.textContent)).toEqual(['11월 합계', '계좌 잔액', '최근 거래'])
+    expect(headings.map((each) => each.textContent)).toEqual(['11월에 쓴 돈', '계좌 잔액', '최근 거래'])
     // 입력칸은 한 줄 입력 하나다(C-01 (1), #233). 보이는 순서와 키보드·화면 읽기 순서가 같다(DOM 순서)
     expect(within(main()).getAllByRole('textbox')).toEqual([oneLineInput()])
     expect(inDocumentOrder([headings[0], oneLineInput(), headings[1], headings[2]])).toBe(true)
   })
 
-  it('넓은 화면의 구역 순서는 한 줄 입력, 이번 달 합계, 계좌 잔액, 최근 거래 그대로다(guide 9.2, owner 결정 10)', async () => {
+  it('넓은 화면의 키보드·화면 읽기 순서는 왼쪽 칸(이번 달 합계, 계좌 잔액) 다음 오른쪽 칸(한 줄 입력, 최근 거래)이다(guide 9.2, #783)', async () => {
     installMatchMedia(1280)
     putTransactions()
     await openHome()
     const headings = within(main()).getAllByRole('heading', { level: 2 })
-    expect(headings.map((each) => each.textContent)).toEqual(['11월 합계', '계좌 잔액', '최근 거래'])
-    expect(inDocumentOrder([oneLineInput(), headings[0], headings[1], headings[2]])).toBe(true)
+    expect(headings.map((each) => each.textContent)).toEqual(['11월에 쓴 돈', '계좌 잔액', '최근 거래'])
+    expect(inDocumentOrder([headings[0], headings[1], oneLineInput(), headings[2]])).toBe(true)
   })
 
   it('보기 전용은 어느 폭이든 한 줄 입력이 없고 이번 달 합계가 맨 위다', async () => {
@@ -315,12 +316,15 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(totalsRequests()[0].names).toEqual(['month', 'limit'])
   })
 
-  it('머리 줄은 "{달}월 합계"와 오른쪽 화살표이고, 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(#242)', async () => {
+  it('머리 줄은 "{달}월에 쓴 돈"(작은 보조 글자)과 오른쪽 화살표이고, 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(#242)', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 3200000, expense: 1245300 })
     await openHome()
     const head = within(totalsRegion()).getByRole('heading', { level: 2 })
-    expect(head.textContent).toBe('11월 합계')
+    expect(head.textContent).toBe('11월에 쓴 돈')
+    // 큰 숫자가 제목 노릇을 하므로 머리는 작은 보조 글자다(guide 10.2, #783)
+    expect(styleOf(head).font).toBe('var(--text-label)')
+    expect(styleOf(head).color).toBe('var(--color-text-secondary)')
     expect(within(totalsRegion()).queryByRole('button')).toBeNull()
     const [link] = within(totalsRegion()).getAllByRole('link')
     expect(within(totalsRegion()).getAllByRole('link')).toHaveLength(1)
@@ -332,12 +336,12 @@ describe('이번 달 합계(F-111, P-205)', () => {
     expect(totalsRegion().firstElementChild).toBe(link)
   })
 
-  it('합계 링크의 이름은 "{달}월 합계, 지출 {금액}, 수입 {금액}, 넘은 돈 {금액}"이다. 넘은 돈에는 부호가 없다(designer #242, 시안 D D-6)', async () => {
+  it('합계 링크의 이름은 "{달}월에 쓴 돈 {금액}, 수입 {금액}, 넘은 돈 {금액}"이다. 넘은 돈에는 부호가 없다(designer #242, 시안 D D-6)', async () => {
     putTransactions()
     list.totals.set('2026-11', { income: 100000, expense: 220000 })
     await openHome()
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 220,000원, 수입 +100,000원, 넘은 돈 120,000원',
+      '11월에 쓴 돈 220,000원, 수입 +100,000원, 넘은 돈 120,000원',
     )
   })
 
@@ -346,7 +350,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     list.totals.set('2026-11', { income: 0, expense: 0 })
     await openHome()
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 0원, 수입 0원, 남은 돈 0원',
+      '11월에 쓴 돈 0원, 수입 0원, 남은 돈 0원',
     )
   })
 
@@ -413,7 +417,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
       )
     }
     expect(within(totalsRegion()).getByRole('link').getAttribute('aria-label')).toBe(
-      '11월 합계, 지출 -12,000원, 수입 -3,000원, 남은 돈 +9,000원',
+      '11월에 쓴 돈 -12,000원, 수입 -3,000원, 남은 돈 +9,000원',
     )
   })
 
@@ -483,10 +487,19 @@ describe('이번 달 합계(F-111, P-205)', () => {
     )
   })
 
-  it('지출 이름과 수입·남은 돈 이름은 보조 글자(text-secondary, 보조색), 수입·남은 돈 금액은 text-body-strong이다', async () => {
+  it('"지출" 이름은 화면 읽기에만 둔다. 머리 줄 "{달}월에 쓴 돈"이 큰 숫자의 이름이다(C-01 (2), #783)', async () => {
     putTransactions()
     await openHome()
-    for (const name of ['지출', '수입', '남은 돈']) {
+    const term = [...totalsRegion().querySelectorAll('dt')].find((each) => each.textContent === '지출')!
+    expect(styleOf(term).position).toBe('absolute')
+    expect(styleOf(term).clipPath).toBe('inset(50%)')
+    expect(styleOf(term).width).toBe('1px')
+  })
+
+  it('수입·남은 돈 이름은 보조 글자(text-secondary, 보조색), 수입·남은 돈 금액은 text-body-strong이다', async () => {
+    putTransactions()
+    await openHome()
+    for (const name of ['수입', '남은 돈']) {
       const term = [...totalsRegion().querySelectorAll('dt')].find((each) => each.textContent === name)!
       expect(styleOf(term).font).toBe('var(--text-secondary)')
       expect(styleOf(term).color).toBe('var(--color-text-secondary)')
@@ -513,10 +526,10 @@ describe('"이번 달"은 기기의 오늘이 속한 달이다(planner 결정 20
 
   describe.each(zones)('%s', (timeZone, offset) => {
     it.each([
-      ['2026-11-30T23:59:59', '2026-11', '11월 합계'],
-      ['2026-12-01T00:00:00', '2026-12', '12월 합계'],
-      ['2026-12-31T23:59:59', '2026-12', '12월 합계'],
-      ['2027-01-01T00:00:00', '2027-01', '1월 합계'],
+      ['2026-11-30T23:59:59', '2026-11', '11월에 쓴 돈'],
+      ['2026-12-01T00:00:00', '2026-12', '12월에 쓴 돈'],
+      ['2026-12-31T23:59:59', '2026-12', '12월에 쓴 돈'],
+      ['2027-01-01T00:00:00', '2027-01', '1월에 쓴 돈'],
     ])('기기의 %s이면 %s을 받고 머리 줄은 "%s"다', async (local, month, heading) => {
       setDeviceClock(`${local}${offset}`, timeZone)
       await openHome()
@@ -527,8 +540,8 @@ describe('"이번 달"은 기기의 오늘이 속한 달이다(planner 결정 20
 
   // 지출이 수입보다 큰 11월과 수입과 지출이 같은 12월(시안 D D-6, #528)
   it.each([
-    ['2026-11-30T23:59:59+09:00', ['넘은 돈', '120,000원'], '11월 합계, 지출 220,000원, 수입 +100,000원, 넘은 돈 120,000원'],
-    ['2026-12-01T00:00:00+09:00', ['남은 돈', '0원'], '12월 합계, 지출 50,000원, 수입 +50,000원, 남은 돈 0원'],
+    ['2026-11-30T23:59:59+09:00', ['넘은 돈', '120,000원'], '11월에 쓴 돈 220,000원, 수입 +100,000원, 넘은 돈 120,000원'],
+    ['2026-12-01T00:00:00+09:00', ['남은 돈', '0원'], '12월에 쓴 돈 50,000원, 수입 +50,000원, 남은 돈 0원'],
   ])('기기의 %s이면 그달 합계로 남은 돈/넘은 돈이 바뀐다', async (now, remaining, name) => {
     setDeviceClock(now, 'Asia/Seoul')
     list.totals.set('2026-11', { income: 100000, expense: 220000 })
@@ -540,10 +553,10 @@ describe('"이번 달"은 기기의 오늘이 속한 달이다(planner 결정 20
 })
 
 describe('계좌 잔액(F-112, P-220)', () => {
-  it('맨 위에 모든 계좌 합계(카드 음수 포함), 그 아래 은행, 카드, 현금 종류별 합계를 보인다(시안 D D-3)', async () => {
+  it('머리 줄에 모든 계좌 합계(카드 음수 포함), 카드 안에 은행, 카드, 현금 종류별 합계를 보인다(C-01 (5), 시안 E, #783)', async () => {
     await openHome()
+    expect(headTotal()).toBe('1,700,000원')
     expect(balances()).toEqual([
-      ['모든 계좌 합계', '1,700,000원'],
       ['은행', '1,800,000원'],
       ['카드', '-120,000원'],
       ['현금', '20,000원'],
@@ -553,18 +566,18 @@ describe('계좌 잔액(F-112, P-220)', () => {
   it('계좌가 없는 종류는 숨긴다', async () => {
     accounts.items = [accountOf('급여통장', 'BANK', 1500000), accountOf('지갑', 'CASH', 0)]
     await openHome()
+    expect(headTotal()).toBe('1,500,000원')
     expect(balances()).toEqual([
-      ['모든 계좌 합계', '1,500,000원'],
       ['은행', '1,500,000원'],
       ['현금', '0원'],
     ])
   })
 
-  it('계좌가 하나면 모든 계좌 합계와 그 종류 한 줄이다. 음수는 "-612,400원"이다', async () => {
+  it('계좌가 하나면 머리 줄의 모든 계좌 합계와 그 종류 한 줄이다. 음수는 "-612,400원"이다', async () => {
     accounts.items = [accountOf('신한카드', 'CARD', -612400)]
     await openHome()
+    expect(headTotal()).toBe('-612,400원')
     expect(balances()).toEqual([
-      ['모든 계좌 합계', '-612,400원'],
       ['카드', '-612,400원'],
     ])
   })
@@ -578,9 +591,9 @@ describe('계좌 잔액(F-112, P-220)', () => {
       accountOf('지갑', 'CASH', 20000),
     ]
     await openHome()
+    // 1,500,000 + (-482,300) + 20,000 + 119,900
+    expect(headTotal()).toBe('1,157,600원')
     expect(balances()).toEqual([
-      // 1,500,000 + (-482,300) + 20,000 + 119,900
-      ['모든 계좌 합계', '1,157,600원'],
       ['은행', '1,500,000원'],
       ['카드', '-482,300원'],
       ['현금', '20,000원'],
@@ -592,18 +605,18 @@ describe('계좌 잔액(F-112, P-220)', () => {
   it('숨긴 계좌 합계가 음수(카드)이면 "-"를 붙이고, 숨긴 계좌만 있는 종류의 줄은 없다', async () => {
     accounts.items = [accountOf('급여통장', 'BANK', 1500000), hiddenOf('옛 카드', 'CARD', -612400)]
     await openHome()
+    expect(headTotal()).toBe('887,600원')
     expect(balances()).toEqual([
-      ['모든 계좌 합계', '887,600원'],
       ['은행', '1,500,000원'],
       ['숨긴 계좌', '-612,400원'],
     ])
   })
 
-  it('모든 계좌가 숨긴 계좌이면 모든 계좌 합계와 "숨긴 계좌" 줄만 있다', async () => {
+  it('모든 계좌가 숨긴 계좌이면 머리 줄의 모든 계좌 합계와 "숨긴 계좌" 줄만 있다', async () => {
     accounts.items = [hiddenOf('예전통장', 'BANK', 250000), hiddenOf('옛 지갑', 'CASH', 3000)]
     await openHome()
+    expect(headTotal()).toBe('253,000원')
     expect(balances()).toEqual([
-      ['모든 계좌 합계', '253,000원'],
       ['숨긴 계좌', '253,000원'],
     ])
   })
@@ -611,7 +624,7 @@ describe('계좌 잔액(F-112, P-220)', () => {
   it('"숨긴 계좌" 줄은 종류 줄과 같은 모양이다: 이름 보조색, 금액 굵은 본문, 위 8px', async () => {
     accounts.items = [accountOf('급여통장', 'BANK', 1500000), hiddenOf('예전통장', 'BANK', 250000)]
     await openHome()
-    const [, bank, hidden] = [...accountsRegion().querySelectorAll('dt')]
+    const [bank, hidden] = [...accountsRegion().querySelectorAll('dt')]
     expect(hidden.textContent).toBe('숨긴 계좌')
     expect(hidden.parentElement!.className).toBe(bank.parentElement!.className)
     expect(styleOf(hidden).color).toBe('var(--color-text-secondary)')
@@ -638,13 +651,34 @@ describe('계좌 잔액(F-112, P-220)', () => {
     expect(within(accountsRegion()).getByRole('link').getAttribute('aria-label')).toBe('계좌 잔액, 모든 계좌 합계 -612,400원')
   })
 
-  it('모든 계좌 합계는 이름 본문, 금액 text-title이고 종류 줄은 이름 text-body 보조색, 금액 text-body-strong이다(시안 D D-3, guide 3.1)', async () => {
+  it('모든 계좌 합계는 머리 줄 안 화살표 바로 왼쪽의 text-card-title 금액이고 이름은 화면 읽기에만 있다(C-01 (5), guide 10.2, #783)', async () => {
     await openHome()
-    const [total, bank] = accountsRegion().querySelectorAll('dt')
-    expect(total.textContent).toBe('모든 계좌 합계')
-    expect(styleOf(total).font).toBe('var(--text-body)')
+    const head = within(accountsRegion()).getByRole('heading', { level: 2 }).parentElement!
+    const total = headTotalOf()
+    expect(head.contains(total)).toBe(true)
+    expect(styleOf(total).font).toBe('var(--text-card-title)')
     expect(styleOf(total).color).not.toBe('var(--color-text-secondary)')
-    expect(styleOf(total.nextElementSibling!).font).toBe('var(--text-title)')
+    const name = within(total).getByText('모든 계좌 합계')
+    expect(styleOf(name).position).toBe('absolute')
+    expect(styleOf(name).clipPath).toBe('inset(50%)')
+    // 제목, 합계, 화살표 순서이고 합계 바로 뒤가 화살표다
+    const caret = head.querySelector('svg')!
+    expect(inDocumentOrder([head.querySelector('h2')!, total, caret])).toBe(true)
+    expect(total.nextElementSibling!.contains(caret)).toBe(true)
+    // 카드 안의 정의 목록에는 합계 줄이 없다
+    expect([...accountsRegion().querySelectorAll('dt')].map((term) => term.textContent)).not.toContain('모든 계좌 합계')
+  })
+
+  it('머리 줄 오른쪽의 기준 시각·모든 계좌 합계·화살표는 한 묶음으로 줄을 바꾼다(큰 글자, #783)', () => {
+    const end = readCssRule(CSS, '.headEnd')
+    expect(end).toContain('display: flex;')
+    expect(end).toContain('margin-inline-start: auto;')
+    expect(end).toContain('white-space: nowrap;')
+  })
+
+  it('종류 줄은 이름 text-body 보조색, 금액 text-body-strong이다(시안 D D-3, guide 3.1)', async () => {
+    await openHome()
+    const [bank] = accountsRegion().querySelectorAll('dt')
     expect(bank.textContent).toBe('은행')
     expect(styleOf(bank).font).toBe('var(--text-body)')
     expect(styleOf(bank).color).toBe('var(--color-text-secondary)')
@@ -654,16 +688,18 @@ describe('계좌 잔액(F-112, P-220)', () => {
   it('줄은 공통 이름·금액 줄(AmountRow, wrap half)이라 큰 글자에서 금액이 다음 줄 오른쪽으로 내려간다. 홈 CSS에 줄 규칙이 없다(#514)', async () => {
     await openHome()
     const rows = [...accountsRegion().querySelectorAll('dt')].map((term) => term.parentElement!)
-    expect(rows).toHaveLength(4)
+    expect(rows).toHaveLength(3)
     for (const row of rows) expect(row.className).toMatch(/amountRow.*wrapHalf/)
     const css = readWebFile(CSS)
     for (const gone of ['.balance ', '.balanceName', '.balanceAmount', '.assets']) expect(css).not.toContain(gone)
   })
 
-  it('합계 아래 24px 뒤에 종류 줄이 8px 간격으로 온다. 카드 안에는 선을 두지 않고 여백으로 나눈다(plan-b 4절)', async () => {
+  it('종류 줄은 머리 줄 아래 16px에서 시작해 8px 간격으로 온다. 카드 안에는 선을 두지 않고 여백으로 나눈다(C-01 (5), plan-b 4절)', async () => {
     await openHome()
-    const [total, bank, card] = [...accountsRegion().querySelectorAll('dt')].map((term) => term.parentElement!)
-    expect(styleOf(total).paddingBottom).toBe('var(--space-24)')
+    const [bank, card] = [...accountsRegion().querySelectorAll('dt')].map((term) => term.parentElement!)
+    // 카드 머리 아래 12px(Card)에 4px을 더한다
+    expect(readCssRule(CARD_CSS, '.head')).toContain('margin-bottom: var(--space-12);')
+    expect(styleOf(bank.parentElement!).marginTop).toBe('calc(var(--space-16) - var(--space-12))')
     expect(styleOf(bank).paddingTop).not.toBe('var(--space-8)')
     expect(styleOf(card).paddingTop).toBe('var(--space-8)')
     expect(readWebFile(CSS)).not.toMatch(/\.balance[A-Za-z]*[^{]*\{[^}]*border/)
@@ -735,13 +771,13 @@ describe('계좌 잔액(F-112, P-220)', () => {
 
   it('거래를 저장하면 30초 안이어도 계좌 목록을 다시 받아 홈과 계좌 목록 화면의 잔액이 바로 바뀐다', async () => {
     const opened = await openHome()
-    expect(balances()[1]).toEqual(['은행', '1,800,000원'])
+    expect(balances()[0]).toEqual(['은행', '1,800,000원'])
     await opened.user.click(within(tabBar()).getByRole('link', { name: '거래 입력' }))
     await untilDefaultAccount()
     accounts.items = accounts.items.map((each) => ((each as { id: string }).id === id.salary ? { ...each, balance: 1488000 } : each))
     await saveAmount(opened.user)
     await screen.findByRole('heading', { level: 1, name: '홈' })
-    await waitFor(() => expect(balances()[1]).toEqual(['은행', '1,788,000원']))
+    await waitFor(() => expect(balances()[0]).toEqual(['은행', '1,788,000원']))
     expect(accounts.requests).toEqual([LEDGER, LEDGER])
     await opened.user.click(within(accountsRegion()).getByRole('link'))
     await screen.findByRole('heading', { level: 1, name: '계좌' })
@@ -886,7 +922,8 @@ describe('최근 거래(F-113)', () => {
     expect(head).toContain('gap: var(--space-8);')
     expect(readCssRule(CARD_CSS, '.title')).toContain('flex: 1 1 auto;')
     expect(readCssRule(CSS, '.headAction')).toContain('margin-inline-start: auto;')
-    expect(readCssRule(CSS, '.caret')).toContain('margin-inline-start: auto;')
+    // 링크 카드의 화살표는 기준 시각·합계와 한 묶음(.headEnd)으로 오른쪽 끝에 붙는다
+    expect(readCssRule(CSS, '.headEnd')).toContain('margin-inline-start: auto;')
   })
 
   it('장부에 거래가 없으면 "거래를 입력하면 여기에 보여요"와 주 버튼 "거래 입력"(빠른 입력과 같은 열기)이다', async () => {
@@ -919,8 +956,10 @@ describe('최근 거래(F-113)', () => {
 describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
   /** 이번 달 합계, 계좌 잔액, 최근 거래 */
   const cards = () => [totalsRegion(), accountsRegion(), recentRegion()]
-  /** 한 줄 입력을 감싼 면. 넓은 화면은 흰 카드이고 휴대폰 배치는 면이 없다 */
-  const oneLineSurface = () => oneLineInput().closest<HTMLElement>('[class*="card"]')!
+  /** 입력칸과 "입력"을 묶은 줄(guide 10.4) */
+  const oneLineRow = () => oneLineInput().parentElement!
+  /** 넓은 화면의 왼쪽 칸과 오른쪽 칸(휴대폰 배치에서는 상자를 만들지 않는다) */
+  const columns = () => [...homeGrid().children] as HTMLElement[]
 
   it('계좌 잔액, 최근 거래는 흰 카드, 이번 달 합계는 강조 바탕 카드(시안 C, guide 2.2, #466)이고 선이 없다', async () => {
     putTransactions()
@@ -939,41 +978,91 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect(readWebFile(CSS)).not.toContain('--color-border-strong')
   })
 
-  it('휴대폰 배치의 한 줄 입력은 카드 면(바탕·그림자·안쪽 여백) 없이 입력 줄 하나다. 이름, 입력칸, "입력", 도움말은 그대로다(시안 D D-1, #526)', async () => {
+  it('한 줄 입력은 카드 없이 입력칸과 "입력" 글자 버튼을 테두리 하나로 묶은 줄이다. 보이는 이름과 도움말이 없다(guide 10.4, 시안 E E-6, #783)', async () => {
     putTransactions()
     await openHome()
     setViewportWidth(390)
-    const surface = oneLineSurface()
-    expect(styleOf(surface).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    expect(styleOf(surface).boxShadow).toBe('none')
-    for (const side of ['Top', 'Right', 'Bottom', 'Left'] as const) {
-      expect(styleOf(surface)[`padding${side}`]).toMatch(/^0(px)?$/)
+    const input = oneLineInput()
+    expect(input.getAttribute('aria-label')).toBe('한 줄 입력')
+    expect(input.placeholder).toBe('점심 12000처럼 적기')
+    expect(input.closest('[class*="card"]')).toBeNull()
+    const row = oneLineRow()
+    const button = within(row).getByRole('button', { name: '입력' })
+    expect(button.className).toMatch(/_text_/)
+    expect(row.lastElementChild).toBe(button)
+    // 이름과 도움말은 화면 읽기에만 있다. 도움말은 칸의 설명이다
+    for (const text of ['한 줄 입력', '예: 점심 12000']) {
+      for (const each of within(main()).getAllByText(text)) {
+        expect(styleOf(each).position).toBe('absolute')
+        expect(styleOf(each).clipPath).toBe('inset(50%)')
+      }
     }
-    // 머리가 없다(입력칸 이름이 머리를 대신한다)
-    expect(surface.querySelector('h2')).toBeNull()
-    const scope = within(surface)
-    expect(scope.getByText('한 줄 입력').tagName).toBe('LABEL')
-    expect(scope.getByText('예: 점심 12000')).toBeTruthy()
-    expect(scope.getByRole('textbox', { name: '한 줄 입력' })).toBeTruthy()
-    expect(scope.getByRole('button', { name: '입력' })).toBeTruthy()
-    // 새 값을 만들지 않는다: 면을 없애기만 하고 색·간격 값은 쓰지 않는다
-    const rule = readCssRule(CSS, '.oneLine > div')
-    expect(rule).not.toMatch(/var\(--/)
+    const help = within(main()).getByText('예: 점심 12000')
+    expect(input.getAttribute('aria-describedby')!.split(' ')).toEqual([help.id])
   })
 
-  it('넓은 화면의 한 줄 입력은 흰 카드 그대로다(guide 9.2)', async () => {
+  it('줄은 카드 면 바탕, 1px --color-border-strong, 모서리 12px, 오른쪽 안쪽 4px이고 안의 입력칸은 테두리·바탕이 없는 48px이다(guide 10.4)', async () => {
     putTransactions()
     await openHome()
-    setViewportWidth(1280)
-    const surface = oneLineSurface()
-    expect(surface.tagName).toBe('DIV')
-    expect(surface.querySelector('h2')).toBeNull()
-    expect(styleOf(surface).backgroundColor).toBe('var(--color-surface)')
-    expect(styleOf(surface).borderRadius).toBe('var(--radius-16)')
-    expect(styleOf(surface).boxShadow).toBe('var(--shadow-card)')
-    // jsdom은 한 줄로 쓴 padding의 var()를 계산하지 못한다. 안쪽 여백을 지우는 규칙이 휴대폰 배치에만 있는지 글자로 본다
-    expect(readWebFile(CSS)).toMatch(/@media \(width < 1024px\) \{\s*\.oneLine > div \{/)
-    expect(readWebFile(CSS).match(/\.oneLine > div/g)).toHaveLength(1)
+    setViewportWidth(390)
+    const row = oneLineRow()
+    expect(styleOf(row).display).toBe('flex')
+    expect(styleOf(row).alignItems).toBe('center')
+    expect(styleOf(row).backgroundColor).toBe('var(--color-surface)')
+    expect(styleOf(row).borderRadius).toBe('var(--radius-12)')
+    const rule = readCssRule(ONE_LINE_CSS, '.row')
+    expect(rule).toContain('--border-width: 1px;')
+    expect(rule).toContain('--border-color: var(--color-border-strong);')
+    expect(rule).toContain('border: var(--border-width) solid var(--border-color);')
+    // 테두리가 굵어져도 안의 글자와 "입력"이 움직이지 않도록 굵어진 만큼 안쪽 여백과 칸 높이를 줄인다
+    expect(rule).toContain('padding-inline-end: calc(var(--space-4) + 1px - var(--border-width));')
+    const input = readCssRule(ONE_LINE_CSS, '.input')
+    expect(input).toContain('height: calc(var(--size-field) - 2 * (var(--border-width) - 1px));')
+    expect(input).toContain('padding-inline-start: calc(var(--space-12) + 1px - var(--border-width));')
+    expect(input).toContain('border: 0;')
+    expect(input).toContain('background-color: transparent;')
+    expect(styleOf(oneLineInput()).font).toBe('var(--text-body)')
+    expect(readCssRule(ONE_LINE_CSS, '.input::placeholder')).toContain('color: var(--color-text-secondary);')
+    // "입력"은 바탕·테두리 없는 강조색 글자 버튼, 높이 44px, 안쪽 좌우 12px
+    const button = within(row).getByRole('button', { name: '입력' })
+    expect(styleOf(button).color).toBe('var(--color-accent)')
+    expect(styleOf(button).minHeight).toBe('var(--size-touch)')
+    expect(styleOf(button).paddingInline).toBe('var(--space-12)')
+  })
+
+  it('초점이 줄 안에 있으면 줄 테두리 전체가 2px 강조색이고, 오류면 2px --color-danger다. 오류 칸도 초점 동안은 초점 색이다(guide 10.4)', async () => {
+    const focused = readCssRule(ONE_LINE_CSS, '.row:focus-within')
+    expect(focused).toContain('--border-width: var(--border-width-strong);')
+    expect(focused).toContain('--border-color: var(--color-accent);')
+    const invalid = readCssRule(ONE_LINE_CSS, '.invalid')
+    expect(invalid).toContain('--border-width: var(--border-width-strong);')
+    expect(invalid).toContain('--border-color: var(--color-danger);')
+    const css = readWebFile(ONE_LINE_CSS)
+    expect(css.indexOf('.row:focus-within')).toBeGreaterThan(css.indexOf('.invalid'))
+    // 안의 입력칸은 따로 초점 테두리를 그리지 않는다(줄 테두리가 초점 표시다)
+    expect(readCssRule(ONE_LINE_CSS, '.input:focus-visible')).toContain('outline-color: transparent;')
+
+    putTransactions()
+    const { user } = await openHome()
+    expect(oneLineRow().className).not.toMatch(/_invalid_/)
+    await user.click(within(oneLineRow()).getByRole('button', { name: '입력' }))
+    await waitFor(() => expect(oneLineRow().className).toMatch(/_invalid_/))
+    expect(oneLineInput().getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('한 줄 입력 줄은 휴대폰과 768~1023px에서 내용 폭 전체(768~1023px은 --width-content-narrow), 넓은 화면은 오른쪽 칸 폭 전체다(guide 10.4)', async () => {
+    putTransactions()
+    await openHome()
+    for (const [width, content] of [
+      [390, '100%'],
+      [800, 'var(--width-content-narrow)'],
+      [1280, 'var(--width-content-wide)'],
+    ] as const) {
+      setViewportWidth(width)
+      expect(styleOf(main()).getPropertyValue('--content-width')).toBe(content)
+      expect(['', 'none']).toContain(styleOf(oneLineRow()).maxWidth)
+    }
+    expect(readWebFile(CSS)).not.toContain('--width-full-screen-form')
   })
 
   it('휴대폰 배치는 네 구역이 한 줄로 이어지고 구역 사이는 12px, 카드는 화면 좌우 여백 16px 안에 놓는다', async () => {
@@ -984,9 +1073,10 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect(styleOf(home).display).toBe('grid')
     expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 1fr)')
     expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
-    // 구역마다 그리드 칸 하나이고 그 사이가 그리드의 12px이다. 카드끼리 맞닿지 않아 카드의 사이 여백이 더해지지 않는다
-    expect(home.children).toHaveLength(4)
-    for (const card of cards()) expect(card.parentElement!.parentElement).toBe(home)
+    // 두 칸의 상자는 휴대폰 배치에서 그리드 칸을 만들지 않는다. 구역마다 그리드 칸 하나이고 그 사이가 그리드의 12px이다
+    expect(columns()).toHaveLength(2)
+    for (const column of columns()) expect(styleOf(column).display).toBe('contents')
+    for (const card of cards()) expect(columns()).toContain(card.parentElement!.parentElement)
     for (const card of cards()) expect(card.previousElementSibling).toBeNull()
     // 화면 끝까지 넓히지 않는다
     expect(readCssRule(CSS, '.home')).not.toContain('margin')
@@ -1002,71 +1092,65 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect(styleOf(main()).paddingBottom).toBe('var(--space-24)')
   })
 
-  it('넓은 화면은 한 줄 입력 카드(전체 폭) 아래 두 칸이다: 칸 사이 12px을 뺀 폭을 2:3으로 나누고 함께 스크롤한다', async () => {
+  it('넓은 화면은 두 칸 1:1(칸 사이 12px)이다. 왼쪽은 합계·계좌 잔액, 오른쪽은 한 줄 입력·최근 거래이고 두 칸의 높이는 서로 묶지 않는다(guide 9.2, 시안 E E-2, #783)', async () => {
     installMatchMedia(1280)
     putTransactions()
     await openHome()
     setViewportWidth(1280)
     const home = homeGrid()
     expect(styleOf(home).display).toBe('grid')
-    expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 2fr) minmax(0, 3fr)')
+    expect(styleOf(home).gridTemplateColumns).toBe('minmax(0, 1fr) minmax(0, 1fr)')
     expect(readCssRule(CSS, '.home')).toContain('gap: var(--space-12);')
-    // 왼쪽 칸은 합계 아래 계좌 잔액, 오른쪽 칸은 최근 거래다. 마지막 줄(1fr)이 최근 거래의 남는 높이를 받아 합계 줄이 늘지 않는다
-    expect(areasOf(home)).toBe("'oneLine oneLine' 'totals recent' 'accounts recent'")
-    expect(styleOf(home).gridTemplateRows).toBe('auto auto 1fr')
     expect(styleOf(home).alignItems).toBe('start')
-    const areaOf = (element: Element) => {
-      const cell = [...home.children].find((child) => child.contains(element))!
-      return styleOf(cell).gridArea
+    // 그리드 줄을 나누지 않는다. 한 줄 입력 아래에 결과 확인(D-05)이 펼쳐져도 왼쪽 칸의 카드 사이는 12px 그대로다
+    expect(styleOf(home).gridTemplateRows).toMatch(/^(none)?$/)
+    expect(areasOf(home)).toMatch(/^(none)?$/)
+    const [left, right] = columns()
+    expect(columns()).toHaveLength(2)
+    for (const column of [left, right]) {
+      expect(styleOf(column).display).toBe('flex')
+      expect(styleOf(column).flexDirection).toBe('column')
+      expect(styleOf(column).overflowY).not.toBe('auto')
     }
-    expect(areaOf(oneLineInput())).toBe('oneLine')
-    expect(areaOf(totalsRegion())).toBe('totals')
-    expect(areaOf(accountsRegion())).toBe('accounts')
-    expect(areaOf(recentRegion())).toBe('recent')
-    for (const cell of home.children) expect(styleOf(cell).overflowY).not.toBe('auto')
+    expect(readWebFile(CSS)).toMatch(/\.column \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--space-12\);/)
+    expect([...left.children].map((each) => each.firstElementChild)).toEqual([totalsRegion(), accountsRegion()])
+    expect(right.firstElementChild!.contains(oneLineInput())).toBe(true)
+    expect(right.lastElementChild!.firstElementChild).toBe(recentRegion())
+    expect(right.children).toHaveLength(2)
   })
 
-  it('넓은 화면의 보기 전용은 한 줄 입력 줄 없이 합계·계좌 잔액과 최근 거래 두 칸이다', async () => {
+  it('넓은 화면의 보기 전용은 오른쪽 칸이 최근 거래로 시작한다(guide 9.2)', async () => {
     installMatchMedia(1280)
     asViewer()
     putTransactions()
     await openHome()
     setViewportWidth(1280)
-    expect(areasOf(homeGrid())).toBe("'totals recent' 'accounts recent'")
-    expect(styleOf(homeGrid()).gridTemplateRows).toBe('auto 1fr')
+    const [left, right] = columns()
+    expect([...left.children].map((each) => each.firstElementChild)).toEqual([totalsRegion(), accountsRegion()])
+    expect([...right.children].map((each) => each.firstElementChild)).toEqual([recentRegion()])
   })
 
-  it('입력하는 중에 폭이 바뀌어도 쓴 글과 초점이 그대로이고, 구역 순서는 바뀐 폭의 순서를 따른다(#526)', async () => {
+  it('입력하는 중에 폭이 바뀌어도 쓴 글과 초점이 그대로이고, 구역 순서는 바뀐 폭의 순서를 따른다(#526, #783)', async () => {
     const viewport = installMatchMedia(390)
     putTransactions()
     const { user } = await openHome()
     const input = oneLineInput()
     await user.click(input)
     await user.keyboard('점심 12000')
-    const totalsHeading = () => within(main()).getByRole('heading', { level: 2, name: /월 합계$/ })
+    const totalsHeading = () => within(main()).getByRole('heading', { level: 2, name: /월에 쓴 돈$/ })
     const accountsHeading = () => within(main()).getByRole('heading', { level: 2, name: '계좌 잔액' })
 
     act(() => viewport.resizeTo(1280))
     expect(oneLineInput()).toBe(input)
     expect(input.value).toBe('점심 12000')
     expect(document.activeElement).toBe(input)
-    expect(inDocumentOrder([input, totalsHeading(), accountsHeading()])).toBe(true)
+    expect(inDocumentOrder([totalsHeading(), accountsHeading(), input])).toBe(true)
 
     act(() => viewport.resizeTo(390))
     expect(oneLineInput()).toBe(input)
     expect(input.value).toBe('점심 12000')
     expect(document.activeElement).toBe(input)
     expect(inDocumentOrder([totalsHeading(), input, accountsHeading()])).toBe(true)
-  })
-
-  it('넓은 화면에서 한 줄 입력 카드 안의 입력 줄은 35rem까지다(plan-b 6.1)', async () => {
-    putTransactions()
-    await openHome()
-    const row = within(main()).getByRole('textbox', { name: '한 줄 입력' }).parentElement!
-    setViewportWidth(390)
-    expect(styleOf(row).maxWidth).not.toBe('var(--width-full-screen-form)')
-    setViewportWidth(1280)
-    expect(styleOf(row).maxWidth).toBe('var(--width-full-screen-form)')
   })
 
   it('최근 거래 카드 안의 날짜 머리와 거래 줄은 카드 안쪽 여백에 맞춘다(좌우 여백 0)', async () => {
@@ -1133,13 +1217,13 @@ describe('불러오는 중', () => {
     await screen.findByText('불러오고 있어요.')
     expect(screen.getAllByText('불러오고 있어요.')).toHaveLength(1)
     expect(within(main()).getAllByRole('heading', { level: 2 }).map((each) => each.textContent)).toEqual([
-      '11월 합계',
+      '11월에 쓴 돈',
       '계좌 잔액',
       '최근 거래',
     ])
-    // 합계: 이름, 큰 숫자, 두 줄 / 계좌: 세 줄과 합계 / 거래: 날짜 머리 하나와 줄 셋
+    // 합계: 이름, 큰 숫자, 두 줄 / 계좌: 종류 줄 셋 / 거래: 날짜 머리 하나와 줄 셋
     expect(bones(totalsRegion()).querySelectorAll('[class*="bar"]')).toHaveLength(6)
-    expect(bones(accountsRegion()).querySelectorAll('[class*="bar"]')).toHaveLength(8)
+    expect(bones(accountsRegion()).querySelectorAll('[class*="bar"]')).toHaveLength(6)
     expect(bones(recentRegion()).querySelectorAll('[class*="dayHead"]')).toHaveLength(1)
     expect(bones(recentRegion()).querySelectorAll('[class*="row"]')).toHaveLength(3)
   })
@@ -1164,11 +1248,10 @@ describe('불러오는 중', () => {
     const totalsBones = bones(totalsRegion())
     expect(totalsBones.querySelector('[class*="hero"]')).not.toBeNull()
     expect(totalsBones.querySelectorAll('[class*="figure"]')).toHaveLength(2)
-    // 계좌 잔액: 맨 위 모든 계좌 합계(금액은 제목 크기)와 종류 줄 셋. 실제 줄과 같은 AmountRow 클래스다
+    // 계좌 잔액: 종류 줄 셋(모든 계좌 합계는 머리 줄에 있어 다 받은 뒤에 붙는다, #783). 실제 줄과 같은 AmountRow 클래스다
     const balanceBones = [...bones(accountsRegion()).querySelectorAll('[class*="amountRow"]')].map((row) => row.className)
-    expect(balanceBones).toHaveLength(4)
-    expect(balanceBones[0]).toMatch(/weightTotal.*wrapHalf.*balanceTotal/)
-    for (const kind of balanceBones.slice(1)) expect(kind).toMatch(/^(?!.*weightTotal).*amountRow.*wrapHalf.*balanceKind/)
+    expect(balanceBones).toHaveLength(3)
+    for (const kind of balanceBones) expect(kind).toMatch(/^(?!.*weightTotal).*amountRow.*wrapHalf.*balanceKind/)
   })
 
   it('300ms 전에는 뼈대를 보이지 않지만 자리는 차지한다', async () => {
@@ -1185,7 +1268,7 @@ describe('구역 하나가 실패해도 다른 구역은 보인다', () => {
     const opened = await openHome()
     expect(within(totalsRegion()).getByText(failed)).toBeTruthy()
     expect(within(totalsRegion()).getByText(later)).toBeTruthy()
-    expect(within(totalsRegion()).getByRole('heading', { level: 2 }).textContent).toBe('11월 합계')
+    expect(within(totalsRegion()).getByRole('heading', { level: 2 }).textContent).toBe('11월에 쓴 돈')
     // 실패해도 강조 바탕 카드는 그대로다(#466)
     expect(styleOf(totalsRegion()).backgroundColor).toBe('var(--color-accent-weak)')
     expect(within(accountsRegion()).getByRole('link')).toBeTruthy()
@@ -1286,7 +1369,7 @@ describe('거래를 저장하거나 지우고 돌아오면 바뀐 값으로 보�
     await screen.findByRole('heading', { level: 1, name: '홈' })
     expect(addressOf(opened)).toBe('/home')
     await waitFor(() => expect(totals()[0]).toEqual(['지출', '741,000원']))
-    await waitFor(() => expect(balances()[1]).toEqual(['은행', '1,788,000원']))
+    await waitFor(() => expect(balances()[0]).toEqual(['은행', '1,788,000원']))
     await waitFor(() => expect(within(recentRegion()).queryByRole('link', { name: /^새 점심/ })).not.toBeNull())
     expect(totalsRequests().length).toBeGreaterThan(totalsBefore)
     expect(recentRequests().length).toBeGreaterThan(recentBefore)

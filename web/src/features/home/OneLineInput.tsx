@@ -2,14 +2,13 @@ import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } f
 import { connection } from '../../api/connection'
 import { sessionUserId } from '../../api/session'
 import { Button } from '../../components/Button'
-import Card from '../../components/Card'
 import Field from '../../components/Field'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { keepComposingEnter } from '../transactions/composingKey'
 import type { OneLineProblem } from './oneLineChunk'
 import { loadChunk, loadedChunk, onChunkArrived, oneLinePreload, type OneLineChunk } from './oneLineLoader'
 import type { OneLineRequest } from './OneLineResult'
-import styles from './Home.module.css'
+import styles from './OneLineInput.module.css'
 
 /*
  * C-01 (1) 한 줄 입력(F-114, #233). 첫 화면 묶음에는 입력칸과 조각을 받지 못했을 때의 문구만 둔다. 해석기, 해석하지 않을 때의 문구와
@@ -86,36 +85,39 @@ export default function OneLineInput() {
   }
 
   const message = problem && (isUnloaded(problem) ? unloaded[problem] : chunk?.problemMessages[problem])
+  // 카드 없이 입력칸과 "입력"을 테두리 하나로 묶은 줄이다. 보이는 이름과 도움말 없이 흐린 글자가 예를 보이고, 이름과 도움말은
+  // 화면 읽기에만 둔다(guide 10.4, 시안 E E-6). 넓은 화면의 결과 확인(D-05)은 이 줄 아래로 펼친다
   return (
-    <div className={styles.oneLine}>
-      <Card>
-        <form noValidate onSubmit={(event) => void submit(event)}>
-          <Field label="한 줄 입력" help="예: 점심 12000" error={message}>
-            {(control) => (
-              <div className={styles.oneLineRow}>
-                <input
-                  {...control}
-                  ref={input}
-                  type="text"
-                  className={`${control.className} ${styles.oneLineInput}`}
-                  value={text}
-                  enterKeyHint="done"
-                  autoComplete="off"
-                  aria-invalid={problem ? true : undefined}
-                  onChange={(event) => change(event.target.value)}
-                  onFocus={preload}
-                  onKeyDown={keepComposingEnter}
-                />
-                <Button kind="secondary" type="submit">
-                  입력
-                </Button>
-              </div>
-            )}
-          </Field>
-          {problem === 'not-found' && chunk && <chunk.DetailEntry text={text} />}
-        </form>
-        {chunk && <chunk.OneLineResult request={request} text={text} setText={setText} input={input} />}
-      </Card>
+    <div>
+      <form noValidate onSubmit={(event) => void submit(event)}>
+        <Field label="한 줄 입력" labelHidden help="예: 점심 12000" helpHidden error={message}>
+          {(control) => (
+            <div className={message ? `${styles.row} ${styles.invalid}` : styles.row}>
+              <input
+                id={control.id}
+                aria-describedby={control['aria-describedby']}
+                ref={input}
+                type="text"
+                className={styles.input}
+                value={text}
+                aria-label="한 줄 입력"
+                placeholder="점심 12000처럼 적기"
+                enterKeyHint="done"
+                autoComplete="off"
+                aria-invalid={problem ? true : undefined}
+                onChange={(event) => change(event.target.value)}
+                onFocus={preload}
+                onKeyDown={keepComposingEnter}
+              />
+              <Button kind="text" type="submit">
+                입력
+              </Button>
+            </div>
+          )}
+        </Field>
+        {problem === 'not-found' && chunk && <chunk.DetailEntry text={text} />}
+      </form>
+      {chunk && <chunk.OneLineResult request={request} text={text} setText={setText} input={input} />}
     </div>
   )
 }

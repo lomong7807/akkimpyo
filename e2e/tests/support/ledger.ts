@@ -161,15 +161,16 @@ function homeBalances(page: Page): Locator {
 }
 
 /**
- * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 맨 위 모든 계좌 합계(카드의 음수 포함)와 그 아래 종류별 합계 줄
- * (은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김, 시안 D D-3). 금액은 "987,700원", 음수는 "-5,000원"이다.
+ * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 머리 줄의 모든 계좌 합계(카드의 음수 포함, 이름 "모든 계좌 합계"는 화면 읽기에만)와
+ * 그 아래 종류별 합계 줄(은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김, 시안 E). 금액은 "987,700원", 음수는 "-5,000원"이다.
  */
 export async function expectHomeBalances(page: Page, byType: [string, string][], total: string) {
   await expect(page).toHaveURL('/home')
   const summary = homeBalances(page)
   await expect(summary).toHaveAccessibleName(`계좌 잔액, 모든 계좌 합계 ${total}`)
-  await expect(summary.getByRole('term')).toHaveText(['모든 계좌 합계', ...byType.map(([type]) => type)])
-  await expect(summary.getByRole('definition')).toHaveText([total, ...byType.map(([, amount]) => amount)])
+  await expect(summary.getByRole('heading', { level: 2 }).locator('xpath=..')).toContainText(`모든 계좌 합계 ${total}`)
+  await expect(summary.getByRole('term')).toHaveText(byType.map(([type]) => type))
+  await expect(summary.getByRole('definition')).toHaveText(byType.map(([, amount]) => amount))
 }
 
 /** 홈의 이번 달 합계(C-01 (2))가 보이는 값. 화면에 보이는 글자 그대로("12,300원", "+50,000원", "-12,300원")다 */
@@ -181,13 +182,13 @@ export interface MonthTotals {
 }
 
 /**
- * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달} 합계" 구역에 지출(큰 숫자), 수입, 남은 돈(음수면 넘은 돈) 순서다. 수입이 0원이면 부호 없이
+ * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달}에 쓴 돈" 구역에 지출(큰 숫자, 이름 "지출"은 화면 읽기에만), 수입, 남은 돈(음수면 넘은 돈) 순서다. 수입이 0원이면 부호 없이
  * "0원"이다(02 0.2). 계산은 P-205(이체, 취소, 삭제를 뺀다). 큰 지출 숫자는 폭에 따라 고르는 두 벌이고 작은 짝은 화면 읽기에
  * 숨기므로(aria-hidden), 화면 읽기에 보이는 것(aria snapshot)으로 본다.
  */
 export async function expectMonthTotals(page: Page, monthName: string, { expense, income, remaining: [remainingName, remaining] }: MonthTotals) {
   await expect(page).toHaveURL('/home')
-  await expect(page.getByRole('region', { name: `${monthName} 합계`, exact: true })).toMatchAriaSnapshot(
+  await expect(page.getByRole('region', { name: `${monthName}에 쓴 돈`, exact: true })).toMatchAriaSnapshot(
     lines([
       '- term: "지출"',
       `- definition: ${quoted(expense)}`,

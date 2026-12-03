@@ -43,6 +43,12 @@
   font: var(--text-card-title);
 }
 
+/* 작은 보조 글자 머리(quietTitle). 안의 큰 숫자가 제목 노릇을 한다(홈 이번 달 합계 "N월에 쓴 돈", guide 10.2) */
+.quietTitle {
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+}
+
 /* 링크 카드: 여백과 모서리를 링크가 가져 눌림 바탕이 카드를 꼭 채우고 모서리 밖으로 나오지 않는다 */
 .linkCard {
   padding: 0;

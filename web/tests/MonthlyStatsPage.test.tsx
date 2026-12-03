@@ -237,7 +237,7 @@ describe('들어가는 길과 돌아가기', () => {
   it('홈의 이번 달 합계 구역을 누르면 이번 달의 통계로 가고, 뒤로 가면 홈이다', async () => {
     putNovember()
     const opened = await openApp('/home')
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월에 쓴 돈' })).getByRole('link'))
     expect(link.getAttribute('href')).toBe('/stats/monthly?month=2026-11')
     await opened.user.click(link)
     await untilContent()
@@ -251,7 +251,7 @@ describe('들어가는 길과 돌아가기', () => {
   it('홈에서 오면 기억한 달이 있어도 이번 달이다', async () => {
     const opened = await openStats('/stats/monthly?month=2026-08')
     await act(() => opened.router.navigate('/home'))
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월에 쓴 돈' })).getByRole('link'))
     await opened.user.click(link)
     await waitFor(() => expect(monthHeading()?.textContent).toBe('11월'))
     expect(addressOf(opened)).toBe('/stats/monthly?month=2026-11')
@@ -382,7 +382,7 @@ describe('월 경계(기기의 오늘이 속한 달, planner 2026-11-26)', () =>
   it('홈의 합계 링크도 기기의 오늘이 속한 달로 간다(1일 0시)', async () => {
     setDeviceClock('2026-12-01T00:00:00+09:00')
     await openApp('/home')
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '12월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '12월에 쓴 돈' })).getByRole('link'))
     expect(link.getAttribute('href')).toBe('/stats/monthly?month=2026-12')
   })
 })
@@ -846,7 +846,7 @@ describe('네트워크 오류(F-907, F-908)', () => {
   it('연결 없이 새로 들어오면 "불러오지 못했어요."와 "연결되면 자동으로 불러올게요."만 있고, 연결이 돌아오면 저절로 불러온다', async () => {
     putNovember()
     const opened = await openApp('/home')
-    await screen.findByRole('region', { name: '11월 합계' })
+    await screen.findByRole('region', { name: '11월에 쓴 돈' })
     act(() => goOffline())
     await act(() => opened.router.navigate('/stats/monthly?month=2026-11'))
     await waitFor(() => expect(failure()).toBeTruthy())

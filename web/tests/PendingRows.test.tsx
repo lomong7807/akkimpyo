@@ -354,14 +354,14 @@ describe('홈 최근 거래(C-01)', () => {
   it('이번 달 합계와 계좌 잔액에는 더하지 않는다(작성자 판단 43)', async () => {
     await seedPending(pendingExpense({ amount: 5000, payee: '대기' }))
     await openHome()
-    const totals = screen.getByRole('region', { name: /11월 합계/ })
+    const totals = screen.getByRole('region', { name: /11월에 쓴 돈/ })
     expect(within(totals).getAllByText(byAmount('0원')).length).toBeGreaterThan(0)
     expect(within(totals).queryByText(byAmount('5,000원'))).toBeNull()
     expect(screen.getByText('대기')).toBeTruthy()
   })
 
   describe('이번 달 합계 아래 줄(designer #234 B)', () => {
-    const totalsRegion = () => screen.getByRole('region', { name: /11월 합계/ })
+    const totalsRegion = () => screen.getByRole('region', { name: /11월에 쓴 돈/ })
 
     it('이번 달의 보내지 않은 수입·지출이 있으면 합계에 없는 건수를 알린다(이체, 다른 달은 세지 않는다)', async () => {
       await seedPending(pendingExpense({ occurredOn: '2026-11-01', amount: 5000 }))

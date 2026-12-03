@@ -11,8 +11,9 @@
   font: var(--text-label);
 }
 
-/* 화면 읽기에만 두는 이름. 칸 위의 자리를 차지하지 않는다 */
-.hiddenLabel {
+/* 화면 읽기에만 두는 이름과 도움말. 칸 위아래의 자리를 차지하지 않는다 */
+.hidden {
+  margin: 0;
   position: absolute;
   width: 1px;
   height: 1px;

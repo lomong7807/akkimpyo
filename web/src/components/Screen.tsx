@@ -14,13 +14,13 @@ interface MainScreenProps {
    * 내리면 내용과 함께 올라간다. 없으면(N 그룹, 예외 화면) 이름을 그리지 않는다.
    */
   title?: string
-  /** 넓은 화면에서도 이름을 보인다(홈). 아니면 넓은 화면은 화면 읽기에만 둔다 */
-  titleOnWide?: boolean
+  /** 어느 폭이든 이름을 화면 읽기에만 둔다(홈, 시안 E E-1). 아니면 휴대폰 배치에서만 보이고 넓은 화면은 화면 읽기에만 둔다 */
+  titleHidden?: boolean
   children: ReactNode
 }
 
 /** 주 화면: 탭의 첫 화면과 N 그룹. 상단 바 왼쪽에 장부 전환기(B-02)를 둔다. */
-export function MainScreen({ title, titleOnWide, children }: MainScreenProps) {
+export function MainScreen({ title, titleHidden, children }: MainScreenProps) {
   const { ledger, band, syncStatus } = use(ShellContext)
   return (
     <>
@@ -30,7 +30,7 @@ export function MainScreen({ title, titleOnWide, children }: MainScreenProps) {
       </header>
       {band}
       <Content>
-        {title && <h1 className={titleOnWide ? `${styles.screenTitle} ${styles.titleOnWide}` : styles.screenTitle}>{title}</h1>}
+        {title && <h1 className={titleHidden ? `${styles.screenTitle} ${styles.titleHidden}` : styles.screenTitle}>{title}</h1>}
         {children}
       </Content>
     </>
@@ -38,10 +38,10 @@ export function MainScreen({ title, titleOnWide, children }: MainScreenProps) {
 }
 
 /** 탭 첫 화면의 틀을 이름과 함께 만든다. 따로 싣는 화면이 코드를 받는 동안에도 같은 이름을 보인다. */
-export function mainScreen(title: string, titleOnWide = false) {
+export function mainScreen(title: string) {
   return function MainScreenWithTitle({ children }: { children: ReactNode }) {
     return (
-      <MainScreen title={title} titleOnWide={titleOnWide}>
+      <MainScreen title={title}>
         {children}
       </MainScreen>
     )

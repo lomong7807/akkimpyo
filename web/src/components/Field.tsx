@@ -12,6 +12,10 @@ export interface FieldLabels {
    * 이름을 화면 읽기에만 둔다. 칸 여럿을 한 이름 아래에 나란히 둘 때 쓴다(D-05 (8) "날짜·시각"). 묶음의 이름은 부르는 쪽이 보인다.
    */
   labelHidden?: boolean
+  /**
+   * 도움말을 화면 읽기에만 둔다. 칸의 설명(aria-describedby)과 그 순서는 보일 때와 같다. 홈 한 줄 입력 하나만 쓴다(guide 10.4, 시안 E E-6).
+   */
+  helpHidden?: boolean
 }
 
 interface FieldProps extends FieldLabels {
@@ -30,6 +34,7 @@ export default function Field({
   help,
   error,
   labelHidden = false,
+  helpHidden = false,
   group = false,
   count,
   children,
@@ -44,7 +49,8 @@ export default function Field({
   const describedBy = [help && helpId, shownCount && countId, error && errorId].filter(Boolean).join(' ')
   const className = error ? `${styles.control} ${styles.invalid}` : styles.control
   const name = optional ? `${label} (선택)` : label
-  const labelClass = labelHidden ? styles.hiddenLabel : styles.label
+  const labelClass = labelHidden ? styles.hidden : styles.label
+  const shownHelp = helpHidden ? undefined : help
   return (
     <div className={styles.field}>
       {group ? (
@@ -57,15 +63,20 @@ export default function Field({
         </label>
       )}
       <div className={styles.box}>{children({ id, className, 'aria-describedby': describedBy || undefined }, labelId)}</div>
-      {(help || shownCount) && (
+      {(shownHelp || shownCount) && (
         <div className={styles.hint}>
-          {help && <p id={helpId}>{help}</p>}
+          {shownHelp && <p id={helpId}>{shownHelp}</p>}
           {shownCount && (
             <p id={countId} className={`${styles.count} tabular-nums`}>
               {shownCount}
             </p>
           )}
         </div>
+      )}
+      {help && helpHidden && (
+        <p id={helpId} className={styles.hidden}>
+          {help}
+        </p>
       )}
       {error && <ErrorMessage id={errorId}>{error}</ErrorMessage>}
     </div>
