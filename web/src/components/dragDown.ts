@@ -1,7 +1,7 @@
 import { useCallback, useState, type PointerEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { motionToken, type MotionToken } from './motionToken'
-import { dragOffset, positionAt, releaseVelocity, shouldClose, springPath, type PointerSample, type SpringPath } from './sheetDrag'
+import { dragOffset, positionAt, releaseVelocity, returnVelocity, shouldClose, springPath, type PointerSample, type SpringPath } from './sheetDrag'
 
 interface DragOptions {
   /** 위로 끌면 저항을 두고 `--motion-shift`까지 올라간다(바닥 시트). 없으면 위로는 움직이지 않는다(전체 화면 입력) */
@@ -115,7 +115,7 @@ class SheetDrag {
     const velocity = releaseVelocity(gesture.samples)
     const height = this.element.offsetHeight
     if (wantsClose(offset, velocity, height) && this.dismiss(offset, height, velocity, onClose)) return
-    this.settle(offset, velocity)
+    this.settle(offset, returnVelocity(offset, velocity))
   }
 
   cancel(event: PointerEvent) {

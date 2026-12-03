@@ -286,6 +286,10 @@ describe('아래로 끌기', () => {
     fireEvent.pointerMove(head(), { ...pointer, clientY: 100 - 500 })
     expect(parseFloat(dragged())).toBeLessThan(0)
     expect(parseFloat(dragged())).toBeGreaterThan(-24)
+    // 위로 튕기며 놓아도 놓은 자리보다 위로 가지 않고 곧장 돌아온다(#797)
+    await release(head(), -500, { after: 0 })
+    const ys = started[0].keyframes.map((keyframe) => parseFloat(String(at(keyframe)).split(' ')[1]))
+    expect(Math.min(...ys)).toBe(ys[0])
     expect(rule('.sheet::after')).toContain('bottom: calc(-1 * var(--motion-shift))')
     expect(rule('.sheet::after')).toContain('background-color: inherit')
     // 내용을 가리지 않게 면의 내용 밑에 깐다
