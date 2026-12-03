@@ -9,6 +9,8 @@ import app.accountbook.account.AccountType;
 import app.accountbook.auth.LoginService;
 import app.accountbook.auth.PasswordResetService;
 import app.accountbook.category.CategoryService;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.support.Fixtures;
@@ -22,6 +24,7 @@ import app.accountbook.user.UserService;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -71,7 +74,7 @@ class DemoSeedTest {
         clock.stopAt(SEOUL_MARCH_FIRST);
         seed = new DemoSeed(app.getBean(UserService.class), app.getBean(ConsentProperties.class),
                 app.getBean(LedgerService.class), app.getBean(AccountService.class), app.getBean(CategoryService.class),
-                app.getBean(TransactionService.class), jdbc, app.getBean(TransactionTemplate.class), seedContext,
+                app.getBean(TransactionService.class), app.getBean(EventService.class), jdbc, app.getBean(TransactionTemplate.class), seedContext,
                 clock);
     }
 
@@ -81,7 +84,7 @@ class DemoSeedTest {
 
         UUID ledgerId = demoLedgerId();
         assertThat(jdbc.queryForList("select name from account where ledger_id = ?", String.class, ledgerId))
-                .containsExactlyInAnyOrder("지갑", "생활비 통장", "신용카드");
+                .containsExactlyInAnyOrder("지갑", "새봄은행 생활통장", "누리카드 신용");
         assertThat(count("select count(*) from category where ledger_id = ?", ledgerId)).isEqualTo(17);
         // 데모 계정도 두 문서의 지금 버전에 동의한 기록을 남긴다(#504).
         assertThat(jdbc.queryForList("""
@@ -91,13 +94,21 @@ class DemoSeedTest {
                 .containsExactlyInAnyOrder("TERMS " + HttpServerTest.TERMS_VERSION,
                         "PRIVACY " + HttpServerTest.PRIVACY_VERSION);
         assertThat(jdbc.queryForList("select type from transaction where ledger_id = ?", String.class, ledgerId))
-                .hasSize(DemoSamples.SAMPLES.size())
+                .hasSize(DemoSamples.on(LocalDate.of(2026, 3, 1)).size())
                 .contains("EXPENSE", "INCOME", "TRANSFER");
-        // 이번 달 거래는 모두 서울의 오늘(3월 1일)이고, 지난달의 31일 거래는 2월 28일이다.
+        // 이번 달 거래는 모두 서울의 오늘(3월 1일)이다. 오늘에 든 것은 달마다 들어가는 거래(월세·통신비·인터넷)뿐이다.
         assertThat(jdbc.queryForList("select occurred_on from transaction where ledger_id = ?", LocalDate.class,
                 ledgerId))
-                .allMatch(on -> !on.isBefore(LocalDate.of(2026, 2, 1)) && !on.isAfter(LocalDate.of(2026, 3, 1)))
-                .contains(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 2, 28));
+                .allMatch(on -> !on.isBefore(LocalDate.of(2026, 1, 1)) && !on.isAfter(LocalDate.of(2026, 3, 1)))
+                .contains(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 2, 28), LocalDate.of(2026, 1, 1));
+        assertThat(count("select count(*) from transaction where ledger_id = ? and occurred_on = ?", ledgerId,
+                LocalDate.of(2026, 3, 1))).isEqualTo(3);
+        // 이벤트 둘. 기간 규칙으로 속한 지출이 있다(E3, 제주 여행은 1월 14~16일).
+        assertThat(jdbc.queryForList("select name from event where ledger_id = ? order by starts_at", String.class,
+                ledgerId)).containsExactly("제주 가족여행", "부모님 생신 모임");
+        assertThat(jdbc.queryForList("select starts_at || ' ' || ends_at from event where ledger_id = ? "
+                + "order by starts_at", String.class, ledgerId))
+                .containsExactly("2026-01-14 00:00:00 2026-01-17 00:00:00", "2026-02-22 00:00:00 2026-02-24 00:00:00");
 
         Map<String, Integer> once = rowCounts();
         assertThat(seed.insert()).isFalse();
@@ -111,6 +122,8 @@ class DemoSeedTest {
         Account otherAccount = fixtures.account(other, otherLedger, "다른 통장", AccountType.BANK, 10_000,
                 LocalDate.of(2026, 2, 1));
         fixtures.expense(other, otherLedger, otherAccount.getId(), null, LocalDate.of(2026, 2, 27), 5_000);
+        app.getBean(EventService.class).create(other.getId(), otherLedger, new EventCommand("다른 이벤트",
+                LocalDate.of(2026, 2, 10), LocalTime.MIDNIGHT, LocalDate.of(2026, 2, 12), LocalTime.MIDNIGHT, true));
         loginService.login(OTHER_EMAIL, "password1", null);
         passwordResetService.request(OTHER_EMAIL);
         Map<String, Integer> before = rowCounts();
@@ -119,9 +132,13 @@ class DemoSeedTest {
         loginService.login(DemoSeed.EMAIL, DemoSeed.PASSWORD, null); // 웹에서 로그인한 것처럼 refresh token 행을 만든다
         passwordResetService.request(DemoSeed.EMAIL); // 비밀번호 재설정 토큰 행(#503). 롤백되므로 메일은 나가지 않는다
         entityManager.flush();
+        assertThat(count("select count(*) from event")).isEqualTo(before.get("event") + DemoSamples.EVENTS.size());
         assertThat(seed.remove()).isTrue();
 
+        // 이벤트와 거래의 소속(manual_event_id를 포함한 거래 행)까지 모든 표가 넣기 전과 같다. 다른 사용자의 이벤트는 남는다.
         assertThat(rowCounts()).isEqualTo(before);
+        assertThat(jdbc.queryForList("select name from event", String.class)).contains("다른 이벤트")
+                .doesNotContain("제주 가족여행", "부모님 생신 모임");
         assertThat(seed.remove()).as("지울 데모 계정이 없다").isFalse();
     }
 
