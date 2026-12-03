@@ -67,6 +67,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          # 같은 키를 쓰는 server.yml의 server job만 저장한다. 의존성이 적은 이 job이 먼저 저장하면 server job이 캐시를 놓친다(#759).
+          cache-read-only: true
+
+      # Maven Central 429(#759)를 피하려고 CI에서만 미러를 앞에 둔다. 앱의 저장소 설정은 그대로다.
+      - name: Gradle CI mirror
+        working-directory: .
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/ci-mirror.init.gradle "$HOME/.gradle/init.d/"
 
       - name: Build server jar
         working-directory: server

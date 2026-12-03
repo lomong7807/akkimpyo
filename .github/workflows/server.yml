@@ -48,6 +48,13 @@ jobs:
         with:
           cache-provider: basic
 
+      # Maven Central 429(#759)를 피하려고 CI에서만 미러를 앞에 둔다. 앱의 저장소 설정은 그대로다.
+      - name: Gradle CI mirror
+        working-directory: .
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/ci-mirror.init.gradle "$HOME/.gradle/init.d/"
+
       # 테스트는 Testcontainers로 PostgreSQL을 띄우므로 러너의 Docker를 그대로 쓴다.
       - name: Build and test
         run: ./gradlew build
