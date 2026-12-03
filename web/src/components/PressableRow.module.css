@@ -1,0 +1,46 @@
+/*
+ * 누를 수 있는 줄의 바탕 면(guide 7.4). 목록 줄, 메뉴 줄, 시트의 고르는 줄이 줄 클래스에서 `composes: row from`으로 쓴다.
+ * 올림·누름 바탕과 키보드 초점 테두리를 같은 면(::before) 하나에 그려 모양이 늘 같다. 줄의 크기와 내용 자리는 바꾸지 않는다.
+ *
+ * - 줄은 내용의 좌우 여백(자기 padding-inline)을 --pressable-inset으로 알려 준다. 없으면 0(내용이 줄 끝에 붙은 줄)이다.
+ * - 면은 내용보다 양옆으로 --pressable-outset만큼 넓다. 기본은 --space-12다. 면이 이미 글자에서 떨어진 사이드바 줄과
+ *   카드 끝까지 남은 자리가 12px보다 좁은 줄만 이 값을 낮춘다(guide 7.4 예외).
+ * - 면이 줄보다 위에 그려지지 않도록 줄이 쌓임 맥락이 된다. 줄 앞에 있는 위에 붙는 머리나 줄과 겹치는 형제는 z-index나
+ *   position으로 줄 위에 둔다(거래 줄의 날짜 머리, 장부 목록의 "장부 설정").
+ */
+.row {
+  position: relative;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--pressable-inset, 0px) - var(--pressable-outset, var(--space-12)));
+  z-index: -1;
+  border-radius: var(--radius-12);
+  content: '';
+  pointer-events: none;
+}
+
+.row:active::before {
+  background-color: var(--color-press);
+}
+
+/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
+@media (hover: hover) {
+  .row:hover::before {
+    background-color: var(--color-press);
+  }
+}
+
+/* 초점 테두리는 줄이 아니라 면의 가장자리에 그린다. 면 안쪽이라 화면이나 판 끝에서 잘리지 않는다 */
+.row:focus-visible {
+  outline: none;
+}
+
+.row:focus-visible::before {
+  outline: var(--focus-ring-width) solid var(--color-accent);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}

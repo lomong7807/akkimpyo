@@ -50,8 +50,12 @@
   list-style: none;
 }
 
-/* 이벤트 줄(5): 첫 줄 이름과 >, 둘째 줄 기간, 셋째 줄 오른쪽 총액 */
+/* 이벤트 줄(5): 첫 줄 이름과 >, 둘째 줄 기간, 셋째 줄 오른쪽 총액. 누름·올림 바탕과 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4) */
 .row {
+  composes: row from '../../components/PressableRow.module.css';
+
+  --pressable-inset: var(--bleed);
+
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -61,28 +65,6 @@
   padding: var(--space-12) var(--bleed);
   color: var(--color-text);
   text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.row:active {
-  background-color: var(--color-press);
-}
-
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
-@media (hover: hover) {
-  .row:hover {
-    background-color: var(--color-press);
-  }
-}
-
-.row:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
-}
-
-@media (width >= 768px) {
-  .row:focus-visible {
-    outline-offset: var(--focus-ring-offset);
-  }
 }
 
 /* 이름은 두 줄까지 보이고 넘치면 말줄임이다 */
