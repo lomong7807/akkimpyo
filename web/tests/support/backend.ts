@@ -128,6 +128,11 @@ export function startBackend(server: SetupServer) {
       const me = { id: user, displayName: `${user}의 이름`, role: 'OWNER', email: `${user}@example.com` }
       return HttpResponse.json({ items: [{ ...me, joinedAt: '2026-11-01T00:00:00Z' }] })
     }),
+    // 통계(E-01)가 이벤트 지출 제외 스위치를 보일지 정하려고 받는다(#631). 이벤트를 보는 테스트는 startEvents가 앞선다
+    http.get('/api/v1/ledgers/:ledgerId/events', ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      return HttpResponse.json({ items: [] })
+    }),
   )
   return backend
 }
