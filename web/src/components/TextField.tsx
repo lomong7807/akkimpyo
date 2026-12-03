@@ -56,13 +56,14 @@ export function InputField({
   help,
   error,
   labelHidden,
+  look,
   count,
   action,
   ...inputProps
 }: TextFieldProps & { type: string; action?: ReactNode }) {
   const className = action ? `${styles.input} ${styles.withAction}` : styles.input
   return (
-    <Field label={label} optional={optional} help={help} error={error} labelHidden={labelHidden} count={count}>
+    <Field label={label} optional={optional} help={help} error={error} labelHidden={labelHidden} look={look} count={count}>
       {(control) => (
         <>
           <input
