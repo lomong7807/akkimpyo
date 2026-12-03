@@ -35,19 +35,19 @@
   font: var(--text-caption);
 }
 
-/* 겹침 안내(F-02 (11)). 저장 버튼 바로 위의 위험색 글자 */
+/* 겹침 안내(F-02 (11)). 저장 버튼 바로 위, 첫 문장은 저장 실패 안내와 같은 오류 문구(00-common 4.4)다 */
 .overlap {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  margin: 0 0 var(--space-8);
-  color: var(--color-danger);
-  font: var(--text-caption);
 }
 
-.overlap p,
+/* 겹친 이벤트 줄은 보조 글자이고, 아이콘 다음의 첫 문장 글자와 같은 선에서 시작한다 */
 .overlap ul {
   margin: 0;
   padding: 0;
+  padding-inline-start: calc(var(--size-icon-20) + var(--space-4));
   list-style: none;
+  color: var(--color-text-secondary);
+  font: var(--text-secondary);
 }
