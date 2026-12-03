@@ -45,10 +45,7 @@ function topBar(): string[] | undefined {
 const tabBar = () => screen.queryByRole('navigation', { name: '주 메뉴' })
 
 /** 탭 첫 화면의 이름(내용 맨 앞의 h1)과 그것이 화면 읽기에만 있는지(시안 E E-1) */
-function mainTitle(): string | undefined {
-  const title = screen.queryByRole('main')?.querySelector(':scope > h1')
-  return title ? `${title.textContent} ${getComputedStyle(title).position}` : undefined
-}
+const mainTitle = (title = screen.queryByRole('main')?.querySelector(':scope > h1')) => title && `${title.textContent} ${getComputedStyle(title).position}`
 
 interface Split {
   name: string

@@ -62,9 +62,8 @@ describe('이벤트 탭(00-common 5-4)', () => {
   it('화면 이름 "이벤트"(h1)는 내용 맨 앞에 있고 휴대폰 배치에서도 화면 읽기에만 둔다(시안 E E-1, #783)', async () => {
     await open([jeju])
     setViewportWidth(390)
-    const title = screen.getByRole('heading', { level: 1, name: '이벤트' })
-    expect(screen.getByRole('main').firstElementChild).toBe(title)
-    expect([getComputedStyle(title).position, getComputedStyle(title).clipPath]).toEqual(['absolute', 'inset(50%)'])
+    const title = screen.getByRole('main').firstElementChild!
+    expect([title.textContent, title.tagName, getComputedStyle(title).position, getComputedStyle(title).clipPath]).toEqual(['이벤트', 'H1', 'absolute', 'inset(50%)'])
   })
 
   // 칸 순서는 홈·내역·통계·거래 입력 테스트가 본다

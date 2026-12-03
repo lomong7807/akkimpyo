@@ -52,12 +52,7 @@ describe('도움말을 화면 읽기에만 두는 칸(helpHidden, 홈 한 줄 �
       </Field>,
     )
   }
-  const described = () =>
-    screen
-      .getByRole('textbox')
-      .getAttribute('aria-describedby')!
-      .split(' ')
-      .map((id) => document.getElementById(id)!)
+  const described = () => screen.getByRole('textbox').getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!)
 
   it('도움말은 보이지 않게 두고 자리를 차지하지 않지만 칸의 설명으로 남는다', () => {
     renderField({ helpHidden: true })
@@ -90,7 +85,7 @@ describe('도움말을 화면 읽기에만 두는 칸(helpHidden, 홈 한 줄 �
       </Field>,
     )
     const field = screen.getByRole('textbox').closest('div')!.parentElement!
-    // 이름 묶음(display: contents)과 화면 읽기에만 있는 것은 자리를 차지하지 않는다. 남는 것은 칸뿐이다
+    // 이름 묶음(display: contents)과 화면 읽기에만 있는 것을 빼면 칸만 남는다
     const shown = [...field.children].filter((child) => !['absolute', 'contents'].some((value) => [getComputedStyle(child).position, getComputedStyle(child).display].includes(value)))
     expect(shown).toEqual([screen.getByRole('textbox').parentElement])
   })

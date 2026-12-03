@@ -43,14 +43,9 @@ describe('카드 (plan-b 4절)', () => {
   })
 
   it('quietTitle이면 머리는 작은 보조 글자(text-label, 보조색)다. 안의 큰 숫자가 제목 노릇을 하는 카드에 쓴다(홈 이번 달 합계, guide 10.2)', () => {
-    render(
-      <Card title="11월에 쓴 돈" quietTitle tone="accent">
-        내용
-      </Card>,
-    )
+    render(<Card title="11월에 쓴 돈" quietTitle tone="accent">내용</Card>)
     const head = screen.getByRole('heading', { level: 2, name: '11월에 쓴 돈' })
-    expect(styleOf(head).font).toBe('var(--text-label)')
-    expect(styleOf(head).color).toBe('var(--color-text-secondary)')
+    expect([styleOf(head).font, styleOf(head).color]).toEqual(['var(--text-label)', 'var(--color-text-secondary)'])
     expect(screen.getByRole('region', { name: '11월에 쓴 돈' })).toBeTruthy()
   })
 
