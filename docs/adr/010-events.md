@@ -50,6 +50,7 @@
 
 - 새 모듈 `event`. 허용 방향: `event → common, ledger, transaction`, `stats → event`(읽기 전용), `api → event`. `transaction → event`는 금지다(순환). ADR 004 결정 3에 더한다.
 - `event`는 `event` 표를 갖고, 소속 규칙과 그 규칙을 쓰는 조회(이벤트 숫자, 소속·제외 목록, 넣을 수 있는 거래, 거래 id들의 지금 이벤트)를 갖는다.
+- 소속 규칙을 다른 모듈의 HQL이 써야 하면 event 모듈이 HQL 함수로 등록하고, 다른 모듈은 event의 공개 상수로만 부른다. 함수 이름을 글자로 직접 적지 않는다(#727).
 - 거래 표는 읽기만 한다(stats와 같은 방식). 거래의 `event_mode`·`manual_event_id` 쓰기는 transaction 서비스를 불러서 한다. version 확인과 변경 이력이 거기 있기 때문이다.
 - 거래 응답의 이벤트 값은 api가 붙인다(표시 이름을 붙이는 것과 같다). 목록 한 쪽의 거래 id들을 event 모듈에 물어 문장 하나로 받는다.
   - 그래서 거래 목록 호출의 SQL 수는 7에서 8이 된다(#619, `TransactionListTest`). 쪽마다 한 문장이고 쪽의 거래 수와 상관없다. 이벤트가 없는 장부도 "없다"를 알려면 그 문장이 필요해 8이고, 거래가 없는 쪽은 묻지 않는다. 소유자가 #331에서 정한 7을 넘는 것이라 docs/perf/README.md 2장과 함께 소유자 확인을 받는다.

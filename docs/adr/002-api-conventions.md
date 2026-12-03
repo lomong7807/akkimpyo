@@ -41,6 +41,7 @@
 - 응답에서 사람을 가리키는 값(거래의 `paidBy`, `createdBy`, `updatedBy`)은 모두 `{id, displayName}` 또는 `null`이다(확인, main `014821b`).
 - 거래의 `refundKind`는 `null`(일반 지출), `REFUND`, `REIMBURSEMENT`다. 같은 id 재전송의 내용 비교(6절)에 든다(#102, #8. 확인, main `014821b`).
 - 수정(`PUT`) 요청에는 본문에 그 필드가 없는 것과 `null`인 것을 다르게 읽는 필드가 있다. 거래의 `refundKind`는 없으면 저장된 값을 두고, `null`이면 일반 지출이 된다(#102, #8, #14. 확인, main `014821b`).
+- 불리언 쿼리 값은 소문자 `true`·`false`만 받는다. 없으면 그 경로가 정한 기본값이고, 그 밖의 값은 400 `VALIDATION_FAILED`, `field`는 쿼리 이름, `code`는 `INVALID_FORMAT`이다(#621).
 - 필드 하나하나(예: `purgeAt`, `deletedAt`)의 뜻은 이 ADR에 옮기지 않는다. `server/openapi.json`이 기준이다(1절).
 - 수정 요청과 상태 변경 `POST`는 `version`을 본문에 넣는다. 삭제는 `DELETE`로 하고 쿼리 문자열로 보낸다: `DELETE .../transactions/{id}?version=3`. DELETE에는 본문을 쓰지 않는다.
 - 삭제(`DELETE`)와 상태 변경 `POST`는 바뀐 자원 전체를 200으로 돌려준다. 삭제 직후 "되돌리기"가 새 `version`을 알아야 하기 때문이다(F-227). 완전히 지우기처럼 자원이 남지 않는 동작은 204다.
