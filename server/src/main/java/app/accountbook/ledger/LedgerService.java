@@ -4,6 +4,7 @@ import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.LastLedgerException;
+import app.accountbook.common.LedgerLimitReachedException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
@@ -24,15 +25,17 @@ public class LedgerService {
     private final LedgerContentSeed contentSeed;
     private final LedgerInviteService inviteService;
     private final WithdrawalStanding withdrawalStanding;
+    private final LedgerCreatorLock creatorLock;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
                   LedgerContentSeed contentSeed, LedgerInviteService inviteService,
-                  WithdrawalStanding withdrawalStanding) {
+                  WithdrawalStanding withdrawalStanding, LedgerCreatorLock creatorLock) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
         this.inviteService = inviteService;
         this.withdrawalStanding = withdrawalStanding;
+        this.creatorLock = creatorLock;
     }
 
     /**
@@ -57,13 +60,37 @@ public class LedgerService {
     /**
      * 장부 하나를 만든다(ADR 009 결정 5, #610): 장부(Asia/Seoul), 호출자를 소유자로 한 구성원 행, 처음 내용
      * ({@link LedgerContentSeed}, 기본 카테고리와 미분류)을 한 트랜잭션으로 넣는다. 중간에 실패하면 아무것도 남지 않는다.
-     * 가입({@code 내 가계부})과 {@code POST /api/v1/ledgers}가 같이 쓴다. 가입은 사용자를 만든 트랜잭션에서 부른다.
+     * 가입({@code 내 가계부}), 속한 장부가 없어진 구성원의 {@code 내 가계부}({@link #remove}, F-831),
+     * {@code POST /api/v1/ledgers}({@link #createWithinLimit})가 같이 쓴다. 가입은 사용자를 만든 트랜잭션에서 부른다.
+     * 소유한 장부 수의 상한은 여기서 보지 않는다(#664). 가입한 사람과 F-831의 대상은 소유한 장부가 없다.
      * 이름은 P-214의 글자 규칙으로 맞춘 1~{@value Ledger#NAME_MAX_LENGTH}자이고 다른 장부와 겹쳐도 된다.
      * 같은 요청이 두 번 오면 장부가 둘 생긴다(계약에 재전송 구분이 없다).
      */
     @Transactional
     public LedgerSummary create(UUID actorId, String rawName) {
         String name = Names.normalize(rawName, Ledger.NAME_MAX_LENGTH);
+        return insert(actorId, name);
+    }
+
+    /**
+     * {@code POST /api/v1/ledgers}의 장부 만들기(계약 2절, #664). 이름을 확인한 뒤 요청자의 사용자 행을
+     * {@code FOR NO KEY UPDATE}로 잠그고({@link LedgerCreatorLock}) 소유한 장부를 센다. {@value Ledger#PER_OWNER_LIMIT}개면
+     * {@link LedgerLimitReachedException}이고 아무것도 넣지 않는다. 아니면 {@link #create}와 같다.
+     * 같은 사용자의 만들기가 겹치면 뒤에 온 쪽이 앞의 커밋을 기다렸다가 다시 세므로 상한을 넘지 않는다. 사용자 행을 장부 행보다
+     * 먼저 잠가 영구 삭제(사용자 행 → 장부 행)와 같은 순서다(ADR 009 결정 6). 세는 것은 소유자 구성원 행이라 다른 사람의 장부에
+     * 구성원으로 들어간 것은 들지 않고, 가입·F-831·소유권 넘겨받기로 생긴 장부는 든다.
+     */
+    @Transactional
+    public LedgerSummary createWithinLimit(UUID actorId, String rawName) {
+        String name = Names.normalize(rawName, Ledger.NAME_MAX_LENGTH);
+        creatorLock.lock(actorId);
+        if (memberRepository.countOwnedBy(actorId) >= Ledger.PER_OWNER_LIMIT) {
+            throw new LedgerLimitReachedException();
+        }
+        return insert(actorId, name);
+    }
+
+    private LedgerSummary insert(UUID actorId, String name) {
         Ledger ledger = ledgerRepository.save(Ledger.of(name, Ledger.DEFAULT_TIMEZONE));
         memberRepository.save(LedgerMember.of(ledger.getId(), actorId, LedgerRole.OWNER));
         contentSeed.seed(ledger.getId());

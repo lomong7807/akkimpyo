@@ -524,6 +524,9 @@
           "401" : {
             "$ref" : "#/components/responses/Error401"
           },
+          "409" : {
+            "$ref" : "#/components/responses/Error409"
+          },
           "415" : {
             "$ref" : "#/components/responses/Error415"
           },
@@ -3440,7 +3443,7 @@
             }
           }
         },
-        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS, LAST_LEDGER, OWNER_MUST_TRANSFER, MEMBER_LIMIT_REACHED"
+        "description" : "code: STALE_VERSION, ID_CONFLICT, INVALID_STATE, ACCOUNT_HAS_TRANSACTIONS, LAST_LEDGER, OWNER_MUST_TRANSFER, MEMBER_LIMIT_REACHED, LEDGER_LIMIT_REACHED"
       },
       "Error413" : {
         "content" : {
@@ -4323,7 +4326,7 @@
           "code" : {
             "type" : "string",
             "description" : "오류 코드. 늘어날 수 있다. 모르는 code는 status로 처리한다",
-            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "LAST_LEDGER", "OWNER_MUST_TRANSFER", "MEMBER_LIMIT_REACHED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
+            "enum" : [ "VALIDATION_FAILED", "MALFORMED_REQUEST", "UNAUTHENTICATED", "INVALID_CREDENTIALS", "FORBIDDEN", "ORIGIN_NOT_ALLOWED", "NO_LONGER_MEMBER", "NOT_FOUND", "METHOD_NOT_ALLOWED", "STALE_VERSION", "ID_CONFLICT", "INVALID_STATE", "ACCOUNT_HAS_TRANSACTIONS", "LAST_LEDGER", "OWNER_MUST_TRANSFER", "MEMBER_LIMIT_REACHED", "LEDGER_LIMIT_REACHED", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "TOO_MANY_REQUESTS", "INTERNAL_ERROR" ]
           },
           "current" : { },
           "detail" : {

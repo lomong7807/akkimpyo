@@ -138,6 +138,28 @@ class LedgerHttpTest {
     }
 
     @Test
+    void 소유한_장부가_20개면_409_LEDGER_LIMIT_REACHED이고_아무_행도_생기지_않는다() throws Exception {
+        for (int i = 0; i < 18; i++) {
+            ownLedger();
+        }
+        // 다른 사람의 장부에 구성원으로 들어간 것은 세지 않는다.
+        fixtures.addMember(fixtures.personalLedgerId(user()), me, LedgerRole.MEMBER);
+        assertThat(ownedLedgers()).as("가입의 장부를 더해").hasSize(19);
+        Reply twentieth = client.postJson(LEDGERS, body("스무째"));
+        assertThat(twentieth.status()).as(twentieth.body()).isEqualTo(201);
+        assertThat(ownedLedgers()).hasSize(20);
+        long rows = rows();
+
+        Reply full = client.postJson(LEDGERS, body("스물한째")).assertProblem(409, "Conflict", "LEDGER_LIMIT_REACHED");
+
+        assertThat(ownedLedgers()).hasSize(20);
+        assertThat(rows()).as("장부·구성원·카테고리 행이 늘지 않는다").isEqualTo(rows);
+        assertThat(jdbc.queryForObject("select count(*) from ledger where name = ?", Long.class, "스물한째")).isZero();
+        assertThat(full.body()).doesNotContain("스물한째");
+        client.postJson(LEDGERS, body("")).assertFieldErrors("name:REQUIRED");
+    }
+
+    @Test
     void 이름은_30자까지다() throws Exception {
         Reply reply = client.postJson(LEDGERS, body(THIRTY));
 
@@ -236,6 +258,26 @@ class LedgerHttpTest {
     private List<UUID> ownedLedgers() {
         return jdbc.queryForList("select ledger_id from ledger_member where user_id = ? and role = 'OWNER'",
                 UUID.class, me.getId());
+    }
+
+    /** 내가 소유자인 장부를 카테고리 없이 하나 더 넣는다. */
+    private void ownLedger() {
+        UUID ledgerId = UUID.randomUUID();
+        jdbc.update("insert into ledger (id, name, timezone, created_at) values (?, ?, 'Asia/Seoul', now())",
+                ledgerId, "소유");
+        jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) values (?, ?, ?, 'OWNER', now())",
+                UUID.randomUUID(), ledgerId, me.getId());
+    }
+
+    /** 내가 구성원인 장부의 장부·구성원·카테고리 행 수. 다른 테스트가 동시에 넣는 행은 세지 않는다. */
+    private long rows() {
+        return jdbc.queryForObject("""
+                select (select count(*) from ledger_member where user_id = ?)
+                     + (select count(*) from ledger_member o where o.ledger_id in
+                            (select ledger_id from ledger_member where user_id = ?))
+                     + (select count(*) from category where ledger_id in
+                            (select ledger_id from ledger_member where user_id = ?))
+                """, Long.class, me.getId(), me.getId(), me.getId());
     }
 
     private String name(UUID ledgerId) {

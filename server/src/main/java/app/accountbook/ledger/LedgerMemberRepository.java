@@ -64,6 +64,16 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
     long countByLedgerId(UUID ledgerId);
 
     /**
+     * 그 사용자가 소유자인 장부 수(#664). 장부 만들기의 상한({@link Ledger#PER_OWNER_LIMIT})과 견주며, 사용자 행을 잠근 뒤에
+     * 부른다. {@code ix_ledger_member_user}로 찾는다.
+     * <p>장부의 삭제 여부({@code deleted_at})를 보지 않는다. 삭제했지만 영구 삭제 전인 장부도 세야, 복구가 따로 검사하지 않아도
+     * 상한을 넘지 않는다(#664 결정). 장부 삭제(S5, #698)가 장부를 넘나드는 조회에 {@code deleted_at IS NULL}을 넣을 때 이
+     * 쿼리는 뺀다.
+     */
+    @Query(value = "select count(*) from ledger_member where user_id = :userId and role = 'OWNER'", nativeQuery = true)
+    long countOwnedBy(UUID userId);
+
+    /**
      * 사용자의 구성원 행을 FOR UPDATE로 잠그고 그 id를 준다(#615). 나가기·내보내기가 "그 사람의 마지막 장부인가"(P-307, F-831)를
      * 정하기 전에 부른다. 서로 다른 두 장부에서 같은 사람을 동시에 빼면 장부 행 잠금만으로는 둘 다 "다른 장부가 남았다"고 보기
      * 때문이다. 뒤에 온 쪽은 앞의 커밋을 기다리고, 그사이 지워진 행은 결과에서 빠지므로 목록의 크기가 지금 속한 장부 수다.

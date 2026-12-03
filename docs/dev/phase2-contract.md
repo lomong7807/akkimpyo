@@ -20,11 +20,12 @@ ADR 002를 따른다.
 | 메서드와 경로 | 누가 | 요청 | 응답 |
 |---|---|---|---|
 | `GET /api/v1/ledgers` | 로그인 | 쿼리 `deleted`(기본 `false`) | `{items: [Ledger]}`. `deleted=true`면 내가 소유한 삭제된 장부만 |
-| `POST /api/v1/ledgers` | 로그인 | `{name}` (앞뒤 공백을 뗀 1~30자, 겹쳐도 됨) | `201 Ledger`(기본 카테고리와 미분류가 들어 있다) |
+| `POST /api/v1/ledgers` | 로그인 | `{name}` (앞뒤 공백을 뗀 1~30자, 겹쳐도 됨) | `201 Ledger`(기본 카테고리와 미분류가 들어 있다). 내가 소유자인 장부가 20개면 `409 LEDGER_LIMIT_REACHED`이고 아무것도 만들지 않는다 |
 | `POST /api/v1/invites/lookup` | 토큰은 로그인 없이, 코드는 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 InvitePreview`. 없으면 `404`, 막혔으면 `429`. `Cache-Control: no-store` |
 | `POST /api/v1/invites/accept` | 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 {ledgerId, role, alreadyMember}`. 없으면 `404`, 막혔으면 `429`(`lookup`과 같은 실패 횟수를 센다). 이미 구성원이면 역할을 바꾸지 않는다 |
 
 - `Ledger`: `{id, name, role, memberCount, deletedAt, purgeAt}`. 살아 있는 장부는 `deletedAt`과 `purgeAt`이 `null`.
+- 장부 수 상한(#664): 내가 소유자인 장부를 센다. 삭제했지만 영구 삭제 전인 장부도 세므로 복구에는 따로 검사가 없다. 다른 사람의 장부에 구성원으로 들어간 것은 세지 않는다. 상한을 보는 것은 이 경로뿐이고, 가입과 속한 장부가 없어진 구성원의 "내 가계부"(F-831), 소유권 넘겨받기는 상한을 보지 않지만 수에는 든다. 이름이 틀리면 개수와 무관하게 `400`이다.
 - `InvitePreview`: `{status, ledgerId, ledgerName, inviterDisplayName, role}`.
   - `status`가 `USABLE`일 때만 `ledgerName`, `inviterDisplayName`, `role`이 있다. `ALREADY_MEMBER`일 때만 `ledgerId`가 있다. 나머지는 `null`.
   - 초대한 사람은 id 없이 표시 이름만 준다. 로그인 없이 열리는 응답이라 ADR 002의 사람 값 모양(`{id, displayName}`)을 쓰지 않는다.
@@ -170,6 +171,7 @@ ADR 002 5절의 표에 더한다.
 | 409 | `LAST_LEDGER` | 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다 |
 | 409 | `OWNER_MUST_TRANSFER` | 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다 |
 | 409 | `MEMBER_LIMIT_REACHED` | 구성원이 20명이라 초대를 만들거나 참여할 수 없다 |
+| 409 | `LEDGER_LIMIT_REACHED` | 내가 소유자인 장부가 20개라 장부를 만들 수 없다(#664, 2절) |
 | 409 | `INVITE_EXPIRED` | 참여하려는 초대가 만료됐다 |
 | 409 | `INVITE_CANCELED` | 참여하려는 초대가 취소됐다 |
 | 409 | `INVITE_UNUSABLE` | 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예, 내보내진 사람이 내보내기 전에 만든 초대를 쓸 때) |
