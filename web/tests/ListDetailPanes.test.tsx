@@ -4,6 +4,7 @@ import { setDeviceClock } from './support/clock'
 import { untilOpened } from './support/dialog'
 import { installIntersectionObserver } from './support/intersection'
 import { startMockServer } from './support/mockServer'
+import { installAnimate, MOVING } from './support/motion'
 import { startTransactionDetail, type TransactionDetailServer } from './support/transactionDetail'
 import { expenseOf, startTransactionList, type TransactionList } from './support/transactionList'
 import { id, openApp, resetGlobals, startServer, type Opened } from './support/transactionScreen'
@@ -14,6 +15,10 @@ import { installMatchMedia, resetViewport, setViewportWidth } from './support/vi
  * 휴대폰 배치의 내역과 상세는 TransactionListPage.test.tsx와 TransactionDetailPage.test.tsx가 본다.
  */
 
+/** 움직임 토큰(guide 7.1). jsdom은 var()를 풀지 않아 값을 정해 준다. 움직임은 그 테스트가 installAnimate로 켤 때만 돈다 */
+const tokens = vi.hoisted(() => ({}) as Record<string, number | string>)
+vi.mock(import('../src/components/motionToken'), () => ({ motionToken: ((name: string) => tokens[name]) as never }))
+
 const server = startMockServer()
 let list: TransactionList
 let detail: TransactionDetailServer
@@ -23,6 +28,7 @@ const PLACEHOLDER = '거래를 고르면 여기에 자세히 보여요'
 
 beforeEach(() => {
   setDeviceClock('2026-11-26T12:30:00+09:00')
+  Object.assign(tokens, MOVING)
   vi.stubGlobal('scrollTo', vi.fn())
   const { backend } = startServer(server)
   list = startTransactionList(server, backend)
@@ -211,6 +217,31 @@ describe('오른쪽 칸에서 삭제한 뒤', () => {
     await waitFor(() => expect(document.querySelector('[class*="region"]')!.textContent).toBe('휴지통으로 옮겼어요되돌리기'))
     expect(document.activeElement).toBe(rowOf(focused))
     expect(monthHeading().textContent).toBe('11월')
+  })
+
+  it('지운 줄은 흐려지며 접히고(guide 7.3) 되돌리기로 돌아오면 새 줄처럼 펴진다. 초점은 접히는 줄이 아니라 다음 줄이다', async () => {
+    put('2026-11', ...['김밥천국', '올래국수', '스타벅스'].map((payee, index) => expense(payee, '2026-11-25', `1${9 - index}:00`)))
+    const opened = await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    await select(opened, '올래국수')
+    const row = rowOf('올래국수').closest('li')!
+    await deleteInPane(opened)
+    await waitFor(() => expect(screen.queryByRole('link', { name: /^올래국수/ })).toBeNull())
+    expect(row.isConnected).toBe(true)
+    expect(started.map(({ element }) => element)).toEqual([row])
+    expect(started[0].keyframes).toEqual([{ gridTemplateRows: '1fr', opacity: 1 }, { gridTemplateRows: '0fr', opacity: 0 }])
+    await waitFor(() => expect(document.activeElement).toBe(rowOf('스타벅스')))
+    await started[0].finish()
+    expect(row.isConnected).toBe(false)
+    const region = document.querySelector<HTMLElement>('[class*="region"]')!
+    await waitFor(() => expect(within(region).queryByRole('button', { name: '되돌리기' })).toBeTruthy())
+    await opened.user.click(within(region).getByRole('button', { name: '되돌리기' }))
+    await screen.findByRole('link', { name: /^올래국수/ })
+    expect(started).toHaveLength(2)
+    expect(started[1].element).toBe(rowOf('올래국수').closest('li'))
+    expect(started[1].keyframes).toEqual([{ gridTemplateRows: '0fr', opacity: 0 }, { gridTemplateRows: '1fr', opacity: 1 }])
   })
 
   it('남은 줄이 없으면 초점은 목록 제목(달 이름)이다', async () => {

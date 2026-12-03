@@ -117,9 +117,12 @@
   list-style: none;
 }
 
-/* 날짜별 카드의 묶음(guide 9.3). 첫 카드는 합계 카드와 12px, 카드 사이도 12px(Card)이다 */
-.days {
-  margin-top: var(--space-12);
+/*
+ * 날짜별 카드(guide 9.3). 첫 카드는 합계 카드와 12px, 카드 사이도 12px이다. 카드가 접히고 펴질 때(guide 7.3) 사이도 함께
+ * 접히도록 카드마다 위 12px을 접히는 칸 안에 둔다
+ */
+.dayCard {
+  padding-top: var(--space-12);
 }
 
 /*

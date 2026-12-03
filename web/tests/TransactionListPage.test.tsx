@@ -31,11 +31,15 @@ import {
 } from './support/transactionList'
 import { holdClock, passTime } from './support/testClock'
 import { startTransactionDetail } from './support/transactionDetail'
+import { installAnimate, MOVING, REDUCED } from './support/motion'
 import { savedOf, type Transactions } from './support/transactions'
 import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
 const CSS = 'src/features/transactions/TransactionList.module.css'
+/** 움직임 토큰(guide 7.1). jsdom은 var()를 풀지 않아 값을 정해 준다. 움직임은 그 테스트가 installAnimate로 켤 때만 돈다 */
+const tokens = vi.hoisted(() => ({}) as Record<string, number | string>)
+vi.mock(import('../src/components/motionToken'), () => ({ motionToken: ((name: string) => tokens[name]) as never }))
 const loading = '불러오고 있어요.'
 const failed = '불러오지 못했어요.'
 const moreFailed = '더 불러오지 못했어요'
@@ -51,6 +55,7 @@ const NOW = '2026-11-26T12:30:00+09:00'
 beforeEach(() => {
   // 기기의 지금(서울). 받아 둔 목록이 오래됐는지 세는 라이브러리의 시계(Date)는 공용 시계(testClock)다
   setDeviceClock(NOW)
+  Object.assign(tokens, MOVING)
   vi.stubGlobal('scrollTo', vi.fn())
   ;({ backend, transactions } = startServer(server))
   list = startTransactionList(server, backend)
@@ -125,6 +130,9 @@ const rowsOf = (date: string) => within(screen.getByRole('list', { name: date })
 const allRows = () => within(main()).queryAllByRole('listitem').flatMap((item) => within(item).queryAllByRole('link'))
 const announcement = () => main().querySelector('[aria-live="polite"]:not(h1):not(h2)')!
 const pageRequests = () => list.requests.filter(({ month }) => month !== null)
+/** 줄과 날짜 카드가 펴진 모양과 접힌 모양(guide 7.3) */
+const OPEN = { gridTemplateRows: '1fr', opacity: 1 }
+const CLOSED = { gridTemplateRows: '0fr', opacity: 0 }
 
 /** 내역을 열고 첫 쪽을 다 그릴 때까지 기다린다. */
 async function openList(path = '/transactions?month=2026-11') {
@@ -514,7 +522,7 @@ describe('날짜별 카드(plan-b 4절·6.2)', () => {
       expect(styleOf(card).borderRadius).toBe('var(--radius-16)')
       expect(card.getAttribute('aria-labelledby')).toBeNull()
     }
-    expect(styleOf(cards[1]).marginTop).toBe('var(--space-12)')
+    expect(cards[1].parentElement!.className).toMatch(/_dayCard_/)
   })
 
   it('줄은 카드 안쪽 여백 20px까지 닿고 위아래 12px이다. 누름 바탕과 초점 테두리는 카드 모서리 안에 그린다', () => {
@@ -527,8 +535,8 @@ describe('날짜별 카드(plan-b 4절·6.2)', () => {
     expect(readCssRule(CSS, '.cardGroup .row:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
   })
 
-  it('첫 카드는 합계 카드와 12px이다', () => {
-    expect(readCssRule(CSS, '.days')).toContain('margin-top: var(--space-12)')
+  it('첫 카드는 합계 카드와 12px이다. 카드 사이도 12px이고 접히는 카드와 함께 접힌다(guide 7.3)', () => {
+    expect(readCssRule(CSS, '.dayCard')).toContain('padding-top: var(--space-12)')
   })
 })
 
@@ -734,7 +742,7 @@ describe('거래 줄(0.4)', () => {
     await openList()
     const [row] = rowsOf('11월 26일 (목)')
     expect(row.getAttribute('href')).toBe(`/transactions/${lunch.id}`)
-    expect(row.parentElement!.tagName).toBe('LI')
+    expect(row.closest('li')!.parentElement!.getAttribute('role')).toBe('list')
   })
 
   it('링크 이름에 제목 전체, 금액, 날짜, 시각, 둘째 줄, 상태가 들어간다(긴 제목도 다 읽힌다)', async () => {
@@ -1180,6 +1188,80 @@ describe('받아 둔 목록을 다시 받는 때', () => {
   })
 })
 
+describe('다시 받은 목록에서 줄과 날짜 카드가 들어오고 빠지는 움직임(guide 7.3, #773)', () => {
+  const cardOf = (date: string) => dayHeading(date).closest('[class*="_fold_"]')!
+
+  /** 30초가 지난 뒤 창에 초점이 와 그 달을 다시 받는다 */
+  async function refetch() {
+    const before = pageRequests().length
+    await passTime(31_000)
+    await act(async () => window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(pageRequests()).toHaveLength(before + 1))
+    await settle(100)
+  }
+
+  it('처음 그린 줄과 카드는 움직이지 않는다(차례로 나타나지 않는다, guide 7.5)', async () => {
+    const started = installAnimate()
+    putNovember()
+    await openList()
+    await settle(100)
+    expect(started).toEqual([])
+  })
+
+  it('빠진 줄은 흐려지며 접히고(slow, exit) 그날 줄이 다 빠지면 날짜 카드째 접힌다. 접히는 동안 누를 수 없고 화면 읽기에 없으며 끝나면 없어진다', async () => {
+    holdClock()
+    const items = putNovember()
+    await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    const day26 = cardOf('11월 26일 (목)')
+    const bus = rowsOf('11월 25일 (수)').at(-1)!.closest('li')!
+    list.months.set('2026-11', [items.salary, items.canceled, items.payment])
+    await refetch()
+    expect(dayHeadings()).toEqual(['11월 25일 (수)'])
+    expect(rowsOf('11월 25일 (수)')).toHaveLength(3)
+    expect(new Set(started.map(({ element }) => element))).toEqual(new Set([day26, bus]))
+    for (const motion of started) {
+      expect(motion.keyframes).toEqual([OPEN, CLOSED])
+      expect(motion.options).toMatchObject({ duration: 280, easing: 'cubic-bezier(0.4, 0, 1, 1)' })
+    }
+    expect([day26, bus].map((element) => element.hasAttribute('inert'))).toEqual([true, true])
+    for (const motion of started) await motion.finish()
+    expect([day26, bus].map((element) => element.isConnected)).toEqual([false, false])
+  })
+
+  it('새 날짜의 거래가 오면 날짜 카드째 펴지며 들어온다. 그대로인 줄과 카드는 움직이지 않는다', async () => {
+    holdClock()
+    const items = putNovember()
+    await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    const added = expenseOf({ occurredOn: '2026-11-24', accountId: id.card, categoryId: id.dining, amount: 7000, payee: '새 가게' })
+    list.months.set('2026-11', [...Object.values(items), added])
+    await refetch()
+    expect(dayHeadings()).toEqual(['11월 26일 (목)', '11월 25일 (수)', '11월 24일 (화)'])
+    expect(started.map(({ element }) => element)).toEqual([cardOf('11월 24일 (화)')])
+    expect(started[0].keyframes).toEqual([CLOSED, OPEN])
+  })
+
+  it('움직임 줄이기면 빠진 줄과 카드가 바로 없어진다(guide 7.6)', async () => {
+    Object.assign(tokens, REDUCED)
+    holdClock()
+    const items = putNovember()
+    await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    list.months.set('2026-11', [items.salary, items.canceled, items.payment])
+    await refetch()
+    expect(dayHeadings()).toEqual(['11월 25일 (수)'])
+    expect(screen.queryByText('올래국수')).toBeNull()
+    expect(started).toEqual([])
+  })
+})
+
 describe('상세에서 뒤로 돌아오면', () => {
   it('달과 불러온 줄이 그대로이고 뼈대를 거치지 않는다', async () => {
     const items = manyItems(51, () => '2026-10-15')
@@ -1242,6 +1324,35 @@ describe('저장한 뒤 돌아오면', () => {
     expect(styleOf(savedRow()!).backgroundColor).toBe('var(--color-bg)')
     await passTime(1100)
     expect(savedRow()!.className).not.toMatch(/_highlighted_/)
+  })
+
+  it('새 줄만 제자리에서 높이 0부터 펴지며 들어온다(slow, enter, guide 7.3). 그날의 다른 줄과 카드는 움직이지 않는다', async () => {
+    listWithSaved()
+    const opened = await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    await saveFromTab(opened)
+    await waitFor(() => expect(savedRow()).toBeTruthy())
+    expect(rowsOf('11월 26일 (목)')[0]).toBe(savedRow())
+    expect(started.map(({ element }) => element)).toEqual([savedRow()!.closest('li')])
+    expect(started[0].keyframes).toEqual([CLOSED, OPEN])
+    expect(started[0].options).toMatchObject({ duration: 280, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+    await started[0].finish()
+    expect(savedRow()!.closest('[data-folding]')).toBeNull()
+  })
+
+  it('움직임 줄이기면 새 줄이 바로 들어온다(guide 7.6)', async () => {
+    Object.assign(tokens, REDUCED)
+    listWithSaved()
+    const opened = await openList()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    await saveFromTab(opened)
+    await waitFor(() => expect(savedRow()).toBeTruthy())
+    expect(started).toEqual([])
+    expect(savedRow()!.closest('[data-folding]')).toBeNull()
   })
 
   it('강조는 움직임 없이 바로 나타나고 바로 사라진다', () => {
