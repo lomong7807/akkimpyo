@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AmountRowSkeleton } from '../../components/AmountRow'
+import { Button } from '../../components/Button'
 import Card from '../../components/Card'
+import Icon from '../../components/Icon'
+import { Plus } from '../../components/icons'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import { useAccounts } from '../accounts/useAccounts'
 import { useCategories } from '../categories/useCategories'
@@ -10,6 +13,7 @@ import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { canEdit } from '../me/me'
 import { nameBookOf } from '../transactions/listedText'
 import { DayHeadSkeleton, RowsSkeleton } from '../transactions/TransactionListSkeleton'
+import EventAddPanel from './EventAddPanel'
 import EventFigures from './EventFigures'
 import EventTransactionList from './EventTransactionList'
 import { useEventDetail, useEventTransactions } from './useEventDetail'
@@ -37,6 +41,8 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
   const [moved, setMoved] = useState<{ from: 'BOUND' | 'EXCLUDED' }>()
   const movedFromBound = useCallback(() => setMoved({ from: 'BOUND' }), [])
   const movedFromExcluded = useCallback(() => setMoved({ from: 'EXCLUDED' }), [])
+  // 판은 묶인 거래 목록 밖에 둔다. 넣어서 빈 안내가 머리 줄로 바뀌어도 판이 남는다. 열 때마다 새로 그린다(key)
+  const [adding, setAdding] = useState({ open: false, openings: 0 })
   useEffect(() => {
     if (!moved) return
     ;((moved.from === 'EXCLUDED' && excludedHeading.current) || boundHeading.current)?.focus()
@@ -54,6 +60,16 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
           editable={editable}
           headingRef={boundHeading}
           onMoved={movedFromBound}
+          action={
+            editable && (
+              <Button kind="text" onClick={() => setAdding((last) => ({ open: true, openings: last.openings + 1 }))}>
+                <span className={styles.withIcon}>
+                  <Icon icon={Plus} size={16} />
+                  거래 넣기
+                </span>
+              </Button>
+            )
+          }
         />
         <EventTransactionList
           title="제외한 거래"
@@ -63,6 +79,15 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
           headingRef={excludedHeading}
           onMoved={movedFromExcluded}
         />
+        {adding.openings > 0 && (
+          <EventAddPanel
+            key={adding.openings}
+            eventId={eventId}
+            names={names}
+            open={adding.open}
+            onClose={() => setAdding((last) => ({ ...last, open: false }))}
+          />
+        )}
       </div>
     )
   }

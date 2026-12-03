@@ -55,8 +55,67 @@
   margin-top: var(--space-12);
 }
 
+/* 구역 머리 줄. "거래 넣기"는 오른쪽 끝이고 글자 버튼의 안쪽 여백만큼 당겨 카드의 오른쪽 선에 맞춘다 */
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.sectionHead > button {
+  margin-inline-end: calc(-1 * var(--space-8));
+}
+
 .sectionTitle {
   font: var(--text-label);
+}
+
+/* 아이콘과 글자를 함께 두는 글자 버튼("+ 거래 넣기") */
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 거래 넣기 판(F-03 (18)~(21)). 넣기 버튼은 판 아래에 붙어 목록을 내려도 보인다 */
+.addPanel {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.candidates {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 확인란 옆의 세 줄. 위아래로 내역 줄과 같은 여백을 둔다 */
+.candidate {
+  padding-block: var(--space-8);
+}
+
+/* 다시 고르기 전까지 줄 아래에 두는 "다른 기기에서 먼저 고쳤어요". 왼쪽은 글자 선(확인란 다음)에 맞춘다 */
+.staleNote {
+  padding-inline-start: calc(var(--size-icon-20) + var(--space-12));
+}
+
+.addFooter {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+  background-color: var(--color-surface);
+}
+
+/* 옮기기 물음(F-408)의 지금 속한 이벤트 이름 */
+.movingFrom {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+  font: var(--text-body);
 }
 
 /* 복제(F-03 (15)). 칸 폭을 채운다 */
