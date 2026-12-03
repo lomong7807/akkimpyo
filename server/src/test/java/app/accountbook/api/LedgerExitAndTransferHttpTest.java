@@ -5,6 +5,7 @@ import static org.junit.jupiter.params.provider.Arguments.argumentSet;
 
 import app.accountbook.account.AccountType;
 import app.accountbook.api.ServerClient.Reply;
+import app.accountbook.auth.WithdrawalService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
@@ -35,11 +36,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class LedgerExitAndTransferHttpTest {
 
     private static final Instant NOW = Instant.parse("2026-12-02T03:00:00Z");
+    /** {@link Fixtures#user}가 만든 사용자의 비밀번호. */
+    private static final String PASSWORD = "password1";
 
     @LocalServerPort int port;
     @Autowired StoppedClock clock;
     @Autowired Fixtures fixtures;
     @Autowired JdbcTemplate jdbc;
+    @Autowired WithdrawalService withdrawalService;
 
     private User owner;
     private UUID ledgerId;
@@ -264,6 +268,37 @@ class LedgerExitAndTransferHttpTest {
 
         assertThat(role(owner)).isEqualTo("OWNER");
         assertThat(role(viewer)).isEqualTo("VIEWER");
+    }
+
+    /**
+     * 탈퇴 유예 중인 사람이 소유자가 되면 영구 삭제가 그 계정을 건너뛰어 삭제 기한을 넘긴다(#685). 그래서 넘기기를 409로 거절한다.
+     * 유예는 날짜가 아니라 남아 있는 탈퇴 상태로 보므로, 마지막 취소 가능일이 지났어도 영구 삭제 전이면 거절한다. 로그인으로
+     * 탈퇴를 취소한 뒤에는 넘길 수 있다.
+     */
+    @Test
+    void 받는_사람이_탈퇴_유예_중이면_409_INVALID_STATE이고_그대로이며_탈퇴를_취소하면_넘길_수_있다() throws Exception {
+        User heir = joined(LedgerRole.MEMBER);
+        withdrawalService.withdraw(heir.getId(), PASSWORD);
+
+        transfer(asOwner, heir.getId()).assertProblem(409, "Conflict", "INVALID_STATE");
+        // 서울 2026-12-02 12:00. 마지막 취소 가능일(2026-12-01)이 어제다.
+        jdbc.update("update users set withdrawal_last_day = ? where id = ?", LocalDate.of(2026, 12, 1), heir.getId());
+        transfer(asOwner, heir.getId()).assertProblem(409, "Conflict", "INVALID_STATE");
+
+        assertThat(role(owner)).isEqualTo("OWNER");
+        assertThat(role(heir)).isEqualTo("MEMBER");
+
+        Reply login = ServerClient.anonymous(port).send("POST", "/api/v1/auth/login",
+                "{\"email\":\"" + heir.getEmail() + "\",\"password\":\"" + PASSWORD + "\"}",
+                "Content-Type", "application/json", "X-Akkimpyo-Client", "web");
+        assertThat(login.status()).as(login.body()).isEqualTo(200);
+        assertThat(login.json().get("withdrawalCancelled").asBoolean()).isTrue();
+
+        Reply reply = transfer(asOwner, heir.getId());
+
+        assertThat(reply.status()).as(reply.body()).isEqualTo(204);
+        assertThat(role(heir)).isEqualTo("OWNER");
+        assertThat(role(owner)).isEqualTo("MEMBER");
     }
 
     /**

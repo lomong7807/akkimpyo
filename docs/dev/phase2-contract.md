@@ -42,7 +42,7 @@ ADR 002를 따른다.
 | `DELETE` (장부 자신) | 소유자만 | 없음 | `204`. 마지막 장부면 `409 LAST_LEDGER` |
 | `POST /restore` | 소유자만, 삭제된 장부 | 없음 | `200 Ledger`. 삭제된 장부가 아니면 `409 INVALID_STATE` |
 | `POST /leave` | 구성원 전체 | 없음 | `204`. 소유자면 `409 OWNER_MUST_TRANSFER`, 마지막 장부면 `409 LAST_LEDGER` |
-| `POST /transfer-ownership` | 소유자만 | `{userId}` | `204`. 받는 사람이 `MEMBER`가 아니면 `409 INVALID_STATE` |
+| `POST /transfer-ownership` | 소유자만 | `{userId}` | `204`. 받는 사람이 `MEMBER`가 아니면 `409 INVALID_STATE`. 받는 사람이 탈퇴 유예 중이면 `409 INVALID_STATE`(#685) |
 | `GET /members` | 구성원 전체 | | `{items: [Member]}` |
 | `PUT /members/{userId}/role` | 소유자만 | `{role}`(`MEMBER` 또는 `VIEWER`) | `200 Member`. 대상이 소유자이거나 자신이면 `409 INVALID_STATE` |
 | `DELETE /members/{userId}` | 소유자만 | | `204`. 대상이 자신이면 `409 INVALID_STATE` |
