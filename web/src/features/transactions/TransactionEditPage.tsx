@@ -16,6 +16,7 @@ import { useCategories } from '../categories/useCategories'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { failureTextOf, isConnectionLost, offlineReasonOf, SAVE } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
+import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import NotFoundPage from '../not-found/NotFoundPage'
 import ConflictPanel, { ConflictCompare } from './ConflictPanel'
 import { compareRows, reapplyMine, updatedTextOf } from './conflictValues'
@@ -32,9 +33,10 @@ import {
 import TransactionFieldsSkeleton from './TransactionFieldsSkeleton'
 import { rejectedFields } from './transactionRejection'
 import { isNotFound } from './transactionDetail'
-import type { TransactionDetail } from './transactions'
+import type { Person, TransactionDetail } from './transactions'
 import { isInvalidState, staleVersionOf } from './transactionWrites'
 import { useTransactionToEdit } from './useTransactionDetail'
+import { usePayerBook } from './usePayerBook'
 import { useMoreFold, useTransactionForm } from './useTransactionForm'
 import { useKeepDraft } from '../drafts/useKeepDraft'
 import { useRestoredDraft } from '../drafts/restoreDraft'
@@ -384,14 +386,35 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
             action={{ label: '내 입력 다시 적용', kind: 'primary', onClick: reapply }}
             redraws={conflict.redraws}
           >
-            <ConflictCompare
-              latestLabel="최신 내용"
-              rows={compareRows(lists.valuesOf(conflict.current), form.effective, lists.names, conflict.today)}
+            <EditCompare
+              latest={conflict.current}
+              mine={form.effective}
+              kept={opened?.transaction.paidBy}
+              lists={lists}
+              today={conflict.today}
             />
           </ConflictPanel>
         )}
       </DialogFrame>
     </>
+  )
+}
+
+interface EditCompareProps {
+  latest: TransactionDetail
+  mine: TransactionValues
+  /** 연 거래의 결제한 사람(탈퇴는 null). 내 입력의 빈 칸은 이 사람이다 */
+  kept: Person | null | undefined
+  lists: Lists
+  today: string
+}
+
+/** 최신 내용과 내 입력의 비교(N-04 (2)). 결제한 사람의 내 입력 쪽 이름은 칸(D-04 (11))과 같게 찾는다(#732) */
+function EditCompare({ latest, mine, kept, lists, today }: EditCompareProps) {
+  const ledger = useCurrentLedger()
+  const payers = { latest: latest.paidBy, mine: usePayerBook({ id: ledger.id, current: true }, mine, kept) }
+  return (
+    <ConflictCompare latestLabel="최신 내용" rows={compareRows(lists.valuesOf(latest), mine, lists.names, today, payers)} />
   )
 }
 

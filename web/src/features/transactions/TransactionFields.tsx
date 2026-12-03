@@ -13,6 +13,7 @@ import TimeField from '../../components/TimeField'
 import type { CategorySuggestion } from './categorySuggestion'
 import { enterToNext, keepComposingEnter } from './fieldKeys'
 import { categoryKindOf } from './formDefaults'
+import { payerLabelOf } from './payerText'
 import { useEntryCategories } from './entryLists'
 import { AccountField, CategoryField, PayerField } from './TransactionPickers'
 import { MEMO_MAX, memoLength, PAYEE_MAX, payeeLength, typeChange, type TransactionField } from './transactionForm'
@@ -260,7 +261,7 @@ export default function TransactionFields({
           {!transfer && (
             <PayerField
               ref={payerRef}
-              label={values.type === 'EXPENSE' && values.refundKind === null ? '결제한 사람' : '받은 사람'}
+              label={payerLabelOf(values)}
               value={values.paidBy}
               error={payerError}
               kept={savedPayer}
