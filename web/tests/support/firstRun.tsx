@@ -39,9 +39,15 @@ export async function drawAppOnce() {
   }))
   const server = setupServer()
   const pending = new Set<string>()
+  /** 핸들러가 없어 실패로 답한 요청. 실제 네트워크로 내보내지 않는다(#713) */
+  const unhandled: string[] = []
   server.events.on('request:start', ({ requestId }) => void pending.add(requestId))
   server.events.on('request:end', ({ requestId }) => void pending.delete(requestId))
-  server.listen({ onUnhandledRequest: 'error' })
+  server.events.on('request:unhandled', ({ request }) => {
+    const { pathname, search } = new URL(request.url)
+    unhandled.push(`${request.method} ${pathname}${search}`)
+  })
+  server.listen({ onUnhandledFrame: 'error' })
   const queryClient = createQueryClient()
   try {
     setDeviceClock(DEFAULT_NOW)
@@ -71,6 +77,8 @@ export async function drawAppOnce() {
     // 그린 앱이 보낸 요청과 받는 코드가 다 끝난 뒤에 버린다
     await vi.dynamicImportSettled()
     while (pending.size > 0) await nextTurn()
+    // 앱은 실패한 요청을 받아 넘어가므로 그려진 것만으로는 모른다. 첫 실행이 보내는 요청은 모두 위에서 답한다
+    if (unhandled.length > 0) throw new Error(`첫 실행이 핸들러 없는 요청을 보냈다: ${unhandled.join(', ')}`)
   } finally {
     cleanup()
     queryClient.clear()
