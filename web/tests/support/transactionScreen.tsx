@@ -9,6 +9,7 @@ import { accountOf, startAccounts } from './accounts'
 import { ledgerIdOf, startBackend } from './backend'
 import { categoryWithChildren, startCategories, startCategorySuggestions } from './categories'
 import { loadDeviceHelpers } from './device'
+import { startMembers } from './members'
 import { untilOpened } from './dialog'
 import { preloadLoginScreen } from './openApp'
 import { fetchScreenCodeFirst } from './screenCode'
@@ -62,7 +63,10 @@ export const categoryItems = [
 export const LEDGER = ledgerIdOf('user-1')
 export const LAST_ACCOUNT_KEY = 'akkimpyo-last-account'
 
-/** 로그인한 user-1의 장부에 계좌, 카테고리, 거래 만들기, 중복 경고 조회가 되는 가짜 서버 */
+/**
+ * 로그인한 user-1의 장부에 계좌, 카테고리, 거래 만들기, 중복 경고 조회, 구성원 목록이 되는 가짜 서버. 구성원은 처음에 나 혼자라
+ * 결제한 사람 칸(D-04 (11))이 없다
+ */
 export function startServer(server: SetupServer) {
   installMatchMedia(390)
   installLocks(createFakeLocks())
@@ -75,7 +79,8 @@ export function startServer(server: SetupServer) {
   const transactions = startTransactions(server, backend)
   const suggestions = startCategorySuggestions(server, backend)
   const duplicates = startDuplicates(server, backend)
-  return { backend, accounts, categories, transactions, suggestions, duplicates }
+  const members = startMembers(server, backend)
+  return { backend, accounts, categories, transactions, suggestions, duplicates, members }
 }
 
 /**

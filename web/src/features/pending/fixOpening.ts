@@ -28,8 +28,8 @@ export const FIX_REASONS = {
   FORBIDDEN: '이 장부에서 보기 전용이 되었어요',
 } as const
 
-/** 장부를 바꾸면 비우는 칸(D-04 (32)). 카테고리를 비우면 미분류다 */
-export const NO_LISTS = { accountId: '', toAccountId: '', categoryId: '' } as const
+/** 장부를 바꾸면 비우는 칸(D-04 (32)). 카테고리를 비우면 미분류, 결제한 사람을 비우면 나다 */
+export const NO_LISTS = { accountId: '', toAccountId: '', categoryId: '', paidBy: '' } as const
 
 export function bandText(reason: string): string {
   return `보내지 못한 이유: ${reason}`
@@ -84,7 +84,7 @@ export function fixOpeningOf({ state, body }: PendingTransaction): FixOpening | 
 /** 그 유형의 거래 입력에 있는 칸(D-04). 이체에는 가맹점/내용과 카테고리가 없고, 지출·수입에는 받는 계좌가 없다 */
 function shownFields(type: TransactionValues['type']): TransactionField[] {
   const shared: TransactionField[] = ['amount', 'accountId', 'occurredOn', 'occurredTime', 'memo']
-  return type === 'TRANSFER' ? [...shared, 'toAccountId'] : [...shared, 'payee', 'categoryId']
+  return type === 'TRANSFER' ? [...shared, 'toAccountId'] : [...shared, 'payee', 'categoryId', 'paidBy']
 }
 
 /**
@@ -97,16 +97,19 @@ export function pendingValuesOf(body: PendingBody): TransactionValues | undefine
   if (occurredTime !== null && !(typeof occurredTime === 'string' && isValidTime(occurredTime))) return undefined
   if (!Number.isSafeInteger(amount) || (amount as number) < 1) return undefined
   if (memo !== null && typeof memo !== 'string') return undefined
+  // 고르지 않았으면 본문에 없다(입력한 사람)
+  const { paidBy = '' } = body
+  if (typeof paidBy !== 'string') return undefined
   const refundKind = keptRefundKindOf(type, body.refundKind)
   if (refundKind === undefined) return undefined
   const shared = { type, amount: amount as number, occurredOn, occurredTime: occurredTime ?? '', memo: memo ?? '', refundKind }
   if (type === 'TRANSFER') {
     const { fromAccountId, toAccountId } = body
     if (typeof fromAccountId !== 'string' || typeof toAccountId !== 'string') return undefined
-    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId }
+    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId, paidBy: '' }
   }
   const { accountId, categoryId, payee } = body
   if (typeof accountId !== 'string') return undefined
   if ((categoryId !== null && typeof categoryId !== 'string') || (payee !== null && typeof payee !== 'string')) return undefined
-  return { ...shared, payee: payee ?? '', categoryId: categoryId ?? '', accountId, toAccountId: '' }
+  return { ...shared, payee: payee ?? '', categoryId: categoryId ?? '', accountId, toAccountId: '', paidBy }
 }

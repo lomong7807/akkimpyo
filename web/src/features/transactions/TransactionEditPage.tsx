@@ -48,7 +48,8 @@ import { useUpdateTransaction } from './useUpdateTransaction'
  * 내가 보낸 값과 같으면(앞 저장이 들어간 경우) 저장에 성공한 것으로 본다(planner #239). 최신 거래가 오지 않았거나 읽을 수
  * 없으면 판을 그릴 수 없어 1A처럼 저장 위에 안내와 "최신 내용 보기"만 보인다. version은 맞는데 휴지통이면(INVALID_STATE)
  * 같은 자리에 문구와 "삭제된 거래 보기"만 보인다(planner·designer #102, #239 P3).
- * 연결 없음의 비활성 저장과 그 안내(#238), 숨긴 계좌의 도움말(1C), 결제한 사람(2단계)은 없다.
+ * 연결 없음의 비활성 저장과 그 안내(#238), 숨긴 계좌의 도움말(1C)은 없다. 결제한 사람은 저장된 거래의 사람으로 열고, 지금
+ * 구성원이 아니어도(나감·탈퇴, #696) 그 이름을 보인다.
  */
 export default function TransactionEditPage() {
   const { id } = useParams()
@@ -346,7 +347,14 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
         }
       >
         {filled ? (
-          <TransactionFields form={form} readOnly={busy} moreOpen={moreOpen} onMoreOpenChange={setMoreOpen} editing />
+          <TransactionFields
+            form={form}
+            readOnly={busy}
+            moreOpen={moreOpen}
+            onMoreOpenChange={setMoreOpen}
+            editing
+            savedPayer={opened?.transaction.paidBy}
+          />
         ) : (
           waiting
         )}
