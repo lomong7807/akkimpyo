@@ -305,7 +305,7 @@
 /*
  * 움직임 줄이기 (guide 7.6). 배율 0으로 모든 시간 토큰이 0이 되어 CSS와 JS(motionToken) 움직임이 함께 꺼진다.
  * 누름은 크기가 바뀌지 않는다. 처리 중 원(spinner)은 배율을 곱하지 않아 그대로 돈다.
- * 막대 채움 토큰은 바꾸지 않는다(barFill.module.css가 처음부터 다 찬 상태로 둔다). base.css에 같은 뜻의 안전망이 있다.
+ * 막대 채움도 시간이 0이 되고, barFill.module.css가 차오름을 빼 처음부터 다 찬 상태로 둔다. base.css에 같은 뜻의 안전망이 있다.
  */
 @media (prefers-reduced-motion: reduce) {
   :root {
