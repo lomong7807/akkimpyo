@@ -98,7 +98,7 @@ export default function FullScreenForm({
       aria-busy={guard.busy || undefined}
       onMouseDown={keepFocusInField}
     >
-      <header className={`${width}${styles.head}${dragToClose ? ` ${styles.dragHandle}` : ''}`} {...(dragToClose && drag)}>
+      <header className={`${width}${styles.head}${dragToClose ? ` ${styles.dragHandle}` : ''}`} {...(dragToClose && drag.head)}>
         <div className={styles.close}>
           <Button kind="icon" icon={X} aria-label="닫기" onClick={guard.close} />
         </div>

@@ -22,7 +22,21 @@
   }
 }
 
-/* 끄는 동안은 손가락을 바로 따라간다 */
+/*
+ * 위로 끌면 --motion-shift까지 올라간다(guide 7.3). 그때 아래에 틈이 보이지 않게 바탕을 그만큼 아래로 이어 둔다.
+ * 면의 아래 끝에서 시작하면 소수점 자리에서 이음매로 그림자가 비쳐 보여, 면 안쪽부터 내용 밑에 깐다
+ */
+.sheet::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  top: 50%;
+  bottom: calc(-1 * var(--motion-shift));
+  background-color: inherit;
+}
+
+/* 끄는 동안과 놓은 뒤 스프링으로 움직이는 동안은 손가락과 스프링을 바로 따라간다 */
 .sheet[data-dragging] {
   transition: none;
 }
@@ -93,6 +107,10 @@ dialog[data-closing] > .sheet {
       opacity var(--motion-sheet-duration) var(--motion-sheet-easing),
       scale var(--motion-sheet-duration) var(--motion-sheet-easing);
     animation-name: appear;
+  }
+
+  .sheet.full::after {
+    display: none;
   }
 
   dialog[data-closing] > .full {
