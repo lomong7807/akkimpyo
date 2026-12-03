@@ -49,7 +49,7 @@ class ModuleBoundaryTest {
             Map.entry("stats", Set.of("common", "account", "category", "event", "ledger", "transaction")),
             Map.entry("api", Set.of("common", "account", "auth", "category", "event", "ledger", "stats",
                     "transaction", "user")),
-            Map.entry("demo", Set.of("common", "account", "category", "ledger", "transaction", "user")));
+            Map.entry("demo", Set.of("common", "account", "category", "event", "ledger", "transaction", "user")));
 
     @ArchTest
     static final ArchRule 최상위_패키지_사이에_순환_의존이_없다 =

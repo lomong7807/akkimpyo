@@ -4,6 +4,7 @@
 - 보완: 2026-11-27, 결정 3에 demo 모듈의 허용 방향을 더했다(PR #356). 그때 머리말에 적지 않아 여기에 적는다
 - 보완: 2026-11-30, 배경, 결정 3, 결정 5, 결정 6, 결정 7, 결과의 다시 검토할 조건을 main에 맞춘다. 결정 6의 가입 흐름을 #102의 2026-11-27 결정대로 바꾸고, 결정 6에 로그인의 비밀번호 확인 줄을 더하고 api가 참조하는 범위에서 demo를 뺀다(PR #436)
 - 보완: 2026-12-02, 결정 3에 event 모듈과 방향을 더하고, 결정 5에 ledger가 선언하고 category가 구현하는 `LedgerContentSeed`를 더한다(ADR 009, ADR 010)
+- 보완: 2026-12-03, 결정 3에 demo → event 방향을 더한다(이슈 #726, 데모 이벤트를 이벤트 서비스로 만든다)
 - 결정한 사람: architect. ArchUnit을 쓰는 것(결정 7)은 owner가 2026-11-24에 정했다.
 
 ## 배경
@@ -49,7 +50,7 @@
 - event → ledger, transaction (2단계, ADR 010). 거래 표는 읽기만 하고 거래의 이벤트 소속 쓰기는 transaction 서비스를 불러서 한다. `transaction → event`는 금지다(순환)
 - stats → account, category, ledger, transaction, event (읽기 전용. event는 2단계)
 - api → account, auth, category, event, ledger, stats, transaction, user
-- demo → account, category, ledger, transaction, user (local 프로파일 전용 데모 데이터, #349). 어떤 모듈도 demo를 참조하지 않는다.
+- demo → account, category, event, ledger, transaction, user (local 프로파일 전용 데모 데이터, #349). 어떤 모듈도 demo를 참조하지 않는다.
 
 위에 없는 방향은 금지한다. auth를 참조할 수 있는 것은 api뿐이다. stats를 참조할 수 있는 것도 api뿐이다.
 이 ADR을 쓸 때 api와 auth는 아직 없는 패키지였고 첫 API 이슈(#12)에서 생기기로 했다(확인, main `baaa2a4`). 지금은 두 패키지가 있다(확인, main `97c36e7`).
@@ -78,6 +79,7 @@ flowchart TD
         end
         demo --> account
         demo --> category
+        demo --> event
         demo --> ledger
         demo --> transaction
         demo --> user
@@ -85,7 +87,7 @@ flowchart TD
     all --> common
 ```
 
-상자에 붙은 화살표는 상자 안의 모든 모듈에 해당한다. demo는 local 프로파일 전용이고, 상자에 붙이지 않고 다섯 모듈로 따로 긋는다.
+상자에 붙은 화살표는 상자 안의 모든 모듈에 해당한다. demo는 local 프로파일 전용이고, 상자에 붙이지 않고 여섯 모듈로 따로 긋는다.
 
 ### 4. 순환 의존은 0개다
 
