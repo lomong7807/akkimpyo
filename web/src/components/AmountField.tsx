@@ -12,6 +12,7 @@ import { digitsOf, joinDigits, pastedDigits, positionAfterDigits } from '../lib/
 import { formatAmount } from '../lib/amountText'
 import { Button } from './Button'
 import Field, { type FieldLabels } from './Field'
+import { useFieldLook } from './fieldLook'
 import styles from './AmountField.module.css'
 
 /** 최대 자릿수(P-201)를 넘는 입력을 막을 때의 문구 */
@@ -54,6 +55,7 @@ export default function AmountField({
   // 최대 자릿수를 넘는 입력을 막았다
   const [refused, setRefused] = useState(false)
   const pressedToFocus = useRef(false)
+  const underline = useFieldLook(labels.look) === 'underline'
   const negative = sign?.negative ?? false
   const text = formatAmount(value, negative)
   const shownError = refused ? amountTooLarge : error
@@ -123,7 +125,7 @@ export default function AmountField({
   return (
     <Field {...labels} error={shownError}>
       {(control, labelId) => (
-        <div className={styles.row}>
+        <div className={underline ? `${styles.row} ${styles.underline}` : styles.row}>
           {sign && (
             <Button
               kind="square"

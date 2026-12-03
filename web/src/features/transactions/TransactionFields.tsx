@@ -4,6 +4,7 @@ import { Button } from '../../components/Button'
 import Card from '../../components/Card'
 import DateField from '../../components/DateField'
 import Field from '../../components/Field'
+import FieldRows from '../../components/FieldRows'
 import Icon from '../../components/Icon'
 import { CaretDown, CaretUp } from '../../components/icons'
 import SegmentedChoice from '../../components/SegmentedChoice'
@@ -127,18 +128,21 @@ export default function TransactionFields({
   const { error: refundError, ref: refundRef } = control('refundKind')
   const { error: payerError, ref: payerRef } = control('paidBy')
 
-  // 칸 묶음은 흰 카드 한 장이다(guide 10.2, 9.3). 저장 자리는 카드 밖 맨 아래 그대로다
+  // 칸 묶음은 흰 카드 한 장이고 안의 칸은 밑줄 칸이다(guide 10.2, 9.3, 10.4). 저장 자리는 카드 밖 맨 아래 그대로다
   return (
     <Card>
-      <div className={styles.cardFields}>
+      <FieldRows className={styles.cardFields}>
         {ledgerField}
         {editing ? (
-          // 다른 칸과 같은 틀에서 상자만 뺀 모양이다. 이름 아래 8px에 값 글자, 그 아래 4px에 도움말(designer 결정 #89)
+          // 다른 칸과 같은 줄 모양이다. 값 글자는 칸 높이의 가운데, 도움말은 그 아래(guide 10.4)
           <Field label="유형" help={TYPE_FIXED} group>
             {() => <p className={styles.typeValue}>{typeOptions.find(({ value }) => value === values.type)?.label}</p>}
           </Field>
         ) : (
-          <SegmentedChoice label="유형" options={typeOptions} value={values.type} onChange={changeType} readOnly={readOnly} />
+          // 유형 고르기는 상자 그대로다(guide 10.4)
+          <div className={styles.typeChoice}>
+            <SegmentedChoice label="유형" options={typeOptions} value={values.type} onChange={changeType} readOnly={readOnly} />
+          </div>
         )}
         <AmountField
           {...control('amount')}
@@ -239,8 +243,8 @@ export default function TransactionFields({
             </span>
           </Button>
         </div>
-        {/* 접혀 있어도 값은 남고 저장된다 */}
-        <div id={foldedId} hidden={!moreOpen} className={styles.folded}>
+        {/* 접혀 있어도 값은 남고 저장된다. 펼친 칸도 같은 이름 열을 쓴다 */}
+        <FieldRows id={foldedId} hidden={!moreOpen} className={styles.folded}>
           <TimeField
             {...control('occurredTime')}
             label="시각"
@@ -249,8 +253,10 @@ export default function TransactionFields({
             onChange={(occurredTime) => change({ occurredTime })}
             onBlur={() => check('occurredTime')}
           />
+          {/* 메모(여러 줄)는 상자 칸 그대로다(guide 10.4) */}
           <TextAreaField
             {...control('memo')}
+            look="box"
             label="메모"
             optional
             readOnly={readOnly}
@@ -273,6 +279,7 @@ export default function TransactionFields({
           {values.type === 'EXPENSE' && (
             // 이름은 화면 읽기에만 둔다. 세 칸의 글자가 무엇을 고르는지 말한다(D-04 (12))
             <Field
+              look="box"
               label={REFUND_LABEL}
               labelHidden
               group
@@ -292,8 +299,8 @@ export default function TransactionFields({
               )}
             </Field>
           )}
-        </div>
-      </div>
+        </FieldRows>
+      </FieldRows>
     </Card>
   )
 }
