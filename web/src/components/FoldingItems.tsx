@@ -36,6 +36,7 @@ interface Entry<T> {
 }
 
 interface FoldingItemsProps<T> {
+  /** 새 배열이 오면 항목을 다시 맞춘다. 쓰는 쪽은 useMemo 등으로 바뀔 때만 새 배열을 넘긴다 */
   items: readonly T[]
   /** 항목마다 다른 값. 같은 값이면 같은 항목으로 보고 움직이지 않는다 */
   keyOf: (item: T) => string
@@ -122,9 +123,10 @@ function Fold({ as: Tag, motion, onLeft, children }: FoldProps) {
     animation.finished.then(
       () => {
         if (!current) return
-        running.current = undefined
+        // 다 접혔다. 끝난 접힘(0fr을 붙듦)은 그대로 둔다. 빠지기 전 같은 렌더에 다시 들어오면 move가 그것을 떼고 새로 건다
         if (leave) return left()
         // 다 펴졌다. 움직임이 붙들던 값을 떼고 자르기를 멈춘다
+        running.current = undefined
         animation.cancel()
         delete target.dataset.folding
       },

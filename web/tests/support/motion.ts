@@ -18,7 +18,8 @@ export interface Started {
   options: KeyframeAnimationOptions
   reversed: boolean
   playState: AnimationPlayState
-  finish(): Promise<void>
+  /** 끝낸다. `alongside`는 끝을 받은 처리와 같은 act(한 번의 렌더)에서 함께 할 일이다 */
+  finish(alongside?: () => void): Promise<void>
 }
 
 /**
@@ -45,11 +46,12 @@ export function installAnimate(): Started[] {
         if (motion.playState === 'running') reject(new DOMException('취소', 'AbortError'))
         motion.playState = 'idle'
       },
-      finish: () =>
+      finish: (alongside?: () => void) =>
         act(async () => {
           motion.playState = 'finished'
           resolve()
           await finished
+          alongside?.()
         }),
     }
     started.push(motion)

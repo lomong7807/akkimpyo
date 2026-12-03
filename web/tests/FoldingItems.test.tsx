@@ -108,6 +108,19 @@ describe('들어오고 빠지는 항목(guide 7.3)', () => {
     expect(started.at(-1)!.keyframes).toEqual([CLOSED, OPEN])
   })
 
+  it('다 접힌 바로 그 렌더에 다시 들어오면 끝난 접힘(0fr을 붙든 움직임)을 떼고 새로 펴진다. 높이 0으로 남지 않는다', async () => {
+    const { rerender } = await renderRows(['가', '나'])
+    rerender(<Rows names={['가']} />)
+    const [collapse] = started
+    // 접힘이 끝나 빼려는 것과 같은 렌더에 같은 항목이 돌아온다(보낸 줄의 서버 줄이 그때 온 경우)
+    await collapse.finish(() => rerender(<Rows names={['가', '나']} />))
+    expect(links()).toEqual(['가', '나'])
+    expect(started).toHaveLength(2)
+    expect(started[1].element).toBe(collapse.element)
+    expect(started[1].keyframes).toEqual([CLOSED, OPEN])
+    expect(collapse.playState).toBe('idle')
+  })
+
   it('움직임 줄이기(시간 토큰 0)면 바로 들어오고 바로 없어진다(7.6)', async () => {
     Object.assign(tokens, REDUCED)
     const { rerender } = await renderRows(['가', '나'])
