@@ -30,6 +30,17 @@ export function startEvents(server: SetupServer, backend: Backend) {
     deleted: [] as string[],
     /** 정해 두면 지우기에 그 응답을 준다. 없으면 목록에서 빼고 204다 */
     deleteResponse: undefined as (() => Response | Promise<Response>) | undefined,
+    /** 이벤트 id마다 상세(E3, 서버 #729). 없으면 목록의 이벤트에 빈 숫자를 붙여 주고, 목록에도 없으면 404다 */
+    numbers: {} as Record<string, object>,
+    /** 정해 두면 상세에 그 응답을 준다 */
+    detailResponse: undefined as (() => Response | Promise<Response>) | undefined,
+    /** 상세의 묶인 거래(membership=BOUND)와 제외한 거래(EXCLUDED). 서버 순서대로 둔다 */
+    bound: [] as object[],
+    excluded: [] as object[],
+    /** 정해 두면 거래 목록 한 쪽에 이만큼만 주고 nextCursor를 붙인다 */
+    pageSize: undefined as number | undefined,
+    /** 받은 거래 목록 요청의 쿼리 */
+    listQueries: [] as string[],
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/events', ({ request, params }) => {
@@ -55,6 +66,24 @@ export function startEvents(server: SetupServer, backend: Backend) {
       const event = { id, ...body }
       events.items = events.items.map((item) => ((item as { id: string }).id === id ? event : item))
       return HttpResponse.json(event)
+    }),
+    http.get('/api/v1/ledgers/:ledgerId/events/:eventId', ({ request, params }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      if (events.detailResponse) return events.detailResponse()
+      const event = events.items.find((item) => (item as { id: string }).id === params.eventId)
+      const empty = event && { totalAmount: 0, days: 1, ...event, dailyAverage: 0, outOfPeriodCount: 0, categories: [] }
+      const found = events.numbers[String(params.eventId)] ?? empty
+      return found ? HttpResponse.json(found) : problem(404, 'NOT_FOUND')
+    }),
+    http.get('/api/v1/ledgers/:ledgerId/events/:eventId/transactions', ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      const url = new URL(request.url)
+      events.listQueries.push(url.search)
+      const items = url.searchParams.get('membership') === 'EXCLUDED' ? events.excluded : events.bound
+      const from = Number(url.searchParams.get('cursor') ?? 0)
+      const size = events.pageSize ?? items.length
+      const next = from + size < items.length ? String(from + size) : null
+      return HttpResponse.json({ items: items.slice(from, from + size), nextCursor: next })
     }),
     http.delete('/api/v1/ledgers/:ledgerId/events/:eventId', ({ request, params }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')

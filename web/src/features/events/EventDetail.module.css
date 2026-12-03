@@ -10,12 +10,53 @@
 }
 
 .days {
-  font: var(--text-title);
+  font: var(--text-label);
 }
 
 .note {
+  margin: 0;
   color: var(--color-text-secondary);
   font: var(--text-caption);
+}
+
+/* 숫자(3)~(6)와 거래 목록(7)~(14). 카드 사이는 내역의 카드와 같다 */
+.body {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-24);
+}
+
+/* 하루 평균(4)과 기간 밖 안내(5). 큰 금액 아래에 떼어 둔다 */
+.average {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-12);
+}
+
+.categories {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 카테고리별 줄의 이름 자리: 아이콘과 이름 */
+.category {
+  display: inline-flex;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+/* 묶인 거래(7)와 제외한 거래(14)의 머리와 날짜 카드 */
+.transactions {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+
+.sectionTitle {
+  font: var(--text-label);
 }
 
 /* 복제(F-03 (15)). 칸 폭을 채운다 */
