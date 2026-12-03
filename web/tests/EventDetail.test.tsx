@@ -94,6 +94,12 @@ describe('이벤트 숫자(F-03 (3)~(6), F-406)', () => {
     expect(categories.map((row) => row.textContent)).toEqual(['식비500,000원', '교통204,500원', '미분류-20,000원'])
   })
 
+  it('받은 카테고리 목록에 없는 id는 미분류로 보인다', async () => {
+    await open({ numbers: { categories: [{ categoryId: 'aaaaaaaa-0000-4000-8000-0000000000ff', amount: 30000 }] } })
+    const rows = within(main().getByRole('region', { name: '카테고리별' })).getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual(['미분류30,000원'])
+  })
+
   it('기간 밖 거래가 없으면 안내가 없다', async () => {
     await open({ numbers: { outOfPeriodCount: 0 } })
     expect(main().queryByText(/하루 평균에서 뺐어요/)).toBeNull()

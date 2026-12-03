@@ -10,7 +10,7 @@
 }
 
 .days {
-  font: var(--text-title);
+  font: var(--text-label);
 }
 
 .note {
@@ -56,7 +56,7 @@
 }
 
 .sectionTitle {
-  font: var(--text-title);
+  font: var(--text-label);
 }
 
 /* 복제(F-03 (15)). 칸 폭을 채운다 */
