@@ -2,7 +2,7 @@ import { ApiError } from '../../api/apiError'
 import { request, type SenderCheck } from '../../api/request'
 import { isDate, monthOf } from '../../lib/calendarDate'
 import { isValidTime } from '../../lib/timeText'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerPath } from '../me/ledgerPath'
 
 /*

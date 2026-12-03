@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
 import { isDate } from '../../lib/calendarDate'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerPath } from '../me/ledgerPath'
 import { isAccount, type Account, type NewAccount } from './accounts'
 

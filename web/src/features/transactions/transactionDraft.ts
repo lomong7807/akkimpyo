@@ -1,5 +1,5 @@
 import { isDate } from '../../lib/calendarDate'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import type { TransactionValues } from './transactionForm'
 import { keptRefundKindOf, transactionTypes } from './transactions'
 
