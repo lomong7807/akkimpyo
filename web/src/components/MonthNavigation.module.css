@@ -11,3 +11,8 @@
   font: var(--text-body-strong);
   text-align: center;
 }
+
+/* 내역(D-01)의 달 이름. 숨긴 화면 이름 대신 맨 위 제목 자리다(시안 E E-8) */
+.month.asTitle {
+  font: var(--text-title);
+}
