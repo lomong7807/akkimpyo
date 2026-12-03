@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import Amount from '../../components/Amount'
 import AmountRow, { AmountRowSkeleton } from '../../components/AmountRow'
 import { amountText, remainingName, totalKind } from '../../components/amountDisplay'
@@ -91,9 +91,11 @@ function keptFrom<T>(kept: Kept<LastMonth> | null | undefined, pick: (value: Las
  * 한 줄 입력(C-01 (1), #233)은 보기 전용에게는 없다. 이번 달 합계를 누르면 이번 달 월별 통계(E-01, #242)다.
  * 1A 임시: 숨긴 계좌가 없다.
  * 예산·진행 중 이벤트·확인할 거래는 2·3단계다.
- * 휴대폰 배치는 이번 달 합계, 한 줄 입력, 계좌 잔액, 최근 거래 순서다(시안 D D-1, #526). 넓은 화면은 한 줄 입력 카드(전체 폭)
- * 아래 두 칸이다: 왼쪽에 합계와 계좌 잔액, 오른쪽에 최근 거래(guide 9.2). 키보드와 화면 읽기 순서가 보이는 순서와 같도록
- * 폭에 따라 DOM 순서를 바꾸고, 넓은 화면의 칸은 그리드 영역으로 놓는다.
+ * 큰 제목 "홈"은 어느 폭이든 화면 읽기에만 둔다(시안 E E-1, #783).
+ * 휴대폰 배치는 이번 달 합계, 한 줄 입력, 계좌 잔액, 최근 거래 순서다(시안 D D-1, #526). 넓은 화면은 1:1 두 칸이다: 왼쪽에 합계와
+ * 계좌 잔액, 오른쪽에 카드 없는 한 줄 입력과 그 아래 최근 거래(guide 9.2, 시안 E). 칸마다 묶음(column)을 두어 두 칸의 높이를
+ * 서로 묶지 않는다(오른쪽에 결과 확인 D-05가 펼쳐져도 왼쪽 카드 사이가 벌어지지 않는다). 휴대폰 배치에서는 묶음이 없는 것처럼
+ * 한 줄로 쌓는다(display: contents). 키보드와 화면 읽기 순서가 보이는 순서와 같도록 계좌 잔액의 자리를 폭에 따라 바꾼다.
  */
 export default function HomePage() {
   // 화면을 연 날의 오늘. 이번 달(기기의 오늘이 속한 달, planner 결정 2026-11-25)과 날짜 이름(올해인지)을 정한다
@@ -131,7 +133,7 @@ export default function HomePage() {
   const monthTotals = (
     <MonthTotals
       month={month}
-      label={`${formatMonth(month, openedOn)} 합계`}
+      label={`${formatMonth(month, openedOn)}에 쓴 돈`}
       totals={dataOf(shown.totals)}
       basis={basisOf(shown.totals)}
       state={states.totals}
@@ -139,45 +141,44 @@ export default function HomePage() {
       skeletonShown={skeletonShown}
     />
   )
+  const accountBalances = (
+    <div key="accounts">
+      <AccountBalances
+        accounts={dataOf(shown.accounts)}
+        basis={basisOf(shown.accounts)}
+        state={states.accounts}
+        queries={[accounts]}
+        skeletonShown={skeletonShown}
+      />
+    </div>
+  )
   return (
-    <MainScreen title="홈" titleOnWide>
+    <MainScreen title="홈" titleHidden>
       {/* 뼈대는 구역마다 있지만 화면 읽기에는 한 번만 알린다 */}
       <LoadingStatus message={loading ? message : undefined} />
-      <div className={canEdit(ledger) ? `${styles.home} ${styles.withOneLine}` : styles.home}>
-        {/*
-         * 이번 달 합계는 휴대폰 배치에서 한 줄 입력 앞, 넓은 화면에서 그 뒤다. 한 줄 입력은 늘 같은 자리·같은 key에 두어 폭이 바뀌어도
-         * 옮기지 않는다(쓰던 글, 초점, 한글 조합, 화상 키보드가 그대로다). 자리를 바꾸는 것은 상태가 없는 합계 카드이고 다시 그린다
-         */}
-        {!wide && (
-          <div key="totals-before-one-line" className={styles.totals}>
-            {monthTotals}
-          </div>
-        )}
-        {canEdit(ledger) && <OneLineInput key="one-line" />}
-        {wide && (
-          <div key="totals" className={styles.totals}>
-            {monthTotals}
-          </div>
-        )}
-        <div key="accounts" className={styles.accounts}>
-          <AccountBalances
-            accounts={dataOf(shown.accounts)}
-            basis={basisOf(shown.accounts)}
-            state={states.accounts}
-            queries={[accounts]}
-            skeletonShown={skeletonShown}
-          />
+      <div className={styles.home}>
+        <div className={styles.column}>
+          <div key="totals">{monthTotals}</div>
+          {wide && accountBalances}
         </div>
-        <div key="recent" className={styles.recent}>
-          <RecentSection
+        {/*
+         * 한 줄 입력은 늘 오른쪽 묶음의 맨 앞, 같은 key에 두어 폭이 바뀌어도 옮기지 않는다(쓰던 글, 초점, 한글 조합, 화상 키보드가
+         * 그대로다). 자리를 바꾸는 것은 상태가 없는 계좌 잔액 카드이고 다시 그린다
+         */}
+        <div className={styles.column}>
+          {canEdit(ledger) && <OneLineInput key="one-line" />}
+          {!wide && accountBalances}
+          <div key="recent">
+            <RecentSection
             today={openedOn}
             recent={dataOf(shown.recent)}
             accounts={dataOf(shown.accounts)}
             categories={dataOf(shown.categories)}
             state={states.recent}
-            queries={[recent, accounts, categories]}
-            skeletonShown={skeletonShown}
-          />
+              queries={[recent, accounts, categories]}
+              skeletonShown={skeletonShown}
+            />
+          </div>
         </div>
       </div>
     </MainScreen>
@@ -191,17 +192,21 @@ interface SectionProps {
   skeletonShown: boolean
 }
 
-/** 카드 머리 오른쪽의 기준 시각(N-03 (5))과 링크 카드의 이동 화살표 */
-function HeadAction({ basis, caret }: { basis: number | undefined; caret?: boolean }) {
+/**
+ * 카드 머리 오른쪽의 기준 시각(N-03 (5)), 계좌 잔액의 모든 계좌 합계(total), 링크 카드의 이동 화살표. 큰 글자에서 머리 줄이
+ * 넘치면 셋이 한 묶음으로 다음 줄 오른쪽으로 간다
+ */
+function HeadAction({ basis, caret, total }: { basis: number | undefined; caret?: boolean; total?: ReactNode }) {
   return (
-    <>
+    <span className={styles.headEnd}>
       {basis !== undefined && <BasisTime at={basis} className={styles.basis} />}
+      {total}
       {caret && (
         <span className={styles.caret}>
           <Icon icon={CaretRight} size={20} />
         </span>
       )}
-    </>
+    </span>
   )
 }
 
@@ -228,7 +233,7 @@ function SectionFailure({ queries }: { queries: SectionQuery[] }) {
 interface MonthTotalsProps extends SectionProps {
   /** 이번 달(`YYYY-MM`) */
   month: string
-  /** 머리 줄 "{달}월 합계" */
+  /** 머리 줄 "{달}월에 쓴 돈" */
   label: string
   totals: IncomeAndExpense | undefined
   basis: number | undefined
@@ -236,10 +241,11 @@ interface MonthTotalsProps extends SectionProps {
 
 /**
  * (2) 이번 달 합계(F-111). 지출만 큰 숫자이고 수입과 남은 돈(음수면 넘은 돈)은 그 아래 줄이다(designer 결정 14, 시안 D D-6).
+ * 머리 줄 "{달}월에 쓴 돈"은 작은 보조 글자이고(quietTitle) 큰 숫자의 이름이다. "지출" 이름은 화면 읽기에만 둔다(시안 E, #783).
  * 보내지 않은 입력은 합계에 더하지 않으므로(작성자 판단 43), 이번 달에 1건 이상이면 남은 돈 아래에 그 건수를 알린다. 같은
  * 화면의 그날 합계(보이는 보내지 않음 줄을 더함)와 다른 까닭을 그 자리에서 알린다(designer #234 B). 그 알림만 누를 곳은 없다(#236).
  * 합계가 보이면 구역 전체가 이번 달 월별 통계(E-01)로 가는 링크 하나다(planner 2026-11-25, #242). 모양은 계좌 잔액과 같고
- * 링크 이름에 머리 줄, 세 값, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
+ * 링크 이름에 머리 줄과 지출, 수입, 남은 돈, 기준 시각, 보내지 않은 입력 알림을 차례로 담는다(designer #242).
  * 바탕은 강조 바탕(tone="accent", 시안 C, guide 2.2)이다. 불러오는 중과 실패도 같은 바탕이라 다 받았을 때 바탕이 바뀌지 않는다(designer #466).
  */
 function MonthTotals({ month, label, totals, basis, state, queries, skeletonShown }: MonthTotalsProps) {
@@ -249,8 +255,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     const remaining = totals!.income - totals!.expense
     const pendingNote = pendingCount > 0 ? `보내지 않은 입력 ${pendingCount}건은 아직 합계에 없어요` : undefined
     const name = [
-      label,
-      `지출 ${wonOf(totals!.expense)}`,
+      `${label} ${wonOf(totals!.expense)}`,
       `수입 ${totals!.income > 0 ? '+' : ''}${wonOf(totals!.income)}`,
       `${remainingName(remaining)} ${amountText('remaining', remaining)}`,
       basis === undefined ? undefined : basisText(basis),
@@ -261,6 +266,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     return (
       <Card
         title={label}
+        quietTitle
         tone="accent"
         to={monthlyStatsAddressOf(month)}
         label={name}
@@ -272,7 +278,7 @@ function MonthTotals({ month, label, totals, basis, state, queries, skeletonShow
     )
   }
   return (
-    <Card title={label} tone="accent" action={<HeadAction basis={basis} />}>
+    <Card title={label} quietTitle tone="accent" action={<HeadAction basis={basis} />}>
       {state === 'failed' && <SectionFailure queries={queries} />}
       {state === 'loading' && (
         <SkeletonSpace shown={skeletonShown}>
@@ -294,7 +300,7 @@ function Figures({ totals }: { totals: IncomeAndExpense }) {
   return (
     <dl className={styles.summary}>
       <div className={styles.spending}>
-        <dt className={styles.figureName}>지출</dt>
+        <dt className={styles.hidden}>지출</dt>
         <HeroAmount as="dd" kind={totalKind('expense', totals.expense)} value={totals.expense} />
       </div>
       <div className={styles.figure}>
@@ -341,8 +347,9 @@ interface AccountBalancesProps extends SectionProps {
 }
 
 /**
- * (5) 계좌 잔액 요약(F-112, P-220). 맨 위에 모든 계좌 합계(금액 text-title, 숨긴 계좌 포함), 그 아래 24px 뒤에 종류별 합계(숨긴
- * 계좌 제외, 보이는 계좌가 없는 종류는 숨김)와 숨긴 계좌가 있으면 "숨긴 계좌" 합계 한 줄. 시안 D D-3.
+ * (5) 계좌 잔액 요약(F-112, P-220). 머리 줄 화살표 바로 왼쪽에 모든 계좌 합계(text-card-title, 숨긴 계좌 포함, 이름은 화면
+ * 읽기에만), 카드 안에는 머리 줄 아래 16px부터 종류별 합계(숨긴 계좌 제외, 보이는 계좌가 없는 종류는 숨김)와 숨긴 계좌가 있으면
+ * "숨긴 계좌" 합계 한 줄. 시안 D D-3, 시안 E(#783).
  * 구역 전체가 계좌 목록(G-01)으로 가는 링크 하나다. 계좌 목록 화면과 같은 캐시를 쓴다.
  */
 function AccountBalances({ accounts, basis, state, queries, skeletonShown }: AccountBalancesProps) {
@@ -351,7 +358,23 @@ function AccountBalances({ accounts, basis, state, queries, skeletonShown }: Acc
     // 링크의 이름이 안의 글을 대신하므로 기준 시각도 이름에 넣는다
     const name = `계좌 잔액, 모든 계좌 합계 ${wonOf(sums.total)}${basis === undefined ? '' : `, ${basisText(basis)}`}`
     return (
-      <Card title="계좌 잔액" to="/accounts" label={name} action={<HeadAction basis={basis} caret />}>
+      <Card
+        title="계좌 잔액"
+        to="/accounts"
+        label={name}
+        action={
+          <HeadAction
+            basis={basis}
+            caret
+            total={
+              <span className={styles.headTotal}>
+                <span className={styles.hidden}>모든 계좌 합계 </span>
+                <Amount kind="balance" value={sums.total} />
+              </span>
+            }
+          />
+        }
+      >
         <Balances sums={sums} />
       </Card>
     )
@@ -377,14 +400,6 @@ function Balances({ sums }: { sums: AccountSums }) {
   ]
   return (
     <dl className={styles.sums}>
-      <AmountRow
-        as="div"
-        nameAs="dt"
-        weight="total"
-        className={styles.balanceTotal}
-        name="모든 계좌 합계"
-        amount={<Amount kind="balance" value={sums.total} />}
-      />
       {rows.map((row) => (
         <AmountRow
           key={row.key}
@@ -400,11 +415,10 @@ function Balances({ sums }: { sums: AccountSums }) {
   )
 }
 
-/** 계좌 잔액의 뼈대: 모든 계좌 합계와 종류 줄 셋. 실제 줄과 같은 선택지라 내용으로 바뀔 때 밀리지 않는다 */
+/** 계좌 잔액의 뼈대: 종류 줄 셋. 실제 줄과 같은 선택지라 내용으로 바뀔 때 밀리지 않는다 */
 function BalancesSkeleton() {
   return (
     <div className={styles.sums}>
-      <AmountRowSkeleton weight="total" className={styles.balanceTotal} />
       {[0, 1, 2].map((index) => (
         <AmountRowSkeleton key={index} className={styles.balanceKind} />
       ))}

@@ -132,7 +132,7 @@ function reconnect() {
 }
 
 const region = (name: string | RegExp) => screen.getByRole('region', { name })
-const totalsRegion = () => region(/월 합계$/)
+const totalsRegion = () => region(/월에 쓴 돈$/)
 const accountsRegion = () => region('계좌 잔액')
 const recentRegion = () => region('최근 거래')
 const main = () => screen.getByRole('main')
@@ -160,7 +160,11 @@ describe('홈(C-01)', () => {
     expect(shownText(totalsRegion())).toContain('+100,000원')
     const balances = within(accountsRegion()).getByRole('link')
     expect(balances.getAttribute('aria-label')).toBe(`계좌 잔액, 모든 계좌 합계 5,000원, ${receivedBasis}`)
-    expect(within(accountsRegion()).getByText(receivedBasis)).toBeTruthy()
+    // 머리 줄은 제목, 기준 시각, 모든 계좌 합계, 화살표 순서다(C-01 (5), 시안 E, #783)
+    const basis = within(accountsRegion()).getByText(receivedBasis)
+    const total = within(accountsRegion()).getByText('모든 계좌 합계').parentElement!
+    expect(basis.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(shownText(total)).toBe('모든 계좌 합계 5,000원')
     // 최근 거래에는 기준 시각을 붙이지 않는다(잔액과 합계에만, N-03 (5))
     expect(await within(recentRegion()).findByText('사본의 국수')).toBeTruthy()
     expect(queryBasis(recentRegion())).toBeNull()

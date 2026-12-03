@@ -140,17 +140,18 @@ function listSaved() {
 }
 
 describe('홈의 한 줄 입력(C-01 (1))', () => {
-  it('이번 달 합계 바로 아래 구역에 이름 "한 줄 입력", 입력칸, 오른쪽 보조 버튼 "입력", 도움말 "예: 점심 12000"이 있다(휴대폰 배치, 시안 D D-1)', async () => {
+  it('이번 달 합계 바로 아래에 입력칸(이름 "한 줄 입력", 흐린 글자 "점심 12000처럼 적기")과 오른쪽 글자 버튼 "입력"이 있고, 도움말 "예: 점심 12000"은 칸의 설명이다(휴대폰 배치, 시안 E E-6)', async () => {
     await openHome()
     const input = oneLine()
+    expect(input.getAttribute('aria-label')).toBe('한 줄 입력')
     expect(input.getAttribute('aria-describedby')).toBeTruthy()
     const help = document.getElementById(input.getAttribute('aria-describedby')!)!
     expect(help.textContent).toBe('예: 점심 12000')
-    expect(input.placeholder).toBe('')
+    expect(input.placeholder).toBe('점심 12000처럼 적기')
     expect(input.getAttribute('enterkeyhint')).toBe('done')
-    expect(enterButton().className).toMatch(/secondary/)
+    expect(enterButton().className).toMatch(/_text_/)
     // 이번 달 합계 뒤, 계좌 잔액 앞이다
-    const totals = screen.getByRole('heading', { level: 2, name: /월 합계$/ })
+    const totals = screen.getByRole('heading', { level: 2, name: /월에 쓴 돈$/ })
     const accounts = screen.getByRole('heading', { level: 2, name: '계좌 잔액' })
     expect(totals.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(input.compareDocumentPosition(accounts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -224,7 +225,7 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
     },
   )
 
-  it('휴대폰 배치에서 "금액을 찾지 못했어요"와 "자세히 입력"은 입력 줄(도움말) 바로 아래, 계좌 잔액 앞이다(시안 D D-1, #526)', async () => {
+  it('휴대폰 배치에서 "금액을 찾지 못했어요"와 "자세히 입력"은 입력 줄 바로 아래, 계좌 잔액 앞이다(시안 D D-1, guide 10.4, #526)', async () => {
     const { user } = await openHome()
     await submitLine(user, '점심')
     const error = screen.getByText(NOT_FOUND)
@@ -240,11 +241,11 @@ describe('홈의 한 줄 입력(C-01 (1))', () => {
     expect(section.contains(link)).toBe(true)
   })
 
-  // 도움말을 숨기지 않고 오류 문구에서 예시를 뺀다. 공통 칸(Field)의 규칙은 그대로다(designer #351)
+  // 오류 문구에서 예시를 뺀다(designer #351). 도움말은 보이지 않게 두되 칸의 설명으로 남는다(시안 E E-6)
   it.each([
     ['', EMPTY],
     ['점심', NOT_FOUND],
-  ])('"%s"의 오류 문구에는 예시가 없고 도움말 "예: 점심 12000"은 그대로 한 번만 보인다', async (text, message) => {
+  ])('"%s"의 오류 문구에는 예시가 없고 도움말 "예: 점심 12000"은 칸의 설명으로 한 번만 있다', async (text, message) => {
     const { user } = await openHome()
     await submitLine(user, text)
     await waitFor(() => expect(errorOf(oneLine())).toBe(message))
@@ -961,14 +962,15 @@ describe('넓은 화면(1280px)', () => {
     return region
   }
 
-  it('입력칸 바로 아래에 펼쳐지고(모달이 아님) 홈의 나머지 내용은 아래에 그대로 있다', async () => {
+  it('오른쪽 칸의 입력칸 바로 아래에 카드 없이 펼쳐지고(모달이 아님) 최근 거래는 그 아래에 그대로 있다(guide 9.2)', async () => {
     const { user } = await openWide()
     const region = await openWideResult(user)
     expect(resultDialog()).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(oneLine().compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const totals = screen.getByRole('heading', { level: 2, name: /월 합계$/ })
-    expect(region.compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(region.closest('[class*="card"]')).toBeNull()
+    const recent = screen.getByRole('heading', { level: 2, name: '최근 거래' })
+    expect(region.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('버튼 줄은 닫기, 자세히, 저장 순서이고 초점이 저장에 있어 엔터 한 번으로 저장된다', async () => {
@@ -1026,17 +1028,16 @@ describe('넓은 화면(1280px)', () => {
     expect(transactions.sent).toEqual([])
   })
 
-  it('(4)~(6)이 한 줄, (7)~(8)이 한 줄이다', async () => {
+  it.each([1024, 1280])('%ipx에서도 홈 오른쪽 칸 안이라 칸을 휴대폰처럼 한 줄에 하나씩 쌓는다(designer #801)', async (width) => {
     const { user } = await openWide()
     const region = await openWideResult(user)
     // 따로 싣는 조각의 CSS는 연 뒤에 들어온다
-    setViewportWidth(1280)
-    const rowOf = (element: Element) => element.closest('[class*="fieldRow"]')
-    expect(rowOf(amount())).toBe(rowOf(payee()))
-    expect(rowOf(payee())).toBe(rowOf(categoryField()))
-    expect(rowOf(accountField())).toBe(rowOf(dateField()))
-    expect(rowOf(amount())).not.toBe(rowOf(accountField()))
-    expect(getComputedStyle(rowOf(amount())!).display).toBe('grid')
+    setViewportWidth(width)
+    const rows = [amount(), payee(), categoryField(), accountField(), dateField()].map((field) => field.closest('[class*="fieldRow"]')!)
+    for (const row of rows) {
+      expect(region.contains(row)).toBe(true)
+      expect([getComputedStyle(row).display, getComputedStyle(row).flexDirection]).toEqual(['flex', 'column'])
+    }
     expect(region.contains(time())).toBe(true)
   })
 })
