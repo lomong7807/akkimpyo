@@ -1,4 +1,4 @@
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it, onTestFailed, vi } from 'vitest'
 import { startMockServer } from './support/mockServer'
 
@@ -64,5 +64,56 @@ describe('핸들러 없는 요청은 실패로 답하고, 보낸 테스트를 �
   it('다음 테스트는 앞 테스트의 요청으로 실패하지 않는다', async () => {
     server.use(http.get('/api/ok', () => new Response(null, { status: 204 })))
     expect((await fetch(new URL('/api/ok', location.origin))).status).toBe(204)
+  })
+})
+
+describe('테스트가 끝난 뒤 앱이 보내는 요청은 다음 테스트의 핸들러와 기록에 닿지 않는다(#757)', { shuffle: false }, () => {
+  const FIRST = '테스트가 끝난 뒤 앱이 보내는 요청은 다음 테스트의 핸들러와 기록에 닿지 않는다(#757) > 끝난 뒤에 요청을 보낼 일을 남긴다'
+  /** 각 테스트의 핸들러가 받은 요청 */
+  const seen = { first: [] as string[], next: [] as string[] }
+  /** 화면에서 빠진 앱이 기다리던 일(동적 import 등). 다음 테스트가 끝낸다 */
+  let release: () => void = () => {}
+  let late: Promise<string[]> = Promise.resolve([])
+
+  it('끝난 뒤에 요청을 보낼 일을 남긴다', () => {
+    server.use(
+      http.get('/api/late', ({ request }) => {
+        seen.first.push(new URL(request.url).search)
+        return HttpResponse.text('앞 테스트')
+      }),
+    )
+    // 홈의 최근 한 달처럼, 기다리던 것이 끝나면 요청을 보낸다. 이 테스트에 핸들러가 없는 요청도 하나 보낸다
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    late = waiting.then(() =>
+      Promise.all(
+        ['/api/late?n=1', '/api/late-missing'].map((path) =>
+          fetch(new URL(path, location.origin)).then(
+            (response) => response.text(),
+            () => '실패',
+          ),
+        ),
+      ),
+    )
+  })
+
+  // 앞 테스트에 핸들러가 없는 늦은 요청은 이 테스트가 끝날 때 앞 테스트의 이름으로 알린다. 그래서 이 테스트가 실패한다
+  it.fails('다음 테스트가 핸들러를 넣은 뒤 앞 테스트의 앱이 요청을 보낸다', async () => {
+    keepErrors()
+    const handler = ({ request }: { request: Request }) => {
+      seen.next.push(new URL(request.url).pathname)
+      return HttpResponse.text('다음 테스트')
+    }
+    server.use(http.get('/api/late', handler), http.get('/api/late-missing', handler))
+    release()
+    expect(await late).toEqual(['앞 테스트', '실패'])
+    // 앞 테스트의 요청은 이 테스트가 기다리는 요청 수에 들지 않는다
+    expect(server.unanswered()).toBe(0)
+  })
+
+  it('늦은 요청은 앞 테스트의 핸들러가 받았고, 핸들러 없는 늦은 요청은 앞 테스트의 이름으로 알렸다', () => {
+    expect(seen).toEqual({ first: ['?n=1'], next: [] })
+    expect(errors).toEqual([
+      `핸들러 없는 요청을 보냈다: GET /api/late-missing (${FIRST}). 핸들러를 더하고, 실패가 뜻이면 HttpResponse.error() 등으로 답한다`,
+    ])
   })
 })
