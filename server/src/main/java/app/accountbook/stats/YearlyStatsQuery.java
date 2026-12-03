@@ -4,6 +4,7 @@ import app.accountbook.category.CategoryKind;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.event.EventMembership;
 import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerDates;
@@ -53,8 +54,9 @@ public class YearlyStatsQuery {
      *
      * @param year 없으면 {@code year}의 {@code REQUIRED}다. 2000년부터 장부 시간대로 오늘로부터 1년 뒤의 날이 속한 해까지
      *             (월별 통계가 볼 수 있는 달이 하나라도 든 해, 양 끝 포함)가 아니면 {@code year}의 {@code OUT_OF_RANGE}다
+     * @param excludeEvents 참이면 지금 이벤트에 소속된 거래의 라인을 뺀다. 규칙은 월별 통계와 같다(#621)
      */
-    public YearlySummary yearly(UUID actorId, UUID ledgerId, Year year) {
+    public YearlySummary yearly(UUID actorId, UUID ledgerId, Year year, boolean excludeEvents) {
         ledgerAccess.requireMember(actorId, ledgerId);
         if (year == null) {
             throw new InvalidRequestException("year", FieldErrorCode.REQUIRED, "조회할 해가 없습니다.");
@@ -71,10 +73,10 @@ public class YearlyStatsQuery {
                            and t.ledgerId = :ledgerId
                            and t.occurredOn >= :from and t.occurredOn < :until
                            and t.deletedAt is null
-                           and t.status <> :canceled
+                           and t.status <> :canceled%s
                          group by extract(month from t.occurredOn), c.parentId, c.id, c.kind
                         having sum(l.amount) <> 0
-                        """, Tuple.class)
+                        """.formatted(excludeEvents ? " and " + EventMembership.NOT_BOUND : ""), Tuple.class)
                 .setParameter("ledgerId", ledgerId)
                 .setParameter("from", year.atDay(1))
                 .setParameter("until", year.plusYears(1).atDay(1))

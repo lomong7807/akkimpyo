@@ -114,7 +114,7 @@ class TotalOverflowTest {
         storeLine(bank, amount);
         storeLine(bank, amount);
 
-        assertOverflow(() -> monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER));
+        assertOverflow(() -> monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER, false));
     }
 
     @ParameterizedTest
@@ -125,6 +125,6 @@ class TotalOverflowTest {
 
         assertThat(balanceQuery.balance(owner.getId(), bank.getId())).isEqualTo(amount);
         assertThat(balanceQuery.balances(owner.getId(), ledgerId)).containsEntry(bank.getId(), amount);
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER).income()).isEqualTo(amount);
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER, false).income()).isEqualTo(amount);
     }
 }

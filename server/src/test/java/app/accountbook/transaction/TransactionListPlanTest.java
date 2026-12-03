@@ -3,6 +3,7 @@ package app.accountbook.transaction;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.accountbook.stats.DailyStatsQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
 import app.accountbook.stats.YearlyStatsQuery;
 import app.accountbook.support.IntegrationTest;
@@ -76,6 +77,9 @@ class TransactionListPlanTest {
     private static final int CATEGORY = 5;
     private static final int TRANSACTION = 6;
     private static final int LINE = 7;
+    private static final int EVENT = 8;
+    /** 장부마다의 이벤트 수(#621). 73일마다 3일 8시간 30분짜리로 10년에 걸친다. 1번은 2026-11-10 09:30 ~ 11-13 18:00. */
+    private static final int EVENTS = 50;
 
     private static final UUID BIG_OWNER = id(USER, 1);
     private static final UUID BIG_LEDGER = id(LEDGER, 1);
@@ -99,6 +103,7 @@ class TransactionListPlanTest {
     private static final AtomicInteger PREPARED = new AtomicInteger();
 
     @Autowired TransactionListQuery listQuery;
+    @Autowired DailyStatsQuery dailyStatsQuery;
     @Autowired MonthlyStatsQuery monthlyStatsQuery;
     @Autowired YearlyStatsQuery yearlyStatsQuery;
     @Autowired StoppedClock clock;
@@ -138,20 +143,36 @@ class TransactionListPlanTest {
                 "%d + (l - 2) * %d + t".formatted(BIG, SMALL), "date '2026-11-27' - mod(l * 37 + t * 365, 3650)");
         jdbc.update("update transaction set payee = 'P 7' where ledger_id = ? and occurred_on = ?", BIG_LEDGER,
                 DUPLICATE_DAY);
+        // 이벤트 번호: 장부 g의 k번째는 (g - 1) * EVENTS + k. 큰 장부의 11-11 거래는 직접 빼고, 11-20 거래는 1번에 직접 넣는다.
+        jdbc.update("""
+                insert into event (id, ledger_id, name, starts_at, ends_at, created_at, updated_at)
+                select %s, %s, 'e' || k,
+                       timestamp '2026-11-10 09:30' - (k - 1) * interval '73 days',
+                       timestamp '2026-11-13 18:00' - (k - 1) * interval '73 days', now(), now()
+                from generate_series(1, %d) g, generate_series(1, %d) k
+                """.formatted(idSql(EVENT, "(g - 1) * %d + k".formatted(EVENTS)), idSql(LEDGER, "g"), LEDGERS,
+                EVENTS));
+        jdbc.update("update transaction set event_mode = 'EXCLUDED' where ledger_id = ? and occurred_on = ?",
+                BIG_LEDGER, LocalDate.of(2026, 11, 11));
+        jdbc.update("""
+                update transaction set event_mode = 'INCLUDED', manual_event_id = ?
+                where ledger_id = ? and occurred_on = ?
+                """, id(EVENT, 1), BIG_LEDGER, LocalDate.of(2026, 11, 20));
         // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다.
         print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 전", pages());
         jdbc.execute("reindex table transaction_line");
         jdbc.execute("reindex table transaction");
         print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 뒤", pages());
         jdbc.execute(
-                "vacuum analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+                "vacuum analyze users, ledger, ledger_member, account, category, transaction, transaction_line, event");
     }
 
     /** 다른 테스트 클래스(접근 테스트의 DB 스냅샷)에 seed가 남지 않게 한다. 시작에도 불러 앞선 실행이 남긴 것을 치운다. */
     @AfterAll
     void deleteSeed() {
         String seeded = "ledger_id::text like '00000002-0000-4000-8000-%'";
-        for (String table : List.of("transaction_line", "transaction", "category", "account", "ledger_member")) {
+        for (String table : List.of("transaction_line", "transaction", "event", "category", "account",
+                "ledger_member")) {
             jdbc.update("delete from " + table + " where " + seeded);
         }
         jdbc.update("delete from ledger where id::text like '00000002-0000-4000-8000-%'");
@@ -308,7 +329,7 @@ class TransactionListPlanTest {
     @Test
     void 월별_통계는_큰_장부에서_그_달의_거래만_읽는다() {
         List<Statement> monthly = statements("월별 통계 2026-11", () -> assertThat(
-                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11)).expense()).isPositive());
+                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).expense()).isPositive());
 
         Statement sums = pick(monthly, Kind.TOTALS);
         String custom = explain(sums, "force_custom_plan");
@@ -325,13 +346,61 @@ class TransactionListPlanTest {
     @Test
     void 연_단위_통계는_큰_장부에서_그해의_거래만_한_문장으로_읽는다() {
         List<Statement> yearly = statements("연 단위 통계 2025", () -> assertThat(
-                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025)).expense()).isEqualTo(2_190_000));
+                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025), false).expense()).isEqualTo(2_190_000));
 
         Statement sums = pick(yearly, Kind.YEAR_MONTHS);
         String custom = explain(sums, "force_custom_plan");
         assertThat(custom).contains("ix_transaction_ledger_occurred_on").doesNotContain("ix_transaction_line_category");
         assertThat(mostRowsRead(custom, ON_TRANSACTION_TABLE)).as("큰 장부 %d건 가운데 거래 테이블에서 읽은 행", BIG)
                 .isLessThan(3_000);
+        assertThat(explain(sums, "force_generic_plan")).doesNotContain("Seq Scan");
+    }
+
+    /**
+     * 이벤트를 뺀 날짜별 합계(#621, ADR 010 결정 4)도 거래는 장부·날짜 인덱스로 그 달만 읽는다. 이벤트는 그 장부의 것만
+     * 장부·시작 인덱스로 읽는다(새 인덱스 없음). 11월은 1번 이벤트(11-10 09:30 ~ 11-13 18:00)와 직접 넣은 11-20이 빠진다.
+     */
+    @Test
+    void 이벤트를_뺀_날짜별_합계도_그_달의_거래만_읽는다() {
+        long all = dailyStatsQuery.daily(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).stream()
+                .mapToLong(TransactionPage.DayTotals::expense).sum();
+        List<Statement> daily = statements("이벤트를 뺀 날짜별 합계 2026-11", () -> assertThat(
+                dailyStatsQuery.daily(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), true).stream()
+                        .mapToLong(TransactionPage.DayTotals::expense).sum()).isPositive().isLessThan(all));
+
+        assertReadsMonthThenLedgerEvents(pick(daily, Kind.MONTH_DAYS), 500);
+    }
+
+    @Test
+    void 이벤트를_뺀_월별_통계도_그_달의_거래만_읽는다() {
+        long all = monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).expense();
+        List<Statement> monthly = statements("이벤트를 뺀 월별 통계 2026-11", () -> assertThat(
+                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), true).expense())
+                .isPositive().isLessThan(all));
+
+        assertReadsMonthThenLedgerEvents(pick(monthly, Kind.TOTALS), 500);
+    }
+
+    /** 2025년에는 이벤트가 다섯 개 걸린다(73일마다). 거래는 그해의 2,190건만 읽는다. */
+    @Test
+    void 이벤트를_뺀_연_단위_통계도_그해의_거래만_읽는다() {
+        List<Statement> yearly = statements("이벤트를 뺀 연 단위 통계 2025", () -> assertThat(
+                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025), true).expense())
+                .isPositive().isLessThan(2_190_000));
+
+        assertReadsMonthThenLedgerEvents(pick(yearly, Kind.YEAR_MONTHS), 3_000);
+    }
+
+    /**
+     * 날짜 조건이 먼저다: 거래는 장부·날짜 인덱스로 그 구간만 읽고(거래 테이블에서 읽은 행이 상한 아래), 이벤트는 장부·시작
+     * 인덱스로 그 장부의 것만 읽는다(이벤트 테이블 전체 {@value #LEDGERS} × {@value #EVENTS}건을 훑지 않는다).
+     */
+    private void assertReadsMonthThenLedgerEvents(Statement sums, long transactionRows) {
+        String custom = explain(sums, "force_custom_plan");
+        assertThat(custom).contains("ix_transaction_ledger_occurred_on", "ix_event_ledger_starts_at")
+                .doesNotContain("Seq Scan on event", "ix_transaction_line_category");
+        assertThat(mostRowsRead(custom, ON_TRANSACTION_TABLE)).as("큰 장부 %d건 가운데 거래 테이블에서 읽은 행", BIG)
+                .isLessThan(transactionRows);
         assertThat(explain(sums, "force_generic_plan")).doesNotContain("Seq Scan");
     }
 
