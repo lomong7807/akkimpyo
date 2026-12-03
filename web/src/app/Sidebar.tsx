@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import AppMark from '../components/AppMark'
 import { ButtonLink } from '../components/Button'
 import Icon from '../components/Icon'
 import { Plus } from '../components/icons'
@@ -11,7 +12,7 @@ import styles from './Sidebar.module.css'
 interface SidebarProps {
   items: Navigation['sidebar']
   current?: NavigationItem
-  /** 장부 전환기(B-02). 맨 위에 둔다 */
+  /** 장부 전환기(B-02). 맨 위의 앱 표식(시안 E E-7) 아래에 둔다 */
   ledger?: ReactNode
   /** "거래 입력" 버튼이 여는 곳. 없으면(보기 전용) 버튼을 두지 않는다. */
   quickEntry?: NavigationItem
@@ -37,6 +38,7 @@ export default function Sidebar({
 }: SidebarProps) {
   return (
     <div className={styles.sidebar}>
+      <AppMark className={styles.mark} />
       {ledger && <div className={styles.ledger}>{ledger}</div>}
       {/* 장부 이름 아래 전체 폭의 주 버튼(B-03 (4-1), owner 결정 10). 화면이 아니라 여는 버튼이라 강조하지 않는다 */}
       {quickEntry && (

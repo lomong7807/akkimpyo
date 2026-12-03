@@ -190,11 +190,15 @@ const totalsRequests = () => list.requests.filter(({ month }) => month !== null 
 const recentRequests = () => list.requests.filter(({ month, limit }) => month === null && limit === '10')
 
 describe('주소와 공통 틀', () => {
-  it('/home은 공통 틀 안의 주 화면이다. 상단 바에 장부 이름만 있고 "뒤로"가 없으며 화면 이름은 "홈"(h1)이다', async () => {
+  it('/home은 공통 틀 안의 주 화면이다. 상단 바 왼쪽에 앱 표식, 오른쪽에 장부 이름이 있고 "뒤로"가 없으며 화면 이름은 "홈"(h1)이다(#787)', async () => {
     putTransactions()
     await openHome()
     const bar = within(screen.getByRole('banner'))
-    expect(bar.getByText('user-1의 장부')).toBeTruthy()
+    const mark = bar.getByText('아낌표')
+    expect(mark.contains(bar.getByRole('presentation'))).toBe(true) // 빈 대체 글의 장식 아이콘
+    expect(bar.queryByRole('img')).toBeNull()
+    expect(screen.getByRole('banner').firstElementChild).toBe(mark)
+    expect(bar.getByRole('button', { name: /user-1의 장부/ }).previousElementSibling).toBe(mark)
     expect(bar.queryByRole('button', { name: '뒤로' })).toBeNull()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('홈')
   })

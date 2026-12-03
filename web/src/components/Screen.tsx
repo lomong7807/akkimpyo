@@ -1,4 +1,5 @@
 import { use, useId, type ReactNode } from 'react'
+import AppMark from './AppMark'
 import { Button } from './Button'
 import layout from './layout.module.css'
 import { CaretLeft } from './icons'
@@ -16,15 +17,18 @@ interface MainScreenProps {
   title?: string
   /** 어느 폭이든 이름을 화면 읽기에만 둔다(홈, 통계, 이벤트, 더보기. 시안 E E-1). 아니면 휴대폰 배치에서만 보이고 넓은 화면은 화면 읽기에만 둔다 */
   titleHidden?: boolean
+  /** 상단 바 왼쪽에 앱 표식을 두고 장부 전환기는 오른쪽 동기화 상태 앞으로 민다(홈 C-01만, 시안 E E-7) */
+  mark?: boolean
   children: ReactNode
 }
 
 /** 주 화면: 탭의 첫 화면과 N 그룹. 상단 바 왼쪽에 장부 전환기(B-02)를 둔다. */
-export function MainScreen({ title, titleHidden, children }: MainScreenProps) {
+export function MainScreen({ title, titleHidden, mark, children }: MainScreenProps) {
   const { ledger, band, syncStatus } = use(ShellContext)
   return (
     <>
       <header className={`${layout.contentWidth} ${styles.topBar} ${styles.ledgerBar}`}>
+        {mark && <AppMark className={styles.mark} />}
         {ledger}
         {syncStatus && <div className={styles.sync}>{syncStatus}</div>}
       </header>
