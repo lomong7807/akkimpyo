@@ -21,11 +21,14 @@ const accountNames = { EXPENSE: '계좌', INCOME: '들어온 계좌', TRANSFER: 
 
 type CompareField = 'type' | (typeof transactionFields)[number]
 
+/** 비교 줄이 없는 칸. 결제한 사람의 줄(N-04 (2))은 아직 없다(#732). 다시 적용(reapplyMine)과 같은지 보기에는 들어간다 */
+type RowlessField = 'refundKind' | 'paidBy'
+
 /**
  * N-04 (2)의 순서. 유형은 선택 판에서 유형이 다를 때만 다르다(수정은 유형을 바꿀 수 없다, P-213).
  * 환불 구분은 따로 줄이 없고 "유형" 줄에 합쳐 "지출 · 환불"처럼 보인다(D-06 (2)와 같은 글자, planner 결정 #405).
  */
-const compareOrder: Exclude<CompareField, 'refundKind'>[] = [
+const compareOrder: Exclude<CompareField, RowlessField>[] = [
   'type',
   'amount',
   'occurredOn',
@@ -37,7 +40,7 @@ const compareOrder: Exclude<CompareField, 'refundKind'>[] = [
   'memo',
 ]
 
-const fieldNames: Record<Exclude<CompareField, 'accountId' | 'refundKind'>, string> = {
+const fieldNames: Record<Exclude<CompareField, 'accountId' | RowlessField>, string> = {
   type: '유형',
   amount: '금액',
   occurredOn: '날짜',
@@ -54,7 +57,7 @@ export type CompareValue =
   | { kind: 'amount'; type: TransactionType; refundKind: RefundKind | null; value: number }
 
 export interface CompareRow {
-  field: Exclude<CompareField, 'refundKind'>
+  field: Exclude<CompareField, RowlessField>
   /** 항목 이름. 칸의 이름과 같다 */
   name: string
   latest: CompareValue
@@ -140,6 +143,8 @@ function contentOf(values: TransactionValues, field: CompareField): string | num
     }
     case 'memo':
       return values.memo === '' ? null : values.memo.normalize('NFC')
+    case 'paidBy':
+      return transfer || values.paidBy === '' ? null : values.paidBy
   }
 }
 

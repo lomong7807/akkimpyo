@@ -46,12 +46,13 @@ const server = startMockServer()
 let backend: Backend
 let accounts: Accounts
 let categories: Categories
+let members: ReturnType<typeof startServer>['members']
 let transactions: Transactions
 
 beforeEach(() => {
   setDeviceClock('2026-11-26T12:30:00+09:00')
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, accounts, categories, transactions } = startServer(server))
+  ;({ backend, accounts, categories, members, transactions } = startServer(server))
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -549,8 +550,10 @@ describe('계좌', () => {
       // 로그인 뒤 연결이 끊겨 입력 화면의 요청(계좌, 카테고리)이 모두 서버에 닿지 못한다. 함께 보낸 카테고리에 답이 오면 앱은
       // 연결이 있다고 보고, 그 답이 계좌의 실패보다 조금 늦으면 연결이 돌아와 다시 받을 때를 실패한 계좌 조회가 끝나기 전에
       // 지나 버린다. 그러면 판이 연결 있음의 실패("다시 시도")가 된다. 그 순서는 앞서 돈 테스트에 따라 바뀌었다(#272)
+      // 결제한 사람 칸이 받는 구성원 목록(#628)도 같다
       accounts.response = () => HttpResponse.error()
       categories.response = () => HttpResponse.error()
+      members.response = () => HttpResponse.error()
       const opened = await openApp('/transactions/new')
       await screen.findByRole('heading', { level: 1, name: '거래 입력' })
       await waitFor(() => expect(accounts.requests.length).toBeGreaterThan(0))
@@ -561,6 +564,7 @@ describe('계좌', () => {
       expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
       accounts.response = undefined
       categories.response = undefined
+      members.response = undefined
       act(() => goOnline())
       expect(await screen.findByRole('option', { name: '지갑' })).toBeTruthy()
     })

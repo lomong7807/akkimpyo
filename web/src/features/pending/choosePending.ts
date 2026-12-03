@@ -12,6 +12,7 @@ import {
   hasSameContent,
   toNewTransaction,
   toTransactionUpdate,
+  withPayer,
   type TransactionValues,
 } from '../transactions/transactionForm'
 import type { TransactionDetail } from '../transactions/transactions'
@@ -81,13 +82,15 @@ export function fixSaved(
   mine: TransactionValues,
   lists: ChoiceLists,
 ): Promise<ChoiceResult> {
+  // 고르지 않은 결제한 사람은 입력한 사람이다. 저장된 거래를 내 입력으로 고치므로 그 사람으로 보낸다
+  const sent = withPayer(mine, seen.userId)
   return whileHolding(seen, SAVE_FAILED, async () => {
     try {
-      await updateTransaction(seen.ledgerId, seen.id, toTransactionUpdate(mine, current.version), seen.userId)
+      await updateTransaction(seen.ledgerId, seen.id, toTransactionUpdate(sent, current.version), seen.userId)
     } catch (error) {
       const stale = staleVersionOf(error, seen.id)
       const latest = stale?.current
-      if (latest && !(latest.deletedAt === null && hasSameContent(mine, lists.valuesOf(latest)))) {
+      if (latest && !(latest.deletedAt === null && hasSameContent(sent, lists.valuesOf(latest)))) {
         return redrawn(seen, latest)
       }
       if (!latest) {

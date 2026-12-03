@@ -84,6 +84,18 @@
   overflow-wrap: anywhere;
 }
 
+/* 이름 바로 뒤의 표시 칩. 구성원 화면(L-05 (1))의 이름과 "나"처럼 8px 띄우고, 좁으면 칩이 다음 줄로 간다 */
+.withBadge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.badgedName {
+  min-width: 0;
+}
+
 .check {
   display: flex;
   flex: none;

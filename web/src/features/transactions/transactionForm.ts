@@ -30,6 +30,11 @@ export interface TransactionValues {
   /** 칸의 글자. 비었으면 시각이 없다. */
   occurredTime: string
   memo: string
+  /**
+   * 지출·수입의 결제한 사람·받은 사람(D-04 (11)). 사용자 id이고, 빈 글자면 보내지 않는다: 새 입력은 입력한 사람이 되고,
+   * 수정은 저장된 값이 남는다(탈퇴한 사람, 계약 3절). 이체는 보내지 않는다.
+   */
+  paidBy: string
   /** 지출의 환불 구분(D-04 (12)). 일반 지출은 null이고, 수입과 이체는 늘 null이다. */
   refundKind: RefundKind | null
 }
@@ -46,11 +51,12 @@ export const transactionFields: TransactionField[] = [
   'occurredOn',
   'occurredTime',
   'memo',
+  'paidBy',
   'refundKind',
 ]
 
 /** "더 보기" 아래에 접혀 있는 칸 */
-export const foldedFields: readonly TransactionField[] = ['occurredTime', 'memo', 'refundKind']
+export const foldedFields: readonly TransactionField[] = ['occurredTime', 'memo', 'paidBy', 'refundKind']
 
 export const PAYEE_MAX = 100
 export const MEMO_MAX = 500
@@ -78,6 +84,7 @@ export function newTransactionValues(): TransactionValues {
     occurredOn: today(),
     occurredTime: currentTime(),
     memo: '',
+    paidBy: '',
     refundKind: null,
   }
 }
@@ -171,7 +178,7 @@ export function savedTransactionValues(
   }
   if (transaction.type === 'TRANSFER') {
     const { fromAccountId, toAccountId } = transaction
-    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId, refundKind: null }
+    return { ...shared, payee: '', categoryId: '', accountId: fromAccountId, toAccountId, paidBy: '', refundKind: null }
   }
   const { categoryId, accountId, payee } = transaction
   return {
@@ -180,8 +187,18 @@ export function savedTransactionValues(
     categoryId: isUncategorized(categoryId) ? '' : categoryId,
     accountId,
     toAccountId: '',
+    // 탈퇴한 사람(null)은 빈 칸이고 보내지 않아 저장된 값이 남는다(#696)
+    paidBy: transaction.paidBy?.id ?? '',
     refundKind: transaction.type === 'EXPENSE' ? (transaction.refundKind ?? null) : null,
   }
+}
+
+/**
+ * 고르지 않은 결제한 사람(빈 칸)을 입력한 사람 `userId`로 채운다. 서버는 그 값을 입력한 사람으로 저장하므로, 새 입력을 저장된
+ * 거래와 견주거나 저장된 거래를 새 입력으로 고칠 때 쓴다. 이체는 그대로다.
+ */
+export function withPayer(values: TransactionValues, userId: string | undefined): TransactionValues {
+  return values.type === 'TRANSFER' || values.paidBy !== '' || !userId ? values : { ...values, paidBy: userId }
 }
 
 /** 새 거래로 보낼 값. 검사에 맞은 값과 기본 계좌까지 채운 계좌만 받는다. */
@@ -237,6 +254,7 @@ function toTransactionContent(values: TransactionValues): TransactionContent {
     amount,
     payee: payee === '' ? null : payee,
     memo,
+    ...(values.paidBy !== '' && { paidBy: values.paidBy }),
     ...(values.type === 'EXPENSE' && values.refundKind !== null && { refundKind: values.refundKind }),
   }
 }

@@ -11,6 +11,8 @@ interface PickerRow {
   label: string
   /** 이름 앞에 두는 장식(카테고리 아이콘). 화면 낭독기가 읽지 않게 aria-hidden이어야 한다. */
   icon?: ReactNode
+  /** 이름 바로 뒤에 두는 표시 칩(결제한 사람 판의 "나", 0.8). 화면 낭독기가 이름과 함께 읽는다 */
+  badge?: ReactNode
 }
 
 /** 고를 수 있는 줄. 하위 줄은 상위 줄 아래에 들여 쓴다. */
@@ -134,7 +136,14 @@ export default function OptionList({
         onFocus={() => setActive(option.value)}
       >
         {option.icon}
-        <span className={styles.label}>{option.label}</span>
+        {option.badge ? (
+          <span className={`${styles.label} ${styles.withBadge}`}>
+            <span className={styles.badgedName}>{option.label}</span>
+            {option.badge}
+          </span>
+        ) : (
+          <span className={styles.label}>{option.label}</span>
+        )}
         {selected && (
           <span className={styles.check}>
             <Icon icon={Check} size={20} />

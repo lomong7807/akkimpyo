@@ -7,6 +7,7 @@ import { goOffline, goOnline } from './support/connection'
 import { seedLedgerCopy, seedLogin, seedMeCopy, seedPending } from './support/device'
 import { untilOpened } from './support/dialog'
 import { installIntersectionObserver } from './support/intersection'
+import { memberId, memberOf } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { passTime } from './support/testClock'
@@ -53,6 +54,7 @@ let backend: Backend
 let transactions: Transactions
 let accounts: ReturnType<typeof startServer>['accounts']
 let categories: ReturnType<typeof startServer>['categories']
+let members: ReturnType<typeof startServer>['members']
 
 const NOW = '2026-11-26T12:30:00+09:00'
 const now = Date.parse(NOW)
@@ -63,7 +65,7 @@ let visibility: DocumentVisibilityState = 'hidden'
 beforeEach(() => {
   setDeviceClock(NOW)
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, transactions, accounts, categories } = startServer(server))
+  ;({ backend, transactions, accounts, categories, members } = startServer(server))
   startTransactionList(server, backend)
   installIntersectionObserver()
   server.use(http.head('/api/v1/', () => new HttpResponse(null, { status: 404, headers: { 'X-Request-Id': 'req-probe' } })))
@@ -344,6 +346,17 @@ describe('거래 입력(D-04) 열기와 보내지 못한 이유(33)', () => {
     expect(band()!.textContent).toBe('보내지 못한 이유: 입력한 값을 저장할 수 없어요')
     expect(errorOf(payee())).toBe('100자까지 쓸 수 있어요')
     expect(document.activeElement).toBe(payee())
+  })
+
+  it('고른 사람이 구성원이 아니라 거부됐으면 결제한 사람 칸에 문구를 붙이고 초점은 그 칸이다. 이름을 모르면 "나간 구성원"이다(designer #628 Q4)', async () => {
+    members.items = [memberOf('user-1', 'user-1의 이름', 'OWNER'), memberOf(memberId(3), '이하늘', 'MEMBER')]
+    const item = await seedRejected(expense({ paidBy: memberId(2) }), { fieldErrors: [{ field: 'paidBy', code: 'NOT_ALLOWED' }] })
+    await openFix(item)
+    expect(band()!.textContent).toBe('보내지 못한 이유: 입력한 값을 저장할 수 없어요')
+    const field = screen.getByRole('button', { name: /^결제한 사람( |$)/ })
+    expect(errorOf(field)).toBe('고른 사람이 이 장부의 구성원이 아니에요. 다른 사람을 골라 주세요.')
+    expect(document.activeElement).toBe(field)
+    await waitFor(() => expect(field.textContent).toBe('나간 구성원'))
   })
 
   it('서버가 칸을 알려 주지 않으면 저장 버튼 바로 위에 문구를 보이고, 초점은 금액 칸이다(designer #237 D3·D4)', async () => {
