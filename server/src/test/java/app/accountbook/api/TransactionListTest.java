@@ -120,8 +120,9 @@ class TransactionListTest {
 
     /**
      * 호출당 SQL 수(docs/perf/README.md 2장과 점검표 1번, #331). 모드와 쪽에 상관없이 {@value #STATEMENTS_PER_PAGE}문장이고
-     * 거래·날짜·고친 사람이 늘어도 같다. 사용자 확인(토큰), 구성원 확인(인터셉터), 구성원 확인과 장부 시간대, 쪽(거래와 라인),
-     * 고친 사람, 합계, 구성원 확인과 이름, 이벤트 소속이다. 합계는 한 문장이다. 이벤트 소속은 쪽의 거래 id로 한 번 묻는다(N+1
+     * 거래·날짜·고친 사람이 늘어도 같고 고친 사람이 장부를 나갔어도 같다. 사용자 확인(토큰), 구성원 확인(인터셉터), 구성원 확인과
+     * 장부 시간대, 쪽(거래와 라인), 고친 사람, 합계, 구성원 확인과 이름(지금 구성원과 지난 구성원을 한 문장으로, #696), 이벤트
+     * 소속이다. 합계는 한 문장이다. 이벤트 소속은 쪽의 거래 id로 한 번 묻는다(N+1
      * 없음). 이벤트가 없는 장부도 "없다"를 알려면 그 한 문장이 필요해 8이고, 거래가 없는 쪽만 묻지 않는다. 달·하루 모드의 첫 쪽은 범위를 날마다 묶어 범위 합계와 쪽의
      * 날마다 합계를 함께 내고, 그 밖에는 쪽에 나온 날마다 합계만 읽는다.
      */
@@ -138,13 +139,16 @@ class TransactionListTest {
                 LocalTime.of(9, 0), DAY.minusDays(8), LocalTime.of(9, 0), true)).getId();
         eventService.changeTransactionEvent(owner.getId(), first, 1, EventMode.INCLUDED, other, "test-device");
         User member = user();
+        User former = user();
         fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, former, LedgerRole.MEMBER);
         for (int i = 0; i < 30; i++) {
             UUID id = expense(DAY.minusDays(i % 10), i % 2 == 0 ? null : "12:00");
             if (i % 3 == 0) {
-                fixtures.cancel(member, transactionService.get(owner.getId(), id));
+                fixtures.cancel(i % 2 == 0 ? member : former, transactionService.get(owner.getId(), id));
             }
         }
+        fixtures.endMembership(ledgerId, former, "LEFT");
 
         String cursor = list("month=2026-11&limit=5").json().get("nextCursor").asString();
         for (String query : List.of("month=2026-11", "month=2026-11&limit=5&cursor=" + cursor, "date=2026-11-18",
@@ -154,6 +158,9 @@ class TransactionListTest {
             assertThat(statements).as(query).filteredOn(sql -> sql.contains("sum(")).hasSize(1);
             assertThat(statements).as(query).filteredOn(sql -> sql.contains(EVENT_QUERY)).hasSize(1);
         }
+        assertThat(list("").json().get("items").valueStream().map(item -> item.get("updatedBy")).toList())
+                .as("고친 사람에 지금 구성원과 나간 사람이 함께 있다(#696)")
+                .contains(person(member), person(former));
         Map<String, JsonNode> byId = new HashMap<>();
         list("date=" + DAY).json().get("items").forEach(item -> byId.put(item.get("id").asString(), item));
         JsonNode included = byId.remove(first.toString());
@@ -345,6 +352,10 @@ class TransactionListTest {
 
     private static JsonNode json(String text) {
         return JSON.readTree(text);
+    }
+
+    private static JsonNode person(User user) {
+        return json("{\"id\":\"" + user.getId() + "\",\"displayName\":\"" + user.getDisplayName() + "\"}");
     }
 
     private User user() {

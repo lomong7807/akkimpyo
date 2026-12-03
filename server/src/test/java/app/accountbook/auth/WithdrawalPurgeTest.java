@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -254,6 +255,33 @@ class WithdrawalPurgeTest {
         assertThat(jdbc.queryForList("select user_id from ledger_past_member where ledger_id in (?, ?)", UUID.class,
                 othersLedger, thirdsLedger)).as("남의 장부에 남은 남의 기록").containsExactly(other.getId());
         assertThat(exists("ledger", othersLedger)).isTrue();
+    }
+
+    /**
+     * 나간 사람의 이름(#696)은 탈퇴가 확정되면 거래 응답에 나오지 않는다(#696 정한 것 2). 그 사람이 승인취소한 남의 장부 거래의
+     * 변경 이력(actor_id)에는 FK가 없어 지금도 계정을 지울 수 있고, 그 값을 비우는 것은 #109의 몫이다. 비우기 전이어도 지난 구성원
+     * 기록과 사용자 행이 지워져 이름이 없으므로 응답의 사람 값(updatedBy, 이력의 actor)은 null이다.
+     */
+    @Test
+    void 나간_사람의_이름은_탈퇴가_확정되면_주지_않는다() {
+        User user = signUp("leaver");
+        User other = signUp("other");
+        UUID othersLedger = fixtures.personalLedgerId(other);
+        UUID cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY).getId();
+        fixtures.addMember(othersLedger, user, LedgerRole.MEMBER);
+        TransactionView canceled = fixtures.cancel(user, fixtures.expense(other, othersLedger, cash, null, DAY, 5_000));
+        fixtures.endMembership(othersLedger, user, "LEFT");
+        assertThat(userService.memberDisplayNames(other.getId(), othersLedger)).as("나간 뒤")
+                .containsEntry(user.getId(), NAME);
+        withdraw(user, LAST_DAY);
+
+        assertThat(purgeAt(NEXT_DAY).purgeDue()).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
+
+        assertThat(exists("users", user.getId())).isFalse();
+        assertThat(canceled.updatedBy()).as("#109 전이라 고친 사람 값은 남는다").isEqualTo(user.getId());
+        assertThat(count("change_log", "actor_id", user.getId())).isEqualTo(1);
+        assertThat(userService.memberDisplayNames(other.getId(), othersLedger)).as("탈퇴 확정 뒤")
+                .isEqualTo(Map.of(other.getId(), NAME));
     }
 
     /**

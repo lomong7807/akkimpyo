@@ -2,11 +2,14 @@ package app.accountbook;
 
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import app.accountbook.category.CategoryRepository;
 import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.transaction.TransactionLineRepository;
+import app.accountbook.user.UserRepository;
+import app.accountbook.user.UserRepository.LedgerPersonName;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -26,7 +29,7 @@ import org.springframework.jdbc.core.StatementCallback;
 
 /**
  * 카테고리를 지우기 전 확인 둘, 사람이 속한 장부 찾기, 카테고리 삭제의 FK 확인이 테이블 전체를 훑지 않는다(#67, V19).
- * 장부 경로의 판정과 지난 구성원 기록 지우기도 그렇다(#612, V37).
+ * 장부 경로의 판정과 지난 구성원 기록 지우기도 그렇다(#612, V37). 거래 응답의 사람 이름 읽기도 그렇다(#696).
  * 장부 1,000개가 섞인 DB를 테스트 트랜잭션 안에 만들고 실제 계획을 {@code EXPLAIN (ANALYZE, BUFFERS)}로 본다.
  *
  * <p>계획이 흔들리지 않게 하는 것:
@@ -73,6 +76,7 @@ class LookupIndexPlanTest {
     @Autowired TransactionLineRepository lineRepository;
     @Autowired CategoryRepository categoryRepository;
     @Autowired LedgerMemberRepository memberRepository;
+    @Autowired UserRepository userRepository;
 
     /**
      * 장부마다 계좌 2, 카테고리 10(최상위 1~4, 5~10은 1~3의 하위), 거래 20(지출 18건은 라인 1, 이체 2건은 라인 2).
@@ -193,6 +197,26 @@ class LookupIndexPlanTest {
         assertThat(member.custom()).containsPattern(PAST_MEMBER_INDEX).contains("never executed")
                 .doesNotContain("Seq Scan");
         assertThat(member.generic()).doesNotContain("Seq Scan");
+    }
+
+    /**
+     * 거래 응답의 사람 이름(#696)은 지금 구성원과 그 장부의 지난 구성원을 한 문장으로 읽는다. 구성원은 (ledger_id, user_id) 고유
+     * 인덱스의 앞 칸으로, 지난 구성원은 기본 키의 앞 칸으로, 사람은 기본 키로 찾는다. 3번 장부에는 3번 사람(OWNER)과 2번
+     * 사람(MEMBER)이 있고 첫 사람이 지난 구성원이다.
+     */
+    @Test
+    void personNamesOfLedgerReadMemberAndPastMemberKeys() {
+        UUID ledger = id(LEDGER, 3);
+        String sql = sqlOf(() -> assertThat(userRepository.findPersonNamesOf(ledger))
+                .extracting(LedgerPersonName::getId, LedgerPersonName::getMember)
+                .containsExactlyInAnyOrder(tuple(id(USER, 3), true), tuple(id(USER, 2), true),
+                        tuple(FIRST_USER, false)));
+
+        Plans plans = explain("findPersonNamesOf", sql, ledger, ledger);
+
+        assertThat(plans.custom()).contains("ledger_member_ledger_id_user_id_key", "pk_ledger_past_member")
+                .doesNotContain("Seq Scan");
+        assertThat(plans.generic()).doesNotContain("Seq Scan");
     }
 
     /** 탈퇴 확정은 그 사람의 지난 구성원 기록을 (user_id) 인덱스로, 장부 삭제는 기본 키의 앞 칸으로 찾아 지운다(#612). */

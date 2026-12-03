@@ -46,9 +46,21 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("update User u set u.displayName = :displayName where u.id = :id")
     int updateDisplayName(@Param("id") UUID id, @Param("displayName") String displayName);
 
-    /** 장부의 구성원인 사용자를 한 번에 읽는다. */
-    @Query("select u from User u join LedgerMember m on m.userId = u.id where m.ledgerId = :ledgerId")
-    List<User> findMembersOf(UUID ledgerId);
+    /**
+     * 장부의 지금 구성원과 그 장부의 지난 구성원 기록(나감·내보내짐, #612)에 있는 사람의 id와 표시 이름(#696). 문장 하나다.
+     * 지금 구성원의 행만 {@code member}가 참이고, 다시 들어온 사람은 두 행(참, 거짓)이다. 구성원은 (ledger_id, user_id) 고유
+     * 인덱스의 앞 칸으로, 지난 구성원은 기본 키의 앞 칸으로 찾는다. 이메일은 읽지 않는다. 장부가 없으면 비어 있다.
+     */
+    @Query(value = """
+            select u.id as "id", u.display_name as "displayName", true as "member"
+              from ledger_member m join users u on u.id = m.user_id
+             where m.ledger_id = :ledgerId
+            union all
+            select u.id, u.display_name, false
+              from ledger_past_member p join users u on u.id = p.user_id
+             where p.ledger_id = :ledgerId
+            """, nativeQuery = true)
+    List<LedgerPersonName> findPersonNamesOf(@Param("ledgerId") UUID ledgerId);
 
     /**
      * 장부 구성원 목록(#613). {@code actorId}가 그 장부의 구성원일 때만 행이 있다(아니면 빈 목록). 이메일은 {@code actorId}가
@@ -126,4 +138,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Modifying(flushAutomatically = true)
     @Query(value = "delete from users where id = :id and withdrawal_last_day is not null", nativeQuery = true)
     int deleteWithdrawn(@Param("id") UUID id);
+
+    /** {@link #findPersonNamesOf}의 한 행. {@code member}는 지금 구성원이면 참이다. */
+    interface LedgerPersonName {
+
+        UUID getId();
+
+        String getDisplayName();
+
+        Boolean getMember();
+    }
 }
