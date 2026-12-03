@@ -55,7 +55,9 @@
   visibility: visible;
 }
 
+/* 글자는 남은 폭을 채운다. 여러 줄 글자(거래 넣기 판의 거래 줄)의 금액이 오른쪽 끝에 붙는다 */
 .label {
+  flex: 1;
   min-width: 0;
   font: var(--text-body);
 }
