@@ -201,6 +201,24 @@ describe('줄 아래 동작(F-03 (12)(13), F-409, F-410)', () => {
     expect(events.changes).toEqual([{ id: pork.id, body: { version: 1, eventMode: 'EXCLUDED' } }])
     expect(await main().findByRole('heading', { level: 2, name: '묶인 거래 2건' })).toBeTruthy()
     expect(main().getByRole('heading', { level: 2, name: '제외한 거래 2건' })).toBeTruthy()
+    // 누른 버튼은 줄과 함께 옮겨 사라지므로 초점은 그 줄이 있던 목록의 머리로 간다(designer #735)
+    await waitFor(() => expect(document.activeElement).toBe(main().getByRole('heading', { level: 2, name: '묶인 거래 2건' })))
+  })
+
+  it('제외한 줄을 되돌리면 초점은 제외한 거래 머리로, 그 묶음이 없어지면 묶인 거래 머리로 간다', async () => {
+    const { user } = await open({ excluded: [store, { ...car, eventMode: 'EXCLUDED', event: null }], bound: [pork, souvenir] })
+    events.autoEvent = jejuRef
+    events.bound = [pork, store, souvenir]
+    events.excluded = [{ ...car, eventMode: 'EXCLUDED', event: null }]
+    await press(user, '편의점 8,000원, 자동으로 되돌리기')
+    const excludedHeading = await main().findByRole('heading', { level: 2, name: '제외한 거래 1건' })
+    await waitFor(() => expect(document.activeElement).toBe(excludedHeading))
+    events.bound = [pork, car, store, souvenir]
+    events.excluded = []
+    await press(user, '렌터카 204,500원, 자동으로 되돌리기')
+    const boundHeading = await main().findByRole('heading', { level: 2, name: '묶인 거래 4건' })
+    expect(headings()).not.toContain('제외한 거래 0건')
+    await waitFor(() => expect(document.activeElement).toBe(boundHeading))
   })
 
   it('되돌린 뒤 다시 묶이면 응답의 이벤트 이름을, 아니면 속한 이벤트가 없다고 알린다', async () => {
@@ -246,6 +264,28 @@ describe('줄 아래 동작(F-03 (12)(13), F-409, F-410)', () => {
     await user.click(within(board).getByRole('button', { name: '다시 하기' }))
     expect(await screen.findByText(/^이벤트에서 뺐어요/)).toBeTruthy()
     expect(events.changes.map((change) => change.body.version)).toEqual([1, 3])
+  })
+
+  it('먼저 고친 거래를 받지 못했으면 판 없이 줄 아래에 알리고 다시 받는다', async () => {
+    const { user } = await open()
+    events.changeResponse = () => problem(409, 'STALE_VERSION')
+    const before = events.listQueries.length
+    await press(user, '렌터카 204,500원, 이벤트에서 빼기')
+    expect(await main().findByText('다른 기기에서 먼저 고쳤어요')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(events.listQueries.length).toBeGreaterThan(before))
+    expect(main().getByRole('button', { name: '렌터카 204,500원, 다시 시도' })).toBeTruthy()
+  })
+
+  it('먼저 고친 거래가 휴지통에 있으면 판 없이 다시 받아 그 줄이 빠진다', async () => {
+    const { user } = await open()
+    const current = { ...car, version: 2, deletedAt: '2026-11-26T03:20:00.000Z', updatedAt: '2026-11-26T03:20:00.000Z' }
+    events.changeResponse = () => problem(409, 'STALE_VERSION', { current })
+    events.bound = [pork, souvenir]
+    await press(user, '렌터카 204,500원, 이벤트에서 빼기')
+    expect(await main().findByRole('heading', { level: 2, name: '묶인 거래 2건' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(main().queryByRole('button', { name: /^렌터카/ })).toBeNull()
   })
 
   it('충돌 판을 닫으면 숫자와 목록을 다시 받는다', async () => {

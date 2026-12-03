@@ -46,10 +46,10 @@ interface Stale {
 /**
  * 거래 줄 바로 아래의 글자 버튼(F-03 (12)(13), designer #630). 묶인 줄은 "이벤트에서 빼기", 직접 넣은 줄과 제외한 줄은
  * "자동으로 되돌리기"다. 버튼 이름이 줄마다 같으므로 화면 읽기 이름에 거래 제목과 금액을 붙인다. 확인 없이 PUT .../event를 보내고
- * 성공하면 토스트를 띄운 뒤 숫자와 두 목록을 다시 받는다. 실패하면 그 줄의 버튼 아래에 00-common 4.3 문구와 "다시 시도",
+ * 성공하면 토스트를 띄운 뒤 숫자와 두 목록을 다시 받고, 누른 버튼이 줄과 함께 옮겨 사라지므로 초점을 목록 머리로 옮긴다(onMoved). 실패하면 그 줄의 버튼 아래에 00-common 4.3 문구와 "다시 시도",
  * 다른 기기가 먼저 고쳤으면(STALE_VERSION) 동작 충돌 판(N-04)이다. 연결이 없으면 누를 수 없다(띠가 알린다).
  */
-export default function EventRowActions({ item, names }: { item: EventTransaction; names: NameBook }) {
+export default function EventRowActions({ item, names, onMoved }: { item: EventTransaction; names: NameBook; onMoved: () => void }) {
   const online = useConnection() === 'online'
   const ledger = useCurrentLedger()
   const queryClient = useQueryClient()
@@ -62,10 +62,11 @@ export default function EventRowActions({ item, names }: { item: EventTransactio
   const change = useMutation({
     mutationFn: ({ action, version }: { action: Action; version: number }) =>
       changeTransactionEvent(ledger.id, item.id, version, { eventMode: action }, user),
-    // 줄이 다른 목록으로 옮겨 사라져도 토스트와 다시 받기는 한다
-    onSuccess: (changed, { action }) => {
-      void queryClient.invalidateQueries({ queryKey: ledgerScope(ledger.id) })
+    // 줄이 다른 목록으로 옮겨 사라져도 토스트와 다시 받기는 한다. 다시 받은 뒤 초점을 목록 머리로 옮긴다(designer #735)
+    onSuccess: async (changed, { action }) => {
       showToast(toastOf(action, changed))
+      await queryClient.invalidateQueries({ queryKey: ledgerScope(ledger.id) })
+      onMoved()
     },
   })
   const name = `${titleOf(item, names)} ${formatAmount(item.amount, false)}원`

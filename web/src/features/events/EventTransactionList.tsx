@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type Ref } from 'react'
 import EmptyState from '../../components/EmptyState'
 import { DayGroup } from '../transactions/DayGroup'
 import type { NameBook } from '../transactions/listedText'
@@ -17,6 +17,10 @@ interface EventTransactionListProps {
   empty?: string
   /** 줄 아래에 빼기·되돌리기를 둔다(편집 이상) */
   editable: boolean
+  /** 구역 머리. 줄이 옮겨 간 뒤 초점을 받는다 */
+  headingRef: Ref<HTMLHeadingElement>
+  /** 빼기·되돌리기가 성공하고 목록을 다시 받은 뒤 */
+  onMoved: () => void
 }
 
 /**
@@ -24,13 +28,13 @@ interface EventTransactionListProps {
  * 카드 하나로 묶는다. 이벤트 안의 줄만 보이므로 내역의 그날 합계와 달라 날짜 머리에 합계를 두지 않는다(designer #630).
  * 직접 넣은 줄에는 칩 "직접 넣음"(11)을 상태 칩 앞에 붙인다. 편집 이상이면 줄 아래에 빼기·되돌리기(12)(13)를 둔다.
  */
-export default function EventTransactionList({ title, items, names, empty, editable }: EventTransactionListProps) {
+export default function EventTransactionList({ title, items, names, empty, editable, headingRef, onMoved }: EventTransactionListProps) {
   const headingId = useId()
   if (items.length === 0 && empty === undefined) return null
   const today = ledgerNow().date
   return (
     <section aria-labelledby={headingId} className={styles.transactions}>
-      <h2 id={headingId} className={styles.sectionTitle}>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.sectionTitle}>
         {title} {items.length}건
       </h2>
       {items.length === 0 ? (
@@ -45,7 +49,7 @@ export default function EventTransactionList({ title, items, names, empty, edita
             items={group}
             names={names}
             leadChipOf={(item) => (item.eventMode === 'INCLUDED' ? '직접 넣음' : undefined)}
-            afterRow={editable ? (item) => <EventRowActions item={item} names={names} /> : undefined}
+            afterRow={editable ? (item) => <EventRowActions item={item} names={names} onMoved={onMoved} /> : undefined}
             headingLevel={3}
             card
           />

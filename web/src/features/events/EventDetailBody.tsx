@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AmountRowSkeleton } from '../../components/AmountRow'
 import Card from '../../components/Card'
 import Skeleton, { SkeletonBar } from '../../components/Skeleton'
@@ -30,6 +30,17 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
   const accounts = useAccounts()
   const categories = useCategories()
   const names = useMemo(() => accounts.data && categories.data && nameBookOf(accounts.data, categories.data), [accounts.data, categories.data])
+  // 빼기·되돌리기로 줄이 옮겨 가면 그 줄이 있던 목록의 머리로 초점을 옮긴다. 제외한 거래가 없어져 그 묶음이 사라졌으면
+  // 묶인 거래 머리다(designer #735, WCAG 2.4.3). 다시 받은 목록을 그린 뒤 옮기도록 상태로 넘긴다
+  const boundHeading = useRef<HTMLHeadingElement>(null)
+  const excludedHeading = useRef<HTMLHeadingElement>(null)
+  const [moved, setMoved] = useState<{ from: 'BOUND' | 'EXCLUDED' }>()
+  const movedFromBound = useCallback(() => setMoved({ from: 'BOUND' }), [])
+  const movedFromExcluded = useCallback(() => setMoved({ from: 'EXCLUDED' }), [])
+  useEffect(() => {
+    if (!moved) return
+    ;((moved.from === 'EXCLUDED' && excludedHeading.current) || boundHeading.current)?.focus()
+  }, [moved])
 
   if (detail.data && bound.data && excluded.data && names) {
     return (
@@ -41,8 +52,17 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
           names={names}
           empty="아직 묶인 거래가 없어요. 기간 안에 쓴 지출은 자동으로 묶여요."
           editable={editable}
+          headingRef={boundHeading}
+          onMoved={movedFromBound}
         />
-        <EventTransactionList title="제외한 거래" items={excluded.data} names={names} editable={editable} />
+        <EventTransactionList
+          title="제외한 거래"
+          items={excluded.data}
+          names={names}
+          editable={editable}
+          headingRef={excludedHeading}
+          onMoved={movedFromExcluded}
+        />
       </div>
     )
   }
