@@ -1,5 +1,5 @@
 import { http } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFailed, vi } from 'vitest'
 import { startMockServer } from './support/mockServer'
 
 /*
@@ -10,6 +10,16 @@ import { startMockServer } from './support/mockServer'
 
 const server = startMockServer()
 
+/** it.fails로 둔 테스트가 낸 오류. 바라던 까닭으로 실패했는지 다음 테스트가 본다 */
+let errors: string[] = []
+
+function keepErrors() {
+  errors = []
+  onTestFailed(({ task }) => {
+    errors = (task.result?.errors ?? []).map(({ message }) => message)
+  })
+}
+
 describe('답하지 않은 요청은 그 테스트에서 끝난다(#272)', { shuffle: false }, () => {
   it('답하지 않는 요청을 남긴다', async () => {
     server.use(http.get('/api/never', () => new Promise<never>(() => {})))
@@ -19,5 +29,40 @@ describe('답하지 않은 요청은 그 테스트에서 끝난다(#272)', { shu
 
   it('다음 테스트는 앞 테스트의 요청을 세지 않는다', () => {
     expect(server.unanswered()).toBe(0)
+  })
+})
+
+describe('핸들러 없는 요청은 실패로 답하고, 보낸 테스트를 실패시킨다(#713)', { shuffle: false }, () => {
+  const SENDER = '핸들러 없는 요청은 실패로 답하고, 보낸 테스트를 실패시킨다(#713) > 핸들러 없는 요청을 보낸다'
+  let failure: unknown
+  let printed: unknown[][] = []
+
+  it.fails('핸들러 없는 요청을 보낸다', async () => {
+    keepErrors()
+    // msw가 콘솔에 남기는 오류는 받아서 본다. 테스트 로그에 그 문구가 남지 않게 한다
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      failure = await fetch(new URL('/api/missing?month=2026-11', location.origin)).then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+    } finally {
+      printed = consoleError.mock.calls
+      consoleError.mockRestore()
+    }
+  })
+
+  it('요청은 실제 네트워크로 나가지 않고 실패했고, 보낸 테스트가 그 요청을 담아 실패했다', () => {
+    // 실제 네트워크로 나갔으면 접속 실패(ECONNREFUSED)가 까닭으로 온다. 가짜 서버가 끊으면 msw의 'error' 전략이 까닭이다
+    expect(String((failure as Error | undefined)?.cause)).toContain('"error" strategy')
+    expect(printed).toEqual([[expect.stringContaining('intercepted a request without a matching request handler')]])
+    expect(errors).toEqual([
+      `핸들러 없는 요청을 보냈다: GET /api/missing?month=2026-11 (${SENDER}). 핸들러를 더하고, 실패가 뜻이면 HttpResponse.error() 등으로 답한다`,
+    ])
+  })
+
+  it('다음 테스트는 앞 테스트의 요청으로 실패하지 않는다', async () => {
+    server.use(http.get('/api/ok', () => new Response(null, { status: 204 })))
+    expect((await fetch(new URL('/api/ok', location.origin))).status).toBe(204)
   })
 })

@@ -256,6 +256,9 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
 
   it('장부 전환기는 장부 이름 대신 "장부 고르기"를 보이고, 판에는 볼 수 없게 된 장부를 빼고 보인다(N-02 (1))', async () => {
     answerLedgers(here('OWNER'), other)
+    // 판은 서버의 장부 목록을 받는다. 내 정보처럼 볼 수 없게 된 장부가 아직 있어도 판에서 뺀다
+    const listed = [here('OWNER'), other].map((ledger) => ({ ...ledger, memberCount: 1, deletedAt: null, purgeAt: null }))
+    server.use(http.get('/api/v1/ledgers', () => HttpResponse.json({ items: listed })))
     loseHere()
     const { user } = await openApp('/accounts')
     await waitFor(() => expect(heading(ledgerGone)).not.toBeNull())
@@ -264,7 +267,9 @@ describe('장부를 볼 수 없음(403 NO_LONGER_MEMBER)', () => {
     await user.click(switcher)
     const panel = await screen.findByRole('dialog', { name: '장부 바꾸기' })
     // 장부 줄 뒤에는 장부 만들기(L-02) 줄이 있다
-    await waitFor(() => expect(within(panel).getAllByRole('button').map((row) => row.textContent)).toEqual(['데이트 장부소유자', '장부 만들기']))
+    await waitFor(() =>
+      expect(within(panel).getAllByRole('button').map((row) => row.textContent)).toEqual(['데이트 장부소유자 · 1명', '장부 만들기']),
+    )
   })
 
   it('받다 연결이 끊기면 기기에 있는 다른 장부로 간다', async () => {
