@@ -24,7 +24,7 @@ record HistoryResponse(List<Item> items) {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
-    /** @param names 장부 구성원의 표시 이름({@code UserService.memberDisplayNames}) */
+    /** @param names 장부의 지금·지난 구성원의 표시 이름({@code UserService.memberDisplayNames}, #696) */
     static HistoryResponse of(List<TransactionChange> history, Map<UUID, String> names) {
         return new HistoryResponse(history.stream()
                 .map(change -> new Item(change.action(), Person.of(change.actorId(), names), change.deviceId(),
