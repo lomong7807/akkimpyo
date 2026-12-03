@@ -53,6 +53,19 @@ describe('월별 통계(GET /api/v1/ledgers/{ledgerId}/stats/monthly)', () => {
     expect(requests.map((query) => [...query.entries()])).toEqual([[['month', '2026-11']]])
   })
 
+  it('이벤트 지출 제외면 excludeEvents=true를 더하고, 끄면 보내지 않는다(서버 기본값 false, 계약 3절, #631)', async () => {
+    respondWith(november)
+    await fetchMonthlyStats(ledgerId, '2026-11', true)
+    await fetchMonthlyStats(ledgerId, '2026-11', false)
+    expect(requests.map((query) => [...query.entries()])).toEqual([
+      [
+        ['month', '2026-11'],
+        ['excludeEvents', 'true'],
+      ],
+      [['month', '2026-11']],
+    ])
+  })
+
   it('거래가 없는 달은 0원과 빈 목록이다', async () => {
     respondWith({ month: '2026-10', income: 0, expense: 0, net: 0, topExpenseCategories: [] })
     expect(await fetchMonthlyStats(ledgerId, '2026-10')).toEqual({ income: 0, expense: 0, net: 0, topExpenses: [] })

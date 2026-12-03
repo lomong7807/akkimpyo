@@ -21,6 +21,14 @@
   margin: var(--space-8) var(--space-4) 0;
 }
 
+/*
+ * 보기 선택 "이벤트 지출 제외"(F-305, #631). 달 이동 바로 아래 한 줄이고 넓힌 만큼 다시 들여 카드와 같은 폭이다. 넓은 화면도
+ * 달 이동 아래 한 줄이다(designer #631). 아래 첫 카드까지는 카드 묶음의 위 8px이다
+ */
+.viewChoice {
+  padding-inline: var(--bleed);
+}
+
 /* 카드 묶음. 넓힌 만큼 다시 들여 카드를 화면 좌우 여백 안에 둔다 */
 .figures {
   margin-top: var(--space-8);
@@ -33,6 +41,13 @@
   color: var(--color-text-secondary);
   font: var(--text-caption);
   text-align: end;
+}
+
+/* 이벤트 지출을 빼고 있을 때 맨 위 카드 머리 아래, 큰 숫자 위 4px의 한 줄(E 공통, designer #631) */
+.excludedNote {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
 }
 
 /* 맨 위 카드: 큰 숫자 아래 16px에 누적 막대(guide 8.1) */
