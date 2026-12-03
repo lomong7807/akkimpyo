@@ -154,12 +154,12 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1, name: '통계' })).toBeTruthy()
   })
 
-  it('휴대폰 배치에서 화면 제목 "통계"는 내용 맨 위에 text-title로 보이고 상단 바에는 없다(시안 D D-2, #529)', async () => {
+  it('휴대폰 배치에서도 화면 이름 "통계"(h1)는 내용 맨 앞의 화면 읽기에만 두고 상단 바에는 없다(시안 E E-1, #783)', async () => {
     await openStats()
     setViewportWidth(390)
     const title = screen.getByRole('heading', { level: 1, name: '통계' })
-    expect(styleOf(title).position).not.toBe('absolute')
-    expect(styleOf(title).font).toBe('var(--text-title)')
+    expect(styleOf(title).position).toBe('absolute')
+    expect(styleOf(title).clipPath).toBe('inset(50%)')
     expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
     expect(main().firstElementChild).toBe(title)
   })

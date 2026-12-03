@@ -28,7 +28,7 @@ const PAST_PAGE = 50
  */
 export default function EventsPage() {
   return (
-    <MainScreen title="이벤트">
+    <MainScreen title="이벤트" titleHidden>
       <Events />
     </MainScreen>
   )

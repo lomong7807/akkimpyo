@@ -14,7 +14,7 @@ interface MainScreenProps {
    * 내리면 내용과 함께 올라간다. 없으면(N 그룹, 예외 화면) 이름을 그리지 않는다.
    */
   title?: string
-  /** 어느 폭이든 이름을 화면 읽기에만 둔다(홈, 시안 E E-1). 아니면 휴대폰 배치에서만 보이고 넓은 화면은 화면 읽기에만 둔다 */
+  /** 어느 폭이든 이름을 화면 읽기에만 둔다(홈, 통계, 이벤트, 더보기. 시안 E E-1). 아니면 휴대폰 배치에서만 보이고 넓은 화면은 화면 읽기에만 둔다 */
   titleHidden?: boolean
   children: ReactNode
 }
@@ -37,11 +37,11 @@ export function MainScreen({ title, titleHidden, children }: MainScreenProps) {
   )
 }
 
-/** 탭 첫 화면의 틀을 이름과 함께 만든다. 따로 싣는 화면이 코드를 받는 동안에도 같은 이름을 보인다. */
-export function mainScreen(title: string) {
+/** 탭 첫 화면의 틀을 이름과 함께 만든다. 따로 싣는 화면이 코드를 받는 동안에도 같은 이름을 같은 모양(titleHidden)으로 둔다. */
+export function mainScreen(title: string, titleHidden = false) {
   return function MainScreenWithTitle({ children }: { children: ReactNode }) {
     return (
-      <MainScreen title={title}>
+      <MainScreen title={title} titleHidden={titleHidden}>
         {children}
       </MainScreen>
     )

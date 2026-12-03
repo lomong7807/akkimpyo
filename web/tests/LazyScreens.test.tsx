@@ -44,6 +44,12 @@ function topBar(): string[] | undefined {
 
 const tabBar = () => screen.queryByRole('navigation', { name: '주 메뉴' })
 
+/** 탭 첫 화면의 이름(내용 맨 앞의 h1)과 그것이 화면 읽기에만 있는지(시안 E E-1) */
+function mainTitle(): string | undefined {
+  const title = screen.queryByRole('main')?.querySelector(':scope > h1')
+  return title ? `${title.textContent} ${getComputedStyle(title).position}` : undefined
+}
+
 interface Split {
   name: string
   module: string
@@ -276,17 +282,19 @@ async function untilShell(split: Split) {
 }
 
 describe.each(splits)('$name: 화면 코드를 받는 동안', (split) => {
-  it('그 화면과 같은 상단 바가 보이고, 화면이 그려진 뒤에도 같다', async () => {
+  it('그 화면과 같은 상단 바와 화면 이름이 보이고, 화면이 그려진 뒤에도 같다', async () => {
     await prepare(split)
     const release = hold(split.module)
     await openApp(split.path)
     setViewportWidth(390)
     await untilShell(split)
     const shellBar = topBar()
+    const shellTitle = mainTitle()
     expect(shellBar).not.toEqual([])
     await release()
     await split.drawn()
     expect(topBar()?.filter((each) => !split.addedAfterData?.includes(each))).toEqual(shellBar)
+    if (shellTitle) expect(mainTitle()).toBe(shellTitle)
   })
 
   it.runIf(!split.plain)(

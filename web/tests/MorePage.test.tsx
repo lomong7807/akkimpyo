@@ -57,12 +57,12 @@ describe('더보기(M-01)', () => {
     expect(bar.queryByRole('heading')).toBeNull()
   })
 
-  it('화면 이름 "더보기"는 내용 맨 위의 h1이고 text-title로 보인다(시안 D D-2, #529)', async () => {
+  it('화면 이름 "더보기"는 내용 맨 앞의 h1이고 휴대폰 배치에서도 화면 읽기에만 둔다(시안 E E-1, #783)', async () => {
     await open('/more')
     const title = await screen.findByRole('heading', { level: 1, name: '더보기' })
     expect(screen.getAllByRole('heading')).toEqual([title])
-    expect(getComputedStyle(title).font).toBe('var(--text-title)')
-    expect(getComputedStyle(title).position).not.toBe('absolute')
+    expect(getComputedStyle(title).position).toBe('absolute')
+    expect(getComputedStyle(title).clipPath).toBe('inset(50%)')
     expect(screen.getByRole('main').firstElementChild).toBe(title)
   })
 

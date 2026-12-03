@@ -1028,17 +1028,16 @@ describe('넓은 화면(1280px)', () => {
     expect(transactions.sent).toEqual([])
   })
 
-  it('(4)~(6)이 한 줄, (7)~(8)이 한 줄이다', async () => {
+  it.each([1024, 1280])('%ipx에서도 홈 오른쪽 칸 안이라 칸을 휴대폰처럼 한 줄에 하나씩 쌓는다(designer #801)', async (width) => {
     const { user } = await openWide()
     const region = await openWideResult(user)
     // 따로 싣는 조각의 CSS는 연 뒤에 들어온다
-    setViewportWidth(1280)
-    const rowOf = (element: Element) => element.closest('[class*="fieldRow"]')
-    expect(rowOf(amount())).toBe(rowOf(payee()))
-    expect(rowOf(payee())).toBe(rowOf(categoryField()))
-    expect(rowOf(accountField())).toBe(rowOf(dateField()))
-    expect(rowOf(amount())).not.toBe(rowOf(accountField()))
-    expect(getComputedStyle(rowOf(amount())!).display).toBe('grid')
+    setViewportWidth(width)
+    const rows = [amount(), payee(), categoryField(), accountField(), dateField()].map((field) => field.closest('[class*="fieldRow"]')!)
+    for (const row of rows) {
+      expect(region.contains(row)).toBe(true)
+      expect([getComputedStyle(row).display, getComputedStyle(row).flexDirection]).toEqual(['flex', 'column'])
+    }
     expect(region.contains(time())).toBe(true)
   })
 })
