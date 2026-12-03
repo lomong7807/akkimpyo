@@ -189,13 +189,13 @@ export const pendingFixScreen = lazyScreen(() => import('../features/pending/Pen
 
 /** E-01 월별 통계(#242). 탭의 첫 화면이라 상단 바는 장부 이름이고 화면 이름(h1)은 내용 맨 앞의 화면 읽기에만 있다(시안 E E-1) */
 export const monthlyStatsScreen = lazyScreen(() => import('../features/stats/MonthlyStatsPage'), {
-  Frame: mainScreen('통계', true),
+  Frame: mainScreen('통계'),
   Placeholder: MonthlyStatsShell,
 })
 
 /** F-01 이벤트 목록(#629) */
 export const eventsScreen = lazyScreen(() => import('../features/events/EventsPage'), {
-  Frame: mainScreen('이벤트', true),
+  Frame: mainScreen('이벤트'),
   Placeholder: EventsSkeleton,
   headingLevel: 2,
 })
@@ -207,7 +207,7 @@ export const eventDetailScreen = lazyScreen(() => import('../features/events/Eve
   headingLevel: 2,
 })
 
-export const moreScreen = lazyScreen(() => import('./MoreRoute'), { Frame: mainScreen('더보기', true), Placeholder: Loading })
+export const moreScreen = lazyScreen(() => import('./MoreRoute'), { Frame: mainScreen('더보기'), Placeholder: Loading })
 
 export const notFoundScreen = lazyScreen(() => import('../features/not-found/NotFoundPage'), {
   Frame: MainScreen,

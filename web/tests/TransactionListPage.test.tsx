@@ -152,27 +152,20 @@ describe('주소와 고른 달', () => {
     expect(screen.getByRole('navigation', { name: '주 메뉴' })).toBeTruthy()
   })
 
-  it('휴대폰 배치에서 화면 이름 "내역"은 내용 맨 위 h1이고 text-title로 보이며 달 이름은 h2다(시안 D D-2, #529)', async () => {
-    putNovember()
-    await openList()
-    setViewportWidth(390)
-    const title = screen.getByRole('heading', { level: 1, name: '내역' })
-    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
-    expect(styleOf(title).font).toBe('var(--text-title)')
-    expect(styleOf(title).position).not.toBe('absolute')
-    expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
-    expect(main().firstElementChild).toBe(title)
-    expect(monthHeading().textContent).toBe('11월')
-  })
-
-  it('넓은 화면의 배치는 그대로라 화면 이름 "내역"은 화면 읽기에만 있다', async () => {
-    putNovember()
-    await openList()
-    setViewportWidth(1280)
-    const title = screen.getByRole('heading', { level: 1, name: '내역' })
-    expect(styleOf(title).position).toBe('absolute')
-    expect(styleOf(title).clipPath).toBe('inset(50%)')
-  })
+  it.each([390, 1280])(
+    '%ipx에서 화면 이름 "내역"(h1)은 내용 맨 앞의 화면 읽기에만 두고, 바로 뒤 달 이동의 달 이름(h2)이 맨 위 제목 자리다(시안 E E-1, E-8, #786)',
+    async (width) => {
+      putNovember()
+      await openList()
+      setViewportWidth(width)
+      const title = screen.getByRole('heading', { level: 1, name: '내역' })
+      expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
+      expect([styleOf(title).position, styleOf(title).clipPath]).toEqual(['absolute', 'inset(50%)'])
+      expect(title.parentElement!.firstElementChild).toBe(title)
+      expect(title.nextElementSibling!.contains(monthHeading())).toBe(true)
+      expect(monthHeading().textContent).toBe('11월')
+    },
+  )
 
   it('달이 없으면 기기의 오늘이 속한 달로 바꿔 간다(방문 기록을 쌓지 않는다)', async () => {
     const opened = await openApp('/transactions')
@@ -266,11 +259,11 @@ describe('주소와 고른 달', () => {
 })
 
 describe('달 이동(00-common 5.9)', () => {
-  it('가운데에 달 이름이 화면 제목(h1)으로 있고, 바뀌면 화면 읽기에 알린다', async () => {
+  it('가운데에 달 이름이 제목(h2)으로 있고, 바뀌면 화면 읽기에 알린다. 숨긴 화면 이름 대신 제목 자리라 text-title이다(시안 E E-8)', async () => {
     await openList()
     expect(monthHeading().textContent).toBe('11월')
     expect(monthHeading().getAttribute('aria-live')).toBe('polite')
-    expect(styleOf(monthHeading()).font).toBe('var(--text-body-strong)')
+    expect(styleOf(monthHeading()).font).toBe('var(--text-title)')
   })
 
   it('양옆에 "이전 달"과 "다음 달" 아이콘 버튼이 있다', async () => {
