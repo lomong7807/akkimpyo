@@ -116,14 +116,14 @@ describe('더보기(M-01)', () => {
     expect(row.lastElementChild!.querySelector('svg')).toBeTruthy()
   })
 
-  it('로그아웃 줄은 본문 글자색의 목록 줄이고 화살표가 없다. 첫 묶음 위는 8px이고 묶음 사이에 선이 있다', async () => {
+  it('로그아웃 줄은 본문 글자색의 목록 줄이고 화살표가 없다. 첫 묶음 위는 홈처럼 16px이고(designer #801) 묶음 사이에 선이 있다', async () => {
     await open('/more')
     const row = content().getByRole('button', { name: '로그아웃' })
     expect(getComputedStyle(row).minHeight).toBe('var(--size-row)')
     expect(getComputedStyle(row).color).toBe('var(--color-text)')
     expect(row.querySelectorAll('svg')).toHaveLength(1)
     const [first, last] = content().getAllByRole('list')
-    expect(getComputedStyle(first.parentElement!).paddingTop).toBe('var(--space-8)')
+    expect(getComputedStyle(first.parentElement!).paddingTop).toBe('var(--space-16)')
     expect(getComputedStyle(first).marginTop).not.toBe('var(--space-24)')
     expect(getComputedStyle(last).marginTop).toBe('var(--space-24)')
   })

@@ -199,25 +199,16 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('홈')
   })
 
-  it.each([
-    [390, 'var(--space-16)'],
-    [1280, 'var(--space-24)'],
-  ])(
-    '%ipx에서 화면 이름 "홈"(h1)은 화면 읽기에만 두고 내용은 위 %s에서 시작한다(시안 E E-1, C-01, guide 9.2, #783)',
-    async (width, top) => {
-      putTransactions()
-      await openHome()
-      setViewportWidth(width)
-      const title = screen.getByRole('heading', { level: 1, name: '홈' })
-      expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
-      expect(styleOf(title).position).toBe('absolute')
-      expect(styleOf(title).clipPath).toBe('inset(50%)')
-      expect(styleOf(title).width).toBe('1px')
-      // 상단 바가 아니라 본문 맨 앞에 있다
-      expect(main().firstElementChild).toBe(title)
-      expect(styleOf(homeGrid()).paddingTop).toBe(top)
-    },
-  )
+  it.each([[390, 'var(--space-16)'], [1280, 'var(--space-24)']])('%ipx에서 화면 이름 "홈"(h1)은 화면 읽기에만 두고 내용은 위 %s에서 시작한다(시안 E E-1, C-01, guide 9.2, #783)', async (width, top) => {
+    putTransactions()
+    await openHome()
+    setViewportWidth(width)
+    const title = screen.getByRole('heading', { level: 1, name: '홈' })
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([title])
+    expect([styleOf(title).position, styleOf(title).clipPath, styleOf(title).width]).toEqual(['absolute', 'inset(50%)', '1px'])
+    expect(main().firstElementChild).toBe(title) // 상단 바가 아니라 본문 맨 앞이다
+    expect(styleOf(homeGrid()).paddingTop).toBe(top)
+  })
 
   it('/ 로 열면 /home으로 바꿔 간다', async () => {
     putTransactions()
@@ -491,9 +482,7 @@ describe('이번 달 합계(F-111, P-205)', () => {
     putTransactions()
     await openHome()
     const term = [...totalsRegion().querySelectorAll('dt')].find((each) => each.textContent === '지출')!
-    expect(styleOf(term).position).toBe('absolute')
-    expect(styleOf(term).clipPath).toBe('inset(50%)')
-    expect(styleOf(term).width).toBe('1px')
+    expect([styleOf(term).position, styleOf(term).clipPath, styleOf(term).width]).toEqual(['absolute', 'inset(50%)', '1px'])
   })
 
   it('수입·남은 돈 이름은 보조 글자(text-secondary, 보조색), 수입·남은 돈 금액은 text-body-strong이다', async () => {
@@ -659,8 +648,7 @@ describe('계좌 잔액(F-112, P-220)', () => {
     expect(styleOf(total).font).toBe('var(--text-card-title)')
     expect(styleOf(total).color).not.toBe('var(--color-text-secondary)')
     const name = within(total).getByText('모든 계좌 합계')
-    expect(styleOf(name).position).toBe('absolute')
-    expect(styleOf(name).clipPath).toBe('inset(50%)')
+    expect([styleOf(name).position, styleOf(name).clipPath]).toEqual(['absolute', 'inset(50%)'])
     // 제목, 합계, 화살표 순서이고 합계 바로 뒤가 화살표다
     const caret = head.querySelector('svg')!
     expect(inDocumentOrder([head.querySelector('h2')!, total, caret])).toBe(true)
@@ -671,9 +659,7 @@ describe('계좌 잔액(F-112, P-220)', () => {
 
   it('머리 줄 오른쪽의 기준 시각·모든 계좌 합계·화살표는 한 묶음으로 줄을 바꾼다(큰 글자, #783)', () => {
     const end = readCssRule(CSS, '.headEnd')
-    expect(end).toContain('display: flex;')
-    expect(end).toContain('margin-inline-start: auto;')
-    expect(end).toContain('white-space: nowrap;')
+    for (const text of ['display: flex;', 'margin-inline-start: auto;', 'white-space: nowrap;']) expect(end).toContain(text)
   })
 
   it('종류 줄은 이름 text-body 보조색, 금액 text-body-strong이다(시안 D D-3, guide 3.1)', async () => {
@@ -922,8 +908,7 @@ describe('최근 거래(F-113)', () => {
     expect(head).toContain('gap: var(--space-8);')
     expect(readCssRule(CARD_CSS, '.title')).toContain('flex: 1 1 auto;')
     expect(readCssRule(CSS, '.headAction')).toContain('margin-inline-start: auto;')
-    // 링크 카드의 화살표는 기준 시각·합계와 한 묶음(.headEnd)으로 오른쪽 끝에 붙는다
-    expect(readCssRule(CSS, '.headEnd')).toContain('margin-inline-start: auto;')
+    expect(readCssRule(CSS, '.headEnd')).toContain('margin-inline-start: auto;') // 화살표는 기준 시각·합계와 한 묶음으로 오른쪽 끝에 붙는다
   })
 
   it('장부에 거래가 없으면 "거래를 입력하면 여기에 보여요"와 주 버튼 "거래 입력"(빠른 입력과 같은 열기)이다', async () => {
@@ -992,10 +977,7 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     expect(row.lastElementChild).toBe(button)
     // 이름과 도움말은 화면 읽기에만 있다. 도움말은 칸의 설명이다
     for (const text of ['한 줄 입력', '예: 점심 12000']) {
-      for (const each of within(main()).getAllByText(text)) {
-        expect(styleOf(each).position).toBe('absolute')
-        expect(styleOf(each).clipPath).toBe('inset(50%)')
-      }
+      for (const each of within(main()).getAllByText(text)) expect([styleOf(each).position, styleOf(each).clipPath]).toEqual(['absolute', 'inset(50%)'])
     }
     const help = within(main()).getByText('예: 점심 12000')
     expect(input.getAttribute('aria-describedby')!.split(' ')).toEqual([help.id])
@@ -1006,37 +988,25 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     await openHome()
     setViewportWidth(390)
     const row = oneLineRow()
-    expect(styleOf(row).display).toBe('flex')
-    expect(styleOf(row).alignItems).toBe('center')
-    expect(styleOf(row).backgroundColor).toBe('var(--color-surface)')
-    expect(styleOf(row).borderRadius).toBe('var(--radius-12)')
+    expect([styleOf(row).display, styleOf(row).alignItems, styleOf(row).backgroundColor, styleOf(row).borderRadius]).toEqual(['flex', 'center', 'var(--color-surface)', 'var(--radius-12)'])
     const rule = readCssRule(ONE_LINE_CSS, '.row')
-    expect(rule).toContain('--border-width: 1px;')
-    expect(rule).toContain('--border-color: var(--color-border-strong);')
-    expect(rule).toContain('border: var(--border-width) solid var(--border-color);')
+    for (const text of ['--border-width: 1px;', '--border-color: var(--color-border-strong);', 'border: var(--border-width) solid var(--border-color);']) expect(rule).toContain(text)
     // 테두리가 굵어져도 안의 글자와 "입력"이 움직이지 않도록 굵어진 만큼 안쪽 여백과 칸 높이를 줄인다
     expect(rule).toContain('padding-inline-end: calc(var(--space-4) + 1px - var(--border-width));')
     const input = readCssRule(ONE_LINE_CSS, '.input')
-    expect(input).toContain('height: calc(var(--size-field) - 2 * (var(--border-width) - 1px));')
-    expect(input).toContain('padding-inline-start: calc(var(--space-12) + 1px - var(--border-width));')
-    expect(input).toContain('border: 0;')
-    expect(input).toContain('background-color: transparent;')
+    for (const text of ['height: calc(var(--size-field) - 2 * (var(--border-width) - 1px));', 'padding-inline-start: calc(var(--space-12) + 1px - var(--border-width));', 'border: 0;', 'background-color: transparent;']) expect(input).toContain(text)
     expect(styleOf(oneLineInput()).font).toBe('var(--text-body)')
     expect(readCssRule(ONE_LINE_CSS, '.input::placeholder')).toContain('color: var(--color-text-secondary);')
     // "입력"은 바탕·테두리 없는 강조색 글자 버튼, 높이 44px, 안쪽 좌우 12px
     const button = within(row).getByRole('button', { name: '입력' })
-    expect(styleOf(button).color).toBe('var(--color-accent)')
-    expect(styleOf(button).minHeight).toBe('var(--size-touch)')
-    expect(styleOf(button).paddingInline).toBe('var(--space-12)')
+    expect([styleOf(button).color, styleOf(button).minHeight, styleOf(button).paddingInline]).toEqual(['var(--color-accent)', 'var(--size-touch)', 'var(--space-12)'])
   })
 
   it('초점이 줄 안에 있으면 줄 테두리 전체가 2px 강조색이고, 오류면 2px --color-danger다. 오류 칸도 초점 동안은 초점 색이다(guide 10.4)', async () => {
-    const focused = readCssRule(ONE_LINE_CSS, '.row:focus-within')
-    expect(focused).toContain('--border-width: var(--border-width-strong);')
-    expect(focused).toContain('--border-color: var(--color-accent);')
-    const invalid = readCssRule(ONE_LINE_CSS, '.invalid')
-    expect(invalid).toContain('--border-width: var(--border-width-strong);')
-    expect(invalid).toContain('--border-color: var(--color-danger);')
+    for (const [selector, color] of [['.row:focus-within', 'accent'], ['.invalid', 'danger']]) {
+      expect(readCssRule(ONE_LINE_CSS, selector)).toContain('--border-width: var(--border-width-strong);')
+      expect(readCssRule(ONE_LINE_CSS, selector)).toContain(`--border-color: var(--color-${color});`)
+    }
     const css = readWebFile(ONE_LINE_CSS)
     expect(css.indexOf('.row:focus-within')).toBeGreaterThan(css.indexOf('.invalid'))
     // 안의 입력칸은 따로 초점 테두리를 그리지 않는다(줄 테두리가 초점 표시다)
@@ -1108,8 +1078,7 @@ describe('배치(화면설계서 C-01, plan-b 4절·6.1)', () => {
     const [left, right] = columns()
     expect(columns()).toHaveLength(2)
     for (const column of [left, right]) {
-      expect(styleOf(column).display).toBe('flex')
-      expect(styleOf(column).flexDirection).toBe('column')
+      expect([styleOf(column).display, styleOf(column).flexDirection]).toEqual(['flex', 'column'])
       expect(styleOf(column).overflowY).not.toBe('auto')
     }
     expect(readWebFile(CSS)).toMatch(/\.column \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--space-12\);/)

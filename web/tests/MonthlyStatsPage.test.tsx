@@ -91,6 +91,7 @@ const styleOf = (element: Element) => getComputedStyle(element)
 /** 달 이동의 달 이름(h2, 바뀌면 화면 읽기에 알린다) */
 const monthHeading = () => main().querySelector<HTMLElement>('h2[aria-live="polite"]')!
 const monthButton = (name: '이전 달' | '다음 달') => within(main()).queryByRole('button', { name })
+const monthRow = () => monthButton('이전 달')!.closest('[class*="monthNavigation"]')!
 const tabBar = () => screen.getByRole('navigation', { name: '주 메뉴' })
 /** 화면 읽기에 보이는 글. aria-hidden인 것은 뺀다 */
 function shownText(element: Element): string {
@@ -154,7 +155,7 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1, name: '통계' })).toBeTruthy()
   })
 
-  it('휴대폰 배치에서도 화면 이름 "통계"(h1)는 내용 맨 앞의 화면 읽기에만 두고 상단 바에는 없다(시안 E E-1, #783)', async () => {
+  it('휴대폰 배치에서도 화면 이름 "통계"(h1)는 내용 맨 앞의 화면 읽기에만 두고 상단 바에는 없다. 달 이동 줄은 상단 바 아래 16px(홈과 같은 자리)다(시안 E E-1, #783, designer #801)', async () => {
     await openStats()
     setViewportWidth(390)
     const title = screen.getByRole('heading', { level: 1, name: '통계' })
@@ -162,14 +163,16 @@ describe('주소와 공통 틀', () => {
     expect(styleOf(title).clipPath).toBe('inset(50%)')
     expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
     expect(main().firstElementChild).toBe(title)
+    expect(styleOf(monthRow()).marginTop).toBe('var(--space-16)')
   })
 
-  it('넓은 화면에서는 지금처럼 화면 읽기에만 있다(designer #242)', async () => {
+  it('넓은 화면에서는 지금처럼 화면 읽기에만 있고 달 이동 줄은 상단 바 자리 아래 8px다(designer #242, #801)', async () => {
     await openStats()
     setViewportWidth(1280)
     const title = screen.getByRole('heading', { level: 1, name: '통계' })
     expect(styleOf(title).position).toBe('absolute')
     expect(styleOf(title).clipPath).toBe('inset(50%)')
+    expect(styleOf(monthRow()).marginTop).toBe('var(--space-8)')
   })
 
   it('하단 탭은 홈, 내역, 거래 입력, 통계, 이벤트, 더보기 여섯 칸이고 통계는 ChartBar 24px다', async () => {

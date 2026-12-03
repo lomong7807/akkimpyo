@@ -1,5 +1,6 @@
+/* 첫 묶음은 상단 바 아래 16px다(홈과 같은 자리, designer #801). 더보기는 휴대폰 배치에만 있다 */
 .groups {
-  padding-top: var(--space-8);
+  padding-top: var(--space-16);
 }
 
 /* 마지막으로 맞춘 시각(M-01 (16)): text-caption(13px), color-text-secondary. 목록과의 간격은 묶음 사이와 같다 */

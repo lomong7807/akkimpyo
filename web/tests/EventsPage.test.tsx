@@ -45,6 +45,8 @@ const texts = (elements: Element[]) => elements.map((element) => element.textCon
 const groupNames = () => texts(main().queryAllByRole('heading', { level: 2 }))
 const linksOf = (group: string) => within(main().getByRole('list', { name: group })).getAllByRole('link')
 const tabBar = () => screen.getByRole('navigation', { name: '주 메뉴' })
+const topOf = (element: Element) => getComputedStyle(element).marginTop
+const listBox = async () => (await main().findByRole('list', { name: '진행 중' })).closest('[class*="events"]')!
 
 async function open(items: object[], path = '/events') {
   events.items = items
@@ -59,11 +61,19 @@ function asViewer() {
 }
 
 describe('이벤트 탭(00-common 5-4)', () => {
-  it('화면 이름 "이벤트"(h1)는 내용 맨 앞에 있고 휴대폰 배치에서도 화면 읽기에만 둔다(시안 E E-1, #783)', async () => {
+  it('화면 이름 "이벤트"(h1)는 내용 맨 앞의 화면 읽기에만 둔다. 휴대폰 배치에서 첫 묶음(만들기, 보기 전용은 목록)은 상단 바 아래 16px다(시안 E E-1, #783, designer #801)', async () => {
     await open([jeju])
+    const list = await listBox()
     setViewportWidth(390)
     const title = screen.getByRole('main').firstElementChild!
     expect([title.textContent, title.tagName, getComputedStyle(title).position, getComputedStyle(title).clipPath]).toEqual(['이벤트', 'H1', 'absolute', 'inset(50%)'])
+    expect([topOf(title.nextElementSibling!), topOf(list)]).toEqual(['var(--space-16)', '0px']) // 목록은 만들기 아래 16px 그대로다
+    cleanup()
+    asViewer()
+    await open([jeju])
+    const viewerList = await listBox()
+    setViewportWidth(390)
+    expect(topOf(viewerList)).toBe('var(--space-16)')
   })
 
   // 칸 순서는 홈·내역·통계·거래 입력 테스트가 본다
