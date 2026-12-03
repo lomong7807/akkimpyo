@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import AmountField from '../src/components/AmountField'
 import DateField from '../src/components/DateField'
 import Field from '../src/components/Field'
@@ -9,7 +10,11 @@ import TextAreaField from '../src/components/TextAreaField'
 import { TextField } from '../src/components/TextField'
 import { readCssRule } from './support/cssRule'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('칸이 여럿인 묶음', () => {
   function renderGroup(error?: string) {
@@ -167,6 +172,55 @@ describe('밑줄 칸(guide 10.4, 00-common 5.2)', () => {
     expect(getComputedStyle(screen.getByText('원')).getPropertyValue('inset-inline-end')).toBe('0px')
     // 줄의 위아래 4px에 칸 둘레 4px을 더한다
     expect(getComputedStyle(amount.parentElement!.parentElement!).getPropertyValue('margin-block')).toBe('var(--space-4)')
+  })
+
+  it('큰 금액이 칸에 다 들어가지 않으면 금액 글자만 한 단계 작은 text-title로 줄여 말줄임하지 않는다(designer #800)', () => {
+    const observers: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    // jsdom은 글자 폭을 재지 않으므로 글자 수와 글자 크기로 폭을 정한다. 칸의 폭은 200px이다
+    let fieldWidth = 200
+    vi.spyOn(HTMLInputElement.prototype, 'clientWidth', 'get').mockImplementation(() => fieldWidth)
+    vi.spyOn(HTMLInputElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLInputElement) {
+      const large = getComputedStyle(this).font === 'var(--text-amount-input)'
+      return Math.max(fieldWidth, this.value.length * (large ? 20 : 12))
+    })
+    let setValue: (value: number) => void = () => {}
+    function Amount() {
+      const [value, set] = useState<number | undefined>(12_000)
+      setValue = set
+      return (
+        <FieldRows>
+          <AmountField label="금액" size="large" value={value} onChange={set} />
+        </FieldRows>
+      )
+    }
+    render(<Amount />)
+    const amount = screen.getByLabelText(/^금액/) as HTMLInputElement
+    const font = () => getComputedStyle(amount).font
+    expect(font()).toBe('var(--text-amount-input)')
+    // 10자리 금액은 큰 글자로는 260px이라 넘친다
+    act(() => setValue(9_999_999_999))
+    expect(font()).toBe('var(--text-title)')
+    // 다시 들어가면 큰 글자로 돌아온다
+    act(() => setValue(48_000))
+    expect(font()).toBe('var(--text-amount-input)')
+    // 글자를 키워(200%) 칸이 좁아져도 같다
+    fieldWidth = 100
+    act(() => observers.forEach((callback) => callback([], {} as ResizeObserver)))
+    expect(font()).toBe('var(--text-title)')
+    fieldWidth = 200
+    act(() => observers.forEach((callback) => callback([], {} as ResizeObserver)))
+    expect(font()).toBe('var(--text-amount-input)')
   })
 
   it('값 열이 모자라는 폭(16.25em 미만, 글자 200% 등)에서는 모든 줄을 이름 위, 값 아래로 쌓는다', () => {
