@@ -1,7 +1,8 @@
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
+import { deviceValueOf } from '../../lib/deviceValue'
 import { ledgerPath } from '../me/ledgerPath'
-import { isSameId, isTransactionDetail } from '../transactions/transactionDetail'
+import { isSameId, isTransactionDetail, transactionPath } from '../transactions/transactionDetail'
 import type { TransactionDetail } from '../transactions/transactions'
 import { isEvent, type LedgerEvent } from './events'
 
@@ -65,6 +66,28 @@ export async function fetchEventTransactions(ledgerId: string, eventId: string, 
     if (cursor === null) return items
   }
   throw ApiError.unreadable()
+}
+
+/** 소속 바꾸기의 본문(계약 3절). eventId는 직접 포함일 때만 싣는다 */
+export type EventChange = { eventMode: 'INCLUDED'; eventId: string } | { eventMode: 'AUTO' | 'EXCLUDED' }
+
+/**
+ * 거래 하나의 이벤트 소속을 바꾼다(편집 이상). `version`은 화면이 본 거래의 것이고 바뀐 거래를 준다. 다른 거래 쓰기처럼 기기 값
+ * 헤더를 싣고(변경 이력), `startedBy`가 보내는 순간의 사용자와 다르면 보내지 않는다(transactionWrites.ts와 같다).
+ * 낡은 version은 409 STALE_VERSION(staleVersionOf)이다. 실패하면 ApiError를 던진다.
+ */
+export async function changeTransactionEvent(
+  ledgerId: string,
+  transactionId: string,
+  version: number,
+  change: EventChange,
+  startedBy: string | undefined,
+): Promise<EventTransaction> {
+  const path = `${transactionPath(ledgerId, transactionId)}/event` as const
+  const headers = { 'X-Akkimpyo-Device': deviceValueOf(navigator.userAgent) }
+  const body = await request<unknown>(path, { method: 'PUT', body: { version, ...change }, headers }, { startedBy })
+  if (!isEventTransaction(body) || !isSameId(body.id, transactionId)) throw ApiError.unreadable()
+  return body
 }
 
 export function isEventTransaction(value: unknown): value is EventTransaction {

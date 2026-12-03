@@ -6,6 +6,8 @@ import { useAccounts } from '../accounts/useAccounts'
 import { useCategories } from '../categories/useCategories'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { useConnection } from '../connection/useConnection'
+import { useCurrentLedger } from '../me/CurrentLedgerContext'
+import { canEdit } from '../me/me'
 import { nameBookOf } from '../transactions/listedText'
 import { DayHeadSkeleton, RowsSkeleton } from '../transactions/TransactionListSkeleton'
 import EventFigures from './EventFigures'
@@ -21,6 +23,7 @@ import styles from './EventDetail.module.css'
  */
 export default function EventDetailBody({ eventId }: { eventId: string }) {
   const online = useConnection() === 'online'
+  const editable = canEdit(useCurrentLedger())
   const detail = useEventDetail(eventId)
   const bound = useEventTransactions(eventId, 'BOUND')
   const excluded = useEventTransactions(eventId, 'EXCLUDED')
@@ -37,8 +40,9 @@ export default function EventDetailBody({ eventId }: { eventId: string }) {
           items={bound.data}
           names={names}
           empty="아직 묶인 거래가 없어요. 기간 안에 쓴 지출은 자동으로 묶여요."
+          editable={editable}
         />
-        <EventTransactionList title="제외한 거래" items={excluded.data} names={names} />
+        <EventTransactionList title="제외한 거래" items={excluded.data} names={names} editable={editable} />
       </div>
     )
   }
