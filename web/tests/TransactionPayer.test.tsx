@@ -94,7 +94,7 @@ describe('새 입력(D-04 (11))', () => {
   it('판은 지금 구성원(보기 전용 포함)이고 내가 맨 위에 "나" 표시와 함께 있다. 나머지는 서버 순서다', async () => {
     const { user } = await openNew()
     const options = await openPicker(user, await untilPayer())
-    expect(options.map((option) => option.textContent)).toEqual([`${ME}나`, '박서준', '이하늘'])
+    await waitFor(() => expect(options.map((option) => option.textContent)).toEqual([`${ME}나`, '박서준', '이하늘']))
     expect(within(options[0]).getByText('나')).toBeTruthy()
     expect(options[0].getAttribute('aria-selected')).toBe('true')
     // 칸의 값에는 "나" 표시가 없다(designer Q1)
@@ -260,7 +260,7 @@ describe('수정(D-04 수정, #696)', () => {
     await user.click(field)
     await untilOpened()
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByText('불러오지 못했어요.')).toBeTruthy()
+    expect(await within(dialog).findByText('불러오지 못했어요.')).toBeTruthy()
     started.members.response = undefined
     await user.click(within(dialog).getByRole('button', { name: '다시 시도' }))
     await waitFor(() => expect(within(dialog).getAllByRole('option')).toHaveLength(3))
