@@ -1,16 +1,6 @@
-/*
- * 상단 바 아래 16px(홈, 통계 등 탭 첫 화면과 같은 자리, designer #801·#803), 넓은 화면은 8px.
- * 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다
- */
+/* 상단 바 아래 8px(시안 E E-8). 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다 */
 .monthNavigation {
-  margin: 0 var(--space-4);
-  margin-top: var(--space-16);
-}
-
-@media (width >= 1024px) {
-  .monthNavigation {
-    margin-top: var(--space-8);
-  }
+  margin: var(--space-8) var(--space-4) 0;
 }
 
 /* 월 이동과 그 오른쪽의 목록 | 달력 전환(D-01 (1)(2), guide 9.3). 달 이름은 월 이동의 남은 폭 가운데다 */

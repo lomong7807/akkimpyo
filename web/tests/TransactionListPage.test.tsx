@@ -326,19 +326,9 @@ describe('달 이동(00-common 5.9)', () => {
     await screen.findByText('10월에 입력한 거래가 없어요')
   })
 
-  it.each([
-    [390, 'var(--space-16)'],
-    [1280, 'var(--space-8)'],
-  ])(
-    '%ipx에서 달 이동 줄은 상단 바 아래 %s다. 휴대폰 배치는 다른 탭 첫 화면(홈, 통계 등)과 같은 자리다(designer #801, #803)',
-    async (width, gap) => {
-      await openList()
-      setViewportWidth(width)
-      const bar = monthHeading().closest<HTMLElement>('[class*="monthBar"]')!
-      expect(styleOf(bar).marginTop).toBe(gap)
-      expect(readCssRule(CSS, '.monthNavigation')).toContain('margin: 0 var(--space-4)')
-    },
-  )
+  it('상단 바 아래 8px에 놓인다', () => {
+    expect(readCssRule(CSS, '.monthNavigation')).toContain('margin: var(--space-8) var(--space-4) 0')
+  })
 })
 
 describe('그 달의 수입·지출 합계', () => {
