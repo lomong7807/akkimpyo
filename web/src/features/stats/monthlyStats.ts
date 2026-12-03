@@ -25,9 +25,13 @@ export interface MonthlyStats {
 /** 서버가 주는 상위 카테고리의 최대 수(F-301, E-01 (6)) */
 const TOP_EXPENSE_LIMIT = 5
 
-/** 장부의 한 달(`YYYY-MM`) 통계. 약속과 다른 응답은 일부만 쓰지 않고 서버 오류로 본다. 실패하면 ApiError를 던진다. */
-export async function fetchMonthlyStats(ledgerId: string, month: string): Promise<MonthlyStats> {
+/**
+ * 장부의 한 달(`YYYY-MM`) 통계. 약속과 다른 응답은 일부만 쓰지 않고 서버 오류로 본다. 실패하면 ApiError를 던진다.
+ * `excludeEvents`면 이벤트에 묶인 거래를 뺀 통계다(F-305, 계약 3절, 서버 #727). 끄면 이 쿼리를 보내지 않는다(서버 기본값 false).
+ */
+export async function fetchMonthlyStats(ledgerId: string, month: string, excludeEvents = false): Promise<MonthlyStats> {
   const query = new URLSearchParams({ month })
+  if (excludeEvents) query.set('excludeEvents', 'true')
   const body = await request<unknown>(`${ledgerPath(ledgerId, 'stats/monthly')}?${query}`)
   const stats = parseMonthlyStats(body, month)
   if (!stats) throw ApiError.unreadable()

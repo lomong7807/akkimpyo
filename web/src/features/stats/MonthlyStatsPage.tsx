@@ -13,6 +13,7 @@ import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
 import StackedBar from '../../components/StackedBar'
 import SwitchRow, { type SwitchItem } from '../../components/SwitchRow'
+import Toggle from '../../components/Toggle'
 import { formatMonth, isSelectableMonth, monthOf, moveMonth, selectableMonths, today } from '../../lib/calendarDate'
 import { parseCategories, type Category } from '../categories/categories'
 import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
@@ -27,6 +28,7 @@ import type { MonthlyStats, TopExpense } from './monthlyStats'
 import MonthlyStatsSkeleton from './MonthlyStatsSkeleton'
 import { monthlyStatsAddressOf } from './statsAddress'
 import { useStatsMemory } from './statsMemory'
+import { useEventExclusion } from './useEventExclusion'
 import { monthlyStatsKey, useMonthlyStats } from './useMonthlyStats'
 import styles from './MonthlyStats.module.css'
 
@@ -38,10 +40,11 @@ const MONTHLY = '월별'
  * 속한 달로 바꿔 간다(E 공통의 기간 규칙). 하단 탭은 달 없이 오고, 홈의 합계는 이번 달을 담아 온다.
  * 계산은 서버가 한다(P-205). 통계는 기기에 저장하지 않는 읽기 화면이다(P-902, F-908, #238의 범위 밖 표).
  * 1B 임시: 전환 줄은 "월별" 칸 하나라 그리지 않는다(SwitchRow, designer #242). 카테고리 줄은 누를 수 없다(E-02는 1C, planner #102).
- * 이벤트 지출 제외(2단계)와 할부 기준(3단계)은 아직 없다.
+ * 보기 선택은 이벤트 지출 제외(F-305, #631)만 있고 할부 기준(3단계)은 아직 없다.
  */
 export default function MonthlyStatsPage() {
   const memory = useStatsMemory()
+  const exclusion = useEventExclusion()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   // 화면을 연 날의 오늘. 범위와 달 이름(올해인지)을 정한다
@@ -81,26 +84,57 @@ export default function MonthlyStatsPage() {
             headingLevel={2}
           />
         </div>
-        <MonthContent key={month} month={month} today={openedOn} />
+        {/* 달 이동과 한 줄에 두지 않는다. 가운데 맞춘 달 이동이 스위치가 나타날 때 흔들리지 않게 한다(designer #631) */}
+        {exclusion.shown && (
+          <div className={styles.viewChoice}>
+            <Toggle
+              label="이벤트 지출 제외"
+              checked={exclusion.on}
+              onChange={(event) => exclusion.change(event.target.checked)}
+            />
+          </div>
+        )}
+        <MonthContent
+          key={`${month} ${exclusion.on}`}
+          month={month}
+          excludeEvents={exclusion.on}
+          today={openedOn}
+        />
       </div>
     </MainScreen>
   )
 }
 
+interface MonthContentProps {
+  month: string
+  /** 이벤트 지출을 뺀 통계인지(F-305) */
+  excludeEvents: boolean
+  today: string
+}
+
 /**
- * 그 달의 통계 자리. 달마다 새로 그린다. 카테고리 이름이 있어야 줄을 그릴 수 있어 함께 기다린다.
+ * 그 달의 통계 자리. 달이나 보기 선택이 바뀔 때마다 새로 그린다. 카테고리 이름이 있어야 줄을 그릴 수 있어 함께 기다린다.
  * 통계는 기기에 남기지 않으므로 서버의 값만 보인다. 연결이 없거나 다시 받지 못했으면 받아 둔 값에 기준 시각을 붙이고, 받아 둔 값이
  * 없으면 불러오지 못함이다(useShown의 규칙). 카테고리 이름은 기기에 남긴 목록으로도 붙인다(카테고리는 기기에 저장한다).
  */
-function MonthContent({ month, today }: { month: string; today: string }) {
+function MonthContent({ month, excludeEvents, today }: MonthContentProps) {
   const ledger = useCurrentLedger()
-  const statsQuery = useMonthlyStats(month)
+  const statsQuery = useMonthlyStats(month, excludeEvents)
   const categoriesQuery = useCategories()
-  const stats = useShown(statsQuery, monthlyStatsKey(ledger.id, month), null)
+  const stats = useShown(statsQuery, monthlyStatsKey(ledger.id, month, excludeEvents), null)
   const categories = useShown(categoriesQuery, categoriesKey(ledger.id), useKeptCopy(ledger.id, 'categories', parseCategories))
 
   if (stats.state === 'ready' && categories.state === 'ready') {
-    return <MonthFigures month={month} today={today} stats={stats.data} basis={stats.basis} categories={categories.data} />
+    return (
+      <MonthFigures
+        month={month}
+        excludeEvents={excludeEvents}
+        today={today}
+        stats={stats.data}
+        basis={stats.basis}
+        categories={categories.data}
+      />
+    )
   }
   if (stats.state === 'failed' || categories.state === 'failed') {
     const queries = [statsQuery, categoriesQuery].filter((query) => !query.data && query.isFetchedAfterMount)
@@ -117,6 +151,7 @@ function MonthContent({ month, today }: { month: string; today: string }) {
 
 interface MonthFiguresProps {
   month: string
+  excludeEvents: boolean
   today: string
   stats: MonthlyStats
   /** 합계 위에 붙일 기준 시각(F-908). 연결이 있고 새로 받은 값이면 없다 */
@@ -124,7 +159,7 @@ interface MonthFiguresProps {
   categories: Category[]
 }
 
-function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresProps) {
+function MonthFigures({ month, excludeEvents, today, stats, basis, categories }: MonthFiguresProps) {
   const monthName = formatMonth(month, today)
   const noTransactions = stats.income === 0 && stats.expense === 0 && stats.topExpenses.length === 0
   const top = useTopLooks(stats.topExpenses, categories)
@@ -137,6 +172,8 @@ function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresPr
         </p>
       )}
       <Card title={`${monthName} 지출`} tone="accent">
+        {/* 켜져 있는 동안 늘 보인다(E 공통, P-409). 지출이 없어 빈 문장이 되어도 이 카드는 남는다 */}
+        {excludeEvents && <p className={styles.excludedNote}>이벤트 지출을 뺀 금액이에요</p>}
         <HeroAmount kind={totalKind('expense', stats.expense)} value={stats.expense} />
         <div className={styles.spendingBar}>
           {/* 지출 합계가 0원 이하면 몫을 나눌 것이 없어 트랙만 둔다(designer 2026-12-01) */}
@@ -146,11 +183,14 @@ function MonthFigures({ month, today, stats, basis, categories }: MonthFiguresPr
       <Card>
         <Totals stats={stats} />
       </Card>
-      {noTransactions ? (
+      {noTransactions && !excludeEvents ? (
         <NoTransactions monthName={monthName} />
       ) : top.length === 0 ? (
-        // 수입만 있거나 환불이 더 커 지출이 0원 이하인 달(planner #242)
-        <EmptyState description={`${monthName}에는 지출이 없어요`} />
+        // 수입만 있거나 환불이 더 커 지출이 0원 이하인 달(planner #242). 이벤트 지출을 빼고 있으면 거래가 없는 달도 이 자리이고,
+        // 거래가 없는 것인지 모두 이벤트 지출인지 가릴 수 없어 "거래 입력" 없이 한 문장이다(E-01 데이터 없음, designer #631)
+        <EmptyState
+          description={excludeEvents ? `이벤트 지출을 빼면 ${monthName}에는 지출이 없어요` : `${monthName}에는 지출이 없어요`}
+        />
       ) : (
         // 몫의 기준은 지출 합계다. 상위 밖의 카테고리가 순환불이라 상위 합이 더 크면 상위 합이다(designer 2026-12-01)
         <Card title="지출이 큰 카테고리">
