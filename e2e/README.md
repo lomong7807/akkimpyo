@@ -45,6 +45,8 @@ Playwright로 web 화면을 실제 브라우저에서 돌린다. 무엇을 여�
 - 재시도는 0이다. 실패하면 다시 돌려서 덮지 말고 원인을 본다. 실패한 테스트의 기록(trace)은 `test-results/`에 남고,
   그것을 여는 명령은 실패 출력에 함께 찍힌다. trace에는 그 테스트 사용자의 비밀번호와 token이 들어 있다.
 - 브라우저의 시간대는 `Asia/Seoul`이다(`timezoneId`). 실행하는 컴퓨터의 시간대에 따라 기기의 오늘이 달라지지 않게 한다.
+- 브라우저는 움직임 줄이기를 켠다(`reducedMotion: 'reduce'`, guide.md 7.7). 앱은 이때 `--motion-scale`을 0으로 두어 움직임 시간이 모두 0이다.
+  움직임을 보는 `tests/motion.spec.ts`와 사진 비교(`tests/component-catalog.spec.ts`)만 파일 안에서 끈다.
 - CI는 `.github/workflows/e2e.yml`이다. PostgreSQL 17 서비스 컨테이너에 붙여 같은 명령으로 돌리고, 실패하면 trace를 7일 동안 아티팩트로 남긴다.
   `npm test`가 끝나면(실패해도) `npm run test:build`를 이어 돌린다.
 
@@ -81,6 +83,7 @@ Playwright로 web 화면을 실제 브라우저에서 돌린다. 무엇을 여�
 | `tests/login.spec.ts` | 비밀번호 보기 버튼이 칸을 보이게 했다가 다시 가린다 | A-02 요소 (3) |
 | `tests/signup.spec.ts` | 비밀번호 확인이 다르면 가입을 보내지 않고 그 칸에 "비밀번호가 서로 달라요"를 보이고 초점을 옮긴다 | A-03 예외 처리 "입력값 오류" |
 | `tests/signup.spec.ts` | 표시 이름이 20자를 넘으면 가입을 보내지 않고 그 칸에 "1자부터 20자까지 쓸 수 있어요"를 보이고 초점을 옮긴다 | A-03 예외 처리 "입력값 오류" |
+| `tests/motion.spec.ts` | 컴포넌트 카탈로그(`/dev/components`)에서 앱의 움직임 토큰 읽기 함수(`web/src/components/motionToken.ts`)가 guide 7.1의 값을 ms·px·수·곡선으로 준다. `--motion-scale` 0.5면 시간 토큰과 버튼의 transition이 반이 된다(처리 중 원은 그대로). 움직임 줄이기면 시간 토큰이 0, 누름 크기 1, 버튼 transition 0초이고 처리 중 원은 0.8초로 돈다 | guide.md 7.1, 7.4, 7.6, 7.7, #769 |
 | `tests/component-catalog.spec.ts` | 컴포넌트 카탈로그(`/dev/components`)를 밝은·어두운 화면으로 열어 묶음 8개(버튼, 입력칸, 고르기와 이동, 목록과 카드, 금액과 표시, 안내와 오류, 불러오는 중, 창)를 기준 이미지와 견준다. 리눅스에서만 돈다(아래 "화면 사진 비교") | #450, 공통 컴포넌트 카탈로그 #449 |
 | `tests/component-catalog.spec.ts` | 달력, 고르기 목록, 확인 창 4가지(기본, 처리 중, 실패, 누를 수 없음), 바닥 시트, 가운데 창을 하나씩 열어 화면 전체를 기준 이미지와 견준다 | #450 |
 | `tests/build/offline-save.spec.ts` (배포 빌드) | 연결이 있을 때 입력 화면에서 지출 12,300원을 채운 뒤 연결을 끊고 저장 → "기기에 저장했어요. 연결되면 보낼게요." 토스트와 홈, B-04 1건, 최근 거래의 줄 끝에 "보내지 않음". 끊긴 동안 받으려 한 JS·CSS 조각이 없다. 다시 연결 → B-04가 사라지고 "보내지 않음"이 빠지며 잔액 987,700원, 이번 달 지출 12,300원(보내지 않은 입력은 잔액과 합계에 들지 않아 서버에 생긴 것이다) | #703, F-103, F-105, D-04 예외 처리 네트워크 오류, 00-common 6.5(B-04), C-01 (10), 작성자 판단 43 |
@@ -126,7 +129,7 @@ Playwright로 web 화면을 실제 브라우저에서 돌린다. 무엇을 여�
 
 | 할 것 | 어떻게 |
 |---|---|
-| 애니메이션·transition 끄기 | `toHaveScreenshot`의 `animations: 'disabled'`(기본값). 끝난 모양에서 찍는다. `prefers-reduced-motion`은 켜지 않는다. 앱이 줄인 움직임에서 눌림 크기를 1로 바꿔 눌림 견본이 기본과 같아진다 |
+| 애니메이션·transition 끄기 | 카탈로그를 연 뒤 `:root`의 `--motion-scale`을 0으로 두어 움직임 시간이 모두 0이다(guide.md 7.7). 남는 처리 중 원은 `toHaveScreenshot`의 `animations: 'disabled'`(기본값)가 멈춘다. 다른 e2e와 달리 `prefers-reduced-motion`은 켜지 않는다(`reducedMotion: 'no-preference'`). 앱이 줄인 움직임에서 눌림 크기를 1로 바꿔 눌림 견본이 기본과 같아진다 |
 | 캐럿 숨기기 | `caret: 'hide'`(기본값) |
 | 고정 화면 크기 | 프로젝트의 기기 값(chromium 1280×720, webkit-iphone 402×681). `scale: 'css'`(기본값)로 기기 화소 비율과 상관없이 찍는다 |
 | 글꼴 | `font-display: optional`이라 첫 그리기에 늦으면 그 문서는 끝까지 대체 글꼴이다. 같은 글을 Pretendard와 대체 글꼴로 그려 폭이 다르면 앱 글꼴로 그린 것이다. 같으면 받아 둔 글꼴로 한 번 다시 연다 |

@@ -155,14 +155,30 @@
   --border-width-strong: 2px; /* 초점 칸과 오류 칸의 테두리, 전환 줄의 아래 선 */
   --size-stacked-bar-gap: 2px; /* 누적 막대 조각 사이. 카드 바탕이 보인다 */
 
-  /* 움직임 */
-  --motion-sheet-duration: 200ms;
-  --motion-sheet-easing: cubic-bezier(0.2, 0, 0, 1);
-  --motion-press-duration: 100ms;
+  /*
+   * 움직임 (guide 7.1). 시간, 곡선, 거리, 스프링 값은 여기에만 둔다. JS는 components/motionToken.ts로 읽는다(7.7).
+   * --motion-scale은 모든 시간에 곱하는 세기 손잡이다. 0.5면 모두 반, 0이면 모두 꺼진다.
+   * 배율은 이 :root에서 바꿔야 시간 토큰에 닿는다(아래 요소에서 바꾸면 이미 계산된 시간은 그대로다).
+   */
+  --motion-scale: 1;
+  --motion-fast: calc(120ms * var(--motion-scale)); /* 고르는 칸 표시 이동, 겹쳐 바뀌기 */
+  --motion-base: calc(200ms * var(--motion-scale)); /* 화면 전환, 달 넘기기, 시트 */
+  --motion-slow: calc(280ms * var(--motion-scale)); /* 줄 추가와 접힘처럼 높이가 바뀌는 것 */
+  --motion-ease-enter: cubic-bezier(0.2, 0, 0, 1); /* 들어오는 것, 자리 잡는 것 */
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1); /* 나가는 것 */
+  --motion-shift: var(--space-24); /* 방향이 있는 전환에서 밀려 들어오는 거리 */
+  --motion-spring-bounce: 0; /* 스프링의 튀는 정도. 상한 0.15 */
+  --motion-sheet-dismiss-distance: 0.3; /* 시트를 끌어 놓았을 때 닫히는 거리, 시트 높이의 비율 */
+  --motion-sheet-dismiss-velocity: 500; /* 놓을 때 이보다 빠르면(px/s) 짧게 끌어도 닫힌다 */
+
+  /* 있던 토큰은 이름을 지키고 위 토큰을 가리킨다 */
+  --motion-sheet-duration: var(--motion-base);
+  --motion-sheet-easing: var(--motion-ease-enter);
+  --motion-press-duration: calc(100ms * var(--motion-scale));
   --motion-press-scale: 0.98;
-  --motion-toast-duration: 150ms;
-  --motion-spinner-duration: 800ms; /* 버튼의 처리 중 원이 한 바퀴 도는 시간 */
-  --motion-bar-fill-duration: 300ms; /* 누적 막대·게이지가 처음 한 번 차오르는 시간 */
+  --motion-toast-duration: calc(150ms * var(--motion-scale));
+  --motion-spinner-duration: 800ms; /* 버튼의 처리 중 원이 한 바퀴 도는 시간. 처리 중 표시라 배율을 곱하지 않는다 */
+  --motion-bar-fill-duration: calc(300ms * var(--motion-scale)); /* 누적 막대·게이지가 처음 한 번 차오르는 시간 */
   --motion-bar-fill-easing: ease-out;
 }
 
@@ -286,8 +302,14 @@
   --shadow-card: none;
 }
 
+/*
+ * 움직임 줄이기 (guide 7.6). 배율 0으로 모든 시간 토큰이 0이 되어 CSS와 JS(motionToken) 움직임이 함께 꺼진다.
+ * 누름은 크기가 바뀌지 않는다. 처리 중 원(spinner)은 배율을 곱하지 않아 그대로 돈다.
+ * 막대 채움 토큰은 바꾸지 않는다(barFill.module.css가 처음부터 다 찬 상태로 둔다). base.css에 같은 뜻의 안전망이 있다.
+ */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --motion-scale: 0;
     --motion-press-scale: 1;
   }
 }

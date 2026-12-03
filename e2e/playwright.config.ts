@@ -48,6 +48,9 @@ export default defineConfig({
     baseURL,
     // 장부 시간대(CLAUDE.md). 기기의 오늘(계좌 기준일, 거래 날짜의 기본값)이 실행하는 컴퓨터의 시간대에 따라 달라지지 않게 한다
     timezoneId: 'Asia/Seoul',
+    // 움직임을 끄고 돈다(docs/design/guide.md 7.7). 앱은 움직임 줄이기에서 --motion-scale을 0으로 두어 시간이 모두 0이다(web/src/styles/tokens.css).
+    // 사진 비교(component-catalog.spec.ts)는 눌림 견본을 지키려고 이것을 끄고 --motion-scale만 0으로 둔다
+    reducedMotion: 'reduce',
     trace: 'retain-on-failure',
   },
   projects: [
