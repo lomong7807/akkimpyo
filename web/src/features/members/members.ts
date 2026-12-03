@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerKey, LEDGER_LIST } from '../me/ledgerKey'
 import { ledgerPath } from '../me/ledgerPath'
 

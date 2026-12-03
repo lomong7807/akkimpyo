@@ -1,4 +1,4 @@
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 
 /*
  * 이 사용자가 이 장부에서 마지막으로 쓴 계좌(D-04 칸별 기본값, F-102). 기기에 키 하나로 둔다(security 결정).

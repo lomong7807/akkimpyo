@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { StrictMode, useState, type ReactNode } from 'react'
 import { createMemoryRouter, Outlet, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadToastBody } from '../src/app/toastBody'
 import ToastProvider from '../src/app/ToastProvider'
 import { useToast } from '../src/components/ToastContext'
 import { readCssRule } from './support/cssRule'
@@ -13,6 +14,8 @@ import { readWebFile } from './support/webFile'
 const CSS = 'src/app/ToastProvider.module.css'
 const LAYOUT_CSS = 'src/app/AppLayout.module.css'
 const DURATION = 4000
+
+beforeAll(() => loadToastBody()) // 본체를 받아 둔다. 받기 전은 '토스트 본체를 받기 전'이 본다
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
@@ -255,6 +258,47 @@ describe('지속 시간', () => {
     press('알리기')
     unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+// 토스트 본체는 첫 화면 JS 밖의 조각이다(#805, architect 조건 A2). 받지 않은 공급자는 모듈을 새로 불러 만든다
+describe('토스트 본체를 받기 전(#805)', () => {
+  afterEach(() => vi.doUnmock('../src/app/Toast'))
+
+  async function renderFreshToasts() {
+    vi.resetModules()
+    const { default: FreshProvider } = await import('../src/app/ToastProvider')
+    const { useToast: useFreshToast } = await import('../src/components/ToastContext')
+    function FreshCaller() {
+      const showToast = useFreshToast()
+      return <button type="button" onClick={() => showToast('저장하지 못했어요')}>알리기</button>
+    }
+    renderScreen(<FreshProvider><FreshCaller /></FreshProvider>)
+    return (await import('../src/app/toastBody')).loadToastBody
+  }
+
+  it('받는 동안 알린 글은 받은 뒤에 보이고 그때부터 4초다', async () => {
+    const load = await renderFreshToasts()
+    press('알리기')
+    expect(message()).toBe('')
+    await act(() => load())
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(DURATION)
+    expect(message()).toBe('')
+  })
+
+  it('받지 못하면 알림 영역에 글만 보이고 4초 뒤에 걷는다', async () => {
+    vi.doMock('../src/app/Toast', () => {
+      throw new Error('연결 없음')
+    })
+    const load = await renderFreshToasts()
+    press('알리기')
+    await act(() => load().catch(() => {}))
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(DURATION - 1)
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(1)
+    expect(message()).toBe('')
   })
 })
 

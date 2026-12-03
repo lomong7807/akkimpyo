@@ -2,7 +2,7 @@ import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
 import { formatDate, today } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { LEDGER_LIST, ledgerKey } from '../me/ledgerKey'
 import { ledgerPath } from '../me/ledgerPath'
 

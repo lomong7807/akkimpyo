@@ -61,10 +61,3 @@ function format(bytes: Uint8Array): string {
 
 /** 이 탭에서 쓰는 거래 id 만들기 */
 export const uuidV7 = createUuidV7()
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** 36자 표준 표기의 UUID인지. 서버와 기기 저장소에서 받은 id를 주소나 요청에 쓰기 전에 본다. */
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID.test(value)
-}

@@ -1,4 +1,4 @@
-import { isUuid } from '../lib/uuid'
+import { isUuid } from '../lib/isUuid'
 import { announce, onDeviceChange } from './changes'
 import { isInstantMs, isUserId, resultOf, transact } from './deviceDb'
 
