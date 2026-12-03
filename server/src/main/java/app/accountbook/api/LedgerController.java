@@ -49,12 +49,15 @@ class LedgerController {
     /**
      * 201이고 본문은 목록의 항목과 같다. 나는 소유자이고 기본 카테고리와 미분류가 들어 있다(가입과 같다). 이름은 앞뒤 공백을 뗀
      * 1~30자이고 내 다른 장부와 겹쳐도 된다. 같은 요청을 두 번 보내면 장부가 둘 생긴다.
+     * 내가 소유자인 장부가 20개면 409 {@code LEDGER_LIMIT_REACHED}이고 아무것도 만들지 않는다(#664). 삭제했지만 영구 삭제
+     * 전인 장부도 세고, 다른 사람의 장부에 구성원으로 들어간 것은 세지 않는다. 이름이 틀리면 개수와 무관하게 400이다.
      * 응답할 수 없는 {@code Accept}와 JSON이 아닌 본문은 만들기 전에 거절된다(ADR 002 5절).
      */
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
     LedgerResponse createLedger(@AuthenticationPrincipal UUID actorId, @RequestBody LedgerRequest request) {
-        return LedgerResponse.of(ledgerService.create(actorId, request.name()));
+        return LedgerResponse.of(ledgerService.createWithinLimit(actorId, request.name()));
     }
 
     /**

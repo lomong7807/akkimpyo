@@ -11,6 +11,7 @@ import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.LastLedgerException;
+import app.accountbook.common.LedgerLimitReachedException;
 import app.accountbook.common.MemberLimitReachedException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
@@ -142,6 +143,12 @@ class ApiExceptionHandler {
     @ExceptionHandler
     ResponseEntity<Problem> memberLimitReached(MemberLimitReachedException e, HttpServletRequest request) {
         return respond(ErrorCode.MEMBER_LIMIT_REACHED, e, request);
+    }
+
+    /** 입력란이 없다. 입력 검증을 지난 요청에만 나간다(#664). */
+    @ExceptionHandler
+    ResponseEntity<Problem> ledgerLimitReached(LedgerLimitReachedException e, HttpServletRequest request) {
+        return respond(ErrorCode.LEDGER_LIMIT_REACHED, e, request);
     }
 
     @ExceptionHandler
