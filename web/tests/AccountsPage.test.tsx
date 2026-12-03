@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accountOf, accountsBody, hiddenOf, startAccounts, type Accounts } from './support/accounts'
 import { byAmount } from './support/amount'
 import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
+import pressable from '../src/components/PressableRow.module.css'
 import { readCssRule } from './support/cssRule'
 import { startMockServer } from './support/mockServer'
 import { TRANSACTION_LIST_STALE_MS } from '../src/features/transactions/transactionListQueries'
@@ -360,21 +361,13 @@ describe('계좌 목록의 모양', () => {
   it('계좌 줄은 누르면 눌림 바탕이고 올림 바탕은 마우스가 있을 때만이며, 글자는 본문색에 밑줄이 없다. 줄 사이 선은 없다', async () => {
     await open()
     const css = readWebFile(CSS)
-    expect(readCssRule(CSS, '.link:active')).toContain('background-color: var(--color-press)')
-    expect(css).toMatch(/@media \(hover: hover\) \{\s*\.link:hover \{\s*background-color: var\(--color-press\);/)
-    expect(css.match(/:hover|:active/g)).toEqual([':active', ':hover'])
+    expect(readCssRule(CSS, '.link')).toContain("composes: row from '../../components/PressableRow.module.css'")
+    expect(readCssRule(CSS, '.link')).toContain('--pressable-inset: var(--bleed)')
+    expect(css).not.toMatch(/:hover|:active/)
     expect(styleOf(firstRowOf('은행')).color).toBe('var(--color-text)')
     expect(styleOf(firstRowOf('은행')).textDecoration).toBe('none')
     expect(css).not.toMatch(/cursor|box-shadow|border-radius/)
     expect(css.match(/border[\w-]*:/g)).toEqual(['border-top:'])
-  })
-
-  it('휴대폰에서는 줄이 화면 끝까지 닿아 초점 표시를 안쪽에 그리고, 내용 폭 배치(768px 이상)에서는 바깥에 그린다', async () => {
-    await open()
-    expect(readCssRule(CSS, '.link:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
-    expect(readWebFile(CSS)).toMatch(
-      /@media \(width >= 768px\) \{\s*\.link:focus-visible \{\s*outline-offset: var\(--focus-ring-offset\);/,
-    )
   })
 
   it('묶음마다 위에 1px 선을 긋고 선 위아래는 24px이다', async () => {
@@ -519,8 +512,8 @@ describe('불러오는 중', () => {
     await screen.findByText('모든 계좌 합계')
     const realRows = [totalRow(), headOf('은행'), firstRowOf('은행')]
     const realParts = [totalRow().parentElement!, realRows[0], headOf('은행').parentElement!, realRows[1], realRows[2]]
-    // 계좌 줄의 링크 모양(눌림, 초점)은 뼈대에 없다
-    const withoutLink = (classes: string) => classes.replace(/ \S*_link_\S*/, '')
+    // 계좌 줄의 링크 모양(눌림, 초점, 누를 수 있는 줄의 면)은 뼈대에 없다
+    const withoutLink = (classes: string) => classes.replace(/ \S*_link_\S*/, '').replace(` ${pressable.row}`, '')
     expect(classes).toEqual(realParts.map(read).map(withoutLink))
     // 굵기만 다른 본문 두 글자 토큰은 줄 높이가 같다
     const sameHeight = (font: string) => font.replace('-strong', '')

@@ -5,7 +5,6 @@ import { ListButton, ListGroup, ListLink } from '../src/components/ListRow'
 import { Info, SignOut } from '../src/components/icons'
 import { readCssRule } from './support/cssRule'
 import { resetViewport, setViewportWidth } from './support/viewport'
-import { readWebFile } from './support/webFile'
 
 const CSS = 'src/components/ListRow.module.css'
 
@@ -72,7 +71,8 @@ describe('목록 줄', () => {
       const style = getComputedStyle(row)
       expect(style.minHeight).toBe('var(--size-row)')
       expect(style.getPropertyValue('padding-block')).toBe('var(--space-8)')
-      expect(style.getPropertyValue('padding-inline')).toBe('var(--space-16)')
+      expect(style.getPropertyValue('padding-inline')).toBe('var(--pressable-inset)')
+      expect(style.getPropertyValue('--pressable-inset')).toBe('var(--space-16)')
       expect(style.gap).toBe('var(--space-12)')
       expect(style.font).toBe('var(--text-body)')
       expect(style.color).toBe('var(--color-text)')
@@ -100,15 +100,8 @@ describe('목록 줄', () => {
     }
   })
 
-  it('누르는 동안과 마우스를 올린 동안 color-press 바탕이다. 손가락으로 누른 뒤에는 남지 않는다', () => {
-    expect(readCssRule(CSS, '.row:active')).toContain('background-color: var(--color-press)')
-    expect(readWebFile(CSS)).toMatch(
-      /@media \(hover: hover\) \{\s*\.row:hover \{\s*background-color: var\(--color-press\);\s*\}\s*\}/,
-    )
-  })
-
-  it('줄은 화면 끝까지 닿으므로 키보드 초점 테두리를 잘리지 않게 안쪽에 그린다', () => {
-    expect(readCssRule(CSS, '.row:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
+  it('누름·올림 바탕과 키보드 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4, PressableRow 테스트)', () => {
+    expect(readCssRule(CSS, '.row')).toContain("composes: row from './PressableRow.module.css'")
   })
 
   it.each([320, 390, 767])('폭 %dpx에서는 줄의 바탕과 묶음 사이의 선이 화면 끝까지 닿는다', (width) => {
