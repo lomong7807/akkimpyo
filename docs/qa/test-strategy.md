@@ -118,6 +118,7 @@
 4. 전역 정리는 실제로 기다리지 않는다. 가짜 타이머를 진행시켜 가림막과 덮개를 걷고, 그래도 남으면 남긴 파일과 테스트 이름을 담아 바로 실패한다.
 5. 1번 대상 파일에서 `useRealTimers`가 나오면 실패하는 검사를 `web/tests/support`에 둔다. 대상인지는 import로 가린다.
 6. 가짜 서버(msw)의 핸들러는 그 테스트에서 보낸 요청이 모두 핸들러에 닿은 뒤에 비운다. 공용 `web/tests/support/mockServer.ts`가 한다. 앞 테스트의 늦은 요청이 다음 테스트의 핸들러에 닿으면 안 된다(#260의 둘째 원인).
+   테스트가 끝난 뒤 앱이 새로 보내는 요청(화면에서 빠진 앱이 동적 import를 기다린 뒤 보내는 요청 등)은 끝난 테스트의 핸들러가 답한다(#757).
    핸들러가 없는 요청은 실제 네트워크로 내보내지 않고 실패로 답하며(msw 3의 `onUnhandledFrame: 'error'`), 그 요청을 보낸 테스트를 실패시킨다. 테스트가 보내는 요청에는 모두 핸들러를 두고, 실패가 뜻이면 `HttpResponse.error()` 등으로 답한다(#713).
 7. 확인: 5개 시간대(Asia/Seoul, UTC, America/Los_Angeles, Pacific/Kiritimati, Pacific/Pago_Pago)에서 각각 10번 돌려 0번 실패하고, CPU 부하를 건 상태에서 한 번 돌린다(#260 수용 기준).
 8. 화면을 옮긴 뒤 새 화면을 읽을 때 주소(`router.state`)나 토스트로 그려졌다고 보지 않는다. 새 화면에만 있는 요소를 `findBy…`로 먼저 기다리고, 그런 요소가 없으면 `tests/support/shownScreen.tsx`의 `untilShown(router)`를 쓴다(#291, #336).
