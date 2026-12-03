@@ -125,6 +125,11 @@ class ForeignIdAccessTest {
                 notFound("이벤트 고치기(틀린 본문)", (c, ids) -> c.send("PUT", events() + "/" + ids.event(), "{}",
                         "Content-Type", "application/json")),
                 notFound("이벤트 지우기", (c, ids) -> c.send("DELETE", events() + "/" + ids.event(), null)),
+                notFound("이벤트 상세", (c, ids) -> c.get(events() + "/" + ids.event())),
+                notFound("이벤트 소속 거래", (c, ids) -> c.get(events() + "/" + ids.event() + "/transactions")),
+                notFound("이벤트 제외 거래", (c, ids) ->
+                        c.get(events() + "/" + ids.event() + "/transactions?membership=EXCLUDED")),
+                notFound("이벤트에 넣을 수 있는 거래", (c, ids) -> c.get(events() + "/" + ids.event() + "/candidates")),
                 notFound("거래 상세", (c, ids) -> c.get(transactions() + "/" + ids.transaction())),
                 notFound("변경 이력", (c, ids) -> c.get(transactions() + "/" + ids.transaction() + "/history")),
                 notFound("거래 고치기", (c, ids) -> c.send("PUT", transactions() + "/" + ids.transaction(),
