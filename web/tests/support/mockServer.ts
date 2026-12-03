@@ -27,7 +27,11 @@ function asOurServer(response: Response): Response {
 }
 
 /**
- * 테스트 안의 가짜 서버. 준비하지 않은 요청은 실패로 본다. 응답에는 실제 서버처럼 X-Request-Id를 붙인다(NOT_OUR_SERVER로 뺀다).
+ * 테스트 안의 가짜 서버. 응답에는 실제 서버처럼 X-Request-Id를 붙인다(NOT_OUR_SERVER로 뺀다).
+ *
+ * 핸들러가 없는 요청은 실제 네트워크로 내보내지 않고 실패로 답한다(msw 3의 onUnhandledFrame, #713). 앱은 그 실패를 받아 넘어가므로
+ * 그것만으로는 테스트가 실패하지 않는다. 그래서 그 요청을 보낸 테스트가 끝날 때 요청과 테스트 이름을 담아 그 테스트를 실패시킨다.
+ * 실패가 뜻인 요청은 핸들러가 HttpResponse.error() 등으로 답한다.
  * 브라우저가 연결이 없다고 하는 동안(goOffline, startOffline)은 실제 브라우저처럼 모든 요청이 응답 없이 실패한다.
  *
  * 테스트가 끝나면 그 테스트의 핸들러를 비우는데, 그 전에 그 테스트에서 보낸 요청이 모두 핸들러를 고를 때까지 기다린다.
@@ -37,21 +41,31 @@ function asOurServer(response: Response): Response {
  */
 export function startMockServer() {
   const server = setupServer()
-  /** 보냈지만 아직 핸들러를 고르지 않은 요청 */
-  const undispatched = new Set<string>()
+  /** 보냈지만 아직 핸들러를 고르지 않은 요청과 그 요청을 보낸 테스트 */
+  const undispatched = new Map<string, string | undefined>()
+  /** 핸들러를 고른 요청을 보낸 테스트 */
+  const senders = new WeakMap<Request, string | undefined>()
+  /** 핸들러가 없어 실패로 답한 요청. 끝나는 테스트가 실패하며 비운다 */
+  const unhandled: string[] = []
   /** 핸들러가 응답을 만들 때까지 끝나지 않은 요청(msw의 요청 번호) */
   const unanswered = new Set<string>()
   let sent = 0
 
   beforeAll(() => {
-    server.listen({ onUnhandledRequest: 'error' })
+    server.listen({ onUnhandledFrame: 'error' })
     // 핸들러는 이 알림 바로 앞에 정해진다(msw의 요청 처리 순서)
     server.events.on('request:start', ({ request, requestId }) => {
       unanswered.add(requestId)
       const id = request.headers.get(DISPATCH_HEADER)
       if (id === null) return
+      senders.set(request, undispatched.get(id))
       undispatched.delete(id)
       request.headers.delete(DISPATCH_HEADER)
+    })
+    server.events.on('request:unhandled', ({ request }) => {
+      const { pathname, search } = new URL(request.url)
+      const sender = senders.has(request) ? senders.get(request) : expect.getState().currentTestName
+      unhandled.push(`${request.method} ${pathname}${search} (${sender})`)
     })
     const intercepted = globalThis.fetch
     globalThis.fetch = (input, init) => {
@@ -62,7 +76,7 @@ export function startMockServer() {
       const id = String((sent += 1))
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
       headers.set(DISPATCH_HEADER, id)
-      undispatched.add(id)
+      undispatched.set(id, expect.getState().currentTestName)
       const response = intercepted(input, { ...init, headers })
       const done = () => void undispatched.delete(id)
       response.then(done, done)
@@ -85,13 +99,25 @@ export function startMockServer() {
       server.resetHandlers()
       // 끝까지 답하지 않는 요청(delayed를 답하지 않고 끝낸 테스트)을 다음 테스트가 세지 않게 한다. 순서를 섞으면 드러난다(#272)
       unanswered.clear()
+      // 핸들러를 막 고른 요청은 '없음'을 조금 뒤에 알린다. 그때는 다음 테스트가 끝날 때(파일의 끝이면 afterAll) 보낸 테스트의
+      // 이름으로 알린다. 여기서 기다리지 않는다. 기다리는 사이 앱이 새로 보낸 요청은 비운 핸들러에 닿는다
+      failOnUnhandled()
     }),
   )
+  function failOnUnhandled() {
+    if (unhandled.length === 0) return
+    throw new Error(
+      `핸들러 없는 요청을 보냈다: ${unhandled.splice(0).join(', ')}. 핸들러를 더하고, 실패가 뜻이면 HttpResponse.error() 등으로 답한다`,
+    )
+  }
   for (const end of ['response:mocked', 'response:bypass', 'request:unhandled'] as const) {
     server.events.on(end, ({ requestId }) => void unanswered.delete(requestId))
   }
   server.events.on('unhandledException', ({ requestId }) => void unanswered.delete(requestId))
-  afterAll(() => server.close())
+  afterAll(() => {
+    server.close()
+    failOnUnhandled()
+  })
   /** 보냈지만 핸들러를 고르지 못했거나 응답을 만들지 않은 요청 중 이 테스트에서 보낸 것의 수. 앞 동작이 시작한 요청이 다 끝났는지 볼 때 쓴다 */
   return Object.assign(server, { unanswered: () => undispatched.size + unanswered.size })
 }

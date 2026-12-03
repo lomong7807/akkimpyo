@@ -14,6 +14,7 @@ import { problem } from './support/problem'
 import { untilShown } from './support/shownScreen'
 import { passTime } from './support/testClock'
 import { toastRegion } from './support/toast'
+import { startTransactionDetail } from './support/transactionDetail'
 import {
   expenseOf,
   incomeOf,
@@ -534,6 +535,8 @@ describe('고른 날의 머리와 거래 목록', () => {
 
   it('목록은 서버 순서(내역과 같다)이고 줄을 누르면 거래 상세다. 상세에서 뒤로 돌아오면 고른 달과 고른 날이 그대로다', async () => {
     const items = november()
+    // 상세가 그 거래를 받는다
+    startTransactionDetail(server, backend).put(...Object.values(items))
     const opened = await openCalendar()
     await opened.user.click(cell('11월 25일'))
     await waitFor(() => expect(rows()).toHaveLength(4))
@@ -849,6 +852,7 @@ describe('넓은 화면', () => {
   it('1B 임시: 오른쪽 칸의 거래 줄은 휴대폰과 같이 거래 상세로 간다(#244 뒤 #300 후속)', async () => {
     wideWindow()
     const items = november()
+    startTransactionDetail(server, backend).put(...Object.values(items))
     const opened = await openCalendar()
     await opened.user.click(rows()[0])
     await waitFor(() => expect(opened.router.state.location.pathname).toBe(`/transactions/${items.lunch.id}`))

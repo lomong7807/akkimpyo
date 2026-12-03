@@ -120,18 +120,29 @@ describe('F-02 이벤트 수정', () => {
     expect(events.updated).toEqual([])
   })
 
-  it('겹침으로 거부되면 고치는 이벤트 자신은 빼고 겹친 이벤트를 보인다', async () => {
+  it('겹침은 고치는 이벤트 자신을 빼고 저장 전에 검사하며, 서버가 거절해도 같은 안내다(F-403, F-404)', async () => {
+    const TEXT = '기간이 겹치는 이벤트가 있어요. 시작 일시나 종료 일시를 바꿔 주세요.'
     const trip = eventOf('겨울 여행', '2026-12-06 08:00', '2026-12-07 10:00')
     const { user } = await openEdit([trip, hiking])
-    events.updateResponse = () =>
-      problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'startDate', code: 'OVERLAP' }] })
+    // 자기 기간과는 늘 겹치지만 안내가 없다
+    expect(screen.getByText('1일')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
     await user.click(dateButton('종료 날짜'))
     await untilOpened()
     await user.click(screen.getByRole('gridcell', { name: /^2026년 12월 6일/ }))
+    const notice = screen.getByRole('alert')
+    expect(within(notice).getByText(TEXT)).toBeTruthy()
+    expect(within(notice).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      '겨울 여행 · 12월 6일 (일) 08:00 ~ 12월 7일 (월) 10:00',
+    ])
+    expect(events.updated).toEqual([])
+    events.updateResponse = () =>
+      problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'startDate', code: 'OVERLAP' }] })
     await user.click(save())
-    const notice = await screen.findByRole('alert')
-    await waitFor(() => expect(notice.textContent).toContain('겨울 여행 · 12월 6일 (일) 08:00 ~ 12월 7일 (월) 10:00'))
-    expect(within(notice).queryByText(/주말 등산/)).toBeNull()
+    await waitFor(() => expect(events.updated).toHaveLength(1))
+    expect(within(screen.getByRole('alert')).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      '겨울 여행 · 12월 6일 (일) 08:00 ~ 12월 7일 (월) 10:00',
+    ])
   })
 
   it('그사이 지워졌으면(404) 저장 버튼 위에 문구와 "닫기"를 보이고, 닫으면 이벤트 목록으로 간다', async () => {
