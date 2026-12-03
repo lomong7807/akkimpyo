@@ -14,10 +14,10 @@ import type { CategorySuggestion } from './categorySuggestion'
 import { enterToNext, keepComposingEnter } from './fieldKeys'
 import { categoryKindOf } from './formDefaults'
 import { useEntryCategories } from './entryLists'
-import { AccountField, CategoryField } from './TransactionPickers'
+import { AccountField, CategoryField, PayerField } from './TransactionPickers'
 import { MEMO_MAX, memoLength, PAYEE_MAX, payeeLength, typeChange, type TransactionField } from './transactionForm'
 import { refundNames } from './refundText'
-import type { RefundKind, TransactionType } from './transactions'
+import type { Person, RefundKind, TransactionType } from './transactions'
 import type { TransactionForm } from './useTransactionForm'
 import styles from './TransactionNew.module.css'
 
@@ -66,12 +66,15 @@ interface TransactionFieldsProps {
   suggestion?: Pick<CategorySuggestion, 'help' | 'suggest' | 'pick'>
   /** 유형 위의 장부 고르기(D-04 (32)). 다른 장부로 바꿔 보내기에만 있다 */
   ledgerField?: ReactNode
-  /** 장부를 고르기 전이라 계좌·카테고리 칸이 목록을 읽지 않고 막힌다(D-04 (32), security Q4) */
+  /** 장부를 고르기 전이라 계좌·카테고리·결제한 사람 칸이 목록을 읽지 않고 막힌다(D-04 (32), security Q4) */
   listsLocked?: boolean
+  /** 수정이면 저장된 거래의 결제한 사람이다(탈퇴는 null, #696). 지금 구성원이 아니어도 그 이름을 보인다 */
+  savedPayer?: Person | null
 }
 
 /**
- * D-04 새 입력과 수정의 칸(유형, 금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기 아래의 시각, 메모, 지출의 환불 구분).
+ * D-04 새 입력과 수정의 칸(유형, 금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기 아래의 시각, 메모, 지출·수입의 결제한 사람,
+ * 지출의 환불 구분).
  * 환불 구분은 수정에서도 바꿀 수 있다(P-213). 웹에는 나누기·할부·반복이 없어 함께 켤 수 없는 규칙을 보일 자리가 없다.
  */
 export default function TransactionFields({
@@ -83,6 +86,7 @@ export default function TransactionFields({
   suggestion,
   ledgerField,
   listsLocked = false,
+  savedPayer,
 }: TransactionFieldsProps) {
   const { values, effective, change, control, check } = form
   const categories = useEntryCategories(undefined, !listsLocked)
@@ -120,6 +124,7 @@ export default function TransactionFields({
   const { error: toAccountError, ref: toAccountRef } = control('toAccountId')
   const { error: categoryError, ref: categoryRef } = control('categoryId')
   const { error: refundError, ref: refundRef } = control('refundKind')
+  const { error: payerError, ref: payerRef } = control('paidBy')
 
   // 칸 묶음은 흰 카드 한 장이다(guide 10.2, 9.3). 저장 자리는 카드 밖 맨 아래 그대로다
   return (
@@ -252,6 +257,18 @@ export default function TransactionFields({
             onChange={(event) => change({ memo: event.target.value })}
             onBlur={() => check('memo')}
           />
+          {!transfer && (
+            <PayerField
+              ref={payerRef}
+              label={values.type === 'EXPENSE' && values.refundKind === null ? '결제한 사람' : '받은 사람'}
+              value={values.paidBy}
+              error={payerError}
+              kept={savedPayer}
+              readOnly={readOnly}
+              locked={listsLocked}
+              onChange={(paidBy) => picked('paidBy', paidBy)}
+            />
+          )}
           {values.type === 'EXPENSE' && (
             // 이름은 화면 읽기에만 둔다. 세 칸의 글자가 무엇을 고르는지 말한다(D-04 (12))
             <Field
