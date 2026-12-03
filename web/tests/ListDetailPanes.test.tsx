@@ -149,8 +149,8 @@ describe('줄을 누르면 오른쪽 칸에 상세(D-06)', () => {
     expect(rowOf('김밥천국').getAttribute('aria-current')).toBe('page')
     expect(rowOf('김밥천국').className).toMatch(/_highlighted_/)
     setViewportWidth(1280)
-    // 날짜 카드(면 색) 위라 화면 바탕색으로 칠한다(plan-b 6.2)
-    expect(styleOf(rowOf('김밥천국')).backgroundColor).toBe('var(--color-bg)')
+    // 날짜 카드(면 색) 위라 화면 바탕색으로 칠한다(plan-b 6.2). 색은 줄의 면(::before)에 깔려 TransactionListPage 테스트가 규칙을 본다
+    expect(rowOf('김밥천국').closest('[class*="_cardGroup_"]')).not.toBeNull()
     await opened.user.click(rowOf('올래국수'))
     await waitFor(() => expect(rowOf('올래국수').getAttribute('aria-current')).toBe('page'))
     expect(rowOf('김밥천국').getAttribute('aria-current')).toBeNull()

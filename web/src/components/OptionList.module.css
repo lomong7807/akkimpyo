@@ -43,39 +43,27 @@
   font: var(--text-label);
 }
 
+/* 누름·올림 바탕과 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4) */
 .option {
+  composes: row from './PressableRow.module.css';
+
+  --pressable-inset: var(--space-16);
+
   display: flex;
   align-items: center;
   gap: var(--space-12);
   min-height: var(--size-row);
-  padding: var(--space-8) var(--space-16);
+  padding: var(--space-8) var(--pressable-inset);
   color: var(--color-text);
   font: var(--text-body);
   cursor: pointer;
   /* 키보드로 옮긴 줄이 위에 붙은 찾기 칸 뒤에 가려지지 않게 한다 */
   scroll-margin-block-start: calc(var(--size-field) + var(--space-12));
-  -webkit-tap-highlight-color: transparent;
 }
 
-/* 하위는 상위보다 16px 들여 쓴다 */
+/* 하위는 상위보다 16px 들여 쓴다. 면은 상위 줄과 같은 폭이라 --pressable-inset은 그대로다 */
 .child {
   padding-inline-start: var(--space-32);
-}
-
-.option:active {
-  background-color: var(--color-press);
-}
-
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
-@media (hover: hover) {
-  .option:hover {
-    background-color: var(--color-press);
-  }
-}
-
-/* 줄이 판 끝까지 닿아 바깥에 그리면 좌우가 잘린다 */
-.option:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .label {

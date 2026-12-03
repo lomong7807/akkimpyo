@@ -68,7 +68,7 @@ export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
     />
   )
   const group = (
-    <div className={card ? styles.cardGroup : undefined}>
+    <div className={card ? styles.cardGroup : styles.group}>
       <div className={onCard ? `${styles.dayHead} ${styles.onCard}` : styles.dayHead}>
         <Heading id={headingId} className={styles.date}>
           {formatDate(date, today)}

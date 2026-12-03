@@ -75,32 +75,14 @@
 }
 
 /*
- * 누르면 계좌 수정으로 가는 계좌 줄(4, designer #243)과 숨긴 계좌 묶음 머리(5). 눌림과 올림은 거래 줄과 같은 면 색이다.
- * 휴대폰에서는 줄이 화면 끝까지 닿아 초점 표시를 안쪽에 그린다.
+ * 누르면 계좌 수정으로 가는 계좌 줄(4, designer #243)과 숨긴 계좌 묶음 머리(5). 눌림·올림 바탕과 초점 테두리는 거래 줄과 같은
+ * 누를 수 있는 줄의 면이다(guide 7.4). 글의 좌우 여백은 .row의 --bleed다.
  */
 .link {
+  composes: row from '../../components/PressableRow.module.css';
+
+  --pressable-inset: var(--bleed);
+
   color: var(--color-text);
   text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.link:active {
-  background-color: var(--color-press);
-}
-
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
-@media (hover: hover) {
-  .link:hover {
-    background-color: var(--color-press);
-  }
-}
-
-.link:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
-}
-
-@media (width >= 768px) {
-  .link:focus-visible {
-    outline-offset: var(--focus-ring-offset);
-  }
 }

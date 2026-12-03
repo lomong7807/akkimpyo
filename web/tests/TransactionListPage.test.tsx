@@ -525,14 +525,14 @@ describe('날짜별 카드(plan-b 4절·6.2)', () => {
     expect(cards[1].parentElement!.className).toMatch(/_dayCard_/)
   })
 
-  it('줄은 카드 안쪽 여백 20px까지 닿고 위아래 12px이다. 누름 바탕과 초점 테두리는 카드 모서리 안에 그린다', () => {
+  it('줄은 카드 안쪽 여백 20px까지 닿고 위아래 12px이다. 누름 면과 초점 테두리는 글보다 12px 바깥, 카드 끝 안에 그린다', () => {
     const group = readCssRule(CSS, '.cardGroup')
     expect(group).toContain('--row-inset: var(--space-20)')
     expect(group).toContain('margin: calc(-1 * var(--space-20))')
     expect(group).toContain('border-radius: var(--radius-16)')
     expect(group).toContain('overflow: clip')
     expect(readCssRule(CSS, '.cardGroup .row')).toContain('padding-block: var(--space-12)')
-    expect(readCssRule(CSS, '.cardGroup .row:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
+    expect(readCssRule(CSS, '.row')).toContain('--pressable-inset: var(--row-inset, var(--space-16))')
   })
 
   it('첫 카드는 합계 카드와 12px이다. 카드 사이도 12px이고 접히는 카드와 함께 접힌다(guide 7.3)', () => {
@@ -832,12 +832,7 @@ describe('거래 줄(0.4)', () => {
     expect(styleOf(row).minHeight).toBe('var(--size-row)')
     expect(readCssRule(CSS, '.row')).toContain('padding: var(--space-8) var(--row-inset, var(--space-16))')
     expect(readCssRule(CSS, '.row')).not.toContain('border')
-    expect(readCssRule(CSS, '.row:active')).toContain('background-color: var(--color-press)')
-    expect(readCssRule(CSS, '.row:hover')).toContain('background-color: var(--color-press)')
-  })
-
-  it('초점 테두리는 휴대폰 배치에서 줄 안쪽(-2px)에 그린다', async () => {
-    expect(readCssRule(CSS, '.row:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
+    expect(readCssRule(CSS, '.row')).toContain("composes: row from '../../components/PressableRow.module.css'")
   })
 
   it('날짜의 줄 목록은 그 날짜 머리를 이름으로 갖는다', async () => {
@@ -1320,8 +1315,8 @@ describe('저장한 뒤 돌아오면', () => {
     await waitFor(() => expect(savedRow()?.className).toMatch(/_highlighted_/))
     expect(pageRequests().length).toBeGreaterThan(requestsBefore)
     expect(allRows().filter((row) => /_highlighted_/.test(row.className))).toHaveLength(1)
-    // 카드 면(surface) 위라 화면 바탕색으로 칠한다(카드 밖의 강조와 같은 면 차이)
-    expect(styleOf(savedRow()!).backgroundColor).toBe('var(--color-bg)')
+    // 카드 면(surface) 위라 화면 바탕색으로 칠한다(카드 밖의 강조와 같은 면 차이). 색은 줄의 면(::before)에 깔려 아래 테스트가 본다
+    expect(savedRow()!.closest('[class*="_cardGroup_"]')).not.toBeNull()
     await passTime(1100)
     expect(savedRow()!.className).not.toMatch(/_highlighted_/)
   })
@@ -1356,10 +1351,10 @@ describe('저장한 뒤 돌아오면', () => {
   })
 
   it('강조는 움직임 없이 바로 나타나고 바로 사라진다', () => {
-    const rule = readCssRule(CSS, '.highlighted')
+    const rule = readCssRule(CSS, '.highlighted::before')
     expect(rule).toContain('background-color: var(--color-surface)')
     expect(rule).not.toMatch(/transition|animation/)
-    const inCard = readCssRule(CSS, '.cardGroup .highlighted')
+    const inCard = readCssRule(CSS, ':where(.cardGroup) .highlighted::before')
     expect(inCard).toContain('background-color: var(--color-bg)')
     expect(inCard).not.toMatch(/transition|animation/)
   })

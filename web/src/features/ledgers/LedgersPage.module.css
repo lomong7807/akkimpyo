@@ -32,7 +32,12 @@
   column-gap: var(--space-8);
 }
 
+/* 누름·올림 바탕과 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4) */
 .row {
+  composes: row from '../../components/PressableRow.module.css';
+
+  --pressable-inset: var(--bleed);
+
   display: grid;
   grid-row: 1 / span 2;
   grid-column: 1 / -1;
@@ -48,27 +53,6 @@
   color: var(--color-text);
   text-align: start;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.row:active {
-  background-color: var(--color-press);
-}
-
-@media (hover: hover) {
-  .row:hover {
-    background-color: var(--color-press);
-  }
-}
-
-.row:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
-}
-
-@media (width >= 768px) {
-  .row:focus-visible {
-    outline-offset: var(--focus-ring-offset);
-  }
 }
 
 .name {
@@ -93,8 +77,12 @@
   justify-self: end;
 }
 
-/* 글자 버튼의 안쪽 여백만큼 바깥으로 내어 글자 끝을 배지 끝에 맞춘다 */
+/*
+ * 글자 버튼의 안쪽 여백만큼 바깥으로 내어 글자 끝을 배지 끝에 맞춘다. 줄은 면을 그리려 쌓임 맥락이 되므로(PressableRow)
+ * 그 뒤에 겹쳐 놓인 이 칸도 위치를 주어 줄 위에 그리고 눌리게 한다
+ */
 .settings {
+  position: relative;
   display: flex;
   grid-row: 2;
   grid-column: 2;
