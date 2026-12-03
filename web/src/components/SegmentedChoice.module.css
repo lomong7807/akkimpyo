@@ -112,11 +112,12 @@
 @container segmented-choice (width < 18em) {
   .box {
     grid-auto-flow: row;
-    grid-auto-rows: minmax(var(--size-touch), auto);
+    /* 칸 글자가 두 줄로 넘어가도 모든 칸이 가장 높은 칸의 높이를 따른다. 고른 표시가 칸 하나의 높이(1/칸 수)로 놓인다 */
+    grid-auto-rows: minmax(var(--size-touch), 1fr);
     border-radius: var(--radius-12);
   }
 
-  /* 쌓인 칸은 폭 전체에 한 줄 글자라 높이가 같다. 표시도 칸 하나의 높이로 두고 세로로 옮긴다 */
+  /* 쌓인 칸은 높이가 같다(위의 1fr). 표시도 칸 하나의 높이로 두고 세로로 옮긴다 */
   .box::before {
     width: 100%;
     height: calc(100% / var(--segment-count));

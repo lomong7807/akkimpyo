@@ -268,6 +268,18 @@ test.describe('고르는 칸의 고른 표시, 움직임 줄이기(guide 7.6)', 
     expectOn(await segmentLook(kindBox(page)), 1)
   })
 
+  test('쌓인 칸 하나의 글자가 두 줄로 넘어가도 칸 높이가 같아 표시가 칸 위에 놓인다', async ({ page }) => {
+    await openCatalog(page)
+    await page.getByTestId('sample-segmented-choice-default').evaluate((sample) => sample.style.setProperty('width', '12em'))
+    // 아주 큰 글자에서 긴 칸 글자가 넘어가는 경우를 둘째 칸 글자를 길게 해 흉내 낸다
+    await kind(page, '수입').evaluate((cell) => (cell.textContent = '수입 수입 수입 수입 수입 수입'))
+    const wrapped = await segmentLook(kindBox(page))
+    expect(new Set(wrapped.cells.map(([, , , height]) => height)).size, `칸 높이 ${wrapped.cells.map((cell) => cell[3])}`).toBe(1)
+    await kind(page, '이체').click()
+    await expect(kind(page, '이체')).toHaveAttribute('aria-checked', 'true')
+    expectOn(await segmentLook(kindBox(page)), 2)
+  })
+
   test('목록 | 달력 같은 전환(SegmentedLinks)도 같은 표시가 지금 화면의 칸 위에 있다', async ({ page }) => {
     await openCatalog(page)
     const links = await segmentLook(page.getByTestId('sample-segmented-links-default').getByText('월별').locator('..'))

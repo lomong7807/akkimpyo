@@ -240,7 +240,7 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     expect(frame.children).toHaveLength(1)
     expect(readCssRule(CSS, '.frame')).toContain('container: segmented-choice / inline-size')
     expect(readWebFile(CSS)).toMatch(
-      /@container segmented-choice \(width < 18em\) \{\s*\.box \{\s*grid-auto-flow: row;\s*grid-auto-rows: minmax\(var\(--size-touch\), auto\);\s*border-radius: var\(--radius-12\);\s*\}/,
+      /@container segmented-choice \(width < 18em\) \{\s*\.box \{\s*grid-auto-flow: row;\s*(?:\/\*[^*]*\*\/\s*)?grid-auto-rows: minmax\(var\(--size-touch\), 1fr\);\s*border-radius: var\(--radius-12\);\s*\}/,
     )
   })
 
