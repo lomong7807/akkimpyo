@@ -26,7 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 결제한 사람 고르기(#618, 계약 3절 {@code TransactionRequest.paidBy}, P-313). 고를 수 있는 사람은 지금 그 장부의 구성원(보기
- * 전용 포함)이다. 다른 장부의 사용자, 지난 구성원, 없는 id는 구분되지 않는 {@code 400 paidBy NOT_ALLOWED}다.
+ * 전용 포함)이다. 다른 장부의 사용자, 지난 구성원, 없는 id는 구분되지 않는 {@code 400 paidBy NOT_ALLOWED}다. 고치기에서 저장된
+ * 값과 같은 id는 고르는 것이 아니라 그대로 두는 것이라 지금 구성원이 아니어도 받는다(#696).
  */
 @LedgerApiTest
 class TransactionPayerTest {
@@ -183,24 +184,35 @@ class TransactionPayerTest {
     }
 
     /**
-     * 저장된 결제한 사람이 나간 뒤에도 그 거래를 고칠 수 있다(F-205). 화면은 paidBy를 빼고 보내 저장된 값을 둔다. 그 사람의 id를
-     * 다시 보내는 것은 고르는 것이라 지금 구성원이 아니면 거부한다(P-313).
+     * 저장된 결제한 사람이 나간 뒤에도 그 거래를 고칠 수 있다(F-205, #696). 화면은 paidBy를 빼거나 저장된 그 id를 그대로 보낸다.
+     * 둘 다 받고(숨긴 계좌를 그대로 둔 고치기와 같다) 응답의 paidBy에는 그 사람의 이름이 있다. 다른 지난 구성원으로 바꾸는 것은
+     * 고르는 것이라 지금 구성원이 아니면 거부한다(P-313).
      */
     @Test
-    void 결제한_사람이_나간_거래는_paidBy를_빼고_고치면_그_값을_두고_그_id를_다시_보내면_400이다() throws Exception {
+    void 결제한_사람이_나간_거래는_저장된_id를_그대로_보내거나_빼면_200이고_다른_지난_구성원으로_바꾸면_400이다()
+            throws Exception {
         User former = user();
+        User otherFormer = user();
         fixtures.addMember(ledgerId, former, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, otherFormer, LedgerRole.MEMBER);
         UUID id = UUID.randomUUID();
         assertThat(post(client, withPaidBy(expense(id, 12_000), quoted(former.getId()))).status()).isEqualTo(201);
         fixtures.endMembership(ledgerId, former, "LEFT");
+        fixtures.endMembership(ledgerId, otherFormer, "REMOVED");
 
-        Reply resent = put(id, withVersion(withPaidBy(expenseBody(15_000), quoted(former.getId())), 1));
-        Reply omitted = put(id, withVersion(expenseBody(15_000), 1));
+        Reply switched = put(id, withVersion(withPaidBy(expenseBody(15_000), quoted(otherFormer.getId())), 1));
+        Reply resent = put(id, withVersion(withPaidBy(expenseBody(15_000),
+                quoted(former.getId().toString().toUpperCase())), 1));
+        Reply omitted = put(id, withVersion(expenseBody(16_000), 2));
 
-        resent.assertFieldErrors("paidBy:NOT_ALLOWED");
+        switched.assertFieldErrors("paidBy:NOT_ALLOWED");
+        assertThat(resent.status()).as(resent.body()).isEqualTo(200);
+        assertThat(resent.json().get("version").asLong()).isEqualTo(2);
+        assertThat(resent.json().get("amount").asLong()).isEqualTo(15_000);
+        assertThat(resent.json().get("paidBy")).as("나간 사람의 이름").isEqualTo(person(former));
         assertThat(omitted.status()).as(omitted.body()).isEqualTo(200);
-        assertThat(omitted.json().get("version").asLong()).isEqualTo(2);
-        assertThat(omitted.json().get("amount").asLong()).isEqualTo(15_000);
+        assertThat(omitted.json().get("version").asLong()).isEqualTo(3);
+        assertThat(omitted.json().get("paidBy")).isEqualTo(person(former));
         assertThat(paidBy(id)).isEqualTo(former.getId());
     }
 

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * 거래 응답에 api가 붙이는 값: 장부 구성원의 표시 이름(ADR 002 2절)과 거래가 지금 소속된 이벤트(#619, ADR 010 결정 3).
  * 쪽마다 한 번씩만 읽는다(N+1 없음).
  *
- * @param names  장부 구성원의 표시 이름({@code UserService.memberDisplayNames})
+ * @param names  장부의 지금·지난 구성원의 표시 이름({@code UserService.memberDisplayNames}, #696)
  * @param events 거래 id별 지금 소속된 이벤트. 소속이 없는 거래는 없다
  */
 record TransactionLabels(Map<UUID, String> names, Map<UUID, CurrentEvent> events) {

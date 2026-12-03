@@ -136,7 +136,7 @@ public class TransactionService {
             return new CreateResult(replay(existing.get(), actorId, ledgerId, content), false);
         }
         requireNotPurged(content.id());
-        requireReferences(ledgerId, cmd, Set.of());
+        requireReferences(ledgerId, cmd, Set.of(), null);
         Transaction tx = Transaction.of(content.id(), ledgerId, content.type(), content.occurredOn(),
                 content.occurredTime(), content.payee(), content.memo(), actorId, content.paidBy(),
                 content.refundKind());
@@ -196,7 +196,7 @@ public class TransactionService {
         }
         requireVersion(tx, expectedVersion);
         requireNotDeleted(tx, "삭제된 거래는 수정할 수 없습니다.");
-        requireReferences(tx.getLedgerId(), cmd, accountIdsOf(tx));
+        requireReferences(tx.getLedgerId(), cmd, accountIdsOf(tx), tx.getPaidBy());
         if (Content.of(tx).sameAs(content)) {
             return view(tx);
         }
@@ -519,16 +519,18 @@ public class TransactionService {
      * 참조 검증: 계좌와 카테고리가 이 장부에 있는지, 카테고리의 수입·지출 구분이 맞는지, 결제한 사람이 구성원인지.
      * {@link #normalize}를 통과한 요청에만 쓴다. 없거나 다른 장부의 것은 구분하지 않고 그 입력란의 {@code NOT_FOUND}다.
      * 숨긴 계좌는 그 입력란의 {@code NOT_ALLOWED}다(P-220). 단 고치는 거래가 이미 쓰는 계좌({@code keptAccountIds})는 숨겼어도
-     * 된다. 숨기기 전의 거래를 계좌를 바꾸지 않고 고칠 수 있게 한다.
+     * 된다. 숨기기 전의 거래를 계좌를 바꾸지 않고 고칠 수 있게 한다. 결제한 사람도 같다: 고치는 거래에 저장된 값
+     * ({@code keptPaidBy}, 만들기는 null)과 같으면 지금 구성원이 아니어도(나갔거나 내보내졌어도) 된다(#696, F-205).
      */
-    private void requireReferences(UUID ledgerId, TransactionCommand cmd, Set<UUID> keptAccountIds) {
+    private void requireReferences(UUID ledgerId, TransactionCommand cmd, Set<UUID> keptAccountIds,
+                                   UUID keptPaidBy) {
         switch (cmd) {
             case Entry entry -> {
                 requireAccountInLedger(ledgerId, "accountId", entry.accountId(), keptAccountIds);
                 if (entry.categoryId() != null) {
                     requireCategoryInLedger(ledgerId, categoryKind(entry), entry.categoryId());
                 }
-                if (entry.paidBy() != null) {
+                if (entry.paidBy() != null && !entry.paidBy().equals(keptPaidBy)) {
                     requirePayer(ledgerId, entry.paidBy());
                 }
             }

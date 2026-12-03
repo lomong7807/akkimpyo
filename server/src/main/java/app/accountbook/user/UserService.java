@@ -393,18 +393,19 @@ public class UserService {
     }
 
     /**
-     * 장부의 지금 구성원의 표시 이름(사용자 id → 이름). 거래 응답의 사람 값(createdBy, paidBy, updatedBy)에 이름을 붙인다
-     * (ADR 002 2절, #14). 한 번에 읽어 거래 수와 무관하다. 호출자가 구성원이 아니면(장부가 없어도)
-     * {@link NotLedgerMemberException}이다. 구성원이 아닌 사람(탈퇴한 사람)의 이름은 주지 않는다. 구성원 확인은 이름을 읽은
-     * 문장으로 한다. 구성원이면 자기 이름이 든다(호출당 SQL 수, #331).
+     * 장부의 지금 구성원과 지난 구성원(나간 사람, 내보내진 사람)의 표시 이름(사용자 id → 이름). 거래 응답의 사람 값(createdBy,
+     * paidBy, updatedBy)과 변경 이력의 actor에 이름을 붙인다(ADR 002 2절, #14, #696). 한 번에 읽어 거래 수와 무관하다.
+     * 지난 구성원은 그 장부의 기록에 있는 사람만이다. 탈퇴가 확정된 사람은 기록과 사용자 행이 지워져 이름이 없다.
+     * 호출자가 지금 구성원이 아니면(지난 구성원이어도, 장부가 없어도) {@link NotLedgerMemberException}이다. 구성원 확인은 이름을
+     * 읽은 문장으로 한다(호출당 SQL 수, #331).
      */
     public Map<UUID, String> memberDisplayNames(UUID actorId, UUID ledgerId) {
-        Map<UUID, String> names = userRepository.findMembersOf(ledgerId).stream()
-                .collect(Collectors.toUnmodifiableMap(User::getId, User::getDisplayName));
-        if (!names.containsKey(actorId)) {
+        List<UserRepository.LedgerPersonName> people = userRepository.findPersonNamesOf(ledgerId);
+        if (people.stream().noneMatch(person -> person.getMember() && person.getId().equals(actorId))) {
             throw new NotLedgerMemberException();
         }
-        return names;
+        return people.stream().collect(Collectors.toUnmodifiableMap(UserRepository.LedgerPersonName::getId,
+                UserRepository.LedgerPersonName::getDisplayName, (same, again) -> same));
     }
 
     /**
