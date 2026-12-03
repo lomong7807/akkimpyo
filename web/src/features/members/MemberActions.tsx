@@ -87,15 +87,18 @@ async function run(ledgerId: string, ask: Ask, current: boolean): Promise<void> 
 }
 
 /** 그사이 바뀌어 더 할 수 없는 경우의 문구(L-05 그사이 바뀐 경우). 없으면 다시 해 볼 수 있는 실패다 */
-function changedMeanwhile(error: unknown, kind: Kind): string | undefined {
+function changedMeanwhile(error: unknown, { kind, member }: Ask): string | undefined {
   if (!(error instanceof ApiError)) return undefined
   // 넘기기는 받을 사람이 장부에 없으면 404가 아니라 userId의 NOT_FOUND다(서버 S7)
   const left =
     error.status === 404 ||
     (kind === 'transfer' && error.status === 400 && error.fieldErrors.some(({ field, code }) => field === 'userId' && code === 'NOT_FOUND'))
   if (left) return '이미 장부를 나간 구성원이에요'
-  if (kind === 'transfer' && error.status === 409) return '편집 가능 구성원에게만 넘길 수 있어요'
-  return undefined
+  if (kind !== 'transfer' || error.status !== 409) return undefined
+  // 받을 사람이 소유한 장부가 이미 상한(20)이다(#753). 지운 장부도 영구 삭제 전까지 세므로 지우라고 하지 않는다(designer #761)
+  if (error.code === 'LEDGER_LIMIT_REACHED')
+    return `${member.displayName} 님은 이미 장부 20개를 가지고 있어 넘길 수 없어요. 다른 구성원을 골라 주세요.`
+  return '편집 가능 구성원에게만 넘길 수 있어요'
 }
 
 /**
@@ -169,7 +172,7 @@ export function useMemberActions(ledgerId: string, current: boolean) {
           refetch()
           return
         }
-        const changed = changedMeanwhile(error, ask.kind)
+        const changed = changedMeanwhile(error, ask)
         setEnded(changed !== undefined)
         setFailure({ message: changed ?? failureTextOf(error, words), focus: changed ? 'close' : 'action' })
       },
