@@ -4,7 +4,7 @@ import app.accountbook.ledger.WithdrawalStanding;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** 소유권 넘기기(#685)의 받는 사람 탈퇴 유예 확인. 부른 쪽의 트랜잭션에 참여한다. */
+/** 소유권 넘기기(#685, #753)의 받는 사람 사용자 행 잠금과 탈퇴 유예 확인. 부른 쪽의 트랜잭션에 참여한다. */
 @Component
 class UserWithdrawalStanding implements WithdrawalStanding {
 

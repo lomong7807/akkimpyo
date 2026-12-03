@@ -14,6 +14,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -302,6 +303,71 @@ class LedgerExitAndTransferHttpTest {
     }
 
     /**
+     * 받는 사람이 소유한 장부가 20개면 넘겨받을 수 없다(#753). 세는 것은 장부 만들기(#664)와 같다: 받는 사람이 소유자인 장부이고,
+     * 구성원으로 들어간 장부(이 장부)는 세지 않는다. 넘기는 사람의 수는 보지 않는다(넘기면 줄어든다). 거절되면 역할도 초대도 그대로다.
+     */
+    @Test
+    void 받는_사람이_소유한_장부가_20개면_409_LEDGER_LIMIT_REACHED이고_그대로이며_19개면_넘겨받는다() throws Exception {
+        User heir = joined(LedgerRole.MEMBER);
+        List<UUID> heirLedgers = ownLedgers(heir, 19);
+        ownLedgers(owner, 19);
+        assertThat(owned(heir)).as("가입의 장부를 더해").isEqualTo(20);
+        assertThat(owned(owner)).isEqualTo(20);
+        Reply invite = asOwner.postJson(ledger() + "/invites", "{\"role\":\"MEMBER\",\"expiresInDays\":7}");
+        assertThat(invite.status()).as(invite.body()).isEqualTo(201);
+        UUID inviteId = UUID.fromString(invite.json().get("id").asString());
+
+        Reply full = transfer(asOwner, heir.getId()).assertProblem(409, "Conflict", "LEDGER_LIMIT_REACHED");
+
+        assertThat(full.body()).doesNotContain(heir.getId().toString());
+        assertThat(role(owner)).isEqualTo("OWNER");
+        assertThat(role(heir)).isEqualTo("MEMBER");
+        assertThat(endReason(inviteId)).as("초대가 끝나지 않는다").isNull();
+        assertThat(owned(heir)).isEqualTo(20);
+
+        disown(heir, heirLedgers.getFirst());
+        Reply reply = transfer(asOwner, heir.getId());
+
+        assertThat(reply.status()).as(reply.body()).isEqualTo(204);
+        assertThat(role(heir)).isEqualTo("OWNER");
+        assertThat(role(owner)).isEqualTo("MEMBER");
+        assertThat(owned(heir)).isEqualTo(20);
+        assertThat(owned(owner)).isEqualTo(19);
+        assertThat(endReason(inviteId)).isEqualTo("OWNERSHIP_TRANSFERRED");
+    }
+
+    /**
+     * 장부 수는 다른 거절 사유를 모두 본 뒤에 본다(#753). 그래서 구성원이 아닌 사람의 장부 수는 응답에 드러나지 않고, 보기
+     * 전용·탈퇴 유예인 사람도 장부 수와 무관하게 {@code INVALID_STATE}다.
+     */
+    @Test
+    void 받는_사람의_장부가_20개여도_다른_거절_사유가_먼저다() throws Exception {
+        User stranger = user();
+        User removed = joined(LedgerRole.MEMBER);
+        fixtures.endMembership(ledgerId, removed, "REMOVED");
+        User viewer = joined(LedgerRole.VIEWER);
+        User withdrawing = joined(LedgerRole.MEMBER);
+        withdrawalService.withdraw(withdrawing.getId(), PASSWORD);
+        User member = joined(LedgerRole.MEMBER);
+        for (User full : List.of(stranger, removed, viewer, withdrawing, member)) {
+            ownLedgers(full, 19);
+            assertThat(owned(full)).isEqualTo(20);
+        }
+
+        transfer(asOwner, stranger.getId()).assertFieldErrors("userId:NOT_FOUND");
+        transfer(asOwner, removed.getId()).assertFieldErrors("userId:NOT_FOUND");
+        transfer(asOwner, viewer.getId()).assertProblem(409, "Conflict", "INVALID_STATE");
+        transfer(asOwner, withdrawing.getId()).assertProblem(409, "Conflict", "INVALID_STATE");
+        postTransfer(signedIn(member), "{\"userId\":\"" + viewer.getId() + "\"}")
+                .assertProblem(403, "Forbidden", "FORBIDDEN");
+
+        assertThat(role(owner)).isEqualTo("OWNER");
+        assertThat(role(viewer)).isEqualTo("VIEWER");
+        assertThat(role(withdrawing)).isEqualTo("MEMBER");
+        assertThat(role(member)).isEqualTo("MEMBER");
+    }
+
+    /**
      * 받는 사람은 본문의 값이라 이 장부의 구성원에서 찾지 못하면 404가 아니라 {@code userId}의 {@code NOT_FOUND}다(계약 3절).
      * 사용자 둘(서로 다른 장부의 구성원)과 지난 구성원으로 본다.
      */
@@ -458,6 +524,37 @@ class LedgerExitAndTransferHttpTest {
 
     private String role(User user) {
         return role(ledgerId, user);
+    }
+
+    /** 그 사용자가 소유자인 장부를 카테고리 없이 {@code count}개 더 넣는다. */
+    private List<UUID> ownLedgers(User user, int count) {
+        List<UUID> ledgers = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            UUID ledger = UUID.randomUUID();
+            jdbc.update("insert into ledger (id, name, timezone, created_at) values (?, ?, 'Asia/Seoul', now())",
+                    ledger, "소유" + i);
+            jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) "
+                    + "values (?, ?, ?, 'OWNER', now())", UUID.randomUUID(), ledger, user.getId());
+            ledgers.add(ledger);
+        }
+        return ledgers;
+    }
+
+    /** {@link #ownLedgers}로 넣은 장부 하나를 지운다. */
+    private void disown(User user, UUID ledger) {
+        jdbc.update("delete from ledger_member where ledger_id = ? and user_id = ?", ledger, user.getId());
+        jdbc.update("delete from ledger where id = ?", ledger);
+    }
+
+    /** 그 사용자가 소유자인 장부 수. */
+    private long owned(User user) {
+        return jdbc.queryForObject("select count(*) from ledger_member where user_id = ? and role = 'OWNER'",
+                Long.class, user.getId());
+    }
+
+    /** 끝나지 않은 초대면 null이다. */
+    private String endReason(UUID inviteId) {
+        return jdbc.queryForObject("select end_reason from ledger_invite where id = ?", String.class, inviteId);
     }
 
     private String role(UUID ledger, User user) {

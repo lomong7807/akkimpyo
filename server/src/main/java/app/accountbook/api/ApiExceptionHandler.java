@@ -145,7 +145,7 @@ class ApiExceptionHandler {
         return respond(ErrorCode.MEMBER_LIMIT_REACHED, e, request);
     }
 
-    /** 입력란이 없다. 입력 검증을 지난 요청에만 나간다(#664). */
+    /** 입력란이 없다. 입력 검증을 지난 요청에만 나가고, 넘기기에서는 다른 거절 사유를 모두 지난 뒤다(#664, #753). */
     @ExceptionHandler
     ResponseEntity<Problem> ledgerLimitReached(LedgerLimitReachedException e, HttpServletRequest request) {
         return respond(ErrorCode.LEDGER_LIMIT_REACHED, e, request);
