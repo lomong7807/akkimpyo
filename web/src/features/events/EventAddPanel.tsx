@@ -140,6 +140,7 @@ export default function EventAddPanel({ eventId, names, open, onClose }: EventAd
       title={asking ? '이 이벤트로 옮길까요?' : '거래 넣기'}
       busy={busy}
       titleFocusable={!asking}
+      closeButton={!asking}
       onClose={asking ? () => setAsking(false) : onClose}
     >
       {asking ? (

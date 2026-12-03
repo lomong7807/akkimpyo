@@ -36,8 +36,10 @@ export async function includeAll(
     } catch (error) {
       const latest = staleVersionOf(error, item.id)
       if (latest) {
-        const current = latest.current
-        result.stale.push({ id: item.id, current: current?.deletedAt === null && isEventTransaction(current) ? current : undefined })
+        const current = latest.current?.deletedAt === null && isEventTransaction(latest.current) ? latest.current : undefined
+        // 응답만 잃은 요청을 다시 보냈으면 이미 이 이벤트에 들어가 있다. 넣은 것으로 센다(qa #630)
+        if (current?.event?.id === eventId) result.done.push(item.id)
+        else result.stale.push({ id: item.id, current })
       } else {
         result.failed.push(item.id)
         result.lost = isConnectionLost(error)

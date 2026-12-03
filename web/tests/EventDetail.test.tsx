@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byAmount } from './support/amount'
 import { meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
-import { goOffline } from './support/connection'
+import { goOffline, goOnline } from './support/connection'
 import { untilOpened } from './support/dialog'
 import { eventOf, startEvents, type Events } from './support/events'
 import { installIntersectionObserver } from './support/intersection'
@@ -12,7 +12,7 @@ import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { expenseOf } from './support/transactionList'
 import { id, openApp, resetGlobals, startServer } from './support/transactionScreen'
-import { resetViewport } from './support/viewport'
+import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 /*
  * 이벤트 상세(F-03)의 숫자(3)~(6), 묶인 거래(7)(9)~(11), 제외한 거래(14).
@@ -444,6 +444,47 @@ describe('거래 넣기 판(F-03 (8)(18)~(21), F-408)', () => {
     expect(within(panel()).getByText('다른 기기에서 먼저 고쳤어요')).toBeTruthy()
     await user.click(redrawn)
     expect(within(panel()).queryByText('다른 기기에서 먼저 고쳤어요')).toBeNull()
+  })
+
+  it('응답만 잃은 요청을 다시 보내 이미 이 이벤트에 들어가 있으면 넣은 것으로 센다(qa #630)', async () => {
+    const { user } = await openPanel()
+    events.changeResponse = () => HttpResponse.error()
+    await pick(user, '공항버스')
+    await user.click(addButton())
+    expect(await within(panel()).findByText('연결이 끊겨 넣지 못했어요. 연결되면 다시 시도해 주세요.')).toBeTruthy()
+    act(() => goOnline())
+    events.changeResponse = () => problem(409, 'STALE_VERSION', { current: { ...bus, version: 2, eventMode: 'INCLUDED', event: jejuRef } })
+    await user.click(addButton())
+    expect(await screen.findByText('1건을 넣었어요')).toBeTruthy()
+    expect(screen.queryByText(/다른 기기에서 먼저 고쳐/)).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('넓은 화면의 가운데 창에도 머리 오른쪽에 닫기(X)가 있고, 넣는 동안은 누를 수 없다(F-03 (18))', async () => {
+    installMatchMedia(1280)
+    setViewportWidth(1280)
+    const { user } = await openPanel()
+    expect(panel().querySelector('[class*="window"]')).toBeTruthy()
+    const close = () => within(panel()).getByRole('button', { name: '닫기' })
+    const answer = Promise.withResolvers<Response>()
+    events.changeResponse = () => answer.promise
+    await pick(user, '카페')
+    await user.click(addButton())
+    await waitFor(() => expect(close().getAttribute('aria-disabled') === 'true' || close().hasAttribute('disabled')).toBe(true))
+    answer.resolve(problem(500, 'INTERNAL_ERROR'))
+    expect(await within(panel()).findByText(/^문제가 생겨 넣지 못했어요/)).toBeTruthy()
+    await user.click(close())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('옮기기 물음으로 바뀌면 머리의 닫기(X)를 두지 않는다. 물음 안에 닫기가 있다', async () => {
+    installMatchMedia(1280)
+    setViewportWidth(1280)
+    const { user } = await openPanel()
+    await pick(user, '등산 장비')
+    await user.click(addButton())
+    const question = await screen.findByRole('dialog', { name: '이 이벤트로 옮길까요?' })
+    expect(within(question).getAllByRole('button', { name: '닫기' })).toHaveLength(1)
   })
 
   it('연결이 없으면 넣기를 누를 수 없고 바로 위에 까닭을 둔다', async () => {

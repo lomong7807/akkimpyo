@@ -43,8 +43,8 @@ export function startEvents(server: SetupServer, backend: Backend) {
     listQueries: [] as string[],
     /** 소속 바꾸기(PUT .../transactions/{id}/event)로 받은 거래 id와 본문 */
     changes: [] as { id: string; body: Record<string, unknown> }[],
-    /** 정해 두면 소속 바꾸기에 그 응답을 준다. undefined를 돌려주면 아래 기본 응답이다 */
-    changeResponse: undefined as ((id: string, body: Record<string, unknown>) => Response | undefined) | undefined,
+    /** 정해 두면 소속 바꾸기에 그 응답을 준다. undefined를 돌려주면 아래 기본 응답이다. 응답을 늦추려면 Promise를 준다 */
+    changeResponse: undefined as ((id: string, body: Record<string, unknown>) => Response | Promise<Response> | undefined) | undefined,
     /** 자동으로 되돌린 거래가 다시 속할 이벤트 */
     autoEvent: null as { id: string; name: string } | null,
     /** 거래 넣기 판의 기본 목록(GET .../candidates). 서버 순서(날짜 역순)대로 둔다 */
