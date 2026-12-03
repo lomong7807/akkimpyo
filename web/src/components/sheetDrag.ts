@@ -46,6 +46,14 @@ export function shouldClose(
   return release.offset > release.height * limits.distance || release.velocity > limits.velocity
 }
 
+/**
+ * 제자리로 돌아올 때 스프링이 이어받는 속도. 제자리이거나 그 위(위로 저항 중)에서 놓았으면 위쪽 속도는 버려 놓은 자리보다 위로 가지
+ * 않는다(designer #797). 손가락은 저항받는 면보다 빨라 그대로 넘기면 `--motion-shift`를 넘거나 위로 움직이지 않는 화면이 올라간다.
+ */
+export function returnVelocity(offset: number, velocity: number): number {
+  return offset <= 0 ? Math.max(velocity, 0) : velocity
+}
+
 export interface SpringPath {
   /** 같은 간격의 시각마다 면의 자리. 처음은 놓은 자리, 끝은 목표다 */
   points: number[]
