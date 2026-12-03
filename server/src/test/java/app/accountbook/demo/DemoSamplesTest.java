@@ -1,6 +1,7 @@
 package app.accountbook.demo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import app.accountbook.demo.DemoSamples.Sample;
 import app.accountbook.transaction.TransactionType;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 데모 거래의 날짜와 값(#349, #726). DB를 쓰지 않는다. */
+/** 데모 거래의 날짜와 값(#349, #726, #780). DB를 쓰지 않는다. */
 class DemoSamplesTest {
 
     /** 해의 첫날, 달 초(이번 달에 오늘 이전 거래가 거의 없다), 짧은 2월 뒤의 달 끝, 윤년 2월 29일, 해의 끝, 달의 중간. */
@@ -44,18 +45,71 @@ class DemoSamplesTest {
                 .hasSizeGreaterThanOrEqualTo(30);
     }
 
-    /** 실행일이 달 초이든 끝이든, 월세·통신비·인터넷이 세 달 모두 한 번씩 들어간다. */
+    /**
+     * 월세(25일)·통신비(8일)·인터넷(12일)은 지난 두 달에 한 번씩 들고, 이번 달에는 그 날이 와야 든다(앞당기지 않는다, #780).
+     * 급여(10일)만 이번 달에 늘 들고 오늘이 10일 전이면 오늘 날짜다.
+     */
     @Test
-    void 월세와_통신비는_어느_실행일에도_달마다_한_번씩_들어간다() {
+    void 고정_지출은_지난_두_달에_한_번씩_들고_이번_달에는_그_날이_와야_들며_급여만_오늘로_앞당긴다() {
+        Map<String, Integer> fixed = Map.of("월세", 25, "누리모바일 통신요금", 8, "푸른망 인터넷", 12);
         for (String text : TODAYS) {
             LocalDate today = LocalDate.parse(text);
-            Map<String, List<LocalDate>> byPayee = DemoSamples.on(today).stream().filter(Sample::monthly)
-                    .collect(Collectors.groupingBy(Sample::text,
-                            Collectors.mapping(sample -> sample.date(today), Collectors.toList())));
-            assertThat(byPayee.keySet()).as(text).containsExactlyInAnyOrder("월세", "누리모바일 통신요금", "푸른망 인터넷");
-            byPayee.forEach((payee, dates) -> assertThat(dates.stream().map(YearMonth::from).distinct().toList())
-                    .as(text + " " + payee).hasSize(DemoSamples.MONTHS_BACK + 1).hasSameSizeAs(dates));
+            YearMonth thisMonth = YearMonth.from(today);
+            fixed.forEach((payee, day) -> {
+                List<LocalDate> dates = DemoSamples.on(today).stream().filter(sample -> sample.text().equals(payee))
+                        .map(sample -> sample.date(today)).toList();
+                assertThat(dates).as(text + " " + payee).allMatch(date -> date.getDayOfMonth() == day)
+                        .containsAll(List.of(thisMonth.minusMonths(2).atDay(day), thisMonth.minusMonths(1).atDay(day)))
+                        .hasSize(today.getDayOfMonth() >= day ? 3 : 2);
+            });
+            List<Sample> pulled = DemoSamples.on(today).stream().filter(Sample::pulled).toList();
+            assertThat(pulled).as(text).extracting(Sample::category, Sample::monthsAgo)
+                    .containsExactly(tuple("급여", 0));
+            assertThat(pulled.getFirst().date(today)).as(text)
+                    .isEqualTo(thisMonth.atDay(Math.min(pulled.getFirst().day(), today.getDayOfMonth())));
         }
+    }
+
+    /**
+     * 시드를 넣은 날이 월초든 월말이든 2월 끝이든, 이번 달에 급여가 있고(수입 &gt; 0) 지출이 수입보다 작으며(넘은 돈 없음), 세 개
+     * 이상의 카테고리에서 어느 것도 이번 달 지출의 절반을 넘지 않는다. 이번 달 거래는 1일부터 오늘까지이고 하루 네 건을 넘지 않는다.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-03-01", "2026-12-01", "2027-01-01", "2026-01-31", "2026-03-31", "2026-04-30",
+            "2026-12-31", "2026-02-28", "2027-02-28", "2028-02-29", "2026-03-08", "2026-03-12", "2026-03-25"})
+    void 이번_달에_급여가_있고_지출은_급여보다_작으며_한_카테고리가_절반을_넘지_않는다(LocalDate today) {
+        assertThisMonthLooksLived(today);
+    }
+
+    @Test
+    void 삼_년의_모든_날에_이번_달_수입_지출_카테고리_조건이_맞는다() {
+        for (LocalDate today = LocalDate.of(2026, 1, 1); today.isBefore(LocalDate.of(2029, 1, 1));
+                today = today.plusDays(1)) {
+            assertThisMonthLooksLived(today);
+        }
+    }
+
+    private static void assertThisMonthLooksLived(LocalDate today) {
+        LocalDate first = YearMonth.from(today).atDay(1);
+        List<Sample> thisMonth = DemoSamples.on(today).stream()
+                .filter(sample -> !sample.date(today).isBefore(first)).toList();
+        assertThat(thisMonth).as(today + " 이번 달 날짜").allMatch(sample -> sample.monthsAgo() == 0
+                && !sample.date(today).isAfter(today));
+        assertThat(thisMonth.stream().collect(Collectors.groupingBy(sample -> sample.date(today),
+                Collectors.counting())).values()).as(today + " 하루 건수").allMatch(perDay -> perDay <= 4);
+        long income = sum(thisMonth, TransactionType.INCOME);
+        long expense = sum(thisMonth, TransactionType.EXPENSE);
+        Map<String, Long> byCategory = thisMonth.stream().filter(sample -> sample.type() == TransactionType.EXPENSE)
+                .collect(Collectors.groupingBy(Sample::category, Collectors.summingLong(Sample::amount)));
+        assertThat(thisMonth).as(today + " 급여").anyMatch(sample -> "급여".equals(sample.category()));
+        assertThat(expense).as(today + " 지출 < 수입").isPositive().isLessThan(income);
+        assertThat(byCategory).as(today + " 카테고리").hasSizeGreaterThanOrEqualTo(3);
+        assertThat(byCategory.values()).as(today + " 한 카테고리 ≤ 지출의 절반 " + byCategory)
+                .allMatch(amount -> amount * 2 <= expense);
+    }
+
+    private static long sum(List<Sample> samples, TransactionType type) {
+        return samples.stream().filter(sample -> sample.type() == type).mapToLong(Sample::amount).sum();
     }
 
     @Test

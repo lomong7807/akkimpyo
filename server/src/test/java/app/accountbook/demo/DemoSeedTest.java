@@ -25,11 +25,14 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.StaticApplicationContext;
@@ -37,7 +40,9 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 데모 데이터 넣기·지우기(#349). 컨텍스트를 늘리지 않게 공용 컨텍스트의 서비스와 local 환경으로 DemoSeed를 직접 만든다. */
+/**
+ * 데모 데이터 넣기·지우기(#349, #780). 컨텍스트를 늘리지 않게 공용 컨텍스트의 서비스와 local 환경으로 DemoSeed를 직접 만든다.
+ */
 @IntegrationTest
 class DemoSeedTest {
 
@@ -70,9 +75,13 @@ class DemoSeedTest {
     @BeforeEach
     void localSeed() {
         environment.setActiveProfiles(DemoSeed.PROFILE);
+        seed = seedAt(SEOUL_MARCH_FIRST);
+    }
+
+    private DemoSeed seedAt(Instant now) {
         StoppedClock clock = new StoppedClock();
-        clock.stopAt(SEOUL_MARCH_FIRST);
-        seed = new DemoSeed(app.getBean(UserService.class), app.getBean(ConsentProperties.class),
+        clock.stopAt(now);
+        return new DemoSeed(app.getBean(UserService.class), app.getBean(ConsentProperties.class),
                 app.getBean(LedgerService.class), app.getBean(AccountService.class), app.getBean(CategoryService.class),
                 app.getBean(TransactionService.class), app.getBean(EventService.class), jdbc, app.getBean(TransactionTemplate.class), seedContext,
                 clock);
@@ -96,13 +105,13 @@ class DemoSeedTest {
         assertThat(jdbc.queryForList("select type from transaction where ledger_id = ?", String.class, ledgerId))
                 .hasSize(DemoSamples.on(LocalDate.of(2026, 3, 1)).size())
                 .contains("EXPENSE", "INCOME", "TRANSFER");
-        // 이번 달 거래는 모두 서울의 오늘(3월 1일)이다. 오늘에 든 것은 달마다 들어가는 거래(월세·통신비·인터넷)뿐이다.
+        // 이번 달 거래는 모두 서울의 오늘(3월 1일)이다. 1일의 지출 셋과 오늘로 앞당긴 급여(10일)다. 고정 지출은 아직 날이 안 됐다.
         assertThat(jdbc.queryForList("select occurred_on from transaction where ledger_id = ?", LocalDate.class,
                 ledgerId))
                 .allMatch(on -> !on.isBefore(LocalDate.of(2026, 1, 1)) && !on.isAfter(LocalDate.of(2026, 3, 1)))
-                .contains(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 2, 28), LocalDate.of(2026, 1, 1));
+                .contains(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 2, 28), LocalDate.of(2026, 1, 2));
         assertThat(count("select count(*) from transaction where ledger_id = ? and occurred_on = ?", ledgerId,
-                LocalDate.of(2026, 3, 1))).isEqualTo(3);
+                LocalDate.of(2026, 3, 1))).isEqualTo(4);
         // 이벤트 둘. 기간 규칙으로 속한 지출이 있다(E3, 제주 여행은 1월 14~16일).
         assertThat(jdbc.queryForList("select name from event where ledger_id = ? order by starts_at", String.class,
                 ledgerId)).containsExactly("제주 가족여행", "부모님 생신 모임");
@@ -113,6 +122,40 @@ class DemoSeedTest {
         Map<String, Integer> once = rowCounts();
         assertThat(seed.insert()).isFalse();
         assertThat(rowCounts()).isEqualTo(once);
+    }
+
+    /**
+     * 서울 날짜로 월초(UTC는 아직 지난달), 31일 월말, 2월 28일에 넣어도 DB의 이번 달에 급여가 있고, 지출이 수입보다 작으며, 한
+     * 카테고리가 이번 달 지출의 절반을 넘지 않고, 오늘 뒤의 거래가 없다(#780). 윤년 2월 29일은 날짜 상한(1년 뒤) 때문에
+     * DemoSamplesTest만 본다.
+     */
+    @ParameterizedTest
+    @CsvSource({"2026-02-28T15:30:00Z, 2026-03-01", "2026-01-30T23:00:00Z, 2026-01-31",
+            "2026-02-27T15:10:00Z, 2026-02-28"})
+    void 서울_날짜로_어느_날에_넣어도_이번_달에_급여와_여러_카테고리_지출이_있다(Instant now, LocalDate seoulToday) {
+        assertThat(seedAt(now).insert()).isTrue();
+
+        UUID ledgerId = demoLedgerId();
+        assertThat(jdbc.queryForObject("select max(occurred_on) from transaction where ledger_id = ?", LocalDate.class,
+                ledgerId)).isBeforeOrEqualTo(seoulToday);
+        Map<String, Long> income = new HashMap<>();
+        Map<String, Long> expense = new HashMap<>();
+        jdbc.query("""
+                        select t.type, c.name, sum(abs(l.amount)) as amount from transaction t
+                        join transaction_line l on l.transaction_id = t.id
+                        join category c on c.id = l.category_id
+                        where t.ledger_id = ? and t.occurred_on >= ?
+                        group by t.type, c.name
+                        """, row -> {
+                    (row.getString("type").equals("INCOME") ? income : expense)
+                            .put(row.getString("name"), row.getLong("amount"));
+                }, ledgerId, seoulToday.withDayOfMonth(1));
+        long expenseSum = expense.values().stream().mapToLong(Long::longValue).sum();
+        assertThat(income).containsKey("급여");
+        assertThat(expenseSum).isPositive().isLessThan(income.values().stream().mapToLong(Long::longValue).sum());
+        assertThat(expense).hasSizeGreaterThanOrEqualTo(3);
+        assertThat(expense.values()).as("한 카테고리 ≤ 이번 달 지출의 절반 " + expense)
+                .allMatch(amount -> amount * 2 <= expenseSum);
     }
 
     @Test

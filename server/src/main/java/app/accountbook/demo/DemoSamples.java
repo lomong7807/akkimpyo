@@ -10,10 +10,11 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * 데모 장부의 계좌 3개와 지난 두 달·이번 달 거래, 이벤트 2개(#349, #726). 상호·은행·카드 이름은 모두 지어낸 것이고 금액은 원
- * 정수다(카드번호·계좌번호는 없다). 날짜는 실행한 날(장부 시간대의 오늘)로 정한다. 이번 달은 오늘까지만 넣고, 달마다 들어가는
- * 거래({@link Sample#monthly})는 이번 달에도 빠지지 않게 오늘을 넘지 않는 날로 앞당긴다. 카드 대금은 그 전의 카드 지출보다
- * 크지 않다(부채 계좌).
+ * 데모 장부의 계좌 3개와 지난 두 달·이번 달 거래, 이벤트 2개(#349, #726, #780). 상호·은행·카드 이름은 모두 지어낸 것이고 금액은
+ * 원 정수다(카드번호·계좌번호는 없다). 날짜는 실행한 날(장부 시간대의 오늘)로 정한다. 이번 달은 오늘까지만 넣는다. 급여({@link
+ * Sample#pulled})만 이번 달에 늘 들게 오늘을 넘지 않는 날로 앞당기고, 월세·통신비·인터넷은 이번 달에도 그 날이 와야 든다. 그래서
+ * 실행일이 언제든 이번 달에 급여가 있고, 지출은 급여보다 작으며 한 카테고리가 지출의 절반을 넘지 않는다. 카드 대금은 그 전의
+ * 카드 지출보다 크지 않다(부채 계좌).
  */
 final class DemoSamples {
 
@@ -30,11 +31,11 @@ final class DemoSamples {
     static final int MONTHS_BACK = 2;
 
     /**
-     * 거래 하나. monthsAgo 0은 이번 달이다. text는 지출·수입의 가맹점(품목)이고 이체(카테고리 없음)의 메모다. monthly는 달마다
-     * 들어가는 거래(월세, 통신비)라 이번 달에도 오늘을 넘지 않는 날로 들어간다. day는 1~28이다.
+     * 거래 하나. monthsAgo 0은 이번 달이다. text는 지출·수입의 가맹점(품목)이고 이체(카테고리 없음)의 메모다. pulled는 이번 달에
+     * 오늘이 day 전이어도 오늘로 앞당겨 들어가는 거래(급여)다. day는 1~28이다.
      */
     record Sample(int monthsAgo, int day, TransactionType type, DemoAccount account, DemoAccount toAccount,
-                  String category, long amount, String text, boolean monthly) {
+                  String category, long amount, String text, boolean pulled) {
 
         /** 그 달의 day일. 이번 달이면 오늘을 넘지 않는다. */
         LocalDate date(LocalDate today) {
@@ -43,9 +44,9 @@ final class DemoSamples {
             return month.atDay(Math.min(day, lastDay));
         }
 
-        /** 이번 달의 거래는 날이 오늘 이전인 것만(달마다 반복하는 거래는 늘) 이 실행에 든다. */
+        /** 이번 달의 거래는 날이 오늘 이전인 것만(앞당기는 급여는 늘) 이 실행에 든다. */
         boolean isOn(LocalDate today) {
-            return monthsAgo > 0 || monthly || day <= today.getDayOfMonth();
+            return monthsAgo > 0 || pulled || day <= today.getDayOfMonth();
         }
     }
 
@@ -71,17 +72,16 @@ final class DemoSamples {
 
     static final List<Sample> SAMPLES = List.of(
             // 두 달 전
-            monthly(2, 1, BANK, "주거·통신", 600_000, "월세"),
             expense(2, 2, CARD, "식비", 18_640, "한솔마트 목동점 장보기"),
             expense(2, 3, CASH, "교통", 1_550, "버스"),
             expense(2, 3, CARD, "카페·간식", 4_830, "모과나무 커피 신정점"),
             expense(2, 5, CARD, "식비", 9_240, "진미김밥 신월점"),
-            monthly(2, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
+            expense(2, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
             expense(2, 8, CARD, "생활용품", 14_350, "한솔마트 목동점 세제·휴지"),
             expense(2, 9, CARD, "의료·건강", 6_730, "정다운약국 감기약"),
             income(2, 10, BANK, "급여", 3_187_420, "월급"),
             expense(2, 11, CARD, "식비", 27_430, "해든족발 포장"),
-            monthly(2, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
+            expense(2, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
             expense(2, 12, CASH, "식비", 8_650, "시장 국밥"),
             expense(2, 13, CARD, "문화·여가", 13_490, "라온시네마 영화"),
             expense(2, 14, CARD, "교통", 87_340, "별빛항공 김포-제주"),
@@ -98,20 +98,20 @@ final class DemoSamples {
             income(2, 21, BANK, "부수입", 37_850, "중고 거래 입금"),
             expense(2, 23, CASH, "교통", 1_550, "지하철"),
             expense(2, 24, CARD, "식비", 12_270, "진미김밥 신월점"),
+            expense(2, 25, BANK, "주거·통신", 600_000, "월세"),
             expense(2, 26, CARD, "의료·건강", 21_840, "서린치과 검진"),
             expense(2, 28, CARD, "식비", 31_650, "한솔마트 목동점"),
             // 지난달
-            monthly(1, 1, BANK, "주거·통신", 600_000, "월세"),
             expense(1, 2, CARD, "식비", 21_380, "한솔마트 목동점 장보기"),
             expense(1, 3, CASH, "교통", 1_550, "버스"),
             expense(1, 4, CARD, "카페·간식", 5_130, "모과나무 커피 신정점"),
             expense(1, 5, CARD, "식비", 8_960, "진미김밥 신월점"),
             expense(1, 6, CARD, "쇼핑", 17_640, "새빛몰 생활소품"),
-            monthly(1, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
+            expense(1, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
             expense(1, 9, CARD, "의료·건강", 4_370, "정다운약국"),
             income(1, 10, BANK, "급여", 3_187_420, "월급"),
             expense(1, 11, CARD, "식비", 33_920, "해든족발 포장"),
-            monthly(1, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
+            expense(1, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
             expense(1, 13, CARD, "문화·여가", 26_980, "라온시네마 영화 2매"),
             expense(1, 14, CARD, "교통", 9_840, "택시"),
             expense(1, 15, CASH, "식비", 8_650, "시장 국밥"),
@@ -126,28 +126,39 @@ final class DemoSamples {
             expense(1, 23, CARD, "쇼핑", 54_760, "새빛몰 선물 세트"),
             expense(1, 23, CARD, "카페·간식", 14_980, "모과나무 커피 신정점"),
             income(1, 25, BANK, "부수입", 64_370, "중고 거래 입금"),
+            expense(1, 25, BANK, "주거·통신", 600_000, "월세"),
             expense(1, 26, CARD, "식비", 47_210, "한솔마트 목동점"),
             expense(1, 27, CASH, "교통", 1_550, "지하철"),
             expense(1, 28, CARD, "의료·건강", 14_970, "서린치과 스케일링"),
             transfer(1, 28, BANK, CASH, 100_000, "현금 인출"),
-            // 이번 달(오늘까지)
-            monthly(0, 1, BANK, "주거·통신", 600_000, "월세"),
-            expense(0, 2, CARD, "식비", 19_870, "한솔마트 목동점 장보기"),
+            // 이번 달(오늘까지). 1일에 세 카테고리가 있고, 고정 지출이 드는 8·12·25일에도 주거·통신이 절반을 넘지 않는다.
+            expense(0, 1, CARD, "식비", 9_460, "진미김밥 신월점"),
+            expense(0, 1, CARD, "카페·간식", 4_920, "모과나무 커피 신정점"),
+            expense(0, 1, CARD, "생활용품", 7_890, "다온문구 노트·펜"),
             expense(0, 2, CASH, "교통", 1_550, "버스"),
-            expense(0, 3, CARD, "카페·간식", 4_920, "모과나무 커피 신정점"),
-            expense(0, 5, CARD, "식비", 11_340, "진미김밥 신월점"),
-            expense(0, 6, CARD, "생활용품", 7_890, "다온문구 노트·펜"),
-            monthly(0, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
+            expense(0, 2, CARD, "문화·여가", 13_490, "라온시네마 영화"),
+            expense(0, 3, CARD, "식비", 19_870, "한솔마트 목동점 장보기"),
+            expense(0, 3, CARD, "의료·건강", 5_860, "정다운약국"),
+            expense(0, 5, CARD, "쇼핑", 17_640, "새빛몰 생활소품"),
+            expense(0, 6, CARD, "교통", 9_840, "택시"),
+            expense(0, 8, BANK, "주거·통신", 58_740, "누리모바일 통신요금"),
             expense(0, 9, CARD, "식비", 28_960, "해든족발 포장"),
-            income(0, 10, BANK, "급여", 3_187_420, "월급"),
-            monthly(0, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
-            expense(0, 13, CARD, "쇼핑", 89_430, "새빛몰 겨울 외투"),
-            expense(0, 14, CARD, "문화·여가", 13_490, "라온시네마 영화"),
-            expense(0, 15, CASH, "식비", 8_650, "시장 국밥"),
-            expense(0, 17, CARD, "의료·건강", 5_860, "정다운약국"),
-            expense(0, 18, CARD, "식비", 36_240, "한솔마트 목동점"),
+            pulledIncome(0, 10, BANK, "급여", 3_187_420, "월급"),
+            expense(0, 12, BANK, "주거·통신", 27_390, "푸른망 인터넷"),
+            expense(0, 12, CARD, "카페·간식", 5_870, "푸른잎 베이커리"),
+            expense(0, 13, CARD, "쇼핑", 159_430, "새빛몰 겨울 외투"),
+            expense(0, 14, CARD, "식비", 47_210, "한솔마트 목동점"),
+            expense(0, 15, CASH, "경조사·선물", 100_000, "직장 동료 결혼 축의금"),
+            expense(0, 16, CARD, "교육", 18_720, "책마루서점 문제집"),
+            expense(0, 17, CARD, "식비", 86_740, "별빛갈비 목동점 가족 외식"),
+            expense(0, 19, CARD, "문화·여가", 66_480, "온빛아트홀 연극 2매"),
             transfer(0, 20, BANK, CARD, 441_560, "카드 대금"),
-            expense(0, 21, CARD, "카페·간식", 5_870, "푸른잎 베이커리"));
+            expense(0, 20, CARD, "의료·건강", 38_460, "서린치과 진료"),
+            expense(0, 21, CARD, "식비", 12_470, "민들레 국수"),
+            expense(0, 22, CARD, "생활용품", 14_350, "한솔마트 목동점 세제·휴지"),
+            expense(0, 23, CARD, "쇼핑", 54_760, "새빛몰 선물 세트"),
+            expense(0, 24, CARD, "식비", 31_650, "한솔마트 목동점"),
+            expense(0, 25, BANK, "주거·통신", 600_000, "월세"));
 
     private DemoSamples() {
     }
@@ -167,14 +178,14 @@ final class DemoSamples {
         return new Sample(monthsAgo, day, EXPENSE, account, null, category, amount, payee, false);
     }
 
-    private static Sample monthly(int monthsAgo, int day, DemoAccount account, String category, long amount,
-                                  String payee) {
-        return new Sample(monthsAgo, day, EXPENSE, account, null, category, amount, payee, true);
-    }
-
     private static Sample income(int monthsAgo, int day, DemoAccount account, String category, long amount,
                                  String source) {
         return new Sample(monthsAgo, day, INCOME, account, null, category, amount, source, false);
+    }
+
+    private static Sample pulledIncome(int monthsAgo, int day, DemoAccount account, String category, long amount,
+                                       String source) {
+        return new Sample(monthsAgo, day, INCOME, account, null, category, amount, source, true);
     }
 
     private static Sample transfer(int monthsAgo, int day, DemoAccount from, DemoAccount to, long amount,
