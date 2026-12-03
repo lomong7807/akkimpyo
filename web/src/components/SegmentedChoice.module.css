@@ -3,8 +3,14 @@
   container: segmented-choice / inline-size;
 }
 
-/* 상자와 고른 칸 모두 알약 모양이다(시안 C, #464). 고른 칸의 바탕은 상자가 모서리를 따라 자른다 */
+/*
+ * 상자와 고른 칸 모두 알약 모양이다(시안 C, #464). 고른 칸의 바탕은 상자가 모서리를 따라 자른다.
+ * 고른 칸의 번호(--segment-index, 0부터)와 칸 수(--segment-count)는 컴포넌트가 상자에 준다.
+ * 상자가 쌓임 맥락을 만들어(isolation) 아래의 고른 표시가 상자 면 위, 칸 글자 아래에 깔린다
+ */
 .box {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -13,6 +19,26 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-full);
   background-color: var(--color-surface);
+}
+
+/*
+ * 고른 표시(guide 7.3 고르는 칸). 고른 칸의 옅은 강조 바탕을 칸이 아니라 이 하나가 칠하고, 고른 칸이 바뀌면 새 칸으로 미끄러진다.
+ * 칸은 같은 폭이라 칸 하나의 폭으로 두고 번호만큼 옮긴다(transform의 %는 표시 자신의 폭이다). 칸처럼 4px 투명 테두리 안쪽에만 칠한다.
+ * 움직이는 중에 다시 고르면 지금 자리에서 새 칸으로 간다. 움직임 줄이기에서는 --motion-fast가 0이라 바로 옮겨진다(7.6)
+ */
+.box::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: -1;
+  width: calc(100% / var(--segment-count));
+  border: var(--space-4) solid transparent;
+  border-radius: var(--radius-full);
+  background-clip: padding-box;
+  background-color: var(--color-accent-weak);
+  transform: translateX(calc(var(--segment-index) * 100%));
+  transition: transform var(--motion-fast) var(--motion-ease-enter);
 }
 
 /* 칸의 바깥은 상자가 자르므로 칸의 키보드 초점을 상자에 그린다 */
@@ -38,28 +64,27 @@
   font: var(--text-body);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  /* 글자 색은 표시가 옮겨 가는 동안 겹쳐 바뀐다(guide 7.3). 굵기는 바로 바뀐다 */
+  transition: color var(--motion-fast) var(--motion-ease-enter);
 }
 
 .option[aria-checked='true'],
 .option[aria-current='page'] {
-  background-color: var(--color-accent-weak);
   color: var(--color-accent);
   font: var(--text-body-strong);
 }
 
 /*
  * 어두운 화면에서는 고른 칸의 바탕이 상자 면과 3:1이 안 되므로(1.24) 고른 알약 둘레에 입력칸 테두리 색 1px 선을 그어
- * 고른 칸을 테두리로 알아보게 한다(border-strong 대 상자 면 3.30, guide 10.10 B-6, 모든 고르기)
+ * 고른 칸을 테두리로 알아보게 한다(border-strong 대 상자 면 3.30, guide 10.10 B-6, 모든 고르기). 선은 고른 표시와 함께 옮겨 간다
  */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .option[aria-checked='true'],
-  :root:not([data-theme='light']) .option[aria-current='page'] {
+  :root:not([data-theme='light']) .box::before {
     box-shadow: inset 0 0 0 1px var(--color-border-strong);
   }
 }
 
-:root[data-theme='dark'] .option[aria-checked='true'],
-:root[data-theme='dark'] .option[aria-current='page'] {
+:root[data-theme='dark'] .box::before {
   box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
@@ -89,6 +114,13 @@
     grid-auto-flow: row;
     grid-auto-rows: minmax(var(--size-touch), auto);
     border-radius: var(--radius-12);
+  }
+
+  /* 쌓인 칸은 폭 전체에 한 줄 글자라 높이가 같다. 표시도 칸 하나의 높이로 두고 세로로 옮긴다 */
+  .box::before {
+    width: 100%;
+    height: calc(100% / var(--segment-count));
+    transform: translateY(calc(var(--segment-index) * 100%));
   }
 }
 

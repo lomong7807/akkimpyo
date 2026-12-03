@@ -240,7 +240,7 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     expect(frame.children).toHaveLength(1)
     expect(readCssRule(CSS, '.frame')).toContain('container: segmented-choice / inline-size')
     expect(readWebFile(CSS)).toMatch(
-      /@container segmented-choice \(width < 18em\) \{\s*\.box \{\s*grid-auto-flow: row;\s*grid-auto-rows: minmax\(var\(--size-touch\), auto\);\s*border-radius: var\(--radius-12\);\s*\}\s*\}/,
+      /@container segmented-choice \(width < 18em\) \{\s*\.box \{\s*grid-auto-flow: row;\s*grid-auto-rows: minmax\(var\(--size-touch\), auto\);\s*border-radius: var\(--radius-12\);\s*\}/,
     )
   })
 
@@ -255,14 +255,16 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     expect(readWebFile(CSS)).not.toContain('.option + .option')
   })
 
-  it('고른 칸은 옅은 강조 바탕, 강조 글자, 굵은 본문이고 나머지는 보조 글자색, 본문이다', () => {
+  it('고른 칸은 강조 글자, 굵은 본문이고 나머지는 보조 글자색, 본문이다. 옅은 강조 바탕은 칸이 아니라 상자의 고른 표시가 칠한다', () => {
     renderChoice()
-    expect(styleOf(option('지출')).backgroundColor).toBe('var(--color-accent-weak)')
+    const transparent = (color: string) => color.replace('rgba(0, 0, 0, 0)', 'transparent')
+    expect(transparent(styleOf(option('지출')).backgroundColor)).toBe('transparent')
     expect(styleOf(option('지출')).color).toBe('var(--color-accent)')
     expect(styleOf(option('지출')).font).toBe('var(--text-body-strong)')
-    expect(styleOf(option('수입')).backgroundColor.replace('rgba(0, 0, 0, 0)', 'transparent')).toBe('transparent')
+    expect(transparent(styleOf(option('수입')).backgroundColor)).toBe('transparent')
     expect(styleOf(option('수입')).color).toBe('var(--color-text-secondary)')
     expect(styleOf(option('수입')).font).toBe('var(--text-body)')
+    expect(readCssRule(CSS, '.box::before')).toContain('background-color: var(--color-accent-weak)')
   })
 
   it('칸에 키보드 초점이 있으면 상자 바깥에 다른 컴포넌트와 같은 초점 테두리를 그린다', () => {
@@ -284,22 +286,93 @@ describe('유형 고르기의 모양(components.md 4절)', () => {
     )
   })
 
-  it('어두운 화면에서는 고른 알약 둘레에 입력칸 테두리 색 1px 선을 긋는다(plan-b B-6, 시안 C). 밝은 화면은 그대로다', () => {
+  it('어두운 화면에서는 고른 알약(고른 표시) 둘레에 입력칸 테두리 색 1px 선을 긋는다(plan-b B-6, 시안 C). 밝은 화면은 그대로다', () => {
     const css = readWebFile(CSS)
-    const picked = (root: string) =>
-      [`${root} .option[aria-checked='true']`, `${root} .option[aria-current='page']`].join(',\n')
-    const declaration = ' {\n    box-shadow: inset 0 0 0 1px var(--color-border-strong);\n  }'
     expect(css).toContain(
-      `@media (prefers-color-scheme: dark) {\n  ${picked(":root:not([data-theme='light'])").replaceAll('\n', '\n  ')}${declaration}\n}`,
+      "@media (prefers-color-scheme: dark) {\n  :root:not([data-theme='light']) .box::before {\n    box-shadow: inset 0 0 0 1px var(--color-border-strong);\n  }\n}",
     )
-    expect(css).toContain(`${picked(":root[data-theme='dark']")} {\n  box-shadow: inset 0 0 0 1px var(--color-border-strong);\n}`)
+    expect(css).toContain(":root[data-theme='dark'] .box::before {\n  box-shadow: inset 0 0 0 1px var(--color-border-strong);\n}")
     expect(css.match(/box-shadow/g)).toHaveLength(2)
   })
 
   it('고른 칸은 누르거나 마우스를 올려도 그대로이고, 칸은 작아지지 않는다. 비활성 모양은 없다', () => {
     const css = readWebFile(CSS)
     expect(css.match(/:(active|hover)/g)).toHaveLength(2)
-    expect(css).not.toMatch(/transform|transition|disabled/)
+    expect(css).not.toMatch(/scale|disabled/)
+  })
+})
+
+/*
+ * 고른 표시는 상자의 ::before 하나다. 상자가 고른 칸의 번호와 칸 수를 CSS 변수로 주고, 표시는 칸 폭만큼 transform으로 옮겨 간다.
+ * jsdom은 의사 요소와 transition을 그리지 않아 여기서는 변수와 선언을 보고, 브라우저가 실제로 미끄러뜨리는 것은 e2e motion.spec.ts가 본다.
+ */
+describe('고른 표시가 미끄러져 옮겨 간다(guide 7.3 고르는 칸, 7.6, 7.7)', () => {
+  const place = () => ['--segment-index', '--segment-count'].map((name) => group().style.getPropertyValue(name))
+
+  it('상자는 고른 칸의 번호(0부터)와 칸 수를 CSS 변수로 준다', () => {
+    renderChoice(three, 'INCOME')
+    expect(place()).toEqual(['1', '3'])
+    cleanup()
+    renderChoice(two, 'EXPENSE')
+    expect(place()).toEqual(['0', '2'])
+  })
+
+  it('누르거나 화살표로 고르면 번호가 새 칸으로 바뀐다. 칸, 이름, 초점은 그대로 고르기의 것이다', async () => {
+    const { user } = renderChoice(three)
+    await user.click(option('이체'))
+    expect(place()).toEqual(['2', '3'])
+    await user.keyboard('{ArrowRight}')
+    expect(place()).toEqual(['0', '3'])
+    expect(focusedName()).toBe('지출')
+    expect(checkedNames()).toEqual(['지출'])
+    expect([...group().children]).toEqual(screen.getAllByRole('radio'))
+  })
+
+  it('읽기 전용이면 눌러도 번호가 바뀌지 않는다', async () => {
+    render(<SegmentedChoice label="구분" options={three} value="INCOME" onChange={() => {}} readOnly />)
+    await userEvent.setup().click(option('이체'))
+    expect(place()).toEqual(['1', '3'])
+  })
+
+  it('표시는 칸 하나의 폭인 알약이고, 상자 안쪽 4px에 그려 칸 글자 아래에 깔린다', () => {
+    const box = readCssRule(CSS, '.box')
+    expect(box).toContain('position: relative')
+    expect(box).toContain('isolation: isolate')
+    const mark = readCssRule(CSS, '.box::before')
+    for (const declaration of [
+      "content: ''",
+      'position: absolute',
+      'inset-block: 0',
+      'inset-inline-start: 0',
+      'z-index: -1',
+      'width: calc(100% / var(--segment-count))',
+      'border: var(--space-4) solid transparent',
+      'border-radius: var(--radius-full)',
+      'background-clip: padding-box',
+      'background-color: var(--color-accent-weak)',
+      'transform: translateX(calc(var(--segment-index) * 100%))',
+    ]) {
+      expect(mark).toContain(declaration)
+    }
+  })
+
+  it('표시는 --motion-fast 동안 --motion-ease-enter로 옮겨 가고, 글자 색은 같은 시간에 겹쳐 바뀐다. 다른 것은 움직이지 않는다', () => {
+    expect(readCssRule(CSS, '.box::before')).toContain('transition: transform var(--motion-fast) var(--motion-ease-enter)')
+    expect(readCssRule(CSS, '.option')).toContain('transition: color var(--motion-fast) var(--motion-ease-enter)')
+    expect(readWebFile(CSS).match(/transition/g)).toHaveLength(2)
+  })
+
+  it('칸이 세로로 쌓이면 표시도 칸 하나의 높이로 세로로 옮겨 간다(#500)', () => {
+    expect(readWebFile(CSS)).toMatch(
+      /@container segmented-choice \(width < 18em\) \{[^@]*\.box::before \{\s*width: 100%;\s*height: calc\(100% \/ var\(--segment-count\)\);\s*transform: translateY\(calc\(var\(--segment-index\) \* 100%\)\);\s*\}/,
+    )
+  })
+
+  it('움직임 줄이기에서는 시간 토큰이 0이고 의사 요소의 시간도 0이라 바로 옮겨진다(guide 7.6)', () => {
+    const tokens = readWebFile('src/styles/tokens.css')
+    expect(tokens).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*:root \{[^}]*--motion-scale: 0;/)
+    expect(tokens).toContain('--motion-fast: calc(120ms * var(--motion-scale));')
+    expect(readWebFile('src/styles/base.css')).toMatch(/::before,\s*::after \{[^}]*transition-duration: 0s !important;/)
   })
 })
 
