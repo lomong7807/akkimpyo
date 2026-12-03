@@ -7,7 +7,8 @@ import org.hibernate.type.StandardBasicTypes;
 
 /**
  * 거래가 지금 이벤트에 소속되는 규칙(ADR 010 결정 2, P-405)을 SQL로 둔 한 곳. 거래 응답과 이벤트 상세의 소속
- * ({@link EventRepository#findCurrent})과 통계의 이벤트 지출 제외(#621, ADR 010 결정 4)가 이 글을 같이 쓴다.
+ * ({@link EventRepository#findCurrent}), 이벤트의 숫자와 거래 목록({@link EventQuery}, #620), 통계의 이벤트 지출
+ * 제외(#621, ADR 010 결정 4)가 이 글을 같이 쓴다.
  *
  * <p>통계는 거래를 HQL로 묻는다. 그래서 같은 규칙을 HQL 함수 {@value #FUNCTION}로 등록하고(Hibernate가
  * {@code META-INF/services/org.hibernate.boot.model.FunctionContributor}로 이 클래스를 찾는다), 통계는

@@ -23,7 +23,10 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventTransactionList;
+import app.accountbook.event.EventQuery;
 import app.accountbook.event.EventService;
+import app.accountbook.event.EventTotal;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
@@ -123,6 +126,7 @@ class CrossLedgerAccessTest {
     @Autowired AccountService accountService;
     @Autowired CategoryService categoryService;
     @Autowired EventService eventService;
+    @Autowired EventQuery eventQuery;
     @Autowired TransactionService transactionService;
     @Autowired TransactionListQuery transactionListQuery;
     @Autowired TransactionTrashQuery transactionTrashQuery;
@@ -227,6 +231,7 @@ class CrossLedgerAccessTest {
         accountService = recorded(accountService);
         categoryService = recorded(categoryService);
         eventService = recorded(eventService);
+        eventQuery = recorded(eventQuery);
         transactionService = recorded(transactionService);
         transactionListQuery = recorded(transactionListQuery);
         transactionTrashQuery = recorded(transactionTrashQuery);
@@ -386,6 +391,11 @@ class CrossLedgerAccessTest {
         assertThat(balanceQuery.balances(a, ledgerA))
                 .containsOnly(Map.entry(aBank, 96_700L), Map.entry(aCash, 2_200L));
         assertThat(transactionListQuery.dailyTotals(a, ledgerA, NOVEMBER)).containsExactly(new DayTotals(DAY, 0, 1_100));
+        assertThat(transactionListQuery.views(a, ledgerA, List.of(bExpense.id(), aExpense.id(), bTransfer.id())))
+                .as("id로 고르기는 그 장부의 거래만 준다").extracting(TransactionView::id).containsExactly(aExpense.id());
+        assertThat(eventQuery.transactions(a, ledgerA, aEvent, EventTransactionList.BOUND, null, 50).items())
+                .extracting(TransactionView::id).containsExactly(aExpense.id());
+        assertThat(eventQuery.list(a, ledgerA)).extracting(EventTotal::totalAmount).containsExactly(1_100L);
         MonthlySummary summary = monthlyStatsQuery.monthly(a, ledgerA, NOVEMBER, false);
         assertThat(summary.expense()).isEqualTo(1_100);
         assertThat(summary.income()).isZero();
@@ -409,7 +419,26 @@ class CrossLedgerAccessTest {
                 denied("조회: 카테고리 목록", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> categoryService.list(actor, ledger)),
                 denied("조회: 이벤트 목록", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> eventService.list(actor, ledger)),
+                        (actor, ledger) -> eventQuery.list(actor, ledger)),
+                denied("조회: B의 이벤트 상세", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.detail(actor, ledgerB, event)),
+                foreign("조회: A의 장부로 B의 이벤트 상세", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.detail(actor, ledgerA, event)),
+                denied("조회: B의 이벤트 소속 거래", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerB, event,
+                                EventTransactionList.BOUND, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트 소속 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerA, event,
+                                EventTransactionList.BOUND, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트 제외 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerA, event, EventTransactionList.EXCLUDED,
+                                null, 50)),
+                denied("조회: B의 이벤트에 넣을 수 있는 거래", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.candidates(actor, ledgerB, event, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트에 넣을 수 있는 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.candidates(actor, ledgerA, event, null, 50)),
+                denied("조회: id로 고른 거래", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> transactionListQuery.views(actor, ledger, List.of(bExpense.id()))),
                 denied("조회: 거래(지출)", NotFoundException.class, bExpense.id(),
                         (actor, tx) -> transactionService.get(actor, tx)),
                 denied("조회: 거래(이체)", NotFoundException.class, bTransfer.id(),

@@ -56,13 +56,6 @@ public class EventService {
         this.clock = clock;
     }
 
-    /** 그 장부의 이벤트 전부. 시작이 늦은 순이고 쪽으로 나누지 않는다(계약 3절). */
-    @Transactional(readOnly = true)
-    public List<Event> list(UUID actorId, UUID ledgerId) {
-        ledgerAccess.requireMember(actorId, ledgerId);
-        return eventRepository.findByLedgerIdOrderByStartsAtDescIdAsc(ledgerId);
-    }
-
     /**
      * 이름은 앞뒤 공백을 지운 1~30자, 시작과 종료의 날짜·시각은 모두 있어야 하고, 종료가 시작보다 뒤다(P-402).
      * 날짜는 거래 날짜와 같은 범위다({@link LedgerDates}). 틀린 입력란은 모두 한 번에 알리고, 겹침(P-401)은 나머지가 모두

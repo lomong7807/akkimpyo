@@ -30,6 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class EventServiceTest {
 
     @Autowired EventService eventService;
+    @Autowired EventQuery eventQuery;
     @Autowired Fixtures fixtures;
     @Autowired JdbcTemplate jdbc;
 
@@ -144,7 +145,7 @@ class EventServiceTest {
         UUID otherLedger = fixtures.personalLedgerId(other);
         eventService.create(other.getId(), otherLedger, command("남의", "2026-11-25 00:00", "2026-11-26 00:00", true));
 
-        assertThat(eventService.list(owner, ledgerId)).extracting(Event::getId)
+        assertThat(eventQuery.list(owner, ledgerId)).extracting(item -> item.event().getId())
                 .containsExactly(late.getId(), middle.getId(), early.getId());
     }
 
