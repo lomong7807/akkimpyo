@@ -7,6 +7,7 @@
 - 보완: 2026-11-30, 5절의 본문 상한에 설정 이름을 더한다(PR #436)
 - 보완: 2026-12-02, 1절의 장부 밖 경로에 `/api/v1/invites/...`를 적고, 4절의 `fieldErrors[].code` 목록에 `OVERLAP`을, 5절의 표에 2단계 오류 코드 여섯 개(`LAST_LEDGER`, `OWNER_MUST_TRANSFER`, `MEMBER_LIMIT_REACHED`, `INVITE_EXPIRED`, `INVITE_CANCELED`, `INVITE_UNUSABLE`)를 더한다(ADR 009, ADR 010, `docs/dev/phase2-contract.md`)
 - 보완: 2026-12-03, 5절의 표에 `LEDGER_LIMIT_REACHED`를 더한다(#664, 사용자마다 소유 장부 수 상한, `docs/dev/phase2-contract.md` 2절)
+- 보완: 2026-12-03, 5절의 `LEDGER_LIMIT_REACHED`에 소유권 넘겨받기를 더한다(#753, architect 판정, `docs/dev/phase2-contract.md` 3절)
 - 결정한 사람: architect (검토: owner, 의견: frontend)
 
 ## 배경
@@ -135,7 +136,7 @@
 | 409 | `LAST_LEDGER` | 2단계에 추가. 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다(P-307) |
 | 409 | `OWNER_MUST_TRANSFER` | 2단계에 추가. 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다(P-306) |
 | 409 | `MEMBER_LIMIT_REACHED` | 2단계에 추가. 구성원이 20명이라 초대를 만들거나 참여할 수 없다(P-303) |
-| 409 | `LEDGER_LIMIT_REACHED` | 2단계에 추가. 내가 소유자인 장부가 20개라 장부를 만들 수 없다(#664). 삭제했지만 영구 삭제 전인 장부도 센다 |
+| 409 | `LEDGER_LIMIT_REACHED` | 2단계에 추가. 소유자인 장부가 20개라 장부를 만들거나(#664) 소유권을 넘겨받을 수 없다(#753, 받는 사람의 수). 삭제했지만 영구 삭제 전인 장부도 센다 |
 | 409 | `INVITE_EXPIRED` | 2단계에 추가. 참여하려는 초대가 만료됐다 |
 | 409 | `INVITE_CANCELED` | 2단계에 추가. 참여하려는 초대가 취소됐다 |
 | 409 | `INVITE_UNUSABLE` | 2단계에 추가. 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예) |

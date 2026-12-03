@@ -64,8 +64,8 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
     long countByLedgerId(UUID ledgerId);
 
     /**
-     * 그 사용자가 소유자인 장부 수(#664). 장부 만들기의 상한({@link Ledger#PER_OWNER_LIMIT})과 견주며, 사용자 행을 잠근 뒤에
-     * 부른다. {@code ix_ledger_member_user}로 찾는다.
+     * 그 사용자가 소유자인 장부 수(#664). 장부 만들기와 소유권 넘겨받기(#753)의 상한({@link Ledger#PER_OWNER_LIMIT})과
+     * 견주며, 그 사용자 행을 잠근 뒤에 부른다. {@code ix_ledger_member_user}로 찾는다.
      * <p>장부의 삭제 여부({@code deleted_at})를 보지 않는다. 삭제했지만 영구 삭제 전인 장부도 세야, 복구가 따로 검사하지 않아도
      * 상한을 넘지 않는다(#664 결정). 장부 삭제(S5, #698)가 장부를 넘나드는 조회에 {@code deleted_at IS NULL}을 넣을 때 이
      * 쿼리는 뺀다.

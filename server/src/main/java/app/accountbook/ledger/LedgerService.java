@@ -78,7 +78,8 @@ public class LedgerService {
      * {@link LedgerLimitReachedException}이고 아무것도 넣지 않는다. 아니면 {@link #create}와 같다.
      * 같은 사용자의 만들기가 겹치면 뒤에 온 쪽이 앞의 커밋을 기다렸다가 다시 세므로 상한을 넘지 않는다. 사용자 행을 장부 행보다
      * 먼저 잠가 영구 삭제(사용자 행 → 장부 행)와 같은 순서다(ADR 009 결정 6). 세는 것은 소유자 구성원 행이라 다른 사람의 장부에
-     * 구성원으로 들어간 것은 들지 않고, 가입·F-831·소유권 넘겨받기로 생긴 장부는 든다.
+     * 구성원으로 들어간 것은 들지 않고, 가입·F-831·소유권 넘겨받기로 생긴 장부는 든다. 같은 사람에게 오는 소유권 넘기기
+     * ({@link #transferOwnership}, #753)도 그 사용자 행을 같은 세기로 잠그고 같은 상한을 보므로 둘이 겹쳐도 넘지 않는다.
      */
     @Transactional
     public LedgerSummary createWithinLimit(UUID actorId, String rawName) {
@@ -224,11 +225,15 @@ public class LedgerService {
      *   <li>받는 사람이 탈퇴 유예 중이면 {@link InvalidStateException}(409, #685). 다른 구성원이 있는 장부의 소유자는 영구
      *       삭제가 건너뛰므로, 넘기면 그 사람의 계정이 삭제 기한을 넘겨 남는다. 마지막 취소 가능일이 지났어도 영구 삭제 전이면
      *       유예 중이다.</li>
+     *   <li>받는 사람이 소유한 장부가 {@value Ledger#PER_OWNER_LIMIT}개면 {@link LedgerLimitReachedException}(409, #753).
+     *       세는 것은 {@link #createWithinLimit}과 같다. 넘기는 사람은 세지 않는다(넘기면 줄어든다).</li>
      * </ol>
-     * 받는 사람의 유예는 장부 행보다 먼저 그 사용자 행을 {@code FOR SHARE}로 잠그고 읽는다({@link WithdrawalStanding}). 탈퇴
-     * 신청은 같은 행을 잠근 뒤 다른 구성원이 있는 내 장부를 다시 세므로, 신청과 넘기기가 겹치면 뒤에 온 쪽이 앞의 커밋을 기다렸다가
-     * 거절된다. 사용자 행을 먼저 잠그는 것은 사용자 행 → 장부 행 순서로 잠그는 영구 삭제와 교착하지 않기 위해서다(ADR 009 결정 6).
-     * 판정은 장부 행을 잠근 뒤 위 순서대로 하므로, 구성원이 아닌 사람의 유예 여부는 응답에 드러나지 않는다.
+     * 받는 사람의 사용자 행은 장부 행보다 먼저 {@code FOR NO KEY UPDATE}로 잠그고 유예를 읽는다({@link WithdrawalStanding}).
+     * 탈퇴 신청은 같은 행을 잠근 뒤 다른 구성원이 있는 내 장부를 다시 세므로, 신청과 넘기기가 겹치면 뒤에 온 쪽이 앞의 커밋을
+     * 기다렸다가 거절된다. 같은 사람에게 넘기는 다른 넘기기와 그 사람의 장부 만들기({@link #createWithinLimit})도 같은 행을 같은
+     * 세기로 잠그므로, 뒤에 온 쪽이 앞의 커밋을 기다렸다가 다시 세어 상한을 넘지 않는다. 사용자 행을 먼저 잠그는 것은 사용자 행 →
+     * 장부 행 순서로 잠그는 영구 삭제·장부 만들기와 교착하지 않기 위해서다(ADR 009 결정 6). 판정은 장부 행을 잠근 뒤 위 순서대로
+     * 하므로, 구성원이 아닌 사람의 유예 여부와 장부 수는 응답에 드러나지 않는다.
      * 나를 편집 가능으로 내린 뒤 받는 사람을 소유자로 올린다. 소유자는 장부마다 하나라는 부분 고유 인덱스가 문장마다 확인되므로
      * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 그다음 같은 잠금과 트랜잭션 안에서 이 장부의 끝나지 않은 초대를 모두
      * {@link InviteEndReason#OWNERSHIP_TRANSFERRED}로 끝낸다(ADR 009 결정 7, #686). 앞 소유자가 만든 초대로 새 소유자가 모르는
@@ -252,6 +257,9 @@ public class LedgerService {
         }
         if (heirWithdrawing) {
             throw new InvalidStateException("탈퇴를 신청한 구성원에게는 넘길 수 없어요.");
+        }
+        if (memberRepository.countOwnedBy(userId) >= Ledger.PER_OWNER_LIMIT) {
+            throw new LedgerLimitReachedException();
         }
         me.changeRole(LedgerRole.MEMBER);
         memberRepository.flush();
