@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
+import { fixBrowserClock } from './support/clock'
+import { createFirstBankAccount, deleteTransaction, enterTransaction, newUser, openHistory, signUp, toast, undoDelete } from './support/ledger'
 import { expect, test } from './support/test'
 
 /*
@@ -102,7 +104,151 @@ test.describe('움직임을 줄이지 않은 기기', () => {
     // 눌림 견본은 그려진 뒤 눌림 규칙이 붙어 처음 100ms 동안 줄어든다
     await expect.poll(() => computed(page, 'button-primary-pressed', 'button', 'transform')).toBe('matrix(0.98, 0, 0, 0.98, 0, 0)')
   })
+
+  /*
+   * 움직임을 켠 채 닫히고 빠지는 길의 연기 테스트(#777). 닫히는 층과 토스트, 접히는 줄은 움직임이 끝나기(Animation.finished)를
+   * 기다린 뒤 빠진다(Overlay의 useClosing, Toast, FoldingItems). 다른 e2e는 움직임 줄이기로 돌아 기다릴 움직임이 없으므로
+   * 이 길을 지나지 않는다(guide 7.7). 움직임이 끝나지 않아 요소가 남거나 누름을 가리는 결함은 여기서만 보인다.
+   * 기다림은 정한 시간이 아니라 요소가 빠지는 것으로 한다. 움직임이 끝나야 맞는 동작을 더하는 PR은 여기에 하나씩 더한다(e2e/README.md).
+   */
+  for (const { opener, title, closer, what } of [
+    { opener: '바닥 시트 열기', title: '정렬', closer: '닫기', what: '바닥 시트를 X로' },
+    // 확인 창은 넓은 화면(chromium)이 가운데 창, 휴대폰 배치(webkit-iphone)가 바닥 시트다(DialogFrame, 00-common 5.4)
+    { opener: '확인 창 열기', title: '거래를 삭제할까요?', closer: '취소', what: '확인 창을 취소로' },
+  ]) {
+    test(`${what} 닫으면 닫히는 움직임 뒤에 화면에서 빠지고 아래 화면을 다시 누를 수 있다`, async ({ page }) => {
+      await openCatalog(page)
+      await page.getByRole('button', { name: opener, exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: title, exact: true })
+      await expect(dialog).toBeVisible()
+      // 움직임이 켜져 있다: 면은 --motion-sheet-duration(200ms) 동안 움직인다. 움직임 줄이기면 0s라 기다릴 것 없이 빠진다
+      expect(new Set(await panelDurations(dialog))).toEqual(new Set(['0.2s']))
+
+      await dialog.getByRole('button', { name: closer, exact: true }).click()
+      await expect(dialog).toBeHidden()
+      // 층이나 닫은 뒤의 덮개(pressGuard)가 남으면 누름이 그것에 막혀 끝나지 않는다
+      await kind(page, '수입').click()
+      await expect(kind(page, '수입')).toHaveAttribute('aria-checked', 'true')
+    })
+  }
+
+  test('토스트가 떴다가 보이는 시간이 지나면 흐려지는 움직임 뒤에 화면에서 빠진다(00-common 5.7)', async ({ page, isMobile }) => {
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    await enterTransaction(page, isMobile, { type: '지출', amount: '12,300', account: '월급 통장' })
+    const saved = toast(page, '저장했어요')
+    await expect(saved).toBeVisible()
+    // 움직임이 켜져 있다: 토스트는 --motion-toast-duration(150ms) 동안 흐려지며 사라진다. 움직임 줄이기면 0s다
+    expect(await saved.evaluate((region) => getComputedStyle(region.firstElementChild!).transitionDuration)).toBe('0.15s')
+    // 마우스가 토스트 위에 남으면 보이는 시간이 멈춘다(설계대로). 누른 자리에서 치운다
+    await page.mouse.move(1, 1)
+    // 되돌리기가 없는 토스트는 4초 동안 보인다(00-common 5.7). 그 뒤 흐려지는 움직임이 끝나면 빠진다.
+    // 기다림의 상한일 뿐 정한 시간을 기다리지 않는다
+    await expect(saved).toBeHidden({ timeout: 10_000 })
+  })
+
+  /*
+   * 넓은 화면 내역(D-01)의 줄 삭제와 되돌리기(guide 7.3 "줄 삭제", #773). 지운 줄은 그 자리에 남아 흐려지며 접힌 뒤 빠지고,
+   * 되돌리기로 돌아오면 펴진다. 접히는 중에 돌아오면 그 자리에서 되돌아 펴진다(FoldingItems, 7.2).
+   * 휴대폰 배치는 상세가 따로 화면이라 지운 뒤 돌아온 목록에 그 줄이 처음부터 없다. 넓은 화면은 목록이 남아 접힌다.
+   * WebKit도 폭을 넓혀 돈다(아이패드 가로처럼 WebKit에서도 넓은 화면이 된다). 그래서 빠른 입력은 사이드바 것이다.
+   */
+  test.describe('넓은 화면 내역의 지운 줄', () => {
+    test.use({ viewport: { width: 1280, height: 720 } })
+
+    test('지우면 접힌 뒤 화면에서 빠지고, 되돌리면 줄 높이로 다시 보인다', async ({ page }) => {
+      const rowName = await openHistoryWithTwoRows(page)
+      const row = await historyRow(page, rowName('1,000'))
+      await openRow(row)
+      await deleteTransaction(page)
+      // 접히는 동안은 누를 수 없고 화면 읽기에 없다(inert, aria-hidden). 접힘이 끝나면 요소가 빠진다
+      await expect(row.shown).toHaveCount(0)
+      await expect(row.present).toHaveCount(0)
+      await expect(page.getByRole('link', { name: rowName('2,000'), exact: true })).toBeVisible()
+
+      await undoDelete(page)
+      await expect(row.shown).toBeVisible()
+      await expect.poll(() => foldLook(row.fold)).toEqual(SETTLED)
+    })
+
+    test('접히는 중에 되돌리면 빠지지 않고 그 자리에서 되돌아 펴진다', async ({ page }) => {
+      const rowName = await openHistoryWithTwoRows(page)
+      // 접히는 중에 되돌리려고 줄 펴기와 접기(--motion-slow, 280ms)만 50배(14초)로 늘린다. 다른 움직임은 그대로다
+      await page.addStyleTag({ content: `:root { --motion-slow: ${normal['--motion-slow'] * 50}ms; }` })
+      const row = await historyRow(page, rowName('1,000'))
+      await openRow(row)
+      await deleteTransaction(page)
+      await expect(row.shown).toHaveCount(0)
+      await expect(row.fold).toHaveAttribute('inert')
+      expect(await foldLook(row.fold)).toMatchObject({ folding: true, moving: ['running'] })
+      const folding = await row.fold.elementHandle()
+
+      await undoDelete(page)
+      await expect(row.shown).toBeVisible()
+      // 다 접혀 빠진 뒤 돌아왔다면 새 요소다
+      expect(await row.fold.evaluate((fold, before) => fold === before, folding)).toBe(true)
+      // 되돌아 펴지는 시간은 접히던 시간만큼이다(움직임을 뒤집는다). 기다림의 상한일 뿐이다
+      await expect.poll(() => foldLook(row.fold), { timeout: 15_000 }).toEqual(SETTLED)
+    })
+  })
 })
+
+/** 층(dialog) 안 면(시트나 창)의 transition 시간들 */
+function panelDurations(dialog: Locator): Promise<string[]> {
+  return dialog.evaluate((layer) => getComputedStyle(layer.firstElementChild!).transitionDuration.split(', '))
+}
+
+/**
+ * 넓은 화면 내역(D-01)에 오늘 지출 두 줄(1,000원, 2,000원)을 두고 이번 달을 연다. 브라우저 시계를 고정해 줄 이름에 그날이 든다.
+ * 돌려주는 것은 금액으로 내역 거래 줄 링크의 이름을 만든다(02 0.4).
+ */
+async function openHistoryWithTwoRows(page: Page): Promise<(amount: string) => string> {
+  const day = await fixBrowserClock(page)
+  await signUp(page, newUser())
+  await createFirstBankAccount(page, '월급 통장', '1,000,000')
+  for (const amount of ['1,000', '2,000']) await enterTransaction(page, false, { type: '지출', amount, account: '월급 통장' })
+  await openHistory(page, day.month, day.monthName)
+  return (amount) => `미분류 ${amount}원 ${day.dayName} 12:00 미분류 · 월급 통장`
+}
+
+/**
+ * 내역의 거래 줄. `shown`은 화면 읽기에 보이는 줄이고, `present`는 접히는 중(aria-hidden)이어도 잡는다.
+ * 숨은 줄은 이름으로 잡을 수 없어(includeHidden은 숨은 글자까지 이름에 넣는다) 보이는 동안 읽은 주소로 잡는다.
+ * `fold`는 줄을 감싸 펴고 접는 칸(FoldingItems의 li)이다.
+ */
+async function historyRow(page: Page, name: string) {
+  const shown = page.getByRole('link', { name, exact: true })
+  await expect(shown).toBeVisible()
+  const present = page.locator(`a[href="${await shown.getAttribute('href')}"]`)
+  await expect(present).toHaveCount(1)
+  return { shown, present, fold: present.locator('xpath=ancestor::li[1]') }
+}
+
+/** 줄을 눌러 오른쪽 칸에 거래 상세를 연다(D-01 (13), #244) */
+async function openRow(row: Awaited<ReturnType<typeof historyRow>>) {
+  await row.shown.click()
+  await expect(row.shown.page().getByRole('heading', { name: '거래 상세', exact: true })).toBeVisible()
+}
+
+/** 다 펴져 움직임이 없는 칸 */
+const SETTLED = { folding: false, moving: [], opacity: '1', open: true }
+
+/** 펴고 접는 칸의 모양 */
+function foldLook(fold: Locator) {
+  return fold.evaluate((li) => {
+    const { height } = li.getBoundingClientRect()
+    const row = li.querySelector('a')!.getBoundingClientRect().height
+    return {
+      /** 펴거나 접는 중(움직이는 동안만 넘친 것을 자른다) */
+      folding: li.hasAttribute('data-folding'),
+      /** 칸에 걸린 움직임의 상태 */
+      moving: li.getAnimations().map(({ playState }) => playState),
+      opacity: getComputedStyle(li).opacity,
+      /** 칸이 줄 높이만큼 펴져 있다. 끝난 접힘이 붙들려 남으면 0이다 */
+      open: height > 0 && height + 0.5 >= row,
+    }
+  })
+}
 
 // playwright.config.ts가 모든 e2e를 움직임 줄이기로 돌린다(guide 7.7)
 test.describe('움직임 줄이기(guide 7.6)', () => {
