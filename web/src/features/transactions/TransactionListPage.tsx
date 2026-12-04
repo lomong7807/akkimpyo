@@ -247,6 +247,7 @@ function MonthTransactions(props: MonthTransactionsProps) {
         days: pages.flatMap((page) => page.days),
         totals: pages[0].totals ?? { income: 0, expense: 0 },
         complete: !list.hasNextPage,
+        pages: pages.length,
       }
       return (
         <MonthContent
@@ -302,6 +303,8 @@ interface MonthRows {
   days: DayTotal[]
   totals: IncomeAndExpense
   complete: boolean
+  /** 서버에서 받은 쪽 수(5.10). 기기의 사본이면 없다 */
+  pages?: number
 }
 
 type TransactionListQuery = ReturnType<typeof useTransactionList>
@@ -339,6 +342,8 @@ function MonthContent(props: MonthContentProps) {
     const dayTotals = withPendingDays(new Map(rows.days.map((day) => [day.date, day])), items)
     return groupByDate(items).map((group) => ({ ...group, total: dayTotals.get(group.date) }))
   }, [rows.days, items])
+  // 목록 끝에서 다음 쪽을 받아 붙는 날짜 카드와 줄은 펴지지 않고 바로 놓인다(guide 7.5, #793)
+  const nextPage = useNextPage(rows.pages, days)
   const totals = useMemo(() => {
     const added = pendingSums(monthPending)
     return { income: rows.totals.income + added.income, expense: rows.totals.expense + added.expense }
@@ -372,7 +377,7 @@ function MonthContent(props: MonthContentProps) {
       <Totals totals={totals} basis={basis} />
       {/* 날짜 카드와 그 안의 줄은 들어오고 빠질 때 펴지고 접힌다(guide 7.3) */}
       <div ref={list}>
-        <FoldingItems items={days} keyOf={({ date }) => date}>
+        <FoldingItems items={days} keyOf={({ date }) => date} still={nextPage}>
           {(day) => (
             <div className={styles.dayCard}>
               <DayGroup
@@ -387,6 +392,7 @@ function MonthContent(props: MonthContentProps) {
                 headingLevel={2}
                 card
                 moving
+                still={nextPage}
               />
             </div>
           )}
@@ -395,6 +401,18 @@ function MonthContent(props: MonthContentProps) {
       {end === 'out-of-range' ? <OutOfRange /> : end && <ListEnd list={end.list} rows={list} />}
     </>
   )
+}
+
+/**
+ * 쪽 수가 늘어난 렌더(목록 끝에서 다음 쪽을 받았다)면 true다. 그 렌더의 shown으로 다시 그리는 동안 true로 남고, shown이 바뀌면
+ * 꺼진다. 기기의 사본(쪽 수 없음)과 오가는 것과 다시 받기는 늘어난 것으로 보지 않는다.
+ */
+function useNextPage(pages: number | undefined, shown: unknown) {
+  const [seen, setSeen] = useState<{ pages: number | undefined; shown?: unknown }>({ pages })
+  if (pages === seen.pages) return shown === seen.shown
+  const grew = pages !== undefined && seen.pages !== undefined && pages > seen.pages
+  setSeen({ pages, shown: grew ? shown : undefined })
+  return grew
 }
 
 /**

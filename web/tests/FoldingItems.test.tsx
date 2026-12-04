@@ -24,11 +24,11 @@ afterEach(() => {
   cleanup()
 })
 
-function Rows({ names }: { names: string[] }) {
+function Rows({ names, still }: { names: string[]; still?: boolean }) {
   return (
     <StrictMode>
       <ul role="list" aria-label="줄">
-        <FoldingItems items={names} keyOf={(name) => name} as="li">
+        <FoldingItems items={names} keyOf={(name) => name} as="li" still={still}>
           {(name) => <a href={`/${name}`}>{name}</a>}
         </FoldingItems>
       </ul>
@@ -119,6 +119,35 @@ describe('들어오고 빠지는 항목(guide 7.3)', () => {
     expect(started[1].element).toBe(collapse.element)
     expect(started[1].keyframes).toEqual([CLOSED, OPEN])
     expect(collapse.playState).toBe('idle')
+  })
+
+  it('쓰는 쪽이 still을 켠 렌더에서 새로 온 항목은 펴지지 않고 바로 놓이고 빠진 항목은 바로 없어진다(다음 쪽 받기, 7.5, #793)', async () => {
+    const { rerender } = await renderRows(['가', '나'])
+    rerender(<Rows names={['가', '나', '다', '라']} still />)
+    expect(links()).toEqual(['가', '나', '다', '라'])
+    expect(itemOf('다').hasAttribute('data-folding')).toBe(false)
+    rerender(<Rows names={['가', '다', '라']} still />)
+    expect(screen.queryByText('나')).toBeNull()
+    expect(started).toHaveLength(0)
+    // 켠 렌더에만 그렇다. 끈 다음 렌더에 새로 온 항목은 다시 펴진다
+    rerender(<Rows names={['가', '다', '라', '마']} />)
+    expect(started.map(({ element }) => element)).toEqual([itemOf('마')])
+  })
+
+  it('still을 켠 렌더에도 이미 펴지거나 접히던 항목은 하던 것을 이어 간다', async () => {
+    const { rerender } = await renderRows(['가', '나'])
+    rerender(<Rows names={['가', '새']} />)
+    const [leaving, entering] = started
+    expect([leaving.element, entering.element]).toEqual([itemOf('나'), itemOf('새')])
+    rerender(<Rows names={['가', '새', '다']} still />)
+    expect(started).toHaveLength(2)
+    expect(itemOf('나').hasAttribute('inert')).toBe(true)
+    expect(itemOf('새').hasAttribute('data-folding')).toBe(true)
+    await leaving.finish()
+    await entering.finish()
+    expect(links()).toEqual(['가', '새', '다'])
+    expect(screen.queryByText('나')).toBeNull()
+    expect(itemOf('새').hasAttribute('data-folding')).toBe(false)
   })
 
   it('움직임 줄이기(시간 토큰 0)면 바로 들어오고 바로 없어진다(7.6)', async () => {
