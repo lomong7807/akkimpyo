@@ -1250,6 +1250,49 @@ describe('다시 받은 목록에서 줄과 날짜 카드가 들어오고 빠지
   })
 })
 
+describe('목록 끝에서 다음 쪽을 받아 붙는 날짜 카드와 줄(guide 7.5, #793)', () => {
+  /** 첫 쪽(50건)은 27일과 26일, 다음 쪽(10건)은 26일 2건과 새 날짜 25일·24일이다 */
+  const twoPages = () =>
+    manyItems(60, (index) => (index < 48 ? '2026-11-27' : index < 52 ? '2026-11-26' : index < 56 ? '2026-11-25' : '2026-11-24'))
+
+  /** 내역을 열고 움직이는 조각(foldMotion)을 받은 뒤부터 움직임을 모으며 다음 쪽을 받는다 */
+  async function openAndReceiveNextPage() {
+    await openList()
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    await intersection.show()
+    await waitFor(() => expect(allRows()).toHaveLength(60))
+    await settle(100)
+    return started
+  }
+
+  it('펴지지 않고 바로 놓인다. 앞 쪽에 이미 있는 날짜(경계 날짜)에 붙는 줄도 같다', async () => {
+    list.months.set('2026-11', twoPages())
+    const started = await openAndReceiveNextPage()
+    expect(dayHeadings()).toEqual(['11월 27일 (금)', '11월 26일 (목)', '11월 25일 (수)', '11월 24일 (화)'])
+    expect(rowsOf('11월 26일 (목)')).toHaveLength(4)
+    expect(started).toEqual([])
+    expect(main().querySelector('[data-folding]')).toBeNull()
+  })
+
+  it('다음 쪽을 받은 뒤 다시 받은 목록의 새 날짜 카드는 그대로 펴지며 들어온다(guide 7.3)', async () => {
+    holdClock()
+    const items = twoPages()
+    list.months.set('2026-11', items)
+    const started = await openAndReceiveNextPage()
+    const before = pageRequests().length
+    const added = expenseOf({ occurredOn: '2026-11-23', accountId: id.card, categoryId: id.dining, amount: 7000, payee: '새 가게' })
+    list.months.set('2026-11', [...items, added])
+    // 30초가 지난 뒤 창에 초점이 와 받은 두 쪽을 다시 받는다
+    await passTime(31_000)
+    await act(async () => window.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => expect(pageRequests()).toHaveLength(before + 2))
+    await waitFor(() => expect(allRows()).toHaveLength(61))
+    expect(started.map(({ element }) => element)).toEqual([dayHeading('11월 23일 (월)').closest('[class*="_fold_"]')])
+    expect(started[0].keyframes).toEqual([CLOSED, OPEN])
+  })
+})
+
 describe('상세에서 뒤로 돌아오면', () => {
   it('달과 불러온 줄이 그대로이고 뼈대를 거치지 않는다', async () => {
     const items = manyItems(51, () => '2026-10-15')

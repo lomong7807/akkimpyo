@@ -47,11 +47,13 @@ interface DayGroupProps<T extends ShownTransaction> {
   onCard?: boolean
   /** 처음 뒤에 들어오고 빠지는 줄을 펴고 접는다(guide 7.3, FoldingItems). 내역이 켠다 */
   moving?: boolean
+  /** 켜진 렌더에서 들어오고 빠진 줄은 움직이지 않는다(FoldingItems의 still). 내역이 다음 쪽을 받은 렌더에 켠다 */
+  still?: boolean
 }
 
 export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
   const { date, today, total, items, names, leadChipOf, afterRow, showEvent = true, highlighted, selected, preventScrollReset, headingLevel } = props
-  const { card = false, onCard = false, moving = false } = props
+  const { card = false, onCard = false, moving = false, still } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
   const row = (item: T) => (
@@ -80,7 +82,7 @@ export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
         <ul role="list" aria-labelledby={headingId} className={styles.rows}>
           {moving ? (
             // 보내지 않은 줄이 서버에 닿아 같은 id의 서버 줄이 되어도 같은 줄로 본다(id 대소문자를 가리지 않는다)
-            <FoldingItems items={items} keyOf={({ id }) => id.toLowerCase()} as="li">
+            <FoldingItems items={items} keyOf={({ id }) => id.toLowerCase()} as="li" still={still}>
               {row}
             </FoldingItems>
           ) : (
