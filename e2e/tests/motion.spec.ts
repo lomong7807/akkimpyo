@@ -395,7 +395,86 @@ test.describe('움직임을 줄이지 않은 기기', () => {
       expect(await motions.take()).toEqual(['forward', 'back', 'forward', 'back'])
     })
   })
+
+  /*
+   * 목록을 내린 채 달 넘기기(#817). 휴대폰 폭은 상단 바가 위에 붙어 있어, 그 밑으로 지나간 달 이름·내용의 앞 달 그림이 사라지는
+   * 동안 상단 바를 덮을 수 있다. 그림 층의 위를 상단 바만큼 자른다(하단 탭 쪽과 같은 방식, #814).
+   */
+  test.describe('휴대폰 폭에서 목록을 내린 채 달 넘기기', () => {
+    test.use({ viewport: { width: 390, height: 560 } })
+
+    test('사라지는 앞 달 그림이 상단 바 위에 보이지 않는다(내역·달력)', async ({ page }) => {
+      const day = await fixBrowserClock(page)
+      await signUp(page, newUser())
+      await createFirstBankAccount(page, '월급 통장', '1,000,000')
+      for (const amount of ['1,000', '2,000', '3,000', '4,000']) await enterTransaction(page, true, { type: '지출', amount, account: '월급 통장' })
+      await openHistory(page, day.month, day.monthName)
+      await settled(page)
+      // 스크롤 막대는 스크롤 위치(달을 넘기면 맨 위로 간다)에 따라 상단 바 옆에서 움직이므로 숨긴다
+      await page.addStyleTag({ content: ':root { --motion-scale: 20; scrollbar-width: none; }' })
+
+      await expectTopBarCleanWhileMoving(page, '이전 달')
+      await expect(page.getByRole('heading', { level: 2, name: day.previousMonthName, exact: true })).toBeVisible()
+      await page.getByRole('link', { name: '달력', exact: true }).click()
+      await expect(page.getByRole('grid')).toBeVisible()
+      await settled(page)
+      await expectTopBarCleanWhileMoving(page, '다음 달')
+      await expect(page.getByRole('heading', { level: 2, name: day.monthName, exact: true })).toBeVisible()
+    })
+  })
 })
+
+/**
+ * 달 이름 줄이 상단 바 밑에 반 넘게 들어가게 목록을 내리고, 앞 달·다음 달 버튼의 보이는 아래쪽을 눌러 달을 넘긴다(#817).
+ * 앞 달 그림이 가장 진한 첫 프레임에 전환을 멈추고, 그대로 상단 바를 찍은 것과 앞 달 그림만 숨기고 찍은 것이 같은지 본다.
+ * 두 장을 같은 멈춘 순간에 잇달아 찍어, 앞 달 그림 말고는 다를 것이 없다(누르기 전에 찍은 것과 비교하면 CI의 WebKit에서
+ * 화면 귀퉁이 1px이 달랐다). 본 뒤 전환을 마저 돌린다.
+ */
+async function expectTopBarCleanWhileMoving(page: Page, name: '이전 달' | '다음 달') {
+  const button = page.getByRole('button', { name, exact: true })
+  const bar = (await page.getByRole('banner').boundingBox())!
+  const barBottom = bar.y + bar.height
+  const before = (await button.boundingBox())!
+  await page.evaluate((by) => scrollBy(0, by), before.y + (before.height * 3) / 4 - barBottom)
+  const shown = (await button.boundingBox())!
+  expect(shown.y + shown.height / 2, '달 이름 줄이 상단 바 밑에 반 넘게 들어갔다').toBeLessThan(barBottom)
+  expect(shown.y + shown.height, '버튼 아래쪽은 보인다').toBeGreaterThan(barBottom + 4)
+  const clip = { x: 0, y: 0, width: bar.width, height: barBottom }
+
+  await button.click({ position: { x: shown.width / 2, y: shown.height - 4 } })
+  await expect(page.locator('html')).toHaveAttribute('data-screen-motion', /^month-/)
+  await expect.poll(() => screenAnimations(page)).toHaveLength(2)
+  await moveScreenAnimations(page, 'hold')
+  const moving = await page.screenshot({ clip })
+  const hide = await page.addStyleTag({
+    content: '::view-transition-old(month-label), ::view-transition-old(month-body) { visibility: hidden; }',
+  })
+  const clean = await page.screenshot({ clip })
+  await hide.evaluate((style) => style.remove())
+  await moveScreenAnimations(page, 'play')
+  await settled(page)
+
+  if (!moving.equals(clean)) {
+    await test.info().attach(`${name} 앞 달 그림을 숨긴 상단 바`, { body: clean, contentType: 'image/png' })
+    await test.info().attach(`${name} 전환 중 상단 바`, { body: moving, contentType: 'image/png' })
+  }
+  expect(moving.equals(clean), '전환 중의 상단 바에 앞 달 그림이 없다').toBe(true)
+}
+
+/** 지금 도는 화면 전환 그림(::view-transition-*)의 움직임을 첫 프레임에 멈추거나(hold) 다시 돌린다(play) */
+function moveScreenAnimations(page: Page, how: 'hold' | 'play') {
+  return page.evaluate((how) => {
+    for (const animation of document.getAnimations()) {
+      if (!(animation.effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition')) continue
+      if (how === 'play') {
+        animation.play()
+      } else {
+        animation.pause()
+        animation.currentTime = 0
+      }
+    }
+  }, how)
+}
 
 /**
  * <html data-screen-motion>에 적힌 움직임을 전환마다 하나씩 차례로 모은다(app/ScreenMotion). 페이지를 열기 전에 부른다.

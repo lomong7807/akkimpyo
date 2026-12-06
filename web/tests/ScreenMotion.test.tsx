@@ -634,6 +634,18 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
     }
   })
 
+  // 목록을 내린 채 달을 넘기면 상단 바 밑으로 지나간 앞 달 그림이 상단 바를 덮는다(#817). 다른 전환은 앞 화면 그림에 상단 바가 있어 위를 자르지 않는다.
+  // 실제로 상단 바가 깨끗한지는 e2e(motion.spec.ts)가 전환 중의 상단 바를 찍어 본다
+  it('휴대폰 폭의 그림 층은 하단 탭만큼 아래를 자르고, 달 넘기기만 상단 바만큼 위도 자른다(#814, #817)', () => {
+    const layout = readWebFile('src/app/AppLayout.module.css')
+    const phone = layout.slice(layout.indexOf('@media (width < 1024px)'), layout.indexOf('@keyframes enter-from-end'))
+    expect(phone).toMatch(/\n {2}:root:has\(\.withTabs\)::view-transition\s*\{\s*clip-path:\s*inset\(0 0 calc\(var\(--size-tabbar\) \+ env\(safe-area-inset-bottom\)\)\);/)
+    expect(phone).toMatch(
+      /\n {2}:root\[data-screen-moving\^='month'\]:has\(\.withTabs\)::view-transition\s*\{\s*clip-path:\s*inset\(\s*calc\(var\(--size-topbar\) \+ env\(safe-area-inset-top\)\) 0 calc\(var\(--size-tabbar\) \+ env\(safe-area-inset-bottom\)\)\s*\);/,
+    )
+    expect(layout.match(/::view-transition\s*\{/g)).toHaveLength(2)
+  })
+
   it('앱이 처음 읽는 전역 CSS다', () => {
     expect(readWebFile('src/main.tsx')).toContain("import './styles/screenMotion.css'")
   })
