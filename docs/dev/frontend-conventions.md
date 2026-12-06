@@ -26,6 +26,7 @@
 | 예외 | 데이터의 키를 그대로 클래스로 쓰는 곳은 키 모양을 따른다 | `CategoryIcon.module.css`의 `.side-income`(카테고리 색 키) |
 | 전역 클래스 | `src/styles/base.css`에만 있다 | `tabular-nums` |
 | 인라인 `style` | CSS 변수로 값을 넘길 때만 쓴다. 모양 값을 직접 넣지 않는다 | `MonthlyStatsPage.tsx`의 `style={{ '--share': '42%' }}`(막대 길이), CSS가 `var(--share)`를 쓴다 |
+| 공통 컴포넌트를 덮을 때 | 공통 컴포넌트가 정한 속성을 같이 붙는 클래스가 덮을 때는 덮는 쪽의 특정성을 올린다(같은 클래스를 두 번 적는다). 파일 차례로 이기게 두지 않는다(#806) | `.item.item`(`SegmentedLinks.module.css`가 `SegmentedChoice`의 `.option`을 덮는다) |
 
 ## 3. 토큰만 쓰기
 

@@ -1,5 +1,6 @@
 /* 칸의 모양은 SegmentedChoice.module.css의 것이다. 여기에는 링크와 글로 놓을 때 더할 것만 둔다 */
-.item {
+/* 특정성을 올려 SegmentedChoice의 .option을 파일 차례와 무관하게 덮는다(#806) */
+.item.item {
   display: flex;
   align-items: center;
   justify-content: center;
