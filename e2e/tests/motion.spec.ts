@@ -426,8 +426,9 @@ test.describe('움직임을 줄이지 않은 기기', () => {
 
 /**
  * 달 이름 줄이 상단 바 밑에 반 넘게 들어가게 목록을 내리고, 앞 달·다음 달 버튼의 보이는 아래쪽을 눌러 달을 넘긴다(#817).
- * 앞 달 그림이 가장 진한 첫 프레임에 전환을 멈춰 상단 바를 찍고 누르기 전과 같은지 본다. 본 뒤 전환을 마저 돌린다.
- * 마우스는 미리 같은 자리에 올려 두어 누르기 전과 뒤의 hover가 같다.
+ * 앞 달 그림이 가장 진한 첫 프레임에 전환을 멈추고, 그대로 상단 바를 찍은 것과 앞 달 그림만 숨기고 찍은 것이 같은지 본다.
+ * 두 장을 같은 멈춘 순간에 잇달아 찍어, 앞 달 그림 말고는 다를 것이 없다(누르기 전에 찍은 것과 비교하면 CI의 WebKit에서
+ * 화면 귀퉁이 1px이 달랐다). 본 뒤 전환을 마저 돌린다.
  */
 async function expectTopBarCleanWhileMoving(page: Page, name: '이전 달' | '다음 달') {
   const button = page.getByRole('button', { name, exact: true })
@@ -438,24 +439,26 @@ async function expectTopBarCleanWhileMoving(page: Page, name: '이전 달' | '�
   const shown = (await button.boundingBox())!
   expect(shown.y + shown.height / 2, '달 이름 줄이 상단 바 밑에 반 넘게 들어갔다').toBeLessThan(barBottom)
   expect(shown.y + shown.height, '버튼 아래쪽은 보인다').toBeGreaterThan(barBottom + 4)
-  const position = { x: shown.width / 2, y: shown.height - 4 }
   const clip = { x: 0, y: 0, width: bar.width, height: barBottom }
-  await button.hover({ position })
-  const clean = await page.screenshot({ clip })
 
-  await button.click({ position })
+  await button.click({ position: { x: shown.width / 2, y: shown.height - 4 } })
   await expect(page.locator('html')).toHaveAttribute('data-screen-motion', /^month-/)
   await expect.poll(() => screenAnimations(page)).toHaveLength(2)
   await moveScreenAnimations(page, 'hold')
   const moving = await page.screenshot({ clip })
+  const hide = await page.addStyleTag({
+    content: '::view-transition-old(month-label), ::view-transition-old(month-body) { visibility: hidden; }',
+  })
+  const clean = await page.screenshot({ clip })
+  await hide.evaluate((style) => style.remove())
   await moveScreenAnimations(page, 'play')
   await settled(page)
 
   if (!moving.equals(clean)) {
-    await test.info().attach(`${name} 누르기 전 상단 바`, { body: clean, contentType: 'image/png' })
+    await test.info().attach(`${name} 앞 달 그림을 숨긴 상단 바`, { body: clean, contentType: 'image/png' })
     await test.info().attach(`${name} 전환 중 상단 바`, { body: moving, contentType: 'image/png' })
   }
-  expect(moving.equals(clean), '전환 중의 상단 바가 누르기 전과 같다').toBe(true)
+  expect(moving.equals(clean), '전환 중의 상단 바에 앞 달 그림이 없다').toBe(true)
 }
 
 /** 지금 도는 화면 전환 그림(::view-transition-*)의 움직임을 첫 프레임에 멈추거나(hold) 다시 돌린다(play) */
