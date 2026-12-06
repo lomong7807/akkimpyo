@@ -82,3 +82,8 @@ stylelint가 허용하는 것과 이유:
 - 개발 서버(`npm run dev`)에서만 `/dev/components`가 열린다(`web/src/dev/ComponentCatalog.tsx`, #449). 공통 컴포넌트를 상태별로, 밝은·어두운 화면으로 늘어놓는다. 운영 빌드에는 들지 않는다.
 - 공통 컴포넌트를 더하면 카탈로그에도 견본을 더한다.
 - e2e의 `tests/component-catalog.spec.ts`(#450)가 카탈로그를 기준 이미지와 견준다. **공통 컴포넌트의 모양을 바꾸면 기준 이미지를 다시 만든다.** 기준 이미지는 CI(리눅스)가 찍은 것만 쓰고 맥에서 만든 것을 넣지 않는다. 만드는 법은 [e2e README "기준 이미지를 만들고 바꾸는 법"](../../e2e/README.md#기준-이미지를-만들고-바꾸는-법)에 있다.
+
+## 7. 화면 전환
+
+- 경로 이동(주소가 바뀌는 것)은 react-router의 `viewTransition`, 주소가 바뀌지 않는 화면 안의 바뀜은 React `<ViewTransition>`으로 하고 한 이동에 둘을 섞지 않는다.
+- 경로 이동은 앱의 `Link`에 `motion`(종류는 `components/screenMotion.ts`)을 준다. 모양은 `styles/screenMotion.css`가 `<html data-screen-motion>`을 보고 고르고, 시간은 CSS의 `var(--motion-*)`다(JS로 읽지 않는다). 뒤로 가기는 `app/ScreenMotion.tsx`가 거꾸로 돌린다(#771).
