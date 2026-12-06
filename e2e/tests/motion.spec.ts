@@ -9,6 +9,7 @@ import {
   newUser,
   openHistory,
   openHome,
+  openStats,
   pressBack,
   signUp,
   toast,
@@ -266,6 +267,42 @@ test.describe('움직임을 줄이지 않은 기기', () => {
     await expect(page).toHaveURL(`/transactions?month=${day.previousMonth}`)
     await expect(page.getByRole('heading', { level: 2, name: day.previousMonthName, exact: true })).toBeVisible()
     await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
+    await settled(page)
+    const seen = await motions.take()
+    expect(seen[0]).toBe('month-next')
+    expect(seen.at(-1), '마지막에 누른 쪽으로 민다').toBe('month-next')
+    expect(seen.every((motion) => motion.startsWith('month'))).toBe(true)
+  })
+
+  // 통계(S-01)의 달 넘기기(#815)도 같다. 미는 곳은 달 이름과 그 달 내용(합계 카드부터 아래)이고 달 이동 버튼은 찍지 않는다
+  test('통계의 달 넘기기도 달 이름과 합계 카드부터 아래만 밀고, 움직이는 중에 거듭 눌러도 마지막에 누른 달에서 멈춘다', async ({ page }) => {
+    const day = await fixBrowserClock(page)
+    const motions = await recordScreenMotions(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    await openStats(page, day.monthName)
+    await settled(page)
+    // 움직이는 중에 누르려고 시간을 20배(앞 달 그림 2.4초, 새 달 4초)로 늘린다
+    await page.addStyleTag({ content: ':root { --motion-scale: 20; }' })
+    await motions.take()
+    const html = page.locator('html')
+    const previous = page.getByRole('button', { name: '이전 달', exact: true })
+
+    await page.getByRole('button', { name: '다음 달', exact: true }).click()
+    await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
+    expect(await screenAnimations(page)).toEqual([
+      '::view-transition-old(month-body) screen-leave-to-start 2400',
+      '::view-transition-old(month-label) screen-leave-to-start 2400',
+    ])
+    expect(await monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
+    await previous.click()
+    await previous.click()
+    await previous.click()
+    await page.getByRole('button', { name: '다음 달', exact: true }).click()
+
+    await expect(page).toHaveURL(`/stats/monthly?month=${day.previousMonth}`)
+    await expect(page.getByRole('heading', { level: 2, name: day.previousMonthName, exact: true })).toBeVisible()
+    await expect(page.getByRole('region', { name: `${day.previousMonthName} 지출`, exact: true })).toBeVisible()
     await settled(page)
     const seen = await motions.take()
     expect(seen[0]).toBe('month-next')
