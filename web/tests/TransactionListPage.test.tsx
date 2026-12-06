@@ -33,6 +33,7 @@ import { holdClock, passTime } from './support/testClock'
 import { startTransactionDetail } from './support/transactionDetail'
 import { installAnimate, MOVING, REDUCED } from './support/motion'
 import { savedOf, type Transactions } from './support/transactions'
+import { installViewTransitions } from './support/viewTransition'
 import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
@@ -1317,6 +1318,23 @@ describe('상세에서 뒤로 돌아오면', () => {
     await passTime(400)
     expect(dom.sawText(loading)).toBe(false)
     expect(dom.sawElement('div[aria-hidden="true"]')).toBe(false)
+  })
+})
+
+describe('줄을 열고 뒤로 오는 화면 전환(#771)', () => {
+  it('줄을 열면 앞으로 가는 전환을 열고, 뒤로 오면 거꾸로 돌며 연 줄에 초점이 돌아온다', async () => {
+    const { motions } = installViewTransitions()
+    const items = putNovember()
+    startTransactionDetail(server, backend).put(...Object.values(items))
+    const opened = await openList()
+
+    await opened.user.click(rowsOf('11월 26일 (목)')[0])
+    await screen.findByText('날짜·시각')
+    await act(() => opened.router.navigate(-1))
+    await untilShown(opened.router)
+
+    await waitFor(() => expect(motions).toEqual(['forward', 'back']))
+    expect(document.activeElement?.getAttribute('href')).toBe(`/transactions/${items.lunch.id}`)
   })
 })
 

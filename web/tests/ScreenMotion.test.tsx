@@ -3,16 +3,21 @@ import type { ReactNode } from 'react'
 import { createMemoryRouter, Navigate, Outlet, useSearchParams, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import NavigationLink from '../src/app/NavigationLink'
 import ScreenMotion from '../src/app/ScreenMotion'
+import { Eye } from '../src/components/icons'
 import { Link } from '../src/components/Link'
 import { installReducedMotion, installViewTransitions } from './support/viewTransition'
 import { installMatchMedia } from './support/viewport'
+import { readWebFile } from './support/webFile'
 
 /*
  * 화면 전환의 방향(#771, guide 7.3). 주소가 바뀌는 이동은 react-router의 viewTransition으로 브라우저의 View Transitions를 열고,
  * 움직임의 모양은 <html data-screen-motion>을 보고 styles/screenMotion.css가 고른다. 여기서는 어느 이동에 전환을 열고 어떤
  * 움직임을 적는지 본다. 실제 브라우저의 모양과 누름은 e2e(motion.spec.ts)가 본다.
  */
+
+const transactions = { label: '내역', to: '/transactions', icon: Eye }
 
 /** 내역처럼 달이 없는 주소로 오면 주소에 달을 더해 바꿔 넣는다(REPLACE) */
 function MonthScreen() {
@@ -47,6 +52,9 @@ const routes: RouteObject[] = [
             <Link to="/transactions" motion="tab">
               내역 탭
             </Link>
+            <NavigationLink item={transactions} current={false} className="tab">
+              하단 탭의 내역
+            </NavigationLink>
             <Link to="/accounts">계좌</Link>
             <Link to="/months" motion="tab">
               달 탭
@@ -127,6 +135,16 @@ describe('View Transitions가 있는 브라우저', () => {
     await waitFor(() => expect(motions).toEqual(['tab']))
     await waitFor(() => expect(marked()).toBeUndefined())
     expect(moving()).toBeUndefined()
+  })
+
+  it('하단 탭과 사이드바의 항목(NavigationLink)은 탭 움직임이다', async () => {
+    const { motions } = installViewTransitions()
+    open('/home')
+
+    fireEvent.click(link('하단 탭의 내역'))
+    await shown('내역')
+
+    await waitFor(() => expect(motions).toEqual(['tab']))
   })
 
   it('줄을 열면 앞으로, 뒤로 가면 거꾸로, 다시 앞으로 가면 앞으로 돈다(브라우저·기기의 뒤로·앞으로)', async () => {
@@ -274,5 +292,41 @@ describe('뒤로 돌아온 화면의 초점', () => {
     await back(router, '홈')
 
     expect(document.activeElement).toBe(document.body)
+  })
+})
+
+describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
+  const css = readWebFile('src/styles/screenMotion.css')
+
+  it('시간과 곡선은 움직임 토큰만 쓴다(guide 7.7)', () => {
+    expect(css).not.toMatch(/\d(ms|s)\b/)
+    expect(css).toMatch(/var\(--motion-fast\)/)
+    expect(css).toMatch(/var\(--motion-base\)/)
+    expect(css).toMatch(/var\(--motion-shift\)/)
+  })
+
+  // 이름이 붙은 요소(찍힌 요소)는 전환이 도는 동안 두 엔진 모두 누름을 받지 않는다. 뿌리를 찍으면 모든 누름이 뿌리로 간다
+  it('전환 중에도 누름이 지금 화면에 닿는다(guide 7.2): 앞 화면 칸만 찍고 새 화면과 하단 탭은 찍지 않는다', () => {
+    expect(css).toMatch(/:root::view-transition\s*\{\s*pointer-events:\s*none;?\s*\}/)
+    expect(css).toMatch(/:root\[data-screen-moving\]\s*\{\s*view-transition-name:\s*none;?\s*\}/)
+    const layout = readWebFile('src/app/AppLayout.module.css')
+    expect(layout).toMatch(
+      /:global\(:root\[data-screen-moving\]:not\(\[data-screen-motion\]\)\) \.screen\s*\{\s*view-transition-name:\s*screen-from;/,
+    )
+    expect(layout.match(/view-transition-name/g)).toHaveLength(1)
+    expect(css).not.toMatch(/screen-to/)
+    expect(readWebFile('src/app/TabBar.module.css')).not.toMatch(/view-transition-name/)
+  })
+
+  it('새 화면은 살아 있는 화면 칸이 움직인다. 시간과 곡선은 움직임 토큰만 쓴다', () => {
+    const layout = readWebFile('src/app/AppLayout.module.css')
+    expect(layout).not.toMatch(/\d(ms|s)\b/)
+    expect(layout).toMatch(
+      /:global\(:root\[data-screen-motion='forward'\]\) \.screen\s*\{\s*animation:\s*var\(--motion-base\) var\(--motion-ease-enter\) both/,
+    )
+  })
+
+  it('앱이 처음 읽는 전역 CSS다', () => {
+    expect(readWebFile('src/main.tsx')).toContain("import './styles/screenMotion.css'")
   })
 })
