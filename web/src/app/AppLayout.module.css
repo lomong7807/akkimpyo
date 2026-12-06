@@ -41,6 +41,16 @@
   :root:has(.withTabs)::view-transition {
     clip-path: inset(0 0 calc(var(--size-tabbar) + env(safe-area-inset-bottom)));
   }
+
+  /*
+   * 달 넘기기는 위도 상단 바만큼 자른다(#817). 목록을 내린 채 넘기면 상단 바 밑으로 지나간 달 이름·내용의 앞 달 그림이 상단 바를
+   * 덮기 때문이다. 다른 전환은 앞 화면 그림에 제 상단 바가 들어 있어 새 상단 바와 겹쳐 바뀌므로 위를 자르지 않는다
+   */
+  :root[data-screen-moving^='month']:has(.withTabs)::view-transition {
+    clip-path: inset(
+      calc(var(--size-topbar) + env(safe-area-inset-top)) 0 calc(var(--size-tabbar) + env(safe-area-inset-bottom))
+    );
+  }
 }
 
 @keyframes enter-from-end {
