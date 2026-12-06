@@ -367,6 +367,188 @@ describe('움직임 줄이기', () => {
   })
 })
 
+/*
+ * 화면 전환 코드(app/ScreenMotion)는 첫 화면 JS 밖의 조각이고 첫 그림 뒤에 받는다(#806, app/ScreenMotionLoader).
+ * 받기를 늦추려고 그 조각의 import를 잡아 둔다. 앱 모듈은 새로 불러오고(조각이 늦게 와도 같은 판의 모듈과 이어지게) 그것으로 주소를 만든다.
+ */
+describe('화면 전환 코드를 받기 전(#806)', () => {
+  afterEach(() => vi.doUnmock('../src/app/ScreenMotion'))
+
+  /** 화면 전환 코드를 잡아 둔 채 앱을 연다. `arrive`를 부르면 그 코드가 온다 */
+  async function openBeforeArrival(path: string) {
+    const arrival = Promise.withResolvers<void>()
+    vi.resetModules()
+    vi.doMock('../src/app/ScreenMotion', async (importOriginal) => {
+      await arrival.promise
+      return importOriginal()
+    })
+    const { default: ScreenMotionLoader } = await import('../src/app/ScreenMotionLoader')
+    const { Link: FreshLink } = await import('../src/components/Link')
+    const { useMovingNavigate: useFreshMovingNavigate } = await import('../src/components/useMovingNavigate')
+
+    function Ledger() {
+      const [params] = useSearchParams()
+      const month = params.get('month') ?? ''
+      const navigateMoving = useFreshMovingNavigate()
+      const onMove = (to: string, months: number) =>
+        navigateMoving(`/ledger?month=${to}`, months > 0 ? 'month-next' : 'month-previous', { replace: true })
+      return screenOf(
+        '장부',
+        <MonthNavigation month={month} label={month} first="2026-01" last="2027-12" headingLevel={2} onMove={onMove} />,
+      )
+    }
+    const freshRoutes: RouteObject[] = [
+      {
+        element: (
+          <>
+            <ScreenMotionLoader />
+            <Outlet />
+          </>
+        ),
+        children: [
+          {
+            path: '/home',
+            element: screenOf(
+              '홈',
+              <>
+                <FreshLink to="/transactions" motion="tab">
+                  내역 탭
+                </FreshLink>
+                <FreshLink to="/ledger?month=2026-12" motion="tab">
+                  장부 탭
+                </FreshLink>
+              </>,
+            ),
+          },
+          {
+            path: '/transactions',
+            element: screenOf(
+              '내역',
+              <FreshLink to="/home" motion="tab">
+                홈 탭
+              </FreshLink>,
+            ),
+          },
+          { path: '/ledger', element: <Ledger /> },
+        ],
+      },
+    ]
+    const router = createMemoryRouter(freshRoutes, { initialEntries: [path] })
+    render(<RouterProvider router={router} />)
+    return {
+      router,
+      arrive: async () => {
+        arrival.resolve()
+        await waitFor(() => expect(ready()).toBe(true))
+      },
+    }
+  }
+
+  const ready = () => document.documentElement.hasAttribute('data-screen-motion-ready')
+
+  it('받기 전의 탭 이동과 달 넘기기는 전환을 열지 않고 바로 바뀐다', async () => {
+    const { start } = installViewTransitions()
+    await openBeforeArrival('/home')
+    await shown('홈')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    fireEvent.click(link('홈 탭'))
+    await shown('홈')
+    fireEvent.click(link('장부 탭'))
+    await shown('장부')
+    fireEvent.click(monthButton('다음 달'))
+    await monthShown('2027-01')
+
+    expect(start).not.toHaveBeenCalled()
+    expect(ready()).toBe(false)
+    expect(marked()).toBeUndefined()
+    expect(moving()).toBeUndefined()
+  })
+
+  // 라우터는 앞서 전환으로 오간 주소 짝을 탭(sessionStorage)에 남겨 새로고침 뒤에도 그 뒤로 가기에 전환을 연다.
+  // 받기 전에는 표시(data-screen-moving)를 달 것이 없으므로 CSS가 뿌리를 찍지 않는다(위 '화면 전환의 CSS')
+  it('받기 전에 라우터가 뒤로 가기에 연 전환은 표시 없이 열리고 뿌리를 찍지 않는 상태다', async () => {
+    sessionStorage.setItem('remix-router-transitions', JSON.stringify({ '/home': ['/transactions'] }))
+    const { start, movingAtStart } = installViewTransitions()
+    const { router } = await openBeforeArrival('/home')
+    await shown('홈')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    expect(start).not.toHaveBeenCalled()
+    await back(router, '홈')
+
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(movingAtStart).toEqual([false])
+    expect(ready()).toBe(false)
+    expect(marked()).toBeUndefined()
+  })
+
+  it('받으면 첫 그림 뒤에 그리고, 그 뒤의 이동부터 전환을 연다', async () => {
+    const { start, motions } = installViewTransitions()
+    const { arrive } = await openBeforeArrival('/home')
+    await shown('홈')
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    expect(ready()).toBe(false)
+
+    await arrive()
+    fireEvent.click(link('홈 탭'))
+    await shown('홈')
+
+    expect(start).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(motions).toEqual(['tab']))
+  })
+
+  it('받지 못하면 바로 바뀌는 채로 두고, 다음 이동 때 다시 받는다', async () => {
+    let fails = 1
+    const { start } = installViewTransitions()
+    vi.resetModules()
+    vi.doMock('../src/app/ScreenMotion', async (importOriginal) => {
+      if (fails-- > 0) throw new Error('연결 없음')
+      return importOriginal()
+    })
+    const { default: ScreenMotionLoader } = await import('../src/app/ScreenMotionLoader')
+    const { Link: FreshLink } = await import('../src/components/Link')
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <ScreenMotionLoader />
+              <Outlet />
+            </>
+          ),
+          children: [
+            { path: '/home', element: screenOf('홈', <FreshLink to="/transactions" motion="tab">내역 탭</FreshLink>) },
+            { path: '/transactions', element: screenOf('내역', <FreshLink to="/home" motion="tab">홈 탭</FreshLink>) },
+          ],
+        },
+      ],
+      { initialEntries: ['/home'] },
+    )
+    render(<RouterProvider router={router} />)
+    await shown('홈')
+    await act(() => vi.dynamicImportSettled())
+    expect(ready()).toBe(false)
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    expect(start).not.toHaveBeenCalled()
+    await waitFor(() => expect(ready()).toBe(true))
+  })
+
+  it('그린 동안 <html data-screen-motion-ready>를 달고, 빠지면 뗀다', () => {
+    const { unmount } = render(
+      <RouterProvider router={createMemoryRouter([{ path: '/home', element: <ScreenMotion /> }], { initialEntries: ['/home'] })} />,
+    )
+    expect(ready()).toBe(true)
+    unmount()
+    expect(ready()).toBe(false)
+  })
+})
+
 describe('뒤로 돌아온 화면의 초점', () => {
   it('줄을 열었다가 뒤로 오면 연 줄에 초점이 돌아온다(휴대폰 폭은 목록이 다시 그려진다)', async () => {
     const router = open('/transactions')
@@ -412,10 +594,11 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
     expect(css).toMatch(/var\(--motion-shift\)/)
   })
 
-  // 이름이 붙은 요소(찍힌 요소)는 전환이 도는 동안 두 엔진 모두 누름을 받지 않는다. 뿌리를 찍으면 모든 누름이 뿌리로 간다
+  // 이름이 붙은 요소(찍힌 요소)는 전환이 도는 동안 두 엔진 모두 누름을 받지 않는다. 뿌리를 찍으면 모든 누름이 뿌리로 간다.
+  // 화면 전환 코드를 받기 전(표시를 달 것이 없을 때) 라우터가 뒤로 가기에 연 전환도 뿌리를 찍지 않는다(#806)
   it('전환 중에도 누름이 지금 화면에 닿는다(guide 7.2): 앞 화면 칸만 찍고 새 화면과 하단 탭은 찍지 않는다', () => {
     expect(css).toMatch(/:root::view-transition\s*\{\s*pointer-events:\s*none;?\s*\}/)
-    expect(css).toMatch(/:root\[data-screen-moving\]\s*\{\s*view-transition-name:\s*none;?\s*\}/)
+    expect(css).toMatch(/:root\[data-screen-moving\],\s*:root:not\(\[data-screen-motion-ready\]\)\s*\{\s*view-transition-name:\s*none;?\s*\}/)
     const layout = readWebFile('src/app/AppLayout.module.css')
     expect(layout).toMatch(
       /:global\(:root\[data-screen-moving\]:not\(\[data-screen-motion\], \[data-screen-moving\^='month'\]\)\) \.screen\s*\{\s*view-transition-name:\s*screen-from;/,

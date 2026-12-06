@@ -1,12 +1,14 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { fixBrowserClock } from './support/clock'
 import {
   createFirstBankAccount,
   deleteTransaction,
   enterTransaction,
+  expectHomeBalances,
   moveHistoryToPreviousMonth,
   newUser,
   openHistory,
+  openHome,
   pressBack,
   signUp,
   toast,
@@ -22,6 +24,8 @@ import { expect, test } from './support/test'
  */
 
 const MODULE = '/src/components/motionToken.ts'
+// 화면 전환 코드의 개발 서버 모듈 주소(#806)
+const SCREEN_MOTION_CODE = '**/src/app/ScreenMotion.tsx*'
 
 const names = [
   '--motion-scale',
@@ -303,6 +307,59 @@ test.describe('움직임을 줄이지 않은 기기', () => {
   })
 
   /*
+   * 화면 전환 코드(web/src/app/ScreenMotion.tsx)는 첫 그림 뒤에 받는다(#806). 받기 전에는 앱이 전환을 열지 않아 바로 바뀌고,
+   * 라우터가 뒤로 가기에 연 전환(앞서 전환으로 오간 주소, 새로고침해도 남는다)도 뿌리를 찍지 않아 누름이 막히지 않는다.
+   * 받기는 이 테스트 안에서만 개발 서버의 모듈 주소를 붙잡아 늦춘다. 뿌리가 찍히면 60초 동안 누를 수 없게 그림의 시간을 늘린다.
+   */
+  test('화면 전환 코드를 받기 전에는 이동과 뒤로 가기가 바로 바뀌고 누름이 막히지 않으며, 받은 뒤의 이동부터 움직인다', async ({ page }) => {
+    const day = await fixBrowserClock(page)
+    const motions = await recordScreenMotions(page)
+    const transitions = await countViewTransitions(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    await motions.take()
+    // 홈 → 내역을 전환으로 옮겨 라우터가 그 짝을 적어 둔다
+    await openHistory(page, day.month, day.monthName)
+    await settled(page)
+    expect(await motions.take()).toEqual(['tab'])
+
+    const held: Route[] = []
+    await page.route(SCREEN_MOTION_CODE, (route) => void held.push(route))
+    // 붙잡은 받기가 load를 늦추는 엔진(WebKit)이 있어 새로 고치기와 뒤로 가기는 load를 기다리지 않고 화면을 기다린다
+    await page.reload({ waitUntil: 'commit' })
+    await expect(page.getByRole('heading', { level: 2, name: day.monthName, exact: true })).toBeVisible()
+    await expect.poll(() => held.length, '화면 전환 코드를 받는 중이다').toBeGreaterThan(0)
+    const html = page.locator('html')
+    await expect(html).not.toHaveAttribute('data-screen-motion-ready')
+    const slow = await page.addStyleTag({
+      content: '::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 60s !important; }',
+    })
+
+    // 새로 고친 뒤부터 센다. 새 화면은 전환을 열었다면 그 안에서 그려지므로 그려진 뒤에 센다
+    await openHome(page)
+    await expectHomeBalances(page, [['은행', '1,000,000원']], '1,000,000원')
+    expect(await transitions.count(), '앱은 전환을 열지 않는다').toBe(0)
+    await page.goBack({ waitUntil: 'commit' })
+    await expect(page.getByRole('heading', { level: 2, name: day.monthName, exact: true })).toBeVisible()
+    expect(await transitions.count(), '라우터는 뒤로 가기에 전환을 연다').toBe(1)
+    // 뿌리가 찍혔으면 누를 수 없다고 기다리다 실패한다
+    await page.getByRole('button', { name: '이전 달', exact: true }).click({ timeout: 3_000 })
+    await expect(page.getByRole('heading', { level: 2, name: day.previousMonthName, exact: true })).toBeVisible()
+    expect(await transitions.count()).toBe(1)
+    expect(await motions.take()).toEqual([])
+
+    for (const route of held) await route.continue()
+    await page.unroute(SCREEN_MOTION_CODE)
+    await slow.evaluate((tag) => tag.remove())
+    await expect(html).toHaveAttribute('data-screen-motion-ready')
+    await openHome(page)
+    await expectHomeBalances(page, [['은행', '1,000,000원']], '1,000,000원')
+    expect(await transitions.count()).toBe(2)
+    await settled(page)
+    expect(await motions.take()).toEqual(['tab'])
+  })
+
+  /*
    * 휴대폰 폭의 줄 열기와 뒤로 가기(guide 7.3, #771). 줄을 열면 거래 상세가 오른쪽에서 들어오고, 뒤로 가면(브라우저의 뒤로,
    * 상단 바의 "뒤로") 거꾸로 돈다. 돌아온 목록은 다시 그려지므로 스크롤 위치(00-common 4.5)와 연 줄의 초점이 맞는지 본다.
    * Chromium도 폭을 줄여 휴대폰 배치(1024px 미만)로 돈다. 높이를 줄여 거래 몇 개로도 목록이 스크롤된다.
@@ -357,6 +414,23 @@ async function recordScreenMotions(page: Page) {
   })
   return {
     take: () => page.evaluate(() => (window as unknown as { __screenMotions: string[] }).__screenMotions.splice(0)),
+  }
+}
+
+/** 페이지를 연 뒤(새로 고치면 다시) 연 View Transition(document.startViewTransition을 부른 것)의 수. 페이지를 열기 전에 부른다 */
+async function countViewTransitions(page: Page) {
+  await page.addInitScript(() => {
+    const counter = { opened: 0 }
+    Object.assign(window, { __viewTransitions: counter })
+    const start = document.startViewTransition?.bind(document)
+    if (!start) return
+    document.startViewTransition = ((update) => {
+      counter.opened += 1
+      return start(update)
+    }) as typeof document.startViewTransition
+  })
+  return {
+    count: () => page.evaluate(() => (window as unknown as { __viewTransitions: { opened: number } }).__viewTransitions.opened),
   }
 }
 

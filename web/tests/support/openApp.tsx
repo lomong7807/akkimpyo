@@ -17,6 +17,7 @@ export async function openApp(path: string, edit: Edit = (routes) => routes) {
   vi.resetModules()
   const { routes } = await import('../../src/app/routes')
   await preloadLoginScreen()
+  await preloadScreenMotion()
   const router = renderRoutes(await edit(routes), path)
   return { router, user: setupUser() }
 }
@@ -32,6 +33,15 @@ export async function openApp(path: string, edit: Edit = (routes) => routes) {
 export async function preloadLoginScreen() {
   const { loginScreen } = await import('../../src/app/screens')
   await loginScreen.preload()
+}
+
+/**
+ * 새로 연 탭의 화면 전환 코드(app/ScreenMotion)를 그리기 전에 받아 둔다. 앱은 첫 그림 뒤에 받는다(#806).
+ * 테스트의 첫 이동이 받기 전에 일어나 전환이 열리지 않는 일이 없게 한다. 받기 전의 동작은 ScreenMotion.test가 본다.
+ */
+export async function preloadScreenMotion() {
+  const { loadScreenMotion } = await import('../../src/app/screenMotionCode')
+  await loadScreenMotion()
 }
 
 /** 공통 틀 안에 화면을 더한다. */

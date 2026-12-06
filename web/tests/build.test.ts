@@ -73,6 +73,15 @@ describe('첫 화면 JS의 여유 (#692)', () => {
     for (const text of ['기기에 저장했어요', 'akkimpyo-last-account']) expect(initial.includes(text), text).toBe(false)
   })
 
+  // 화면 전환(app/ScreenMotion)은 첫 그림 뒤에 받는다(#806). 그 코드만 쓰는 이름(밀어서 뒤로 가기의 표시)으로 찾는다
+  it('화면 전환 코드는 첫 화면 JS에 없고 따로 싣는 조각에 있다', () => {
+    const marker = 'hasUAVisualTransition'
+    expect(initialScript().includes(marker)).toBe(false)
+    const chunks = readdirSync(join(outDir, 'assets')).filter((file) => file.endsWith('.js'))
+    const holding = chunks.filter((file) => readFileSync(join(outDir, 'assets', file), 'utf8').includes(marker))
+    expect(holding).toHaveLength(1)
+  })
+
   it('첫 화면 파일은 index-해시이고, 따로 싣는 JS·CSS 조각의 이름은 내용 해시뿐이다', () => {
     const html = builtFile('/index.html').toString()
     const initial = [...html.matchAll(/\/assets\/([^"]+\.(?:js|css))"/g)].map(([, file]) => file)

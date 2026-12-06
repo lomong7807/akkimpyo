@@ -11,7 +11,7 @@ import { categoryWithChildren, startCategories, startCategorySuggestions } from 
 import { loadDeviceHelpers } from './device'
 import { startMembers } from './members'
 import { untilOpened } from './dialog'
-import { preloadLoginScreen } from './openApp'
+import { preloadLoginScreen, preloadScreenMotion } from './openApp'
 import { fetchScreenCodeFirst } from './screenCode'
 import { withShownLocation } from './shownScreen'
 import { enableTestClock, setupUser } from './testClock'
@@ -95,6 +95,7 @@ export async function openApp(path: string) {
   const { routes } = await import('../../src/app/routes')
   const { createQueryClient } = await import('../../src/app/queryClient')
   await preloadLoginScreen()
+  await preloadScreenMotion()
   const router = withShownLocation(routes, createBrowserRouter)
   render(
     <QueryClientProvider client={createQueryClient()}>

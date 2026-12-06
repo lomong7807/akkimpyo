@@ -20,6 +20,8 @@ interface Entry {
  * - 움직임 없이 온 화면, 브라우저가 스스로 움직임을 보인 이동(hasUAVisualTransition, 밀어서 뒤로 가기), 움직임 줄이기는 none이다.
  *   라우터는 앞서 전환으로 오간 주소면 뒤로 가기에도 전환을 연다. none이면 CSS가 움직이지 않고 바로 바꾼다.
  * 줄을 열었다가(forward) 뒤로 오면 초점을 연 줄로 돌린다. 휴대폰 폭은 목록이 다시 그려져 초점이 문서로 빠지기 때문이다.
+ * 첫 화면 JS 밖의 조각이다. 첫 그림 뒤에 받아(ScreenMotionLoader) 그린 동안 <html data-screen-motion-ready>를 단다(#806).
+ * 그 표시가 없으면 앱은 전환을 열지 않고(canMoveScreen) CSS는 뿌리를 찍지 않는다.
  * react-router 8은 viewTransition과 useViewTransitionState를 React <ViewTransition>으로 옮기라고 표시해 두었다.
  * 주소가 바뀌는 이동은 라우터의 것을 쓴다(frontend-conventions 7절). react-router를 올리는 PR은 ScreenMotion.test 결과를 본다.
  */
@@ -34,6 +36,15 @@ export default function ScreenMotion() {
   const chosen = useRef<Motion | 'none'>('none')
   // 라우터가 전환을 연 때의 주소(앞 화면)
   const openedAt = useRef<typeof location | undefined>(undefined)
+
+  // 그린 동안만 전환을 열 수 있다. 빠지면(공통 뿌리가 오류 화면으로 바뀜) 다시 바로 바뀐다
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.dataset.screenMotionReady = ''
+    return () => {
+      delete root.dataset.screenMotionReady
+    }
+  }, [])
 
   useEffect(() => {
     const onPopState = (event: PopStateEvent) => {
