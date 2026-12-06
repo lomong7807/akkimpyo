@@ -1,0 +1,278 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { createMemoryRouter, Navigate, Outlet, useSearchParams, type RouteObject } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import ScreenMotion from '../src/app/ScreenMotion'
+import { Link } from '../src/components/Link'
+import { installReducedMotion, installViewTransitions } from './support/viewTransition'
+import { installMatchMedia } from './support/viewport'
+
+/*
+ * 화면 전환의 방향(#771, guide 7.3). 주소가 바뀌는 이동은 react-router의 viewTransition으로 브라우저의 View Transitions를 열고,
+ * 움직임의 모양은 <html data-screen-motion>을 보고 styles/screenMotion.css가 고른다. 여기서는 어느 이동에 전환을 열고 어떤
+ * 움직임을 적는지 본다. 실제 브라우저의 모양과 누름은 e2e(motion.spec.ts)가 본다.
+ */
+
+/** 내역처럼 달이 없는 주소로 오면 주소에 달을 더해 바꿔 넣는다(REPLACE) */
+function MonthScreen() {
+  const [params] = useSearchParams()
+  if (!params.has('month')) return <Navigate to="/months?month=2026-12" replace />
+  return screenOf('달')
+}
+
+function screenOf(name: string, links: ReactNode = null) {
+  return (
+    <>
+      <h1>{name}</h1>
+      {links}
+    </>
+  )
+}
+
+const routes: RouteObject[] = [
+  {
+    element: (
+      <>
+        <ScreenMotion />
+        <Outlet />
+      </>
+    ),
+    children: [
+      {
+        path: '/home',
+        element: screenOf(
+          '홈',
+          <>
+            <Link to="/transactions" motion="tab">
+              내역 탭
+            </Link>
+            <Link to="/accounts">계좌</Link>
+            <Link to="/months" motion="tab">
+              달 탭
+            </Link>
+          </>,
+        ),
+      },
+      {
+        path: '/transactions',
+        element: screenOf(
+          '내역',
+          <>
+            <Link to="/home" motion="tab">
+              홈 탭
+            </Link>
+            <Link to="/transactions/7" motion="forward">
+              거래 7
+            </Link>
+          </>,
+        ),
+      },
+      { path: '/transactions/:id', element: screenOf('거래 상세') },
+      { path: '/accounts', element: screenOf('계좌 화면') },
+      { path: '/months', element: <MonthScreen /> },
+    ],
+  },
+]
+
+function open(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+  return router
+}
+
+const link = (name: string) => screen.getByRole('link', { name })
+const shown = (name: string) => screen.findByRole('heading', { level: 1, name })
+const marked = () => document.documentElement.dataset.screenMotion
+const moving = () => document.documentElement.dataset.screenMoving
+
+async function back(router: ReturnType<typeof open>, name: string) {
+  await act(() => router.navigate(-1))
+  await shown(name)
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
+
+describe('View Transitions가 없는 브라우저', () => {
+  it('탭 이동, 줄 열기, 뒤로 가기가 전환 없이 바로 바뀌고 기능은 같다', async () => {
+    expect(document.startViewTransition).toBeUndefined()
+    const router = open('/home')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+    await back(router, '내역')
+
+    expect(router.state.location.pathname).toBe('/transactions')
+    expect(marked()).toBeUndefined()
+  })
+})
+
+describe('View Transitions가 있는 브라우저', () => {
+  it('탭 이동은 전환을 열어 탭 움직임으로 그리고, 끝나면 표시를 지운다', async () => {
+    const { start, motions, movingAtStart } = installViewTransitions()
+    open('/home')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+
+    expect(start).toHaveBeenCalledTimes(1)
+    // 앞 화면을 찍기 전에 붙어 뿌리 대신 화면 칸만 찍는다(누름이 막히지 않는다)
+    expect(movingAtStart).toEqual([true])
+    await waitFor(() => expect(motions).toEqual(['tab']))
+    await waitFor(() => expect(marked()).toBeUndefined())
+    expect(moving()).toBeUndefined()
+  })
+
+  it('줄을 열면 앞으로, 뒤로 가면 거꾸로, 다시 앞으로 가면 앞으로 돈다(브라우저·기기의 뒤로·앞으로)', async () => {
+    const { motions } = installViewTransitions()
+    const router = open('/transactions')
+
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+    await back(router, '내역')
+    await act(() => router.navigate(1))
+    await shown('거래 상세')
+
+    await waitFor(() => expect(motions).toEqual(['forward', 'back', 'forward']))
+  })
+
+  it('탭 이동에서 뒤로 가면 다시 탭 움직임이다', async () => {
+    const { motions } = installViewTransitions()
+    const router = open('/home')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    await back(router, '홈')
+
+    await waitFor(() => expect(motions).toEqual(['tab', 'tab']))
+  })
+
+  it('움직임 없이 온 화면에서 뒤로 가면 라우터가 전환을 열어도 움직이지 않는다', async () => {
+    const { start, motions } = installViewTransitions()
+    const router = open('/home')
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    await back(router, '홈')
+
+    fireEvent.click(link('계좌'))
+    await shown('계좌 화면')
+    expect(start).toHaveBeenCalledTimes(2)
+    // 홈은 전환을 연 이동의 출발지였으므로 라우터는 홈으로 돌아가는 뒤로 가기에 전환을 연다
+    await back(router, '홈')
+
+    await waitFor(() => expect(motions).toEqual(['tab', 'tab', 'none']))
+  })
+
+  it('브라우저가 스스로 넘기는 움직임을 보인 뒤로 가기(hasUAVisualTransition)는 움직이지 않는다', async () => {
+    const { motions } = installViewTransitions()
+    const router = open('/transactions')
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+
+    const swiped = new PopStateEvent('popstate')
+    Object.defineProperty(swiped, 'hasUAVisualTransition', { value: true })
+    window.dispatchEvent(swiped)
+    await back(router, '내역')
+
+    await waitFor(() => expect(motions).toEqual(['forward', 'none']))
+  })
+
+  it('옮겨 간 화면이 주소를 고쳐 바꿔 넣어도(내역이 달을 더함) 움직임을 이어 가고, 뒤로 가면 거꾸로 돈다', async () => {
+    const { motions } = installViewTransitions()
+    const marks: (string | undefined)[] = []
+    const observer = new MutationObserver(() => marks.push(marked()))
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-screen-motion'] })
+    onTestFinished(() => observer.disconnect())
+    const router = open('/home')
+
+    fireEvent.click(link('달 탭'))
+    await shown('달')
+    expect(router.state.location.search).toBe('?month=2026-12')
+    await waitFor(() => expect(marked()).toBeUndefined())
+    await back(router, '홈')
+
+    await waitFor(() => expect(motions).toEqual(['tab', 'tab']))
+    // 전환이 도는 동안 표시가 none으로 바뀌면 그 순간 움직임이 끊긴다
+    expect(marks.filter((mark) => mark !== undefined)).not.toContain('none')
+  })
+
+  it('넓은 화면에서도 같은 표시를 적는다(모양은 CSS가 폭으로 고른다)', async () => {
+    installMatchMedia(1280)
+    const { motions } = installViewTransitions()
+    open('/transactions')
+
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+
+    await waitFor(() => expect(motions).toEqual(['forward']))
+  })
+})
+
+describe('움직임 줄이기', () => {
+  it('켠 기기는 전환을 열지 않고 바로 바뀐다', async () => {
+    const { start } = installViewTransitions()
+    installReducedMotion()
+    const router = open('/home')
+
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+    await back(router, '내역')
+
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('켠 뒤의 뒤로 가기는 라우터가 전환을 열어도 움직이지 않는다', async () => {
+    const { motions } = installViewTransitions()
+    const router = open('/home')
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+
+    installReducedMotion()
+    await back(router, '홈')
+
+    await waitFor(() => expect(motions).toEqual(['tab', 'none']))
+  })
+})
+
+describe('뒤로 돌아온 화면의 초점', () => {
+  it('줄을 열었다가 뒤로 오면 연 줄에 초점이 돌아온다(휴대폰 폭은 목록이 다시 그려진다)', async () => {
+    const router = open('/transactions')
+    link('거래 7').focus()
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+    expect(document.activeElement).toBe(document.body)
+
+    await back(router, '내역')
+
+    expect(document.activeElement).toBe(link('거래 7'))
+  })
+
+  it('전환이 있어도 같다', async () => {
+    installViewTransitions()
+    const router = open('/transactions')
+    fireEvent.click(link('거래 7'))
+    await shown('거래 상세')
+
+    await back(router, '내역')
+
+    await waitFor(() => expect(document.activeElement).toBe(link('거래 7')))
+  })
+
+  it('탭 이동에서 뒤로 오면 초점을 옮기지 않는다', async () => {
+    const router = open('/home')
+    fireEvent.click(link('내역 탭'))
+    await shown('내역')
+
+    await back(router, '홈')
+
+    expect(document.activeElement).toBe(document.body)
+  })
+})
