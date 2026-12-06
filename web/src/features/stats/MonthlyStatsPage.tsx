@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import Amount from '../../components/Amount'
 import AmountRow from '../../components/AmountRow'
 import { remainingName, totalKind } from '../../components/amountDisplay'
@@ -14,6 +14,7 @@ import { MainScreen } from '../../components/Screen'
 import StackedBar from '../../components/StackedBar'
 import SwitchRow, { type SwitchItem } from '../../components/SwitchRow'
 import Toggle from '../../components/Toggle'
+import { useMovingNavigate } from '../../components/useMovingNavigate'
 import { formatMonth, isSelectableMonth, monthOf, selectableMonths, today } from '../../lib/calendarDate'
 import { parseCategories, type Category } from '../categories/categories'
 import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
@@ -45,7 +46,7 @@ const MONTHLY = '월별'
 export default function MonthlyStatsPage() {
   const memory = useStatsMemory()
   const exclusion = useEventExclusion()
-  const navigate = useNavigate()
+  const navigateMoving = useMovingNavigate()
   const [searchParams] = useSearchParams()
   // 화면을 연 날의 오늘. 범위와 달 이름(올해인지)을 정한다
   const [openedOn] = useState(today)
@@ -63,8 +64,9 @@ export default function MonthlyStatsPage() {
     return <Navigate to={monthlyStatsAddressOf(fallback)} replace />
   }
 
-  function move(to: string) {
-    void navigate(monthlyStatsAddressOf(to), { replace: true })
+  // 달 넘기기는 다음 달이면 오른쪽에서, 앞 달이면 왼쪽에서 들어온다(guide 7.3, 내역·달력과 같다, #815)
+  function move(to: string, months: -1 | 1) {
+    navigateMoving(monthlyStatsAddressOf(to), months > 0 ? 'month-next' : 'month-previous', { replace: true })
   }
 
   // 1C에 카테고리(E-02), 연 단위(E-05) 칸이 더해지면 전환 줄이 보인다(F-311)
@@ -94,12 +96,15 @@ export default function MonthlyStatsPage() {
             />
           </div>
         )}
-        <MonthContent
-          key={`${month} ${exclusion.on}`}
-          month={month}
-          excludeEvents={exclusion.on}
-          today={openedOn}
-        />
+        {/* 달 넘기기에서 달 이름과 함께 밀리는 그 달 내용(합계 카드부터 아래). 보기 선택은 그대로다(#815) */}
+        <div className={styles.monthBody}>
+          <MonthContent
+            key={`${month} ${exclusion.on}`}
+            month={month}
+            excludeEvents={exclusion.on}
+            today={openedOn}
+          />
+        </div>
       </div>
     </MainScreen>
   )

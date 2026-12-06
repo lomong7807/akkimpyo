@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byAmount } from './support/amount'
@@ -7,11 +7,13 @@ import { categoryOf, type Categories } from './support/categories'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
 import { readCssRule } from './support/cssRule'
+import { eventOf, startEvents } from './support/events'
 import { startMockServer } from './support/mockServer'
 import { startMonthlyStats, statsOf, type MonthlyStatsServer } from './support/monthlyStats'
 import { problem } from './support/problem'
 import { holdClock, passTime } from './support/testClock'
 import { id, LEDGER, openApp, resetGlobals, settle, startServer, type Opened } from './support/transactionScreen'
+import { installReducedMotion, installViewTransitions } from './support/viewTransition'
 import { resetViewport, setViewportWidth } from './support/viewport'
 import { readWebFile } from './support/webFile'
 
@@ -344,6 +346,83 @@ describe('달 이동(00-common 5.9)', () => {
     expect(screen.queryAllByText(remainingName)).toEqual([])
     slow.answer(HttpResponse.json(statsOf('2026-10', { income: 1000 })))
     await waitFor(() => expect(totals()[0]).toEqual(['수입', '+1,000원']))
+  })
+})
+
+/*
+ * 달 넘기기의 움직임(#815, guide 7.3). 내역·달력(#772)과 같다. 다음 달은 오른쪽, 앞 달은 왼쪽에서 달 이름과 그 달 내용(합계 카드부터
+ * 아래)이 들어온다. 달 이동 버튼과 "이벤트 지출 제외", 상단 바, 하단 탭은 움직이지 않는다. 모양은 MonthNavigation.module.css가 준다.
+ */
+describe('달 넘기기의 움직임(#815, guide 7.3)', () => {
+  /** 달 이름과 함께 밀리는 그 달 내용 */
+  const monthBody = () => main().querySelector<HTMLElement>('[class*="_monthBody_"]')
+
+  it('다음 달은 다음 달 움직임, 이전 달은 앞 달 움직임으로 달 이름과 합계 카드부터 아래를 함께 민다', async () => {
+    const { motions } = installViewTransitions()
+    putNovember()
+    const opened = await openStats()
+
+    await opened.user.click(monthButton('다음 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('12월'))
+    await opened.user.click(monthButton('이전 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('11월'))
+
+    await waitFor(() => expect(motions).toEqual(['month-next', 'month-previous']))
+    expect(addressOf(opened)).toBe('/stats/monthly?month=2026-11')
+    expect(opened.router.state.historyAction).toBe('REPLACE')
+    await untilContent()
+    expect(monthBody()!.contains(spendingCard())).toBe(true)
+    expect(monthBody()!.contains(topRegion())).toBe(true)
+  })
+
+  it('달 이동 버튼과 "이벤트 지출 제외"는 그 달 내용 밖이라 움직이지 않는다', async () => {
+    startEvents(server, backend).items = [eventOf('제주 여행', '2026-11-19 10:00', '2026-11-22 18:00')]
+    await openStats()
+    const toggle = await screen.findByRole('switch', { name: '이벤트 지출 제외' })
+
+    expect(monthBody()!.contains(toggle)).toBe(false)
+    expect(monthBody()!.contains(monthRow())).toBe(false)
+    expect(monthRow().contains(monthHeading())).toBe(true)
+  })
+
+  it('움직이는 중에 거듭 눌러도 누른 달에서 옮겨 마지막에 누른 달에 선다', async () => {
+    const { motions } = installViewTransitions()
+    const opened = await openStats()
+
+    fireEvent.click(monthButton('다음 달')!)
+    fireEvent.click(monthButton('다음 달')!)
+    fireEvent.click(monthButton('다음 달')!)
+    fireEvent.click(monthButton('이전 달')!)
+
+    await waitFor(() => expect(addressOf(opened)).toBe('/stats/monthly?month=2027-01'))
+    await waitFor(() => expect(monthHeading().textContent).toBe('2027년 1월'))
+    await waitFor(() => expect(motions.at(-1)).toBe('month-previous'))
+    await waitFor(() => expect(stats.requests.at(-1)?.month).toBe('2027-01'))
+  })
+
+  it('움직임 줄이기를 켠 기기는 전환을 열지 않고 바로 바뀐다', async () => {
+    const { start } = installViewTransitions()
+    installReducedMotion()
+    const opened = await openStats()
+
+    await opened.user.click(monthButton('다음 달')!)
+
+    await waitFor(() => expect(monthHeading().textContent).toBe('12월'))
+    expect(addressOf(opened)).toBe('/stats/monthly?month=2026-12')
+    expect(start).not.toHaveBeenCalled()
+    expect(document.documentElement.dataset.screenMotion).toBeUndefined()
+  })
+
+  it('View Transitions가 없는 브라우저도 바로 바뀐다', async () => {
+    expect(document.startViewTransition).toBeUndefined()
+    const opened = await openStats()
+
+    await opened.user.click(monthButton('이전 달')!)
+
+    await waitFor(() => expect(monthHeading().textContent).toBe('10월'))
+    expect(addressOf(opened)).toBe('/stats/monthly?month=2026-10')
+    expect(document.documentElement.dataset.screenMotion).toBeUndefined()
+    expect(document.documentElement.dataset.screenMoving).toBeUndefined()
   })
 })
 

@@ -30,6 +30,11 @@
   padding-inline: var(--bleed);
 }
 
+/* 달 넘기기에서 달 이름과 함께 밀리는 그 달 내용(합계 카드부터 아래, guide 7.3, #815) */
+.monthBody {
+  composes: monthBody from '../../components/MonthNavigation.module.css';
+}
+
 /* 카드 묶음. 넓힌 만큼 다시 들여 카드를 화면 좌우 여백 안에 둔다 */
 .figures {
   margin-top: var(--space-8);

@@ -617,7 +617,7 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
   })
 
   // 찍힌 요소는 전환이 도는 동안 누름을 받지 않는다. 움직이는 중에 다시 누를 앞 달·다음 달 버튼은 찍지 않는다(architect #772)
-  it('달 넘기기는 달 이름과 그 달 내용만 찍고 같은 방향으로 민다. 버튼은 찍지 않는다(#772)', () => {
+  it('달 넘기기는 달 이름과 그 달 내용만 찍고 같은 방향으로 민다. 버튼은 찍지 않는다(#772, 통계 #815)', () => {
     const month = readWebFile('src/components/MonthNavigation.module.css')
     expect(month).toMatch(/:global\(:root\[data-screen-moving\^='month'\]:not\(\[data-screen-motion\]\)\) \.month\s*\{\s*view-transition-name:\s*month-label;/)
     expect(month).toMatch(/:global\(:root\[data-screen-moving\^='month'\]:not\(\[data-screen-motion\]\)\) \.monthBody\s*\{\s*view-transition-name:\s*month-body;/)
@@ -628,7 +628,8 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
     expect(month).toMatch(/='month-previous'\]\) \.monthBody\s*\{\s*animation:\s*var\(--motion-base\) var\(--motion-ease-enter\) both month-enter-from-start;/)
     expect(css).toMatch(/='month-next'\]::view-transition-old\(month-body\)\s*\{\s*animation:\s*var\(--motion-fast\) var\(--motion-ease-enter\) both screen-leave-to-start;/)
     expect(css).toMatch(/='month-previous'\]::view-transition-old\(month-body\)\s*\{\s*animation:\s*var\(--motion-fast\) var\(--motion-ease-enter\) both screen-leave-to-end;/)
-    for (const screenCss of ['src/features/transactions/TransactionList.module.css', 'src/features/transactions/CalendarPage.module.css']) {
+    const screens = ['transactions/TransactionList', 'transactions/CalendarPage', 'stats/MonthlyStats'].map((name) => `src/features/${name}.module.css`)
+    for (const screenCss of screens) {
       expect(readWebFile(screenCss)).toContain("composes: monthBody from '../../components/MonthNavigation.module.css'")
       expect(readWebFile(screenCss)).not.toMatch(/view-transition-name/)
     }
