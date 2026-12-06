@@ -56,7 +56,7 @@ import {
   welcomeScreen,
   withdrawalScreen,
 } from './screens'
-import ScreenMotion from './ScreenMotion'
+import ScreenMotionLoader from './ScreenMotionLoader'
 import ScrollPosition from './ScrollPosition'
 import SessionProvider from './SessionProvider'
 import SignedInArea from './SignedInArea'
@@ -90,7 +90,7 @@ export const routes: RouteObject[] = [
         <ClearStaleCaret />
         <ScrollPosition />
         {/* 되살린 스크롤 위치를 지키며 뒤로 온 화면의 초점을 둔다. ScrollPosition 다음이다 */}
-        <ScreenMotion />
+        <ScreenMotionLoader />
         <Outlet />
       </SessionProvider>
     ),

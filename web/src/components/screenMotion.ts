@@ -9,6 +9,7 @@
  *   다음 달은 오른쪽에서, 앞 달은 왼쪽에서 들어온다. 방문 기록에는 그 화면에 올 때의 움직임이 남는다(app/ScreenMotion).
  * 뒤로 가기(브라우저·기기, 앱의 "뒤로")는 그 화면에 올 때 쓴 움직임을 거꾸로 돈다(app/ScreenMotion).
  * 브라우저에 document.startViewTransition이 없거나 움직임 줄이기면 전환을 열지 않아 바로 바뀐다. 기능은 같다.
+ * 화면 전환 코드(app/ScreenMotion)는 첫 그림 뒤에 받는다. 받기 전의 이동도 바로 바뀐다(#806).
  * 움직임을 더하는 이슈는 이 종류와 screenMotion.css에 더한다.
  */
 export type ScreenMotion = 'tab' | 'forward' | 'back' | 'month-next' | 'month-previous'
@@ -26,9 +27,17 @@ export function reverseOf(motion: ScreenMotion): ScreenMotion {
   return reversed[motion]
 }
 
-/** 지금 전환을 열 수 있는지. 브라우저가 View Transitions를 지원하고 움직임 줄이기가 꺼져 있어야 한다 */
+/**
+ * 지금 전환을 열 수 있는지. 브라우저가 View Transitions를 지원하고 움직임 줄이기가 꺼져 있어야 한다.
+ * 화면 전환 코드(app/ScreenMotion)를 받아 그린 뒤여야 한다(<html data-screen-motion-ready>, #806). 그 전에 열면 표시 없이 뿌리가 찍혀
+ * 전환 내내 누름이 막힌다
+ */
 export function canMoveScreen(): boolean {
-  return typeof document.startViewTransition === 'function' && !reducesMotion()
+  return (
+    typeof document.startViewTransition === 'function' &&
+    document.documentElement.hasAttribute('data-screen-motion-ready') &&
+    !reducesMotion()
+  )
 }
 
 export function reducesMotion(): boolean {

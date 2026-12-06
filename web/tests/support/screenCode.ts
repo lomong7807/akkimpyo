@@ -24,6 +24,8 @@ export function fetchScreenCodeFirst() {
     vi.resetModules()
     // 공통 틀과 첫 묶음의 화면(routes가 정적으로 부르는 것)과 따로 싣는 화면을 모두 받는다
     await import('../../src/app/routes')
+    // 첫 그림 뒤에 받는 화면 전환 코드(#806)
+    await import('../../src/app/ScreenMotion')
     const screens = await import('../../src/app/screens')
     for (const screen of Object.values(screens)) screen.preload()
     // 받는 중인 모듈이 모두 실행될 때까지 기다린다. 실제 시계로 기다리고 한도는 이 hook의 시간 한도다
