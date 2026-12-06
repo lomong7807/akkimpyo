@@ -14,6 +14,7 @@ import { useConnection } from '../connection/useConnection'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { canEdit } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
+import EventDetailBody from './EventDetailBody'
 import { dayCount, ledgerNow, periodText } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import EventsSkeleton from './EventsSkeleton'
@@ -22,8 +23,8 @@ import { eventsKey, useEvents } from './useEvents'
 import styles from './EventDetail.module.css'
 
 /**
- * F-03 이벤트 상세. W8(#629)에서는 기간과 일수(2)만 둔다. 숫자와 묶인 거래는 W9(#630)이 이벤트 숫자(E3)로 더한다.
- * 이벤트 하나를 받는 경로가 아직 없어 이벤트 목록에서 찾는다. 목록에 없으면 찾을 수 없음(N-01)이다.
+ * F-03 이벤트 상세. 이름과 기간(2)은 이벤트 목록에서 찾아 먼저 보이고, 숫자와 거래 목록은 이벤트 상세(E3)로 받는다(EventDetailBody).
+ * 목록에 없으면 찾을 수 없음(N-01)이다.
  */
 export default function EventDetailPage() {
   const { id } = useParams()
@@ -46,6 +47,7 @@ export default function EventDetailPage() {
         }
       >
         <EventSummary event={event} basis={shown.basis} />
+        <EventDetailBody key={event.id} eventId={event.id} />
         {canEdit(ledger) && (
           <>
             {/* (15) 복제(F-412). 반복 중지(16)가 생기면 옆에 둔다 */}

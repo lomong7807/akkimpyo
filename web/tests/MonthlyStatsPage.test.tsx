@@ -91,6 +91,7 @@ const styleOf = (element: Element) => getComputedStyle(element)
 /** 달 이동의 달 이름(h2, 바뀌면 화면 읽기에 알린다) */
 const monthHeading = () => main().querySelector<HTMLElement>('h2[aria-live="polite"]')!
 const monthButton = (name: '이전 달' | '다음 달') => within(main()).queryByRole('button', { name })
+const monthRow = () => monthButton('이전 달')!.closest('[class*="monthNavigation"]')!
 const tabBar = () => screen.getByRole('navigation', { name: '주 메뉴' })
 /** 화면 읽기에 보이는 글. aria-hidden인 것은 뺀다 */
 function shownText(element: Element): string {
@@ -154,22 +155,24 @@ describe('주소와 공통 틀', () => {
     expect(screen.getByRole('heading', { level: 1, name: '통계' })).toBeTruthy()
   })
 
-  it('휴대폰 배치에서 화면 제목 "통계"는 내용 맨 위에 text-title로 보이고 상단 바에는 없다(시안 D D-2, #529)', async () => {
+  it('휴대폰 배치에서도 화면 이름 "통계"(h1)는 내용 맨 앞의 화면 읽기에만 두고 상단 바에는 없다. 달 이동 줄은 상단 바 아래 16px(홈과 같은 자리)다(시안 E E-1, #783, designer #801)', async () => {
     await openStats()
     setViewportWidth(390)
     const title = screen.getByRole('heading', { level: 1, name: '통계' })
-    expect(styleOf(title).position).not.toBe('absolute')
-    expect(styleOf(title).font).toBe('var(--text-title)')
+    expect(styleOf(title).position).toBe('absolute')
+    expect(styleOf(title).clipPath).toBe('inset(50%)')
     expect(within(screen.getByRole('banner')).queryByRole('heading')).toBeNull()
     expect(main().firstElementChild).toBe(title)
+    expect(styleOf(monthRow()).marginTop).toBe('var(--space-16)')
   })
 
-  it('넓은 화면에서는 지금처럼 화면 읽기에만 있다(designer #242)', async () => {
+  it('넓은 화면에서는 지금처럼 화면 읽기에만 있고 달 이동 줄은 상단 바 자리 아래 8px다(designer #242, #801)', async () => {
     await openStats()
     setViewportWidth(1280)
     const title = screen.getByRole('heading', { level: 1, name: '통계' })
     expect(styleOf(title).position).toBe('absolute')
     expect(styleOf(title).clipPath).toBe('inset(50%)')
+    expect(styleOf(monthRow()).marginTop).toBe('var(--space-8)')
   })
 
   it('하단 탭은 홈, 내역, 거래 입력, 통계, 이벤트, 더보기 여섯 칸이고 통계는 ChartBar 24px다', async () => {
@@ -237,7 +240,7 @@ describe('들어가는 길과 돌아가기', () => {
   it('홈의 이번 달 합계 구역을 누르면 이번 달의 통계로 가고, 뒤로 가면 홈이다', async () => {
     putNovember()
     const opened = await openApp('/home')
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월에 쓴 돈' })).getByRole('link'))
     expect(link.getAttribute('href')).toBe('/stats/monthly?month=2026-11')
     await opened.user.click(link)
     await untilContent()
@@ -251,7 +254,7 @@ describe('들어가는 길과 돌아가기', () => {
   it('홈에서 오면 기억한 달이 있어도 이번 달이다', async () => {
     const opened = await openStats('/stats/monthly?month=2026-08')
     await act(() => opened.router.navigate('/home'))
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '11월에 쓴 돈' })).getByRole('link'))
     await opened.user.click(link)
     await waitFor(() => expect(monthHeading()?.textContent).toBe('11월'))
     expect(addressOf(opened)).toBe('/stats/monthly?month=2026-11')
@@ -382,7 +385,7 @@ describe('월 경계(기기의 오늘이 속한 달, planner 2026-11-26)', () =>
   it('홈의 합계 링크도 기기의 오늘이 속한 달로 간다(1일 0시)', async () => {
     setDeviceClock('2026-12-01T00:00:00+09:00')
     await openApp('/home')
-    const link = await waitFor(() => within(screen.getByRole('region', { name: '12월 합계' })).getByRole('link'))
+    const link = await waitFor(() => within(screen.getByRole('region', { name: '12월에 쓴 돈' })).getByRole('link'))
     expect(link.getAttribute('href')).toBe('/stats/monthly?month=2026-12')
   })
 })
@@ -846,7 +849,7 @@ describe('네트워크 오류(F-907, F-908)', () => {
   it('연결 없이 새로 들어오면 "불러오지 못했어요."와 "연결되면 자동으로 불러올게요."만 있고, 연결이 돌아오면 저절로 불러온다', async () => {
     putNovember()
     const opened = await openApp('/home')
-    await screen.findByRole('region', { name: '11월 합계' })
+    await screen.findByRole('region', { name: '11월에 쓴 돈' })
     act(() => goOffline())
     await act(() => opened.router.navigate('/stats/monthly?month=2026-11'))
     await waitFor(() => expect(failure()).toBeTruthy())

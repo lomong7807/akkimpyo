@@ -141,12 +141,26 @@ describe('들어가는 길', () => {
     expect(tabs.filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent)).toEqual(['더보기'])
   })
 
-  it('넓은 화면의 사이드바는 "로그아웃" 바로 아래에 "회원 탈퇴"가 있다', async () => {
-    await open(1280)
+  it('넓은 화면은 사이드바에 "회원 탈퇴"가 없고, "설정" → 설정 목록의 "회원 탈퇴"를 누르면 목록 옆 오른쪽 칸에 이 화면이다(#784)', async () => {
+    installMatchMedia(1280)
+    const opened = await openApp('/home')
+    await screen.findByRole('link', { name: '설정', hidden: true })
+    setViewportWidth(1280)
     const sidebar = within(screen.getByRole('navigation', { name: '주 메뉴' }))
-    const row = sidebar.getByRole('link', { name: '회원 탈퇴' })
-    expect(row.getAttribute('href')).toBe('/settings/withdrawal')
-    expect(sidebar.getByRole('button', { name: '로그아웃' }).compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await opened.user.click(sidebar.getByRole('link', { name: '설정' }))
+    expect(sidebar.queryByRole('link', { name: '회원 탈퇴' })).toBeNull()
+    await opened.user.click(await within(content()).findByRole('link', { name: '회원 탈퇴' }))
+    const pane = within(await screen.findByRole('region', { name: '회원 탈퇴' }))
+    await pane.findByLabelText('비밀번호')
+    setViewportWidth(1280)
+    expect(path(opened)).toBe('/settings/withdrawal')
+    expect(screen.getByRole('heading', { level: 1, name: '설정' })).toBeTruthy()
+    expect(within(content()).getByRole('link', { name: '회원 탈퇴' }).getAttribute('aria-current')).toBe('page')
+    const current = sidebar.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(current.map((link) => link.textContent)).toEqual(['설정'])
+    // 탈퇴 흐름은 그대로다: 들어오면 사전 검사를 한 번 묻는다
+    expect(withdrawal.previews).toBe(1)
+    expect(pane.getByRole('button', { name: '탈퇴 신청' })).toBeTruthy()
   })
 
   it('로그인하지 않았으면 로그인 화면으로 보내고, 로그인하면 이 화면으로 돌아오며 비밀번호 칸은 비어 있다', async () => {

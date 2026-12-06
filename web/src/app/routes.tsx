@@ -14,6 +14,7 @@ import {
   homeItem,
   ledgersItem,
   moreItem,
+  settingsItem,
   statsItem,
   transactionsItem,
 } from './navigation'
@@ -44,6 +45,7 @@ import {
   pendingFixScreen,
   pendingScreen,
   privacyScreen,
+  settingsScreen,
   signupScreen,
   termsScreen,
   transactionCalendarScreen,
@@ -193,8 +195,15 @@ export const routes: RouteObject[] = [
                     element: <ListDetailLayout list={<pendingScreen.Screen />} />,
                     children: [{ path: ':id/edit', element: <pendingFixScreen.Screen />, handle: { fullScreen: true } }],
                   },
-                  // M-05(#509). 사이드바의 "회원 탈퇴"는 Sidebar가 주소로 강조하고, 하단 탭은 더보기를 강조한다
-                  { path: '/settings/withdrawal', element: <withdrawalScreen.Screen /> },
+                  // 설정 목록(M-02 (13), #784). 넓은 화면은 사이드바의 "설정"이 열고 회원 탈퇴(M-05)는 목록 옆 오른쪽 칸이다.
+                  // 고르기 전에는 목록 한 칸이다(프로필이 들어오면 그것을 고른 상태로 연다, #557). 휴대폰은 회원 탈퇴만 한 칸이고
+                  // 하단 탭은 더보기를 강조한다
+                  {
+                    path: '/settings',
+                    element: <ListDetailLayout list={<settingsScreen.Screen />} />,
+                    handle: { navigationItem: settingsItem },
+                    children: [{ path: 'withdrawal', element: <withdrawalScreen.Screen /> }],
+                  },
                   // 넓은 화면은 목록 옆 오른쪽 칸에 거래 상세(D-01 (13), D-06 넓은 화면)를 두는 두 칸이다. 상세는 자식 라우트다(#244)
                   {
                     path: '/transactions',

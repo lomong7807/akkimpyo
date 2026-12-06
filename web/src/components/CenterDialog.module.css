@@ -13,21 +13,47 @@
   box-shadow: var(--shadow-dialog);
   /* 그림자와 가림막이 없는 고대비 모드에서는 투명한 테두리가 보이게 된다 */
   outline: 1px solid transparent;
-  transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing);
+  /* 투명도와 함께 --motion-press-scale에서 1로 커지며 나타나고 거꾸로 사라진다(guide 7.3). 자리는 움직이지 않는다 */
+  transition:
+    opacity var(--motion-sheet-duration) var(--motion-sheet-easing),
+    scale var(--motion-sheet-duration) var(--motion-sheet-easing);
   animation: appear var(--motion-sheet-duration) var(--motion-sheet-easing);
 }
 
 @keyframes appear {
   from {
     opacity: 0;
+    scale: var(--motion-press-scale);
   }
 }
 
 dialog[data-closing] > .window {
   opacity: 0;
+  scale: var(--motion-press-scale);
 }
 
 .title {
   margin-bottom: var(--space-8);
   font: var(--text-title);
+}
+
+/*
+ * 머리 오른쪽 X(closeButton). 누르는 영역과 아이콘의 차이만큼 당겨, 아이콘이 창 안쪽 선에 맞고 줄 높이는 X가 없을 때와 같다
+ */
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.titleRow > .title {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.titleRow > button {
+  margin-block: calc((var(--size-icon-24) - var(--size-touch)) / 2);
+  margin-inline-end: calc((var(--size-icon-24) - var(--size-touch)) / 2);
 }

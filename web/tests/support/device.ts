@@ -115,6 +115,12 @@ export async function seedPending(item: { userId: string; ledgerId: string; body
   await writes.queueTransaction(item)
 }
 
+/** 대기열에서 뺀다(다른 탭에서 버린 것과 같다, #236) */
+export async function dropPending(userId: string, id: string) {
+  const { writes } = await device()
+  await writes.removePending(userId, id)
+}
+
 /** 내 정보 사본 */
 export async function meCopy(userId = 'user-1') {
   const { copies } = await device()

@@ -178,7 +178,7 @@ describe('서버가 거부한 칸', () => {
   })
 })
 
-describe('겹치는 이벤트(F-404)', () => {
+describe('겹치는 이벤트(F-404, P-401 시작 포함·종료 제외)', () => {
   const jeju = eventOf('제주 여행', '2026-12-10 10:00', '2026-12-15 16:00')
   const before = eventOf('앞 여행', '2026-12-08 09:00', '2026-12-10 10:00')
   const after = eventOf('뒤 모임', '2026-12-15 15:59', '2026-12-15 20:00')
@@ -194,5 +194,30 @@ describe('겹치는 이벤트(F-404)', () => {
 
   it('고치는 이벤트 자신은 뺀다', () => {
     expect(overlappingEvents([jeju], valid, jeju.id)).toEqual([])
+  })
+
+  // 서버(EventRepository.existsOverlap)와 같다: starts_at < 새 종료 and ends_at > 새 시작
+  it('맞닿은 경계는 양쪽 모두 겹치지 않고 1분이라도 들어오면 겹친다', () => {
+    const period = { startDate: '2026-12-10', startTime: '10:00', endDate: '2026-12-10', endTime: '12:00' }
+    const ending = eventOf('앞', '2026-12-10 08:00', '2026-12-10 10:00')
+    const starting = eventOf('뒤', '2026-12-10 12:00', '2026-12-10 13:00')
+    expect(overlappingEvents([ending, starting], period)).toEqual([])
+    expect(overlappingEvents([ending, starting], { ...period, startTime: '09:59' }).map((event) => event.name)).toEqual(['앞'])
+    expect(overlappingEvents([ending, starting], { ...period, endTime: '12:01' }).map((event) => event.name)).toEqual(['뒤'])
+  })
+
+  it('자정을 넘는 이벤트는 다음 날의 몫과도 견준다', () => {
+    const night = eventOf('야간 산행', '2026-12-02 22:00', '2026-12-03 02:00')
+    const nextDay = { startDate: '2026-12-03', startTime: '01:00', endDate: '2026-12-03', endTime: '05:00' }
+    expect(overlappingEvents([night], nextDay)).toEqual([night])
+    expect(overlappingEvents([night], { ...nextDay, startTime: '02:00' })).toEqual([])
+    expect(overlappingEvents([night], { ...nextDay, startDate: '2026-12-02', startTime: '21:00', endTime: '00:00' })).toEqual([night])
+  })
+
+  it('시작과 종료가 모두 맞지 않으면(빈 칸, 쓰는 중인 시각, 종료가 시작보다 앞) 견주지 않는다', () => {
+    expect(overlappingEvents([jeju], { ...valid, endTime: '' })).toEqual([])
+    expect(overlappingEvents([jeju], { ...valid, endTime: '16' })).toEqual([])
+    // 글자로만 견주면 [12-12, 12-11)이 제주 여행과 겹쳐 보인다
+    expect(overlappingEvents([jeju], { ...valid, startDate: '2026-12-12', endDate: '2026-12-11' })).toEqual([])
   })
 })

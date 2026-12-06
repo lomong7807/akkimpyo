@@ -7,6 +7,7 @@ import { totalKind } from '../../components/amountDisplay'
 import { ButtonLink } from '../../components/Button'
 import Card from '../../components/Card'
 import EmptyState from '../../components/EmptyState'
+import FoldingItems from '../../components/FoldingItems'
 import { holdKeyboard } from '../../components/keyboardBridge'
 import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
@@ -120,7 +121,8 @@ export default function TransactionListPage() {
     return {
       closeAfterDelete() {
         const root = history.current
-        const rows = [...(root?.querySelectorAll<HTMLElement>('li > a') ?? [])]
+        // 빠지며 접히는 줄(inert)은 고르지 않는다
+        const rows = [...(root?.querySelectorAll<HTMLElement>('li a') ?? [])].filter((row) => !row.closest('[inert]'))
         const at = rows.findIndex((row) => row.getAttribute('aria-current') === 'page')
         // 달 이름(첫 h2, 달 이동 안)이다
         const heading = root?.querySelector<HTMLElement>('h2') ?? null
@@ -154,6 +156,7 @@ export default function TransactionListPage() {
               last={range.last}
               onMove={move}
               headingLevel={2}
+              asTitle
             />
           </div>
           {/* 목록 | 달력 전환(guide 9.3, B-6). 켠 필터는 넘기지 않는다(F-222) */}
@@ -244,6 +247,7 @@ function MonthTransactions(props: MonthTransactionsProps) {
         days: pages.flatMap((page) => page.days),
         totals: pages[0].totals ?? { income: 0, expense: 0 },
         complete: !list.hasNextPage,
+        pages: pages.length,
       }
       return (
         <MonthContent
@@ -299,6 +303,8 @@ interface MonthRows {
   days: DayTotal[]
   totals: IncomeAndExpense
   complete: boolean
+  /** 서버에서 받은 쪽 수(5.10). 기기의 사본이면 없다 */
+  pages?: number
 }
 
 type TransactionListQuery = ReturnType<typeof useTransactionList>
@@ -331,11 +337,13 @@ function MonthContent(props: MonthContentProps) {
       .filter((row) => monthOf(row.occurredOn) === month && !serverIds.has(row.id.toLowerCase()))
   }, [pending, categories, serverItems, month])
   const items = useMemo(() => mergeMonth(serverItems, monthPending, rows.complete), [serverItems, monthPending, rows.complete])
-  const groups = useMemo(() => groupByDate(items), [items])
-  const dayTotals = useMemo(
-    () => withPendingDays(new Map(rows.days.map((day) => [day.date, day])), items),
-    [rows.days, items],
-  )
+  // 날짜마다 그날 합계를 함께 둔다. 빠지며 접히는 날짜 카드도 빠지기 전 합계를 그대로 보인다
+  const days = useMemo(() => {
+    const dayTotals = withPendingDays(new Map(rows.days.map((day) => [day.date, day])), items)
+    return groupByDate(items).map((group) => ({ ...group, total: dayTotals.get(group.date) }))
+  }, [rows.days, items])
+  // 목록 끝에서 다음 쪽을 받아 붙는 날짜 카드와 줄은 펴지지 않고 바로 놓인다(guide 7.5, #793)
+  const nextPage = useNextPage(rows.pages, days)
   const totals = useMemo(() => {
     const added = pendingSums(monthPending)
     return { income: rows.totals.income + added.income, expense: rows.totals.expense + added.expense }
@@ -367,26 +375,44 @@ function MonthContent(props: MonthContentProps) {
   return (
     <>
       <Totals totals={totals} basis={basis} />
-      <div ref={list} className={styles.days}>
-        {groups.map((group) => (
-          <DayGroup
-            key={group.date}
-            date={group.date}
-            today={today}
-            total={dayTotals.get(group.date)}
-            items={group.items}
-            names={names}
-            highlighted={highlighted}
-            selected={selected}
-            preventScrollReset={preventScrollReset}
-            headingLevel={2}
-            card
-          />
-        ))}
+      {/* 날짜 카드와 그 안의 줄은 들어오고 빠질 때 펴지고 접힌다(guide 7.3) */}
+      <div ref={list}>
+        <FoldingItems items={days} keyOf={({ date }) => date} still={nextPage}>
+          {(day) => (
+            <div className={styles.dayCard}>
+              <DayGroup
+                date={day.date}
+                today={today}
+                total={day.total}
+                items={day.items}
+                names={names}
+                highlighted={highlighted}
+                selected={selected}
+                preventScrollReset={preventScrollReset}
+                headingLevel={2}
+                card
+                moving
+                still={nextPage}
+              />
+            </div>
+          )}
+        </FoldingItems>
       </div>
       {end === 'out-of-range' ? <OutOfRange /> : end && <ListEnd list={end.list} rows={list} />}
     </>
   )
+}
+
+/**
+ * 쪽 수가 늘어난 렌더(목록 끝에서 다음 쪽을 받았다)면 true다. 그 렌더의 shown으로 다시 그리는 동안 true로 남고, shown이 바뀌면
+ * 꺼진다. 기기의 사본(쪽 수 없음)과 오가는 것과 다시 받기는 늘어난 것으로 보지 않는다.
+ */
+function useNextPage(pages: number | undefined, shown: unknown) {
+  const [seen, setSeen] = useState<{ pages: number | undefined; shown?: unknown }>({ pages })
+  if (pages === seen.pages) return shown === seen.shown
+  const grew = pages !== undefined && seen.pages !== undefined && pages > seen.pages
+  setSeen({ pages, shown: grew ? shown : undefined })
+  return grew
 }
 
 /**

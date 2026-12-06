@@ -2,7 +2,7 @@ import { ApiError } from '../../api/apiError'
 import { request, type SenderCheck } from '../../api/request'
 import { isDate, monthOf } from '../../lib/calendarDate'
 import { isValidTime } from '../../lib/timeText'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerPath } from '../me/ledgerPath'
 
 /*
@@ -53,6 +53,8 @@ export interface NewIncomeOrExpense {
    * 되돌린다(#400). 수입에 값을 넣으면 서버가 400(refundKind, NOT_ALLOWED)으로 거부한다.
    */
   refundKind?: RefundKind | null
+  /** 결제한 사람·받은 사람의 사용자 id(계약 3절). 없으면 서버가 입력한 사람으로 두고, 수정이면 저장된 값을 둔다 */
+  paidBy?: string
 }
 
 export interface NewTransfer {
@@ -80,7 +82,7 @@ export type TransactionContent = WithoutId<NewTransaction>
  */
 export type TransactionUpdate = TransactionContent & { version: number }
 
-interface Person {
+export interface Person {
   id: string
   displayName: string
 }

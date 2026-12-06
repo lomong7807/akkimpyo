@@ -1,5 +1,5 @@
 import { ApiError } from '../../api/apiError'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 
 /**
  * 장부에 속한 API의 경로(ADR 002 1절). 장부 경로는 모두 이 함수로 만든다.

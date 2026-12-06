@@ -1,0 +1,59 @@
+/*
+ * (1) 한 줄 입력(C-01, guide 10.4, 시안 E). 카드 없이 입력칸과 "입력"을 테두리 하나로 묶은 줄이다. 휴대폰과 768~1023px은 내용
+ * 폭 전체(768~1023px은 --width-content-narrow), 넓은 화면은 오른쪽 칸 폭 전체다. 보이는 이름과 도움말이 없고(화면 읽기에만 둔다)
+ * 흐린 글자(placeholder)가 예를 보인다.
+ * 테두리가 굵어져도(초점, 오류) 안의 글자와 "입력"이 움직이지 않도록 굵어진 만큼 안쪽 여백과 칸 높이를 줄인다(공통 칸과 같은 방법).
+ */
+.row {
+  --border-width: 1px;
+  --border-color: var(--color-border-strong);
+
+  display: flex;
+  align-items: center;
+  padding-inline-end: calc(var(--space-4) + 1px - var(--border-width));
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-12);
+  background-color: var(--color-surface);
+}
+
+.invalid {
+  --border-width: var(--border-width-strong);
+  --border-color: var(--color-danger);
+}
+
+/* 초점이 줄 안에 있으면 줄 테두리 전체가 초점 표시다. 오류 줄도 초점이 있는 동안은 초점의 색이다 */
+.row:focus-within {
+  --border-width: var(--border-width-strong);
+  --border-color: var(--color-accent);
+}
+
+/* 안의 입력칸은 테두리와 바탕이 없다. 높이는 공통 칸과 같은 48px이다 */
+.input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--size-field) - 2 * (var(--border-width) - 1px));
+  padding: 0;
+  padding-inline-start: calc(var(--space-12) + 1px - var(--border-width));
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text);
+  font: var(--text-body);
+  text-overflow: ellipsis;
+  /* 초점을 옮겨 스크롤할 때 아래의 오류 문구도 보이게 한다(공통 칸과 같다) */
+  scroll-margin-block: var(--space-32) calc(2 * var(--space-24));
+}
+
+.input::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 1;
+}
+
+/* 초점은 줄 테두리로 보인다. 색이 강제되는 고대비 모드에서는 투명한 바깥 테두리가 보이게 된다 */
+.input:focus-visible {
+  outline-color: transparent;
+}
+
+/* "입력"은 줄 오른쪽 끝의 글자 버튼이다. 안쪽 좌우는 12px이다(공통 글자 버튼은 8px) */
+.row > button {
+  padding-inline: var(--space-12);
+}

@@ -16,9 +16,18 @@
   }
 }
 
-/* 상단 바 아래 8px. 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다(내역과 같다) */
+/* 상단 바 아래 16px(홈과 같은 자리, designer #801), 넓은 화면은 8px. 버튼 안쪽 여백만큼 바깥에 붙여 화살표를 글의 선 가까이 둔다(내역과 같다) */
 .monthNavigation {
-  margin: var(--space-8) var(--space-4) 0;
+  margin: 0 var(--space-4);
+  margin-top: var(--space-16);
+}
+
+/*
+ * 보기 선택 "이벤트 지출 제외"(F-305, #631). 달 이동 바로 아래 한 줄이고 넓힌 만큼 다시 들여 카드와 같은 폭이다. 넓은 화면도
+ * 달 이동 아래 한 줄이다(designer #631). 아래 첫 카드까지는 카드 묶음의 위 8px이다
+ */
+.viewChoice {
+  padding-inline: var(--bleed);
 }
 
 /* 카드 묶음. 넓힌 만큼 다시 들여 카드를 화면 좌우 여백 안에 둔다 */
@@ -33,6 +42,13 @@
   color: var(--color-text-secondary);
   font: var(--text-caption);
   text-align: end;
+}
+
+/* 이벤트 지출을 빼고 있을 때 맨 위 카드 머리 아래, 큰 숫자 위 4px의 한 줄(E 공통, designer #631) */
+.excludedNote {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
 }
 
 /* 맨 위 카드: 큰 숫자 아래 16px에 누적 막대(guide 8.1) */
@@ -50,6 +66,10 @@
 
 /* 넓은 화면은 두 칸이 카드 폭을 반씩 쓰고 칸마다 이름 아래 금액이다(designer 2026-12-01) */
 @media (width >= 1024px) {
+  .monthNavigation {
+    margin-top: var(--space-8);
+  }
+
   .totals {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

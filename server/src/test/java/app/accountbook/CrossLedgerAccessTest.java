@@ -327,14 +327,15 @@ class CrossLedgerAccessTest {
 
     /**
      * 장부 만들기(#610)도 대상 id를 받지 않는다. A가 부르면 A가 소유자인 새 장부만 생기고 B의 장부와 구성원은 그대로다.
-     * 만든 것은 SAVEPOINT로 되돌린다.
+     * 상한을 보는 만들기(#664)도 같다. 만든 것은 SAVEPOINT로 되돌린다.
      */
     void verifyOwnLedgerCreate() {
         Throwable failure = rolledBack(() -> {
             LedgerSummary created = asA(() -> ledgerService.create(a, "A새장부"));
-            assertThat(created.toString()).doesNotContain(secretsOfB);
-            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class,
-                    created.id())).containsExactly(a);
+            LedgerSummary limited = asA(() -> ledgerService.createWithinLimit(a, "A새장부2"));
+            assertThat(created.toString() + limited).doesNotContain(secretsOfB);
+            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id in (?, ?)", UUID.class,
+                    created.id(), limited.id())).containsExactly(a, a);
             assertThat(ledgerService.list(b, false)).as("대조: B의 장부는 그대로").extracting(LedgerSummary::id)
                     .containsExactly(ledgerB);
         });

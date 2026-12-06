@@ -40,7 +40,7 @@
 
 | 검사 | 언제 | 보는 파일 | 보는 것 |
 |---|---|---|---|
-| stylelint ([`web/stylelint.config.js`](../../web/stylelint.config.js)) | `npm run lint`(CI의 web lint 단계) | `web/src/**/*.module.css` | hex 색, 색 이름, 색 함수(`rgb()`, `hsl()`, `oklch()`, `color-mix()` 등), 0과 1px 밖의 px 값 |
+| stylelint ([`web/stylelint.config.js`](../../web/stylelint.config.js)) | `npm run lint`(CI의 web lint 단계) | `web/src/**/*.module.css` | hex 색, 색 이름, 색 함수(`rgb()`, `hsl()`, `oklch()`, `color-mix()` 등), 0과 1px 밖의 px 값, `ms`·`s` 시간 값(시간은 `--motion-*` 토큰, guide.md 7.7) |
 | vitest ([`web/tests/css-token-rules.test.ts`](../../web/tests/css-token-rules.test.ts)) | `npm test` | `tokens.css`를 뺀 `web/src/**/*.css`(전역 스타일 포함) | 색은 위와 같다. px는 간격 척도 값(4, 8, 12, 16, 24, 32, 40)을 직접 써도 허용한다(stylelint는 0과 1px 밖을 모두 막는다). 더해 rem 값과 미디어 조건의 화면 폭도 본다 |
 
 stylelint는 화면 CSS를 고치는 사람이 테스트를 돌리기 전에 lint에서 바로 알도록 둔 것이다. 더 넓은 기준은 vitest 검사가 본다.
@@ -67,7 +67,7 @@ stylelint가 허용하는 것과 이유:
 | 금액 | 화면에 보이는 글자가 곧 접근 이름이다("895,700원", "-5,000원", "+50,000원"). 링크나 버튼의 이름에 금액을 넣을 때도 같은 함수 `amountText`로 만든다 | `AccountsPage.tsx`의 `aria-label={`${account.name} ${amountText('balance', …)}, 수정`}` |
 | 색만으로 뜻을 전하지 않음 | 수입 "+", 환불·취소 칩 글자, 예산 "초과" 글자를 함께 쓴다 | guide.md 1절 |
 | 터치 영역 | 누르는 것은 44px 이상이다. `min-width`/`min-height: var(--size-touch)`(44px)를 쓴다. 고르는 칩(32px)도 누르는 영역은 44px이다 | guide.md 4.1 |
-| 초점 | 초점 테두리는 `--focus-ring-width`, `--focus-ring-offset`으로 그린다 | guide.md 7.4 |
+| 초점 | 초점 테두리는 `--focus-ring-width`, `--focus-ring-offset`으로 그린다 | guide.md 7.8 |
 
 ## 5. 테스트에서 요소 찾기
 

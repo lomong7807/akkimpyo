@@ -32,6 +32,8 @@ export interface FixedDay {
   monthName: string
   /** 날짜 묶음 머리의 날짜 "11월 27일 (금)" */
   dayName: string
+  /** 달력 판의 날짜 칸 이름 앞부분 "2026년 11월 27일"(Calendar) */
+  calendarDay: string
   /** 지난달 `YYYY-MM` */
   previousMonth: string
   /** 지난달의 이름. 1월이면 지난해라 "2025년 12월"이다 */
@@ -65,6 +67,7 @@ function fixedDayOf(date: string): FixedDay {
     month: date.slice(0, 7),
     monthName: `${month}월`,
     dayName: `${month}월 ${day}일 (${weekday})`,
+    calendarDay: `${year}년 ${month}월 ${day}일`,
     previousMonth: `${previousYear}-${String(previousMonth).padStart(2, '0')}`,
     previousMonthName: previousYear === year ? `${previousMonth}월` : `${previousYear}년 ${previousMonth}월`,
   }

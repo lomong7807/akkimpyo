@@ -63,9 +63,12 @@ describe('연 때의 값', () => {
       occurredOn: '2026-11-26',
       occurredTime: '12:30',
       memo: '팀 점심',
+      paidBy: '',
       refundKind: null,
     })
     expect(fixOpeningOf(pendingOf({ ...expenseBody, refundKind: 'REFUND' }, rejected()))?.values.refundKind).toBe('REFUND')
+    // 고른 결제한 사람(#628)
+    expect(fixOpeningOf(pendingOf({ ...expenseBody, paidBy: 'user-2' }, rejected()))?.values.paidBy).toBe('user-2')
     const blank = { ...expenseBody, type: 'INCOME', categoryId: null, payee: null, memo: null, occurredTime: null }
     expect(fixOpeningOf(pendingOf(blank, rejected()))?.values).toMatchObject({
       type: 'INCOME',
@@ -87,6 +90,7 @@ describe('연 때의 값', () => {
       occurredOn: '2026-11-25',
       occurredTime: '',
       memo: '',
+      paidBy: '',
       refundKind: null,
     })
   })
@@ -100,6 +104,7 @@ describe('연 때의 값', () => {
     ['계좌가 글자가 아닌 본문', { ...expenseBody, accountId: 7 }, rejected()],
     ['이체의 받는 계좌가 없는 본문', { ...transferBody, toAccountId: undefined }, rejected()],
     ['수입에 환불 구분이 있는 본문', { ...expenseBody, type: 'INCOME', refundKind: 'REFUND' }, rejected()],
+    ['결제한 사람이 글자가 아닌 본문', { ...expenseBody, paidBy: 1 }, rejected()],
     ['환불 구분을 읽을 수 없는 본문', { ...expenseBody, refundKind: 'GIFT' }, rejected()],
   ])('고칠 수 없으면 없다: %s', (_, body, state) => {
     expect(fixOpeningOf(pendingOf(body, state))).toBeUndefined()

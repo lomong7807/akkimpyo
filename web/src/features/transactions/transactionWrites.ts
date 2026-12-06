@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/apiError'
 import { request, requestForResponse } from '../../api/request'
 import { deviceValueOf } from '../../lib/deviceValue'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerPath } from '../me/ledgerPath'
 import { isSameId, isTransactionDetail, transactionPath } from './transactionDetail'
 import {

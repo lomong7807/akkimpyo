@@ -4,6 +4,7 @@ import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
 import app.accountbook.common.LastLedgerException;
+import app.accountbook.common.LedgerLimitReachedException;
 import app.accountbook.common.Names;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
@@ -23,13 +24,18 @@ public class LedgerService {
     private final LedgerMemberRepository memberRepository;
     private final LedgerContentSeed contentSeed;
     private final LedgerInviteService inviteService;
+    private final WithdrawalStanding withdrawalStanding;
+    private final LedgerCreatorLock creatorLock;
 
     LedgerService(LedgerRepository ledgerRepository, LedgerMemberRepository memberRepository,
-                  LedgerContentSeed contentSeed, LedgerInviteService inviteService) {
+                  LedgerContentSeed contentSeed, LedgerInviteService inviteService,
+                  WithdrawalStanding withdrawalStanding, LedgerCreatorLock creatorLock) {
         this.ledgerRepository = ledgerRepository;
         this.memberRepository = memberRepository;
         this.contentSeed = contentSeed;
         this.inviteService = inviteService;
+        this.withdrawalStanding = withdrawalStanding;
+        this.creatorLock = creatorLock;
     }
 
     /**
@@ -54,13 +60,38 @@ public class LedgerService {
     /**
      * 장부 하나를 만든다(ADR 009 결정 5, #610): 장부(Asia/Seoul), 호출자를 소유자로 한 구성원 행, 처음 내용
      * ({@link LedgerContentSeed}, 기본 카테고리와 미분류)을 한 트랜잭션으로 넣는다. 중간에 실패하면 아무것도 남지 않는다.
-     * 가입({@code 내 가계부})과 {@code POST /api/v1/ledgers}가 같이 쓴다. 가입은 사용자를 만든 트랜잭션에서 부른다.
+     * 가입({@code 내 가계부}), 속한 장부가 없어진 구성원의 {@code 내 가계부}({@link #remove}, F-831),
+     * {@code POST /api/v1/ledgers}({@link #createWithinLimit})가 같이 쓴다. 가입은 사용자를 만든 트랜잭션에서 부른다.
+     * 소유한 장부 수의 상한은 여기서 보지 않는다(#664). 가입한 사람과 F-831의 대상은 소유한 장부가 없다.
      * 이름은 P-214의 글자 규칙으로 맞춘 1~{@value Ledger#NAME_MAX_LENGTH}자이고 다른 장부와 겹쳐도 된다.
      * 같은 요청이 두 번 오면 장부가 둘 생긴다(계약에 재전송 구분이 없다).
      */
     @Transactional
     public LedgerSummary create(UUID actorId, String rawName) {
         String name = Names.normalize(rawName, Ledger.NAME_MAX_LENGTH);
+        return insert(actorId, name);
+    }
+
+    /**
+     * {@code POST /api/v1/ledgers}의 장부 만들기(계약 2절, #664). 이름을 확인한 뒤 요청자의 사용자 행을
+     * {@code FOR NO KEY UPDATE}로 잠그고({@link LedgerCreatorLock}) 소유한 장부를 센다. {@value Ledger#PER_OWNER_LIMIT}개면
+     * {@link LedgerLimitReachedException}이고 아무것도 넣지 않는다. 아니면 {@link #create}와 같다.
+     * 같은 사용자의 만들기가 겹치면 뒤에 온 쪽이 앞의 커밋을 기다렸다가 다시 세므로 상한을 넘지 않는다. 사용자 행을 장부 행보다
+     * 먼저 잠가 영구 삭제(사용자 행 → 장부 행)와 같은 순서다(ADR 009 결정 6). 세는 것은 소유자 구성원 행이라 다른 사람의 장부에
+     * 구성원으로 들어간 것은 들지 않고, 가입·F-831·소유권 넘겨받기로 생긴 장부는 든다. 같은 사람에게 오는 소유권 넘기기
+     * ({@link #transferOwnership}, #753)도 그 사용자 행을 같은 세기로 잠그고 같은 상한을 보므로 둘이 겹쳐도 넘지 않는다.
+     */
+    @Transactional
+    public LedgerSummary createWithinLimit(UUID actorId, String rawName) {
+        String name = Names.normalize(rawName, Ledger.NAME_MAX_LENGTH);
+        creatorLock.lock(actorId);
+        if (memberRepository.countOwnedBy(actorId) >= Ledger.PER_OWNER_LIMIT) {
+            throw new LedgerLimitReachedException();
+        }
+        return insert(actorId, name);
+    }
+
+    private LedgerSummary insert(UUID actorId, String name) {
         Ledger ledger = ledgerRepository.save(Ledger.of(name, Ledger.DEFAULT_TIMEZONE));
         memberRepository.save(LedgerMember.of(ledger.getId(), actorId, LedgerRole.OWNER));
         contentSeed.seed(ledger.getId());
@@ -130,9 +161,12 @@ public class LedgerService {
      *   <li>내 구성원 행을 잠그고 세어 이 장부가 마지막이면 {@link LastLedgerException}(P-307). 지난 구성원 기록은 세지 않는다.</li>
      * </ol>
      * 통과하면 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#LEFT}로 쓴다. 내가 쓴 거래와 기록은 남는다.
+     * 장부 행보다 먼저 내 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751).
      */
     @Transactional
     public void leave(UUID actorId, UUID ledgerId) {
+        // 잠금 순서: 사용자 행 → 장부 행. 영구 삭제와 같은 순서라 교착하지 않는다(ADR 009 결정 6).
+        withdrawalStanding.lockForExit(actorId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new);
@@ -157,9 +191,13 @@ public class LedgerService {
      * 다시 들어올 수 없다(ADR 009 결정 6, 초대 참여 S8). 내보내도 열린 초대는 그대로다. 그 사람이 쓴 거래와 기록은 남는다.
      * 그 사람에게 남은 장부가 없으면 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를 만들어
      * 준다(F-831). 남은 장부 수는 대상의 구성원 행을 잠그고 세므로, 두 장부에서 동시에 내보내도 한 번만 만든다.
+     * 장부 행보다 먼저 대상의 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751). 판정은
+     * 그 뒤라 대상이 구성원인지와 상관없이 잠그지만, 영구 삭제만 잠시 기다리게 하고 응답은 바뀌지 않는다.
      */
     @Transactional
     public void remove(UUID actorId, UUID ledgerId, UUID userId) {
+        // 잠금 순서: 사용자 행 → 장부 행. 영구 삭제와 같은 순서라 교착하지 않는다(ADR 009 결정 6).
+        withdrawalStanding.lockForExit(userId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new).getRole());
@@ -184,7 +222,18 @@ public class LedgerService {
      *       아니다.</li>
      *   <li>받는 사람이 편집 가능({@link LedgerRole#MEMBER})이 아니면 {@link InvalidStateException}(409). 나 자신과 보기 전용이
      *       여기 든다.</li>
+     *   <li>받는 사람이 탈퇴 유예 중이면 {@link InvalidStateException}(409, #685). 다른 구성원이 있는 장부의 소유자는 영구
+     *       삭제가 건너뛰므로, 넘기면 그 사람의 계정이 삭제 기한을 넘겨 남는다. 마지막 취소 가능일이 지났어도 영구 삭제 전이면
+     *       유예 중이다.</li>
+     *   <li>받는 사람이 소유한 장부가 {@value Ledger#PER_OWNER_LIMIT}개면 {@link LedgerLimitReachedException}(409, #753).
+     *       세는 것은 {@link #createWithinLimit}과 같다. 넘기는 사람은 세지 않는다(넘기면 줄어든다).</li>
      * </ol>
+     * 받는 사람의 사용자 행은 장부 행보다 먼저 {@code FOR NO KEY UPDATE}로 잠그고 유예를 읽는다({@link WithdrawalStanding}).
+     * 탈퇴 신청은 같은 행을 잠근 뒤 다른 구성원이 있는 내 장부를 다시 세므로, 신청과 넘기기가 겹치면 뒤에 온 쪽이 앞의 커밋을
+     * 기다렸다가 거절된다. 같은 사람에게 넘기는 다른 넘기기와 그 사람의 장부 만들기({@link #createWithinLimit})도 같은 행을 같은
+     * 세기로 잠그므로, 뒤에 온 쪽이 앞의 커밋을 기다렸다가 다시 세어 상한을 넘지 않는다. 사용자 행을 먼저 잠그는 것은 사용자 행 →
+     * 장부 행 순서로 잠그는 영구 삭제·장부 만들기와 교착하지 않기 위해서다(ADR 009 결정 6). 판정은 장부 행을 잠근 뒤 위 순서대로
+     * 하므로, 구성원이 아닌 사람의 유예 여부와 장부 수는 응답에 드러나지 않는다.
      * 나를 편집 가능으로 내린 뒤 받는 사람을 소유자로 올린다. 소유자는 장부마다 하나라는 부분 고유 인덱스가 문장마다 확인되므로
      * 두 UPDATE 사이에 flush한다(ADR 009 결정 6). 그다음 같은 잠금과 트랜잭션 안에서 이 장부의 끝나지 않은 초대를 모두
      * {@link InviteEndReason#OWNERSHIP_TRANSFERRED}로 끝낸다(ADR 009 결정 7, #686). 앞 소유자가 만든 초대로 새 소유자가 모르는
@@ -192,6 +241,7 @@ public class LedgerService {
      */
     @Transactional
     public void transferOwnership(UUID actorId, UUID ledgerId, @Nullable UUID userId) {
+        boolean heirWithdrawing = userId != null && withdrawalStanding.lockPending(userId);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         LedgerMember me = memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new);
@@ -204,6 +254,12 @@ public class LedgerService {
                         "이 장부의 구성원이 아니에요."));
         if (heir.getRole() != LedgerRole.MEMBER) {
             throw new InvalidStateException("편집 가능한 구성원에게만 넘길 수 있어요.");
+        }
+        if (heirWithdrawing) {
+            throw new InvalidStateException("탈퇴를 신청한 구성원에게는 넘길 수 없어요.");
+        }
+        if (memberRepository.countOwnedBy(userId) >= Ledger.PER_OWNER_LIMIT) {
+            throw new LedgerLimitReachedException();
         }
         me.changeRole(LedgerRole.MEMBER);
         memberRepository.flush();

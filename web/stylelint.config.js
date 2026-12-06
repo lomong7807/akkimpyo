@@ -16,6 +16,8 @@ export default {
       ['rgb', 'rgba', 'hsl', 'hsla', 'hwb', 'lab', 'lch', 'oklab', 'oklch', 'color', 'color-mix'],
       { message: (name) => `색 함수 ${name}() 대신 tokens.css의 --color-* 변수를 쓴다 ${see}` },
     ],
+    // 움직임 시간도 토큰만 쓴다(guide 7.7). 처리 중 원의 800ms도 --motion-spinner-duration에 있다
+    'unit-disallowed-list': [['ms', 's'], { message: `시간은 tokens.css의 --motion-* 변수로 쓴다(guide 7.7) ${see}` }],
     'declaration-property-value-disallowed-list': [
       { '/.*/': [pxOtherThanHairline] },
       {

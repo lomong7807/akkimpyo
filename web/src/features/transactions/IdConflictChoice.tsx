@@ -4,6 +4,7 @@ import ConflictPanel, { ConflictCompare, DeletedElsewhere, type PanelFailure } f
 import { compareRows } from './conflictValues'
 import type { TransactionValues } from './transactionForm'
 import type { TransactionDetail } from './transactions'
+import { usePayerBook } from './usePayerBook'
 
 /*
  * 같은 거래를 다시 보낸 결과의 선택 판(ADR 006 결정 3, N-04 모양, #239). 거래 입력·한 줄 입력의 저장(useNewTransactionSave, #239)과
@@ -109,6 +110,8 @@ function ChoiceContent({ choice, mine, lists, busy, online, onKeep, onFix, onSav
         : { label: again ?? '새 거래로 저장', kind: 'primary' as const, onClick: onSaveAsNew }
   // 연결이 없어 누를 수 없는 이유는 주 버튼의 실패 문구가 없을 때만 보인다. 유형이 다르면 먼저 저장된 거래가 남는다는 것을 알린다
   const notice = !action ? undefined : !sameType ? KEPT_NOTICE : !online && !actionFailed ? SAVE_OFFLINE : undefined
+  // 내 입력의 빈 결제한 사람은 나다(새 입력)
+  const payers = { latest: current.paidBy, mine: usePayerBook(lists.ledger, mine) }
   return (
     <ConflictPanel
       description={CHOICE_DESCRIPTION}
@@ -123,7 +126,7 @@ function ChoiceContent({ choice, mine, lists, busy, online, onKeep, onFix, onSav
       redraws={redraws}
     >
       {current.deletedAt === null ? (
-        <ConflictCompare latestLabel="저장된 내용" rows={compareRows(lists.valuesOf(current), mine, lists.names, today)} />
+        <ConflictCompare latestLabel="저장된 내용" rows={compareRows(lists.valuesOf(current), mine, lists.names, today, payers)} />
       ) : (
         <DeletedElsewhere />
       )}

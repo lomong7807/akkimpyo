@@ -1,5 +1,6 @@
 package app.accountbook;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -9,6 +10,8 @@ import app.accountbook.category.CategoryUsage;
 import app.accountbook.common.deletionlog.DeletionReplay;
 import app.accountbook.ledger.LedgerContentPurge;
 import app.accountbook.ledger.LedgerContentSeed;
+import app.accountbook.ledger.LedgerCreatorLock;
+import app.accountbook.ledger.WithdrawalStanding;
 import app.accountbook.ledger.WithdrawnMemberTraces;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -20,9 +23,16 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
 
 /**
@@ -50,7 +60,7 @@ class ModuleBoundaryTest {
             Map.entry("stats", Set.of("common", "account", "category", "event", "ledger", "transaction")),
             Map.entry("api", Set.of("common", "account", "auth", "category", "event", "ledger", "stats",
                     "transaction", "user")),
-            Map.entry("demo", Set.of("common", "account", "category", "ledger", "transaction", "user")));
+            Map.entry("demo", Set.of("common", "account", "category", "event", "ledger", "transaction", "user")));
 
     @ArchTest
     static final ArchRule 최상위_패키지_사이에_순환_의존이_없다 =
@@ -74,7 +84,8 @@ class ModuleBoundaryTest {
 
     /**
      * api는 리포지토리, 삭제용 포트(AccountUsage, CategoryUsage, LedgerContentPurge, WithdrawnMemberTraces, DeletionReplay와
-     * 그 구현), 장부 만들기용 포트(LedgerContentSeed와 그 구현), {@link #NOT_FOR_API}를 직접 쓰지 않는다.
+     * 그 구현), 장부 만들기용 포트(LedgerContentSeed와 그 구현), 소유권 넘기기·나가기·내보내기용 포트(WithdrawalStanding과 그
+     * 구현, #685·#751), 장부 만들기의 잠금 포트(LedgerCreatorLock과 그 구현, #664), {@link #NOT_FOR_API}를 직접 쓰지 않는다.
      * 이것들은 구성원 확인을 하지 않으므로 서비스가 확인한 뒤에 부른다(security, PR #142 검토).
      */
     @ArchTest
@@ -87,9 +98,38 @@ class ModuleBoundaryTest {
                     .orShould().dependOnClassesThat().areAssignableTo(WithdrawnMemberTraces.class)
                     .orShould().dependOnClassesThat().areAssignableTo(DeletionReplay.class)
                     .orShould().dependOnClassesThat().areAssignableTo(LedgerContentSeed.class)
+                    .orShould().dependOnClassesThat().areAssignableTo(WithdrawalStanding.class)
+                    .orShould().dependOnClassesThat().areAssignableTo(LedgerCreatorLock.class)
                     .orShould().accessTargetWhere(DescribedPredicate.describe("권한을 확인하지 않는 " + NOT_FOR_API,
                             (JavaAccess<?> access) -> NOT_FOR_API.contains(
                                     access.getTargetOwner().getSimpleName() + "." + access.getName())));
+
+    /**
+     * ADR 010 결정 3: 소속 규칙의 HQL 함수 이름({@code EventMembership.FUNCTION})을 event 밖의 main 파일에 글자로 적지 않는다.
+     * ArchUnit은 클래스 참조만 보므로 HQL 글 속의 함수 이름은 잡지 못한다(#730). 다른 모듈은 event의 공개 상수로만 부른다.
+     */
+    @Test
+    void HQL_함수_이름을_event_밖의_main_파일에_글자로_적지_않는다() throws Exception {
+        java.lang.reflect.Field field = Class.forName(ROOT + ".event.EventMembership").getDeclaredField("FUNCTION");
+        field.setAccessible(true);
+        String function = (String) field.get(null);
+        assertThat(function).isNotBlank();
+
+        Path root = Path.of("src/main/java", ROOT.split("\\."));
+        Path event = root.resolve("event");
+        List<Path> found;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            found = files.filter(path -> path.toString().endsWith(".java") && !path.startsWith(event))
+                    .filter(path -> {
+                        try {
+                            return Files.readString(path).contains(function);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    }).toList();
+        }
+        assertThat(found).as("event 밖에서 HQL 함수 이름 %s을 글자로 적은 파일", function).isEmpty();
+    }
 
     private static ArchCondition<JavaClass> onlyDependOnAllowedModules() {
         return new ArchCondition<>("ADR 004 결정 3의 허용 목록에 있는 모듈만 참조한다") {

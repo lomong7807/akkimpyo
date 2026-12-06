@@ -159,7 +159,14 @@ export const invitesScreen = lazyScreen(() => import('../features/invites/Invite
   headingLevel: 2,
 })
 
-/** M-05 회원 탈퇴(#509) */
+/** 설정 목록(M-02 (13), #784). 넓은 화면에만 있고 회원 탈퇴를 목록 옆 오른쪽 칸에 연다 */
+export const settingsScreen = lazyScreen(() => import('../features/settings/SettingsPage'), {
+  Frame: subScreen('설정', '/more'),
+  Placeholder: Loading,
+  headingLevel: 2,
+})
+
+/** M-05 회원 탈퇴(#509). 휴대폰은 더보기, 넓은 화면은 설정 목록의 오른쪽 칸에서 연다(#784) */
 export const withdrawalScreen = lazyScreen(() => import('./WithdrawalRoute'), {
   Frame: subScreen('회원 탈퇴', '/more'),
   Placeholder: Loading,
@@ -180,7 +187,7 @@ export const pendingFixScreen = lazyScreen(() => import('../features/pending/Pen
   headingLevel: 2,
 })
 
-/** E-01 월별 통계(#242). 탭의 첫 화면이라 상단 바는 장부 이름이고 화면 제목(h1)은 내용 맨 위다 */
+/** E-01 월별 통계(#242). 탭의 첫 화면이라 상단 바는 장부 이름이고 화면 이름(h1)은 내용 맨 앞의 화면 읽기에만 있다(시안 E E-1) */
 export const monthlyStatsScreen = lazyScreen(() => import('../features/stats/MonthlyStatsPage'), {
   Frame: mainScreen('통계'),
   Placeholder: MonthlyStatsShell,

@@ -188,6 +188,22 @@ describe('소유권 넘기기(L-05 (5))', () => {
     expect(dialog.queryByRole('button', { name: /넘기기|다시 시도/ })).toBeNull()
   })
 
+  it('받을 사람이 이미 장부 20개를 가졌으면(409 LEDGER_LIMIT_REACHED) 그 까닭과 다음 일이고, "넘기기"를 숨기고 목록은 그대로다(#761)', async () => {
+    members.transferResponse = () => problem(409, 'LEDGER_LIMIT_REACHED')
+    const { user } = await openMembers()
+    const dialog = await ask(user, '한지우', '소유권 넘기기', '한지우 님에게 소유권을 넘길까요?')
+    await user.click(dialog.getByRole('button', { name: '넘기기' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe(
+      '한지우 님은 이미 장부 20개를 가지고 있어 넘길 수 없어요. 다른 구성원을 골라 주세요.',
+    )
+    expect(dialog.queryByRole('button', { name: /넘기기|다시 시도/ })).toBeNull()
+    expect(document.activeElement).toBe(closeIn(dialog))
+    await user.click(closeIn(dialog))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(rowOf('정민서').getByText('소유자')).toBeTruthy()
+    expect(rowOf('한지우').getByRole('button', { name: '소유권 넘기기' })).toBeTruthy()
+  })
+
   it('받을 사람이 그사이 나갔으면(400 userId NOT_FOUND) "이미 장부를 나간 구성원이에요"다', async () => {
     members.transferResponse = () =>
       problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'userId', code: 'NOT_FOUND', message: '' }] })

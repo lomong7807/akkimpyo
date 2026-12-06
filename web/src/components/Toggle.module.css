@@ -46,7 +46,7 @@
   border-radius: var(--radius-full);
   background-color: var(--color-surface);
   content: '';
-  transition: translate var(--motion-press-duration) ease-out;
+  transition: translate var(--motion-press-duration) var(--motion-ease-enter);
 }
 
 .switch:checked::before {

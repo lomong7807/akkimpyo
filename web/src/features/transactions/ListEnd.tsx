@@ -12,8 +12,11 @@ const NEAR_END = '0px 0px 100% 0px'
 /** 쪽으로 받는 거래 목록(내역의 한 달, 달력의 하루) */
 export type PagedList = UseInfiniteQueryResult<InfiniteData<TransactionPage>, Error>
 
+/** 목록 끝이 읽는 것. 쪽마다 줄만 있으면 된다(이벤트 상세의 거래 넣기 판) */
+type PagedRows = UseInfiniteQueryResult<InfiniteData<Pick<TransactionPage, 'items'>>, Error>
+
 interface ListEndProps {
-  list: PagedList
+  list: PagedRows
   /** 줄 목록. 다시 시도할 때 마지막 줄로 초점을 옮긴다. */
   rows: RefObject<HTMLDivElement | null>
 }
@@ -50,8 +53,9 @@ export default function ListEnd({ list, rows }: ListEndProps) {
 
   function retry() {
     // 누른 버튼이 사라지므로 마지막 줄로 초점을 옮겨, 받은 뒤 다음 Tab이 새 줄로 이어지게 한다
-    const links = rows.current?.querySelectorAll<HTMLElement>('li > a')
-    links?.item(links.length - 1)?.focus()
+    // 빠지며 접히는 줄(inert)에는 초점을 둘 수 없다
+    const links = [...(rows.current?.querySelectorAll<HTMLElement>('li a, li input') ?? [])].filter((link) => !link.closest('[inert]'))
+    links.at(-1)?.focus()
     if (!isFetching) void fetchNextPage({ cancelRefetch: false })
   }
 

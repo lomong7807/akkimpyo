@@ -11,6 +11,10 @@ interface PickerRow {
   label: string
   /** 이름 앞에 두는 장식(카테고리 아이콘). 화면 낭독기가 읽지 않게 aria-hidden이어야 한다. */
   icon?: ReactNode
+  /** 이름 바로 뒤에 두는 표시 칩(결제한 사람 판의 "나", 0.8). 화면 낭독기가 이름과 함께 읽는다 */
+  badge?: ReactNode
+  /** 이름 아래 둘째 줄(이벤트 판의 기간, D-06 (13)). 보조 글자색 작은 글자이고 화면 낭독기가 이름 뒤에 읽는다 */
+  description?: string
 }
 
 /** 고를 수 있는 줄. 하위 줄은 상위 줄 아래에 들여 쓴다. */
@@ -41,6 +45,8 @@ interface OptionListProps {
    * 지금 값의 표시는 그대로다.
    */
   startAtFirst?: boolean
+  /** 줄을 고를 수 없다(연결이 끊긴 채 열린 판, D-06 네트워크 오류). 까닭은 판이 목록 위에 쓴다 */
+  disabled?: boolean
   onSelect: (value: string) => void
 }
 
@@ -60,6 +66,7 @@ export default function OptionList({
   value,
   focusVisible,
   startAtFirst = false,
+  disabled = false,
   onSelect,
 }: OptionListProps) {
   const id = useId()
@@ -102,8 +109,8 @@ export default function OptionList({
       ArrowUp: () => (index === 0 ? search.current?.focus() : focusOption(all[index - 1])),
       Home: () => focusOption(all[0]),
       End: () => focusOption(all.at(-1)),
-      Enter: () => !event.repeat && onSelect(all[index].dataset.value!),
-      ' ': () => !event.repeat && onSelect(all[index].dataset.value!),
+      Enter: () => !event.repeat && !disabled && onSelect(all[index].dataset.value!),
+      ' ': () => !event.repeat && !disabled && onSelect(all[index].dataset.value!),
     }
     const move = moves[event.key]
     if (!move) return
@@ -127,14 +134,22 @@ export default function OptionList({
         id={optionId}
         role="option"
         aria-selected={selected}
+        aria-disabled={disabled || undefined}
         tabIndex={option.value === tabStop ? 0 : -1}
         data-value={option.value}
         className={depth === 1 ? `${styles.option} ${styles.child}` : styles.option}
-        onClick={() => onSelect(option.value)}
+        onClick={() => !disabled && onSelect(option.value)}
         onFocus={() => setActive(option.value)}
       >
         {option.icon}
-        <span className={styles.label}>{option.label}</span>
+        {option.description ? (
+          <span className={`${styles.label} ${styles.withDescription}`}>
+            {nameOf(option)}
+            <span className={styles.description}>{option.description}</span>
+          </span>
+        ) : (
+          nameOf(option)
+        )}
         {selected && (
           <span className={styles.check}>
             <Icon icon={Check} size={20} />
@@ -218,4 +233,15 @@ function filterSections(sections: readonly PickerSection[], query: string): Pick
       }),
     }))
     .filter((section) => section.options.length > 0)
+}
+
+/** 줄의 이름. 칩이 있으면 이름 바로 뒤에 둔다 */
+function nameOf(option: PickerRow) {
+  if (!option.badge) return <span className={styles.label}>{option.label}</span>
+  return (
+    <span className={`${styles.label} ${styles.withBadge}`}>
+      <span className={styles.badgedName}>{option.label}</span>
+      {option.badge}
+    </span>
+  )
 }

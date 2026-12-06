@@ -10,12 +10,112 @@
 }
 
 .days {
-  font: var(--text-title);
+  font: var(--text-label);
 }
 
 .note {
+  margin: 0;
   color: var(--color-text-secondary);
   font: var(--text-caption);
+}
+
+/* 숫자(3)~(6)와 거래 목록(7)~(14). 카드 사이는 내역의 카드와 같다 */
+.body {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-24);
+}
+
+/* 하루 평균(4)과 기간 밖 안내(5). 큰 금액 아래에 떼어 둔다 */
+.average {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-12);
+}
+
+.categories {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 카테고리별 줄의 이름 자리: 아이콘과 이름 */
+.category {
+  display: inline-flex;
+  gap: var(--space-8);
+  align-items: center;
+}
+
+/* 묶인 거래(7)와 제외한 거래(14)의 머리와 날짜 카드 */
+.transactions {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+
+/* 구역 머리 줄. "거래 넣기"는 오른쪽 끝이고 글자 버튼의 안쪽 여백만큼 당겨 카드의 오른쪽 선에 맞춘다 */
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.sectionHead > button {
+  margin-inline-end: calc(-1 * var(--space-8));
+}
+
+.sectionTitle {
+  font: var(--text-label);
+}
+
+/* 아이콘과 글자를 함께 두는 글자 버튼("+ 거래 넣기") */
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 거래 넣기 판(F-03 (18)~(21)). 넣기 버튼은 판 아래에 붙어 목록을 내려도 보인다 */
+.addPanel {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.candidates {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 확인란 옆의 세 줄. 위아래로 내역 줄과 같은 여백을 둔다 */
+.candidate {
+  padding-block: var(--space-8);
+}
+
+/* 다시 고르기 전까지 줄 아래에 두는 "다른 기기에서 먼저 고쳤어요". 왼쪽은 글자 선(확인란 다음)에 맞춘다 */
+.staleNote {
+  padding-inline-start: calc(var(--size-icon-20) + var(--space-12));
+}
+
+.addFooter {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-8);
+  padding-block: var(--space-12);
+  background-color: var(--color-surface);
+}
+
+/* 옮기기 물음(F-408)의 지금 속한 이벤트 이름 */
+.movingFrom {
+  margin: 0;
+  padding-inline-start: var(--space-20);
+  font: var(--text-body);
 }
 
 /* 복제(F-03 (15)). 칸 폭을 채운다 */
@@ -31,4 +131,53 @@
 
 .deleteSlot > * {
   margin-inline-start: calc(-1 * var(--space-8));
+}
+
+/* 줄 아래 동작(F-03 (12)(13)). 왼쪽은 줄의 제목 선(아이콘 다음)에 맞춘다(designer #630) */
+.rowActions {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--row-inset, var(--space-16)) var(--space-8)
+    calc(var(--row-inset, var(--space-16)) + var(--size-category-icon) + var(--space-12));
+}
+
+/* 글자 버튼 안쪽 여백만큼 당겨 글자가 제목 선에 오게 한다 */
+.rowButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-inline-start: calc(-1 * var(--space-8));
+}
+
+.rowFailure {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+/* 거래 상세의 이벤트 아래 글자 버튼(D-06 (13)). 실패 문구가 버튼 바로 위다. 안쪽 여백은 상세의 줄과 같아 글자가 이름 선에 온다 */
+.detailActions {
+  display: grid;
+  gap: var(--space-4);
+  padding-inline: var(--space-16);
+}
+
+/* 이벤트 고르기 판. 목록만 스크롤되고 끊김 문구는 맨 위에 남는다 */
+.picker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pickerOffline {
+  padding: var(--space-8) var(--space-16);
+  color: var(--color-text-secondary);
+  font: var(--text-caption);
+}
+
+/* 거래 상세 이벤트 값의 이벤트 이름(F-03으로 가는 링크) */
+.eventLink {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

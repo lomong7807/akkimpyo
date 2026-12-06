@@ -294,6 +294,8 @@ describe('확인하지 못한 로그인으로 연 탭에서', () => {
 
   it('화면이 다시 보일 때 기록이 없어졌으면(다른 탭의 401) 로그인 화면으로 간다', async () => {
     await seedDevice()
+    // 화면이 다시 보이면 연결을 확인한다(HEAD). 연결이 없는 채다
+    server.use(http.head('/api/v1/', () => HttpResponse.error()))
     await openWithRefresh(() => HttpResponse.error())
     await expectFrame()
     await forgetRecord()

@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
-import { useLocation } from 'react-router'
+import AppMark from '../components/AppMark'
 import { ButtonLink } from '../components/Button'
 import Icon from '../components/Icon'
 import { Plus } from '../components/icons'
 import { holdKeyboard } from '../components/keyboardBridge'
-import { Link } from '../components/Link'
 import { openedFromList } from '../components/openedFromList'
 import type { Navigation, NavigationItem } from './navigation'
 import NavigationLink from './NavigationLink'
@@ -13,7 +12,7 @@ import styles from './Sidebar.module.css'
 interface SidebarProps {
   items: Navigation['sidebar']
   current?: NavigationItem
-  /** 장부 전환기(B-02). 맨 위에 둔다 */
+  /** 장부 전환기(B-02). 맨 위의 앱 표식(시안 E E-7) 아래에 둔다 */
   ledger?: ReactNode
   /** "거래 입력" 버튼이 여는 곳. 없으면(보기 전용) 버튼을 두지 않는다. */
   quickEntry?: NavigationItem
@@ -24,10 +23,10 @@ interface SidebarProps {
   bottom?: ReactNode
 }
 
-/** 회원 탈퇴(M-05)의 주소 */
-const WITHDRAWAL = '/settings/withdrawal'
-
-/** 로그아웃은 1A 동안 여기에 둔다. 프로필(M-02)이 들어오면 그 화면으로 옮긴다. */
+/**
+ * 로그아웃은 1A 동안 여기에 둔다. 프로필(M-02)이 들어오면 그 화면으로 옮긴다.
+ * 회원 탈퇴는 두지 않는다. 더보기 항목의 "설정" → 설정 목록의 "회원 탈퇴"로 간다(guide 10.10 C-8, #784).
+ */
 export default function Sidebar({
   items,
   current,
@@ -37,9 +36,9 @@ export default function Sidebar({
   onLogout,
   bottom,
 }: SidebarProps) {
-  const { pathname } = useLocation()
   return (
     <div className={styles.sidebar}>
+      <AppMark className={styles.mark} />
       {ledger && <div className={styles.ledger}>{ledger}</div>}
       {/* 장부 이름 아래 전체 폭의 주 버튼(B-03 (4-1), owner 결정 10). 화면이 아니라 여는 버튼이라 강조하지 않는다 */}
       {quickEntry && (
@@ -86,14 +85,6 @@ export default function Sidebar({
           <button type="button" className={styles.row} onClick={onLogout}>
             로그아웃
           </button>
-          {/* M-05. 설정(M-02, #557)이 들어오기 전까지 로그아웃 바로 아래에 둔다(designer #509) */}
-          <Link
-            to={WITHDRAWAL}
-            className={styles.row}
-            aria-current={pathname === WITHDRAWAL ? 'page' : undefined}
-          >
-            회원 탈퇴
-          </Link>
         </div>
       </nav>
       {bottom && <div className={styles.bottom}>{bottom}</div>}

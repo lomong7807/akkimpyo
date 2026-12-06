@@ -11,6 +11,9 @@ spring:
       data-source-properties:
         # 제약 위반의 상세에는 그 행의 값(이메일, 비밀번호 해시, 이름, 메모 등)이 들어 있다. 예외와 로그에 싣지 않는다(#20).
         logServerErrorDetail: false
+        # 앱 문장은 모두 인덱스로 범위를 좁혀 읽는 짧은 문장이다. 비용 추정이 큰 문장에서 JIT 컴파일이 실행보다 오래 걸린다(#728).
+        # 연결을 만들 때 서버 옵션으로 건다(아래 connection-init-sql은 plan_cache_mode 하나만 건다).
+        options: -c jit=off
       # 장부 크기가 장부마다 크게 달라, 되풀이한 문장이 값과 무관한 일반 계획으로 바뀌면 큰 장부에서 느리다(#112).
       connection-init-sql: SET plan_cache_mode = force_custom_plan
   jpa:

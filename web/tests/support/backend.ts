@@ -31,6 +31,7 @@ export function meOf(user: string) {
  * 사용자는 이미 계좌가 있어, 들어올 때 계좌 목록을 받아도 첫 실행 안내(C-02)로 가지 않는다.
  * 계좌를 다루는 테스트는 startAccounts가 이 계좌 목록을 덮는다.
  * 홈(C-01)이 받는 거래 목록(#15)과 카테고리(#34)는 비어 있다. 다루는 테스트는 startTransactionList, startCategories가 덮는다.
+ * 구성원은 그 사용자 혼자다(거래 입력의 결제한 사람 칸이 받는다, #628). 다루는 테스트는 startMembers가 덮는다.
  */
 export function startBackend(server: SetupServer) {
   const tokens = new Map<string, string>()
@@ -118,6 +119,17 @@ export function startBackend(server: SetupServer) {
       return HttpResponse.json({ items: [], nextCursor: null, totals, days: [] })
     }),
     http.get('/api/v1/ledgers/:ledgerId/categories', ({ request }) => {
+      if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
+      return HttpResponse.json({ items: [] })
+    }),
+    http.get('/api/v1/ledgers/:ledgerId/members', ({ request }) => {
+      const user = backend.userOf(request)
+      if (!user) return problem(401, 'UNAUTHENTICATED')
+      const me = { id: user, displayName: `${user}의 이름`, role: 'OWNER', email: `${user}@example.com` }
+      return HttpResponse.json({ items: [{ ...me, joinedAt: '2026-11-01T00:00:00Z' }] })
+    }),
+    // 통계(E-01)가 이벤트 지출 제외 스위치를 보일지 정하려고 받는다(#631). 이벤트를 보는 테스트는 startEvents가 앞선다
+    http.get('/api/v1/ledgers/:ledgerId/events', ({ request }) => {
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
       return HttpResponse.json({ items: [] })
     }),

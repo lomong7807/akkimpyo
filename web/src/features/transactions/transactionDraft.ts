@@ -1,5 +1,5 @@
 import { isDate } from '../../lib/calendarDate'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import type { TransactionValues } from './transactionForm'
 import { keptRefundKindOf, transactionTypes } from './transactions'
 
@@ -80,6 +80,9 @@ function transactionValuesOf(values: unknown): TransactionValues | undefined {
     unknown
   >
   const texts = [payee, categoryId, accountId, toAccountId, occurredTime, memo]
+  // 결제한 사람(#628)보다 먼저 남긴 입력에는 없다. 고르지 않은 것(빈 칸)이다
+  const paidBy = (values as { paidBy?: unknown }).paidBy ?? ''
+  if (typeof paidBy !== 'string') return undefined
   if (!transactionTypes.includes(type as TransactionValues['type'])) return undefined
   const refundKind = keptRefundKindOf(type, (values as { refundKind?: unknown }).refundKind)
   if (refundKind === undefined) return undefined
@@ -97,6 +100,7 @@ function transactionValuesOf(values: unknown): TransactionValues | undefined {
     occurredOn,
     occurredTime: occurredTime as string,
     memo: memo as string,
+    paidBy,
     refundKind,
   }
 }

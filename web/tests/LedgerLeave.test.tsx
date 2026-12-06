@@ -8,6 +8,7 @@ import { seedPending } from './support/device'
 import { untilOpened } from './support/dialog'
 import { watchDownloads } from './support/download'
 import { noTransactions, startExports } from './support/exports'
+import { startInvites } from './support/invites'
 import { otherLedgerId, startLedgers, type Ledgers } from './support/ledgers'
 import { startMockServer } from './support/mockServer'
 import { openApp } from './support/openApp'
@@ -40,6 +41,8 @@ beforeEach(() => {
     { id: DATE, name: '데이트 장부', role: 'OWNER', memberCount: 2 },
     { id: WORK, name: '회사 동기', role: 'VIEWER', memberCount: 6 },
   ]
+  // 소유자의 장부 설정은 초대 목록을 받는다. 초대는 없다
+  startInvites(server, backend)
   localStorage.clear()
   sessionStorage.clear()
 })

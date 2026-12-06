@@ -1,4 +1,4 @@
-/* 내용의 좌우 여백만큼 넓혀 줄의 바탕이 화면 끝까지 닿게 한다. 글은 다른 내용과 같은 선에서 시작한다 */
+/* 내용의 좌우 여백만큼 넓혀 줄의 면이 화면 끝 가까이 닿게 한다. 글은 다른 내용과 같은 선에서 시작한다 */
 .group {
   margin-block: 0;
   margin-inline: calc(-1 * var(--space-16));
@@ -23,14 +23,19 @@
   border-top: 1px solid var(--color-border);
 }
 
+/* 누름·올림 바탕과 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4) */
 .row {
+  composes: row from './PressableRow.module.css';
+
+  --pressable-inset: var(--space-16);
+
   display: flex;
   align-items: center;
   gap: var(--space-12);
   width: 100%;
   min-height: var(--size-row);
   padding-block: var(--space-8);
-  padding-inline: var(--space-16);
+  padding-inline: var(--pressable-inset);
   border: 0;
   border-radius: 0;
   background-color: transparent;
@@ -39,23 +44,15 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.row:active {
+/* 고른 줄(M-02 (13)): 누를 수 있는 줄의 면에 바탕을 깔고 이름을 굵게 한다(guide 7.4 고른 상태) */
+.row[aria-current]::before {
   background-color: var(--color-press);
 }
 
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
-@media (hover: hover) {
-  .row:hover {
-    background-color: var(--color-press);
-  }
-}
-
-/* 줄이 화면 끝까지 닿아 바깥에 그리면 좌우가 잘린다 */
-.row:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
+.row[aria-current] .name {
+  font: var(--text-body-strong);
 }
 
 .icon {

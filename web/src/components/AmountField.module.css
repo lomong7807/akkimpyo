@@ -45,3 +45,24 @@
   font: var(--text-amount-input);
   letter-spacing: var(--letter-spacing-amount);
 }
+
+/*
+ * 밑줄 칸(guide 10.4): 칸 테두리와 안쪽 여백이 없어 "원"을 줄 오른쪽 끝에 붙이고 숫자는 그 앞 8px까지다.
+ * 금액 줄은 위아래를 다른 줄(4px)보다 4px씩 더 띄워 8px이다
+ */
+.underline {
+  margin-block: var(--space-4);
+}
+
+.underline .unit {
+  inset-inline-end: 0;
+}
+
+.underline .input {
+  padding-inline-end: calc(0.875em + var(--space-8));
+}
+
+.underline .title,
+.underline .large {
+  padding-inline-end: calc(0.875 * var(--space-16) + var(--space-8));
+}

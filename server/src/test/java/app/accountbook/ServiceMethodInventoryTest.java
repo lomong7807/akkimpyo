@@ -158,7 +158,18 @@ class ServiceMethodInventoryTest {
                     + "장부에서 읽은 거래의 id로 부른다. 장부 조건으로 그 장부의 거래만 보고 이벤트 id와 이름만 준다",
             "TransactionService.releaseEvent",
             "이벤트 지우기(#619)가 구성원을 확인하고 장부와 그 이벤트 행을 잠근 뒤 같은 트랜잭션에서 부른다. 그 장부에서 그 "
-                    + "이벤트를 직접 넣은 거래만 자동으로 되돌리고 개수만 준다"),
+                    + "이벤트를 직접 넣은 거래만 자동으로 되돌리고 개수만 준다",
+            "UserWithdrawalStanding.lockPending",
+            "소유권 넘기기용 포트(WithdrawalStanding) 구현(#685). LedgerService.transferOwnership이 같은 트랜잭션에서 받는 "
+                    + "사람의 사용자 행을 잠그고 탈퇴 유예 여부만 참거짓으로 받는다. 그 값은 소유자인지와 받는 사람이 이 장부의 "
+                    + "편집 가능 구성원인지 확인한 뒤에만 판정에 쓴다. 잠금은 받는 사람의 소유 장부 수를 세기 전이다(#753)",
+            "UserWithdrawalStanding.lockForExit",
+            "나가기·내보내기용 포트(WithdrawalStanding) 구현(#751). LedgerService.leave·remove가 같은 트랜잭션에서 장부 행보다 "
+                    + "먼저 나가거나 내보내지는 사람의 사용자 행을 FOR KEY SHARE로 잠그는 것뿐이다. 아무것도 읽어 돌려주거나 "
+                    + "바꾸지 않는다",
+            "UserLedgerCreatorLock.lock",
+            "장부 만들기용 포트(LedgerCreatorLock) 구현(#664). LedgerService.createWithinLimit이 같은 트랜잭션에서 호출자 "
+                    + "자신의 사용자 행을 잠그는 것뿐이다. 아무것도 읽어 돌려주거나 바꾸지 않는다"),
             replay("DeletionLogReplay.run", "WithdrawnUsers.exists", "WithdrawnUsers.replayRequest",
                     "WithdrawnUsers.replayCancel", "TransactionDeletionReplay.kinds", "TransactionDeletionReplay.holds",
                     "TransactionDeletionReplay.apply", "WithdrawalDeletionReplay.kinds",

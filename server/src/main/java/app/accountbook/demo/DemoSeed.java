@@ -7,7 +7,10 @@ import app.accountbook.category.CategoryKind;
 import app.accountbook.category.CategoryService;
 import app.accountbook.common.DuplicateEmailException;
 import app.accountbook.demo.DemoSamples.DemoAccount;
+import app.accountbook.demo.DemoSamples.DemoEvent;
 import app.accountbook.demo.DemoSamples.Sample;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerDates;
 import app.accountbook.ledger.LedgerService;
 import app.accountbook.transaction.TransactionCommand;
@@ -18,6 +21,7 @@ import app.accountbook.user.SignupConsent;
 import app.accountbook.user.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -64,10 +68,11 @@ class DemoSeed implements ApplicationRunner {
     static final String PASSWORD = "demo1234pw"; // 로컬 전용 값이라 문서에 적는다.
     private static final ZoneId LEDGER_ZONE = ZoneId.of("Asia/Seoul"); // 가입이 만드는 개인 장부의 시간대
 
-    /** FK 순서다. 거래의 라인은 ON DELETE CASCADE로 같이 지워진다. */
+    /** FK 순서다. 거래의 라인은 ON DELETE CASCADE로 같이 지워지고, 이벤트는 그것을 가리키는 거래 뒤에 지운다. */
     private static final List<String> DELETES = List.of(
             "delete from change_log where ledger_id in (:ledgers)",
             "delete from transaction where ledger_id in (:ledgers)",
+            "delete from event where ledger_id in (:ledgers)",
             "delete from category where ledger_id in (:ledgers)",
             "delete from account where ledger_id in (:ledgers)",
             "delete from ledger_member where ledger_id in (:ledgers)",
@@ -86,6 +91,7 @@ class DemoSeed implements ApplicationRunner {
     private final AccountService accountService;
     private final CategoryService categoryService;
     private final TransactionService transactionService;
+    private final EventService eventService;
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationContext context;
@@ -93,7 +99,7 @@ class DemoSeed implements ApplicationRunner {
 
     DemoSeed(UserService userService, ConsentProperties consent, LedgerService ledgerService,
              AccountService accountService, CategoryService categoryService, TransactionService transactionService,
-             JdbcTemplate jdbcTemplate, TransactionTemplate transactionTemplate, ApplicationContext context,
+             EventService eventService, JdbcTemplate jdbcTemplate, TransactionTemplate transactionTemplate, ApplicationContext context,
              Clock clock) {
         this.userService = userService;
         this.consent = consent;
@@ -101,6 +107,7 @@ class DemoSeed implements ApplicationRunner {
         this.accountService = accountService;
         this.categoryService = categoryService;
         this.transactionService = transactionService;
+        this.eventService = eventService;
         this.jdbc = new NamedParameterJdbcTemplate(jdbcTemplate);
         this.transactionTemplate = transactionTemplate;
         this.context = context;
@@ -169,9 +176,12 @@ class DemoSeed implements ApplicationRunner {
         }
         Map<String, UUID> categories = categoryService.list(actorId, ledgerId).stream()
                 .collect(Collectors.toMap(category -> key(category.getKind(), category.getName()), Category::getId));
-        DemoSamples.SAMPLES.forEach(sample -> transactionService.create(actorId, ledgerId,
+        List<Sample> samples = DemoSamples.on(today);
+        samples.forEach(sample -> transactionService.create(actorId, ledgerId,
                 command(sample, today, accounts, categories), null));
-        log.info("데모 계정 {}을 넣었다: 계좌 {}개, 거래 {}건", EMAIL, accounts.size(), DemoSamples.SAMPLES.size());
+        DemoSamples.EVENTS.forEach(event -> eventService.create(actorId, ledgerId, command(event, today)));
+        log.info("데모 계정 {}을 넣었다: 계좌 {}개, 거래 {}건, 이벤트 {}개", EMAIL, accounts.size(), samples.size(),
+                DemoSamples.EVENTS.size());
         return true;
     }
 
@@ -212,6 +222,12 @@ class DemoSeed implements ApplicationRunner {
                 () -> "기본 카테고리에 없는 이름: " + kind + " " + sample.category());
         return new TransactionCommand.Entry(UUID.randomUUID(), sample.type(), sample.date(today), null, account,
                 category, sample.amount(), null, sample.text(), null, null);
+    }
+
+    /** 기간은 시작일 0시부터 종료일 다음 날 0시 전까지이고 반복 거래는 제외하지 않는다. */
+    private static EventCommand command(DemoEvent event, LocalDate today) {
+        return new EventCommand(event.name(), event.startDate(today), LocalTime.MIDNIGHT, event.endDate(today),
+                LocalTime.MIDNIGHT, false);
     }
 
     private static String key(CategoryKind kind, String name) {

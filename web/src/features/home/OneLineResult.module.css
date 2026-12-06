@@ -11,7 +11,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 휴대폰 배치는 칸을 한 줄에 하나씩 쌓는다 */
+/* 칸을 한 줄에 하나씩 쌓는다. 넓은 화면도 홈 오른쪽 칸(1024에서 362px) 안이라 휴대폰과 같다(designer #801) */
 .fieldRow {
   display: flex;
   flex-direction: column;
@@ -91,17 +91,4 @@
 
 .end {
   margin-inline-start: auto;
-}
-
-/* (4)~(6)이 한 줄, (7)~(8)이 한 줄이다. 칸은 같은 폭이고 날짜·시각은 두 칸 폭이다 */
-@media (width >= 1024px) {
-  .fieldRow {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .dateTime {
-    grid-column: span 2;
-  }
 }

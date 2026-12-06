@@ -161,15 +161,16 @@ function homeBalances(page: Page): Locator {
 }
 
 /**
- * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 맨 위 모든 계좌 합계(카드의 음수 포함)와 그 아래 종류별 합계 줄
- * (은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김, 시안 D D-3). 금액은 "987,700원", 음수는 "-5,000원"이다.
+ * 홈의 계좌 잔액 요약(C-01 (5), F-112)이 보이는 값. 머리 줄의 모든 계좌 합계(카드의 음수 포함, 이름 "모든 계좌 합계"는 화면 읽기에만)와
+ * 그 아래 종류별 합계 줄(은행, 카드, 현금 순서, 계좌가 없는 종류는 숨김, 시안 E). 금액은 "987,700원", 음수는 "-5,000원"이다.
  */
 export async function expectHomeBalances(page: Page, byType: [string, string][], total: string) {
   await expect(page).toHaveURL('/home')
   const summary = homeBalances(page)
   await expect(summary).toHaveAccessibleName(`계좌 잔액, 모든 계좌 합계 ${total}`)
-  await expect(summary.getByRole('term')).toHaveText(['모든 계좌 합계', ...byType.map(([type]) => type)])
-  await expect(summary.getByRole('definition')).toHaveText([total, ...byType.map(([, amount]) => amount)])
+  await expect(summary.getByRole('heading', { level: 2 }).locator('xpath=..')).toContainText(`모든 계좌 합계 ${total}`)
+  await expect(summary.getByRole('term')).toHaveText(byType.map(([type]) => type))
+  await expect(summary.getByRole('definition')).toHaveText(byType.map(([, amount]) => amount))
 }
 
 /** 홈의 이번 달 합계(C-01 (2))가 보이는 값. 화면에 보이는 글자 그대로("12,300원", "+50,000원", "-12,300원")다 */
@@ -181,13 +182,13 @@ export interface MonthTotals {
 }
 
 /**
- * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달} 합계" 구역에 지출(큰 숫자), 수입, 남은 돈(음수면 넘은 돈) 순서다. 수입이 0원이면 부호 없이
+ * 홈의 이번 달 합계(C-01 (2), F-111). 머리 줄 "{달}에 쓴 돈" 구역에 지출(큰 숫자, 이름 "지출"은 화면 읽기에만), 수입, 남은 돈(음수면 넘은 돈) 순서다. 수입이 0원이면 부호 없이
  * "0원"이다(02 0.2). 계산은 P-205(이체, 취소, 삭제를 뺀다). 큰 지출 숫자는 폭에 따라 고르는 두 벌이고 작은 짝은 화면 읽기에
  * 숨기므로(aria-hidden), 화면 읽기에 보이는 것(aria snapshot)으로 본다.
  */
 export async function expectMonthTotals(page: Page, monthName: string, { expense, income, remaining: [remainingName, remaining] }: MonthTotals) {
   await expect(page).toHaveURL('/home')
-  await expect(page.getByRole('region', { name: `${monthName} 합계`, exact: true })).toMatchAriaSnapshot(
+  await expect(page.getByRole('region', { name: `${monthName}에 쓴 돈`, exact: true })).toMatchAriaSnapshot(
     lines([
       '- term: "지출"',
       `- definition: ${quoted(expense)}`,
@@ -302,6 +303,39 @@ function transactionDetail(page: Page): Locator {
 export async function openHome(page: Page) {
   await mainMenu(page).getByRole('link', { name: '홈', exact: true }).click()
   await expect(page).toHaveURL('/home')
+}
+
+/**
+ * 주 메뉴의 "이벤트"(F-01)에서 이벤트가 없을 때의 "이벤트 만들기"로 F-02를 열어 이벤트를 만든다. 시작 일시는 처음 값(지금)이고
+ * 종료는 비어 있어 달력에서 그날을 고르고 시각을 넣는다(F-02 (3)). 저장하면 토스트 "이벤트를 만들었어요"이고 그 이벤트의 상세다
+ */
+export async function createEvent(page: Page, name: string, end: { calendarDay: string; time: string }) {
+  await mainMenu(page).getByRole('link', { name: '이벤트', exact: true }).click()
+  await page.getByRole('link', { name: '이벤트 만들기', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '이벤트 만들기', exact: true })).toBeVisible()
+
+  await page.getByRole('textbox', { name: '이름', exact: true }).fill(name)
+  // 날짜 칸은 달력 판을 여는 버튼이고, 판의 날짜 칸 이름은 "2026년 12월 3일 목요일"이다(Calendar)
+  await page.getByRole('button', { name: /^종료 날짜/ }).click()
+  await page.getByRole('gridcell', { name: new RegExp(`^${end.calendarDay} `) }).click()
+  // 휴대폰 배치의 판은 아래 시트라 닫히는 동안 뒤 화면을 막는다. 닫힌 뒤에 시각을 넣는다
+  await expect(page.getByRole('dialog', { name: '종료 날짜' })).toBeHidden()
+  // 시각 칸은 숫자만 받아 "13:00"으로 맞춘다(TimeField)
+  const endTime = page.getByRole('textbox', { name: '종료 시각', exact: true })
+  await endTime.pressSequentially(end.time.replace(':', ''))
+  await expect(endTime).toHaveValue(end.time)
+  await page.getByRole('button', { name: '저장', exact: true }).click()
+
+  await expect(toast(page, '이벤트를 만들었어요')).toBeVisible()
+  await expect(page).toHaveURL(/\/events\/[0-9a-f-]+$/)
+}
+
+/** 주 메뉴의 "통계"로 이번 달의 월별 통계(E-01)에 간다. 달 이동 사이의 제목이 그달의 이름이다 */
+export async function openStats(page: Page, monthName: string) {
+  await mainMenu(page).getByRole('link', { name: '통계', exact: true }).click()
+  // 주소에 그달이 붙기도 한다(?month=)
+  await expect(page).toHaveURL(/\/stats\/monthly(\?|$)/)
+  await expect(page.getByRole('heading', { level: 2, name: monthName, exact: true })).toBeVisible()
 }
 
 /** 하위 화면 상단 바의 "뒤로"로 앞 화면으로 돌아간다(00-common 6.1) */

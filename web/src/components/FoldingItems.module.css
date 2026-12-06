@@ -1,0 +1,19 @@
+/*
+ * 들어오고 빠지는 항목(guide 7.3, FoldingItems). 높이는 grid-template-rows를 1fr과 0fr 사이로 바꿔 펴고 접는다(7.7).
+ * 안쪽이 min-height 0이라 0fr에서 높이 0까지 줄어든다. 넘친 것은 움직이는 동안만 자른다. 멈춰 있을 때 자르면 바깥에 그리는
+ * 초점 테두리와 카드 그림자가 잘린다.
+ */
+.fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.content {
+  min-width: 0;
+  min-height: 0;
+}
+
+.fold[data-folding] {
+  overflow: clip;
+}

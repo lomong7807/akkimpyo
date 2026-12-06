@@ -9,6 +9,8 @@ interface CardProps {
    * 머리 없는 카드는 덧붙일 것(action)과 링크(to)를 쓰지 않는다.
    */
   title?: string
+  /** 머리를 작은 보조 글자(text-label, 보조색)로 둔다. 안의 큰 숫자가 제목 노릇을 하는 카드에 쓴다(홈 이번 달 합계, guide 10.2) */
+  quietTitle?: boolean
   /** 머리 오른쪽의 이동 화살표나 "모두 보기". 링크 카드(to)에서는 링크 안에 놓이므로 버튼·링크 같은 누를 수 있는 것을 넣지 않는다 */
   action?: ReactNode
   /** 주면 카드 전체가 이 주소로 가는 링크다(링크 카드) */
@@ -21,7 +23,7 @@ interface CardProps {
 }
 
 /** 흰 카드(guide 10.2). 구역 하나를 묶는다. 링크 카드는 마우스를 올렸을 때와 누를 때만 바탕이 바뀐다. */
-export default function Card({ title, action, to, label, tone, children }: CardProps) {
+export default function Card({ title, quietTitle = false, action, to, label, tone, children }: CardProps) {
   const headingId = useId()
   const cardClass = tone === 'accent' ? `${styles.card} ${styles.accent}` : styles.card
   if (title === undefined) return <div className={cardClass}>{children}</div>
@@ -29,7 +31,7 @@ export default function Card({ title, action, to, label, tone, children }: CardP
   const content = (
     <>
       <div className={styles.head}>
-        <h2 id={headingId} className={styles.title}>
+        <h2 id={headingId} className={quietTitle ? `${styles.title} ${styles.quietTitle}` : styles.title}>
           {title}
         </h2>
         {action}

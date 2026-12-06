@@ -39,7 +39,7 @@ export default function MorePage({ onLogout }: { onLogout: () => void }) {
             로그아웃
           </ListButton>
         </ListGroup>
-        {/* M-05 회원 탈퇴. 로그아웃 아래 따로 떨어진 묶음이다. 프로필(M-02)이 들어오면 함께 옮긴다(designer #509, #557) */}
+        {/* M-05 회원 탈퇴(M-01 (15)). 로그아웃 아래 따로 떨어진 맨 아래 묶음이다. 휴대폰이 탈퇴로 가는 길이다(guide 10.10 C-8) */}
         <ListGroup>
           <ListLink icon={UserMinus} to="/settings/withdrawal">
             회원 탈퇴

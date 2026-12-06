@@ -1,5 +1,6 @@
+import { globSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { readWebFile } from './support/webFile'
+import { readWebFile, webPath } from './support/webFile'
 
 // 값은 docs/design/tokens.md와 글자 그대로 같아야 한다. B안이 더하거나 바꾼 값은 docs/design/plan-b.md 2절을 따른다.
 const colors = {
@@ -118,6 +119,28 @@ const widths = {
 
 const heights = {
   '--height-field-panel': 360,
+} as const
+
+/** 움직임 토큰(guide 7.1의 두 표). 있던 토큰은 이름을 지키고 새 토큰을 가리킨다 */
+const motions = {
+  '--motion-scale': '1',
+  '--motion-fast': 'calc(120ms * var(--motion-scale))',
+  '--motion-base': 'calc(200ms * var(--motion-scale))',
+  '--motion-slow': 'calc(280ms * var(--motion-scale))',
+  '--motion-ease-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+  '--motion-ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+  '--motion-shift': 'var(--space-24)',
+  '--motion-spring-bounce': '0',
+  '--motion-sheet-dismiss-distance': '0.3',
+  '--motion-sheet-dismiss-velocity': '500',
+  '--motion-sheet-duration': 'var(--motion-base)',
+  '--motion-sheet-easing': 'var(--motion-ease-enter)',
+  '--motion-press-duration': 'calc(100ms * var(--motion-scale))',
+  '--motion-press-scale': '0.98',
+  '--motion-toast-duration': 'calc(150ms * var(--motion-scale))',
+  '--motion-spinner-duration': '800ms',
+  '--motion-bar-fill-duration': 'calc(300ms * var(--motion-scale))',
+  '--motion-bar-fill-easing': 'ease-out',
 } as const
 
 interface Situation {
@@ -249,13 +272,14 @@ describe('간격, 모서리, 크기, 선', () => {
     expect(declaredNames('--space-')).toEqual(Object.keys(spaces).sort())
   })
 
-  it('모서리는 10px, 12px, 16px, 완전히 둥글게 네 값뿐이다', () => {
+  it('모서리는 6px(앱 표식 아이콘, 시안 E), 10px, 12px, 16px, 완전히 둥글게 다섯 값뿐이다', () => {
     const token = tokensIn()
+    expect(token('--radius-6')).toBe(rem(6))
     expect(token('--radius-10')).toBe(rem(10))
     expect(token('--radius-12')).toBe(rem(12))
     expect(token('--radius-16')).toBe(rem(16))
     expect(token('--radius-full')).toBe('9999px')
-    expect(declaredNames('--radius-')).toHaveLength(4)
+    expect(declaredNames('--radius-')).toHaveLength(5)
   })
 
   it('초점 테두리와 강조 선의 2px는 변수로 있다 (T-1)', () => {
@@ -271,23 +295,60 @@ describe('간격, 모서리, 크기, 선', () => {
 })
 
 describe('움직임', () => {
-  it('시트 200ms, 누름 100ms와 0.98배, 토스트 150ms, 처리 중 원 800ms', () => {
+  /** jsdom은 calc()와 cubic-bezier()의 공백을 지워서 돌려준다. 공백만 다른 값은 같은 값으로 본다. */
+  const bare = (value: string) => value.replace(/\s+/g, '')
+
+  /** var() 하나로 다른 토큰을 가리키면 가리키는 토큰의 선언까지 따라간다. */
+  function declaration(token: (name: string) => string, name: string): string {
+    const value = bare(token(name))
+    const pointed = /^var\((--[\w-]+)\)$/.exec(value)?.[1]
+    return pointed ? declaration(token, pointed) : value
+  }
+
+  it.each(Object.entries(motions))('%s는 %s이다(guide 7.1)', (name, value) => {
+    expect(bare(tokensIn()(name))).toBe(bare(value))
+  })
+
+  it('guide 7.1에 없는 움직임 토큰이 없다', () => {
+    expect(declaredNames('--motion-')).toEqual(Object.keys(motions).sort())
+  })
+
+  it('처리 중 원 말고 모든 시간 토큰은 --motion-scale을 곱해 한 줄로 세기가 바뀐다', () => {
     const token = tokensIn()
-    expect(token('--motion-sheet-duration')).toBe('200ms')
-    expect(token('--motion-sheet-easing')).toBe(compact('cubic-bezier(0.2, 0, 0, 1)'))
-    expect(token('--motion-press-duration')).toBe('100ms')
-    expect(token('--motion-press-scale')).toBe('0.98')
-    expect(token('--motion-toast-duration')).toBe('150ms')
+    const times = declaredNames('--motion-').filter((name) => /\d+ms/.test(declaration(token, name)))
+    expect(times).toEqual(expect.arrayContaining(['--motion-fast', '--motion-sheet-duration', '--motion-bar-fill-duration']))
+    for (const name of times.filter((time) => time !== '--motion-spinner-duration')) {
+      expect(declaration(token, name), name).toMatch(/^calc\(\d+ms\*var\(--motion-scale\)\)$/)
+    }
+    expect(declaration(token, '--motion-spinner-duration')).toBe('800ms')
+  })
+
+  it('움직임 줄이기를 켜면 배율이 0이 되어 시간이 모두 0이 되고, 눌러도 크기가 바뀌지 않는다(guide 7.6)', () => {
+    const token = tokensIn({ reducedMotion: true })
+    expect(token('--motion-scale')).toBe('0')
+    expect(token('--motion-press-scale')).toBe('1')
+    // 처리 중 원은 배율을 곱하지 않아 그대로 돈다
     expect(token('--motion-spinner-duration')).toBe('800ms')
   })
 
-  it('막대가 차오르는 움직임은 300ms, ease-out이다(guide 7.1, 시안 C)', () => {
-    const token = tokensIn()
-    expect(token('--motion-bar-fill-duration')).toBe('300ms')
-    expect(token('--motion-bar-fill-easing')).toBe('ease-out')
+  it('움직임 줄이기가 바꾸는 토큰은 배율과 누름 크기 둘뿐이다(막대 채움 토큰은 그대로, guide 7.6)', () => {
+    const names = declaredNames('--motion-')
+    const normal = tokensIn()
+    const before = names.map((name) => bare(normal(name)))
+    document.head.replaceChildren()
+    const reduced = tokensIn({ reducedMotion: true })
+    expect(names.filter((name, index) => bare(reduced(name)) !== before[index])).toEqual([
+      '--motion-press-scale',
+      '--motion-scale',
+    ])
   })
 
-  it('움직임 줄이기를 켜면 눌러도 크기가 바뀌지 않는다', () => {
-    expect(tokensIn({ reducedMotion: true })('--motion-press-scale')).toBe('1')
+  // 시간은 stylelint(unit-disallowed-list)가 막는다. 처리 중 원의 등속 회전(linear)은 곡선이 아니라 둔다
+  it('화면 CSS는 움직임 곡선을 직접 쓰지 않고 토큰으로 쓴다(guide 7.7)', () => {
+    const curve = /^\s*(?:transition|animation)(?:-timing-function)?\s*:[^;]*?(?<![\w-])(ease(?:-in|-out|-in-out)?|cubic-bezier|steps)(?![\w-])/gm
+    const found = globSync('src/**/*.module.css', { cwd: webPath('.') }).flatMap((file) =>
+      [...readWebFile(file).matchAll(curve)].map((match) => `${file} ${match[1]}`),
+    )
+    expect(found).toEqual([])
   })
 })

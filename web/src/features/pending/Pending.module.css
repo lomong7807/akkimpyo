@@ -73,28 +73,33 @@
 }
 
 /*
- * 고쳐서 보낼 수 있는 보낼 수 없음 줄(B-05 (7)). 누름 바탕이 거래 줄처럼 좌우 화면 끝까지 닿게 내용 여백만큼 넓히고 그만큼
- * 안쪽 여백을 둬 글은 다른 줄과 같은 선에 있다(designer #237 D5)
+ * 고쳐서 보낼 수 있는 보낼 수 없음 줄(B-05 (7)). 누름 면이 거래 줄처럼 좌우 화면 끝 가까이 닿게 내용 여백만큼 넓히고 그만큼
+ * 안쪽 여백을 둬 글은 다른 줄과 같은 선에 있다(designer #237 D5). 면은 그 여백에서 --space-12만큼 글 바깥이다(guide 7.4)
  */
 .fixable {
-  margin-inline: calc(-1 * var(--space-16));
-  padding-inline: var(--space-16);
+  --pressable-inset: var(--space-16);
+
+  margin-inline: calc(-1 * var(--pressable-inset));
+  padding-inline: var(--pressable-inset);
 }
 
-/* 지금 보내기 처리 중에는 누를 수 없어 바탕도 없다. 줄 안의 버리기를 누를 때는 줄 바탕을 깔지 않는다 */
+/*
+ * 지금 보내기 처리 중에는 누를 수 없어 바탕도 없다. 누름·올림 바탕은 누를 수 있는 줄의 면이다(guide 7.4).
+ * 줄 안의 버리기를 누르거나 올릴 때는 줄 면을 깔지 않는다
+ */
 .pressable {
+  composes: row from '../../components/PressableRow.module.css';
+
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.pressable:active:not(:has(.actions button:active)) {
-  background-color: var(--color-press);
+.pressable:has(.actions button:active)::before {
+  background-color: transparent;
 }
 
-/* 손가락으로 누른 뒤 바탕이 남지 않도록 마우스가 있을 때만 건다 */
 @media (hover: hover) {
-  .pressable:hover:not(:has(.actions button:hover)) {
-    background-color: var(--color-press);
+  .pressable:has(.actions button:hover)::before {
+    background-color: transparent;
   }
 }
 
