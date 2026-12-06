@@ -7,6 +7,7 @@ import MonthNavigation from '../../components/MonthNavigation'
 import { SubScreen } from '../../components/Screen'
 import Skeleton, { LoadingStatus, SkeletonBar } from '../../components/Skeleton'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
+import { useMovingNavigate } from '../../components/useMovingNavigate'
 import { useWideScreen } from '../../components/wideScreen'
 import {
   addDays,
@@ -16,7 +17,6 @@ import {
   isSelectableMonth,
   monthOf,
   monthWeeks,
-  moveMonth,
   selectableMonths,
   selectableRange,
   today,
@@ -66,6 +66,7 @@ const REPEATED_FAILURES = 2
 export default function CalendarPage() {
   const memory = useListMemory()
   const navigate = useNavigate()
+  const navigateMoving = useMovingNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   // 화면을 연 날의 오늘. 범위, 오늘 표시, 처음 고른 날, 달 이름(올해인지)을 정한다
@@ -95,13 +96,14 @@ export default function CalendarPage() {
         today={openedOn}
         range={range}
         state={state}
-        onNavigate={(next) =>
-          void navigate(calendarAddressOf(next.month), {
-            replace: true,
-            state: next.state,
-            preventScrollReset: next.keepScroll,
-          })
-        }
+        onNavigate={(next) => {
+          const to = calendarAddressOf(next.month)
+          const options = { replace: true, state: next.state, preventScrollReset: next.keepScroll }
+          // 달이 바뀌면(버튼, 키보드) 다음 달은 오른쪽에서, 앞 달은 왼쪽에서 달 이름과 날짜 줄이 들어온다(guide 7.3, #772).
+          // 같은 달의 날을 고르는 것은 움직이지 않는다
+          if (next.month === month) void navigate(to, options)
+          else navigateMoving(to, next.month > month ? 'month-next' : 'month-previous', options)
+        }}
       />
     </SubScreen>
   )
@@ -168,9 +170,9 @@ function MonthCalendar({ month, today, range, state, onNavigate }: MonthCalendar
     gridRef.current?.querySelector<HTMLElement>(`[data-date="${active}"]`)?.focus()
   }, [active])
 
-  function move(months: -1 | 1) {
+  function move(to: string) {
     setFocusDate(undefined)
-    onNavigate({ month: moveMonth(month, months), state: { listKey: state.listKey }, keepScroll: false })
+    onNavigate({ month: to, state: { listKey: state.listKey }, keepScroll: false })
   }
 
   function select(date: string) {
@@ -293,7 +295,8 @@ function MonthGrid(props: MonthGridProps) {
             ))}
           </tr>
         </thead>
-        <tbody>
+        {/* 달 넘기기에서 달 이름과 함께 밀리는 날짜 줄. 요일 머리 줄은 그대로다(designer #772) */}
+        <tbody className={styles.days}>
           {monthWeeks(month).map((week, weekIndex) => (
             <tr key={weekIndex}>
               {week.map((date, weekday) => {

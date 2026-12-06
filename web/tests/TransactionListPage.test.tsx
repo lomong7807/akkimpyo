@@ -1338,6 +1338,24 @@ describe('줄을 열고 뒤로 오는 화면 전환(#771)', () => {
   })
 })
 
+describe('달 넘기기의 움직임(#772, guide 7.3)', () => {
+  it('다음 달은 다음 달 움직임, 이전 달은 앞 달 움직임으로 합계와 목록을 함께 민다', async () => {
+    const { motions } = installViewTransitions()
+    putNovember()
+    const opened = await openList()
+
+    await opened.user.click(monthButton('다음 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('12월'))
+    await opened.user.click(monthButton('이전 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('11월'))
+
+    await waitFor(() => expect(motions).toEqual(['month-next', 'month-previous']))
+    expect(addressOf(opened)).toBe('/transactions?month=2026-11')
+    const body = main().querySelector('[class*="_monthBody_"]')!
+    expect(body.textContent).toContain('11월 26일 (목)')
+  })
+})
+
 describe('저장한 뒤 돌아오면', () => {
   /** 화면이 보낸 거래를 목록의 맨 앞에 더해 주는 서버 */
   function listWithSaved() {

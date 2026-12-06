@@ -13,7 +13,8 @@ import MonthNavigation from '../../components/MonthNavigation'
 import { MainScreen } from '../../components/Screen'
 import SegmentedLinks from '../../components/SegmentedLinks'
 import { SidePaneContext } from '../../components/sidePane'
-import { formatMonth, isMonth, monthOf, moveMonth, selectableMonths, today } from '../../lib/calendarDate'
+import { useMovingNavigate } from '../../components/useMovingNavigate'
+import { formatMonth, isMonth, monthOf, selectableMonths, today } from '../../lib/calendarDate'
 import { parseAccounts } from '../accounts/accounts'
 import { accountsKey, useAccounts } from '../accounts/useAccounts'
 import { parseCategories } from '../categories/categories'
@@ -57,6 +58,7 @@ const HIGHLIGHT_MS = 1000
 export default function TransactionListPage() {
   const memory = useListMemory()
   const navigate = useNavigate()
+  const navigateMoving = useMovingNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
   // 화면을 연 날의 오늘. 범위와 달 이름(올해인지)을 정한다
@@ -140,8 +142,9 @@ export default function TransactionListPage() {
 
   if (!month) return <Navigate to={addressOf(fallback)} replace />
 
-  function move(months: -1 | 1) {
-    void navigate(addressOf(moveMonth(month!, months)), { replace: true })
+  // 달 넘기기는 다음 달이면 오른쪽에서, 앞 달이면 왼쪽에서 들어온다(guide 7.3, #772)
+  function move(to: string, months: -1 | 1) {
+    navigateMoving(addressOf(to), months > 0 ? 'month-next' : 'month-previous', { replace: true })
   }
 
   const page = (
@@ -166,15 +169,18 @@ export default function TransactionListPage() {
             />
           </div>
         </div>
-        <MonthTransactions
-          key={month}
-          month={month}
-          today={openedOn}
-          highlight={highlight}
-          onHighlightEnd={endHighlight}
-          selected={selected}
-          preventScrollReset={split}
-        />
+        {/* 달 넘기기에서 달 이름과 함께 밀리는 그 달 내용(합계 카드와 날짜 카드 목록, designer #772) */}
+        <div className={styles.monthBody}>
+          <MonthTransactions
+            key={month}
+            month={month}
+            today={openedOn}
+            highlight={highlight}
+            onHighlightEnd={endHighlight}
+            selected={selected}
+            preventScrollReset={split}
+          />
+        </div>
       </div>
     </MainScreen>
   )

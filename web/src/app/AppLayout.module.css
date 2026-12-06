@@ -14,9 +14,9 @@
 /*
  * 화면 전환(styles/screenMotion.css, #771). 라우터가 전환을 열면 앞 화면만 이 칸으로 찍는다(app/ScreenMotion이 <html>에 표시를 단다).
  * 새 화면을 그리면(data-screen-motion) 이름을 떼어 새 화면은 찍지 않는다. 찍힌 요소는 전환이 도는 동안 누름을 받지 않기 때문이다.
- * 새 화면은 앞 화면 그림 아래에서 살아 있는 채로 움직인다
+ * 새 화면은 앞 화면 그림 아래에서 살아 있는 채로 움직인다. 달 넘기기(month-*)는 화면 칸 대신 달 이름과 그 달 내용만 찍는다(MonthNavigation, #772)
  */
-:global(:root[data-screen-moving]:not([data-screen-motion])) .screen {
+:global(:root[data-screen-moving]:not([data-screen-motion], [data-screen-moving^='month'])) .screen {
   view-transition-name: screen-from;
 }
 

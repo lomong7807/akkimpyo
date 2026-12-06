@@ -49,6 +49,11 @@
   user-select: none;
 }
 
+/* 달 넘기기에서 달 이름과 함께 밀리는 날짜 줄(guide 7.3, #772) */
+.days {
+  composes: monthBody from '../../components/MonthNavigation.module.css';
+}
+
 .weekday {
   padding: var(--space-4) 0;
   color: var(--color-text-secondary);

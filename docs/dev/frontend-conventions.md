@@ -85,6 +85,6 @@ stylelint가 허용하는 것과 이유:
 
 ## 7. 화면 전환
 
-- 경로 이동(주소가 바뀌는 것)은 react-router의 `viewTransition`, 주소가 바뀌지 않는 화면 안의 바뀜은 React `<ViewTransition>`으로 하고 한 이동에 둘을 섞지 않는다.
-- 경로 이동은 앱의 `Link`에 `motion`(종류는 `components/screenMotion.ts`)을 준다. 모양은 `styles/screenMotion.css`가 `<html data-screen-motion>`을 보고 고르고, 시간은 CSS의 `var(--motion-*)`다(JS로 읽지 않는다). 뒤로 가기는 `app/ScreenMotion.tsx`가 거꾸로 돌린다(#771).
-- 라우터가 연 전환은 뿌리(`:root`)를 찍지 않고 앞 화면 칸(AppLayout `.screen`)만 찍는다(`<html data-screen-moving>`). 새 화면과 하단 탭은 찍지 않고 살아 있는 채로 움직인다. Chromium·WebKit 모두 전환이 도는 동안 찍힌 요소에는 누름을 보내지 않고, 뿌리를 찍으면 모든 누름을 뿌리로 보내 화면을 누를 수 없다(guide 7.2). 움직이는 중에 누를 요소에 `view-transition-name`을 붙이지 않는다.
+- 경로 이동(주소가 바뀌는 것)은 react-router의 `viewTransition`, 주소가 바뀌지 않는 화면 안의 바뀜은 React `<ViewTransition>`으로 하고 한 이동에 둘을 섞지 않는다. 경로 이동에 라우터의 것을 쓰는 까닭은 뒤로 가기에 전환을 열 수 있고 새 화면을 찍지 않을 수 있어서다(#102 2026-12-06).
+- 경로 이동은 앱의 `Link`에 `motion`(종류는 `components/screenMotion.ts`)을 준다. 모양은 `styles/screenMotion.css`가 `<html data-screen-motion>`을 보고 고르고, 시간은 CSS의 `var(--motion-*)`다(JS로 읽지 않는다). 뒤로 가기는 `app/ScreenMotion.tsx`가 거꾸로 돌린다(#771). 코드로 옮기는 이동(`navigate`)은 `components/useMovingNavigate.ts` 하나로 연다. 라우터의 `viewTransition`을 여러 곳에서 부르지 않는다(#772).
+- 라우터가 연 전환은 뿌리(`:root`)를 찍지 않고 앞 화면 칸(AppLayout `.screen`)만 찍는다(`<html data-screen-moving>`). 새 화면과 하단 탭은 찍지 않고 살아 있는 채로 움직인다. Chromium·WebKit 모두 전환이 도는 동안 찍힌 요소에는 누름을 보내지 않고, 뿌리를 찍으면 모든 누름을 뿌리로 보내 화면을 누를 수 없다(guide 7.2). 움직이는 중에 누를 요소에 `view-transition-name`을 붙이지 않는다. 달 넘기기(`month-*`)는 화면 칸 대신 달 이름과 그 달 내용(화면이 `MonthNavigation.module.css`의 `monthBody`를 composes)만 찍고, 앞 달·다음 달 버튼은 찍지 않는다(#772).

@@ -223,11 +223,83 @@ test.describe('움직임을 줄이지 않은 기기', () => {
     await expect(page.locator('html')).toHaveAttribute('data-screen-motion', 'tab')
     // 앞 화면의 그림만 새 화면 위에서 사라진다. 새 화면은 찍지 않아 살아 있다
     expect(await screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
+    // 달 넘기기는 돌던 탭 이동을 끊고 제 전환을 연다(#772)
     await moveHistoryToPreviousMonth(page, day.previousMonth, day.previousMonthName)
-    expect(await page.locator('html').getAttribute('data-screen-motion'), '누른 때 전환이 아직 돈다').toBe('tab')
 
     await expect(page.locator('html')).not.toHaveAttribute('data-screen-motion')
-    expect(await motions.take()).toEqual(['tab'])
+    expect(await motions.take()).toEqual(['tab', 'month-previous'])
+  })
+
+  /*
+   * 달 넘기기(guide 7.3, #772). 다음 달은 오른쪽, 앞 달은 왼쪽에서 들어오고, 앞 달 그림은 같은 쪽으로 밀려 나가며 사라진다.
+   * 달 이름과 그 달 내용만 찍고 앞 달·다음 달 버튼은 찍지 않아 움직이는 중에도 누를 수 있다. 거듭 누르면 마지막에 누른 달에 선다.
+   */
+  test('달 넘기기는 달 이름과 내용만 넘긴 쪽으로 밀고, 움직이는 중에 거듭 눌러도 마지막에 누른 달에서 멈춘다', async ({ page }) => {
+    const day = await fixBrowserClock(page)
+    const motions = await recordScreenMotions(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    await openHistory(page, day.month, day.monthName)
+    await settled(page)
+    // 움직이는 중에 누르려고 시간을 20배(앞 달 그림 2.4초, 새 달 4초)로 늘린다
+    await page.addStyleTag({ content: ':root { --motion-scale: 20; }' })
+    await motions.take()
+    const html = page.locator('html')
+    const previous = page.getByRole('button', { name: '이전 달', exact: true })
+
+    await page.getByRole('button', { name: '다음 달', exact: true }).click()
+    await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
+    expect(await screenAnimations(page)).toEqual([
+      '::view-transition-old(month-body) screen-leave-to-start 2400',
+      '::view-transition-old(month-label) screen-leave-to-start 2400',
+    ])
+    expect(await monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
+    await previous.click()
+    await previous.click()
+    await previous.click()
+    await page.getByRole('button', { name: '다음 달', exact: true }).click()
+
+    await expect(page).toHaveURL(`/transactions?month=${day.previousMonth}`)
+    await expect(page.getByRole('heading', { level: 2, name: day.previousMonthName, exact: true })).toBeVisible()
+    await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
+    await settled(page)
+    const seen = await motions.take()
+    expect(seen[0]).toBe('month-next')
+    expect(seen.at(-1), '마지막에 누른 쪽으로 민다').toBe('month-next')
+    expect(seen.every((motion) => motion.startsWith('month'))).toBe(true)
+  })
+
+  test('목록 ↔ 달력은 내용이 겹쳐 바뀌고, 달력의 달 넘기기는 달 이름과 날짜 줄만 민다', async ({ page }) => {
+    const day = await fixBrowserClock(page)
+    const motions = await recordScreenMotions(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    await openHistory(page, day.month, day.monthName)
+    await settled(page)
+    await page.addStyleTag({ content: ':root { --motion-scale: 20; }' })
+    await motions.take()
+    const html = page.locator('html')
+
+    await page.getByRole('link', { name: '달력', exact: true }).click()
+    await expect(html).toHaveAttribute('data-screen-motion', 'tab')
+    expect(await screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
+    await expect(page.getByRole('grid')).toBeVisible()
+    await settled(page)
+    await page.getByRole('button', { name: '이전 달', exact: true }).click()
+    await expect(html).toHaveAttribute('data-screen-motion', 'month-previous')
+    expect(await screenAnimations(page)).toEqual([
+      '::view-transition-old(month-body) screen-leave-to-end 2400',
+      '::view-transition-old(month-label) screen-leave-to-end 2400',
+    ])
+    expect(await monthAnimations(page)).toEqual(['H2 month-enter-from-start 4000', 'TBODY month-enter-from-start 4000'])
+    await settled(page)
+    await page.goBack()
+
+    await expect(page).toHaveURL(`/transactions?month=${day.month}`)
+    // 주소는 새 화면을 그리기 전에 바뀐다. 목록이 그려진 뒤(달력에는 목록 | 달력 전환이 없다) 전환이 끝나기를 기다린다
+    await expect(page.getByRole('link', { name: '달력', exact: true })).toBeVisible()
+    await settled(page)
+    expect(await motions.take()).toEqual(['tab', 'month-previous', 'tab'])
   })
 
   /*
@@ -302,6 +374,21 @@ function screenAnimations(page: Page): Promise<string[]> {
         const effect = animation.effect as KeyframeEffect | null
         if (!effect?.pseudoElement?.startsWith('::view-transition')) return []
         return [`${effect.pseudoElement} ${(animation as CSSAnimation).animationName} ${Number(effect.getTiming().duration)}`]
+      })
+      .sort(),
+  )
+}
+
+/** 지금 도는 새 달의 움직임(달 이름과 그 달 내용) "요소 이름 시간(ms)", 이름순. CSS Modules가 이름 앞뒤에 붙인 것은 뗀다 */
+function monthAnimations(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    document
+      .getAnimations()
+      .flatMap((animation) => {
+        const name = /month-enter-from-(end|start)/.exec((animation as CSSAnimation).animationName ?? '')?.[0]
+        const effect = animation.effect as KeyframeEffect | null
+        if (name === undefined || !effect?.target) return []
+        return [`${effect.target.tagName} ${name} ${Number(effect.getTiming().duration)}`]
       })
       .sort(),
   )

@@ -15,6 +15,11 @@
   min-width: 0;
 }
 
+/* 달 넘기기에서 달 이름과 함께 밀리는 그 달 내용(guide 7.3, #772) */
+.monthBody {
+  composes: monthBody from '../../components/MonthNavigation.module.css';
+}
+
 /* 전환은 버튼처럼 바깥 여백이 없으므로 아래 카드의 오른쪽 끝에 맞춘다 */
 .viewSwitch {
   margin-inline-end: calc(-1 * var(--space-4));
