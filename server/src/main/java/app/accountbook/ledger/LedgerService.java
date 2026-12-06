@@ -274,6 +274,10 @@ public class LedgerService {
      * 장부 삭제(휴지통으로 보내기, 계약 3절 {@code DELETE} 장부 자신, #614, ADR 009 결정 4). 소유자만이고 30일 뒤
      * 영구 삭제된다({@link LedgerAutoPurge}).
      * <ol>
+     *   <li>장부 행보다 먼저 구성원들의 사용자 행을 사용자 id 순으로 {@code FOR KEY SHARE}로 잠근다
+     *       ({@link WithdrawalStanding#lockForExit}, #751, ADR 009 결정 6). 아래 F-831로 만드는 구성원 행의 외래 키 확인이
+     *       같은 잠금을 잡는데, 장부 행 뒤에 처음 잡으면 영구 삭제(사용자 행 → 장부 행)와 교착한다. 목록은 잠그기 전에
+     *       읽으므로 그사이 들어온 구성원은 잠그지 않지만, 그 사람에게는 다른 살아 있는 장부가 있어(P-307) 만들 일이 없다.</li>
      *   <li>장부 행을 잠근 뒤 내 역할을 읽는다. 판정은 {@link #remove}와 같다.</li>
      *   <li>이미 삭제된 장부면 {@link InvalidStateException}(409). 장부 경로는 인터셉터가 먼저 403
      *       {@code NO_LONGER_MEMBER}로 막으므로 그사이 다른 요청이 삭제한 경우다.</li>
@@ -288,6 +292,7 @@ public class LedgerService {
      */
     @Transactional
     public void delete(UUID actorId, UUID ledgerId) {
+        memberRepository.findUserIdsOfLedger(ledgerId).forEach(withdrawalStanding::lockForExit);
         ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
         requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
                 .orElseThrow(NotLedgerMemberException::new).getRole());

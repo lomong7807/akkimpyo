@@ -81,7 +81,7 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
             """)
     List<LedgerSummary> findDeletedSummaries(UUID userId);
 
-    /** 장부 삭제(#614)가 구성원마다 다른 장부가 남는지 정하려고 읽는다. 사용자 id 순이다. */
+    /** 장부 삭제(#614)가 구성원의 사용자 행을 잠그고 구성원마다 다른 장부가 남는지 정하려고 읽는다. 사용자 id 순이다. */
     @Query("select m.userId from LedgerMember m where m.ledgerId = :ledgerId order by m.userId")
     List<UUID> findUserIdsOfLedger(UUID ledgerId);
 
@@ -91,8 +91,7 @@ public interface LedgerMemberRepository extends JpaRepository<LedgerMember, UUID
      * 그 사용자가 소유자인 장부 수(#664). 장부 만들기와 소유권 넘겨받기(#753)의 상한({@link Ledger#PER_OWNER_LIMIT})과
      * 견주며, 그 사용자 행을 잠근 뒤에 부른다. {@code ix_ledger_member_user}로 찾는다.
      * <p>장부의 삭제 여부({@code deleted_at})를 보지 않는다. 삭제했지만 영구 삭제 전인 장부도 세야, 복구가 따로 검사하지 않아도
-     * 상한을 넘지 않는다(#664 결정). 장부 삭제(S5, #698)가 장부를 넘나드는 조회에 {@code deleted_at IS NULL}을 넣을 때 이
-     * 쿼리는 뺀다.
+     * 상한을 넘지 않는다(#664 결정). 장부를 넘나드는 다른 조회는 삭제된 장부를 빼지만(#614) 이 쿼리는 빼지 않는다.
      */
     @Query(value = "select count(*) from ledger_member where user_id = :userId and role = 'OWNER'", nativeQuery = true)
     long countOwnedBy(UUID userId);

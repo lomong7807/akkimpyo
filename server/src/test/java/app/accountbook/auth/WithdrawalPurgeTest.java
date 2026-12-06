@@ -549,6 +549,46 @@ class WithdrawalPurgeTest {
         assertThat(count("ledger_past_member", "user_id", member.getId())).as("나간 기록도 영구 삭제가 지운다").isZero();
     }
 
+    /**
+     * 장부 삭제와 영구 삭제가 같은 사람·장부에서 겹칠 때(#614). 삭제는 다른 살아 있는 장부가 없는 구성원에게 내 가계부를
+     * 만들고(F-831) 그 구성원 행의 외래 키 확인이 그 사람의 사용자 행을 잠그므로, 나가기·내보내기(#751)처럼 구성원들의 사용자
+     * 행을 장부 행보다 먼저 잠가 교착하지 않는다(ADR 009 결정 6). 테스트가 장부 행을 쥔 채, 삭제가 그 장부 행에서 기다리고
+     * 영구 삭제가 다시 그 뒤에서 기다리는 것을 확인한 뒤 커밋한다. 사용자 행을 장부 행 뒤에 잡으면 영구 삭제가 사용자 행을 먼저
+     * 쥐고 장부 행에서 기다려 둘 중 하나가 교착(40P01)으로 실패한다. 삭제된 남의 장부에 구성원으로 남으므로 영구 삭제는 그
+     * 사람을 건너뛴다.
+     */
+    @Test
+    void 장부_삭제와_영구_삭제가_겹쳐도_교착_없이_하나씩_끝난다() {
+        User owner = signUp("delete-owner");
+        User member = signUp("delete-member");
+        UUID shared = soloLedger(owner, "함께");
+        fixtures.addMember(shared, member, LedgerRole.MEMBER);
+        jdbc.update("update ledger set deleted_at = now() where id = ?", fixtures.personalLedgerId(member));
+        withdraw(member, LAST_DAY);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbc.queryForObject("select id from ledger where id = ? for update", UUID.class, shared);
+            exit = CompletableFuture.runAsync(() -> ledgerService.delete(owner.getId(), shared));
+            awaitTrue(BLOCKED_BY_THIS);
+            purge = CompletableFuture.supplyAsync(() -> purgeAt(NEXT_DAY).purgeDue());
+            awaitTrue(BLOCKED_BEHIND_WAITER);
+        });
+
+        Object deleted = outcome(exit);
+        Object purged = outcome(purge);
+        ledgerIds.addAll(jdbc.queryForList("select ledger_id from ledger_member where user_id = ?", UUID.class,
+                member.getId()));
+        assertThat(deleted).as("삭제는 성공한다").isNull();
+        assertThat(purged).as("영구 삭제는 그 뒤에 보고 건너뛴다").isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
+        assertThat(exists("users", member.getId())).isTrue();
+        assertThat(jdbc.queryForObject("select deleted_at is not null from ledger where id = ?", Boolean.class, shared))
+                .isTrue();
+        assertThat(jdbc.queryForList("""
+                select l.name from ledger l join ledger_member m on m.ledger_id = l.id
+                 where m.user_id = ? and l.deleted_at is null
+                """, String.class, member.getId())).as("F-831로 만든 장부").containsExactly("내 가계부");
+    }
+
     /** 끝난 결과. 실패했으면 그 예외이고 성공했으면 null이다. */
     private static Object outcome(CompletableFuture<?> future) {
         try {
