@@ -14,7 +14,7 @@ import { MainScreen } from '../../components/Screen'
 import StackedBar from '../../components/StackedBar'
 import SwitchRow, { type SwitchItem } from '../../components/SwitchRow'
 import Toggle from '../../components/Toggle'
-import { formatMonth, isSelectableMonth, monthOf, moveMonth, selectableMonths, today } from '../../lib/calendarDate'
+import { formatMonth, isSelectableMonth, monthOf, selectableMonths, today } from '../../lib/calendarDate'
 import { parseCategories, type Category } from '../categories/categories'
 import { categoryLookOf, uncategorizedLook } from '../categories/categoryLook'
 import { categoriesKey, useCategories } from '../categories/useCategories'
@@ -63,8 +63,8 @@ export default function MonthlyStatsPage() {
     return <Navigate to={monthlyStatsAddressOf(fallback)} replace />
   }
 
-  function move(months: -1 | 1) {
-    void navigate(monthlyStatsAddressOf(moveMonth(month!, months)), { replace: true })
+  function move(to: string) {
+    void navigate(monthlyStatsAddressOf(to), { replace: true })
   }
 
   // 1C에 카테고리(E-02), 연 단위(E-05) 칸이 더해지면 전환 줄이 보인다(F-311)

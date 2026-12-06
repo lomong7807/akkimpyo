@@ -16,3 +16,42 @@
 .month.asTitle {
   font: var(--text-title);
 }
+
+/*
+ * 달 넘기기(guide 7.3, #772). 다음 달은 왼쪽으로, 앞 달은 오른쪽으로 shift만큼 밀리며 바뀐다. 달 이름과 그 달 내용(.monthBody,
+ * 화면이 composes로 붙인다)만 움직인다. 찍힌 요소는 전환이 도는 동안 누름을 받지 않으므로, 움직이는 중에 다시 누를 앞 달·다음 달
+ * 버튼에는 이름을 붙이지 않는다(frontend-conventions 7절). 라우터가 전환을 연 때(data-screen-moving) 앞 달만 찍고, 새 달을
+ * 그리면(data-screen-motion) 이름을 뗀다. 앞 달 그림은 styles/screenMotion.css가 밀어 내고, 새 달은 살아 있는 채로 반대쪽에서
+ * 들어온다(기본 시간, 들어오는 곡선, app/ScreenMotion)
+ */
+:global(:root[data-screen-moving^='month']:not([data-screen-motion])) .month {
+  view-transition-name: month-label;
+}
+
+:global(:root[data-screen-moving^='month']:not([data-screen-motion])) .monthBody {
+  view-transition-name: month-body;
+}
+
+:global(:root[data-screen-motion='month-next']) .month,
+:global(:root[data-screen-motion='month-next']) .monthBody {
+  animation: var(--motion-base) var(--motion-ease-enter) both month-enter-from-end;
+}
+
+:global(:root[data-screen-motion='month-previous']) .month,
+:global(:root[data-screen-motion='month-previous']) .monthBody {
+  animation: var(--motion-base) var(--motion-ease-enter) both month-enter-from-start;
+}
+
+@keyframes month-enter-from-end {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-shift));
+  }
+}
+
+@keyframes month-enter-from-start {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--motion-shift)));
+  }
+}

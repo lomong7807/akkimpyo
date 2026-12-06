@@ -7,6 +7,8 @@ import NavigationLink from '../src/app/NavigationLink'
 import ScreenMotion from '../src/app/ScreenMotion'
 import { Eye } from '../src/components/icons'
 import { Link } from '../src/components/Link'
+import MonthNavigation from '../src/components/MonthNavigation'
+import { useMovingNavigate } from '../src/components/useMovingNavigate'
 import { installReducedMotion, installViewTransitions } from './support/viewTransition'
 import { installMatchMedia } from './support/viewport'
 import { readWebFile } from './support/webFile'
@@ -24,6 +26,24 @@ function MonthScreen() {
   const [params] = useSearchParams()
   if (!params.has('month')) return <Navigate to="/months?month=2026-12" replace />
   return screenOf('달')
+}
+
+/** 달 넘기기(#772). 내역·달력처럼 주소의 달을 바꿔 넣고(REPLACE) 다음 달·앞 달 움직임을 적는다 */
+function LedgerScreen() {
+  const [params] = useSearchParams()
+  const month = params.get('month') ?? ''
+  const navigateMoving = useMovingNavigate()
+  return screenOf(
+    '장부',
+    <MonthNavigation
+      month={month}
+      label={month}
+      first="2026-01"
+      last="2027-12"
+      headingLevel={2}
+      onMove={(to, months) => navigateMoving(`/ledger?month=${to}`, months > 0 ? 'month-next' : 'month-previous', { replace: true })}
+    />,
+  )
 }
 
 function screenOf(name: string, links: ReactNode = null) {
@@ -59,6 +79,9 @@ const routes: RouteObject[] = [
             <Link to="/months" motion="tab">
               달 탭
             </Link>
+            <Link to="/ledger?month=2026-12" motion="tab">
+              장부 탭
+            </Link>
           </>,
         ),
       },
@@ -79,6 +102,7 @@ const routes: RouteObject[] = [
       { path: '/transactions/:id', element: screenOf('거래 상세') },
       { path: '/accounts', element: screenOf('계좌 화면') },
       { path: '/months', element: <MonthScreen /> },
+      { path: '/ledger', element: <LedgerScreen /> },
     ],
   },
 ]
@@ -93,6 +117,19 @@ const link = (name: string) => screen.getByRole('link', { name })
 const shown = (name: string) => screen.findByRole('heading', { level: 1, name })
 const marked = () => document.documentElement.dataset.screenMotion
 const moving = () => document.documentElement.dataset.screenMoving
+const monthButton = (name: '이전 달' | '다음 달') => screen.getByRole('button', { name })
+const monthShown = (month: string) => screen.findByRole('heading', { level: 2, name: month })
+
+/** 전환을 연 때(앞 화면을 찍기 전) <html data-screen-moving>의 값. 무엇을 찍을지 CSS가 이것으로 고른다 */
+function recordMoving() {
+  const values: string[] = []
+  const observer = new MutationObserver(() => {
+    if (moving() !== undefined) values.push(moving()!)
+  })
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-screen-moving'] })
+  onTestFinished(() => observer.disconnect())
+  return values
+}
 
 async function back(router: ReturnType<typeof open>, name: string) {
   await act(() => router.navigate(-1))
@@ -118,6 +155,20 @@ describe('View Transitions가 없는 브라우저', () => {
 
     expect(router.state.location.pathname).toBe('/transactions')
     expect(marked()).toBeUndefined()
+  })
+
+  it('달 넘기기도 바로 바뀌고, 빠르게 거듭 누르면 누른 만큼 옮긴다', async () => {
+    const router = open('/ledger?month=2026-12')
+
+    fireEvent.click(monthButton('다음 달'))
+    fireEvent.click(monthButton('다음 달'))
+    await monthShown('2027-02')
+    fireEvent.click(monthButton('이전 달'))
+    await monthShown('2027-01')
+
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(marked()).toBeUndefined()
+    expect(moving()).toBeUndefined()
   })
 })
 
@@ -230,6 +281,51 @@ describe('View Transitions가 있는 브라우저', () => {
 
     await waitFor(() => expect(motions).toEqual(['forward']))
   })
+
+  it('달 넘기기는 다음 달과 앞 달을 반대 움직임으로 그리고, 화면 칸 대신 달만 찍는다(#772)', async () => {
+    const { motions } = installViewTransitions()
+    const opened = recordMoving()
+    open('/ledger?month=2026-12')
+
+    fireEvent.click(monthButton('다음 달'))
+    await monthShown('2027-01')
+    await waitFor(() => expect(motions).toEqual(['month-next']))
+    fireEvent.click(monthButton('이전 달'))
+    await monthShown('2026-12')
+
+    await waitFor(() => expect(motions).toEqual(['month-next', 'month-previous']))
+    expect(opened).toEqual(['month-next', 'month-previous'])
+    await waitFor(() => expect(moving()).toBeUndefined())
+  })
+
+  it('움직이는 중에 거듭 눌러도 마지막에 누른 달에서 멈춘다(#772)', async () => {
+    const { motions } = installViewTransitions()
+    open('/ledger?month=2026-12')
+
+    fireEvent.click(monthButton('다음 달'))
+    fireEvent.click(monthButton('다음 달'))
+    fireEvent.click(monthButton('다음 달'))
+    fireEvent.click(monthButton('이전 달'))
+
+    await monthShown('2027-02')
+    await waitFor(() => expect(motions.at(-1)).toBe('month-previous'))
+    await waitFor(() => expect(moving()).toBeUndefined())
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2027-02')
+  })
+
+  it('달을 넘긴 뒤 뒤로 가면 그 화면에 올 때의 움직임을 거꾸로 돈다(달 넘기기는 방문 기록을 쌓지 않는다)', async () => {
+    const { motions } = installViewTransitions()
+    const router = open('/home')
+
+    fireEvent.click(link('장부 탭'))
+    await shown('장부')
+    fireEvent.click(monthButton('다음 달'))
+    await monthShown('2027-01')
+    await waitFor(() => expect(motions).toEqual(['tab', 'month-next']))
+    await back(router, '홈')
+
+    await waitFor(() => expect(motions).toEqual(['tab', 'month-next', 'tab']))
+  })
 })
 
 describe('움직임 줄이기', () => {
@@ -243,6 +339,17 @@ describe('움직임 줄이기', () => {
     fireEvent.click(link('거래 7'))
     await shown('거래 상세')
     await back(router, '내역')
+
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('켠 기기는 달 넘기기에도 전환을 열지 않고 바로 바뀐다', async () => {
+    const { start } = installViewTransitions()
+    installReducedMotion()
+    open('/ledger?month=2026-12')
+
+    fireEvent.click(monthButton('다음 달'))
+    await monthShown('2027-01')
 
     expect(start).not.toHaveBeenCalled()
   })
@@ -311,7 +418,7 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
     expect(css).toMatch(/:root\[data-screen-moving\]\s*\{\s*view-transition-name:\s*none;?\s*\}/)
     const layout = readWebFile('src/app/AppLayout.module.css')
     expect(layout).toMatch(
-      /:global\(:root\[data-screen-moving\]:not\(\[data-screen-motion\]\)\) \.screen\s*\{\s*view-transition-name:\s*screen-from;/,
+      /:global\(:root\[data-screen-moving\]:not\(\[data-screen-motion\], \[data-screen-moving\^='month'\]\)\) \.screen\s*\{\s*view-transition-name:\s*screen-from;/,
     )
     expect(layout.match(/view-transition-name/g)).toHaveLength(1)
     expect(css).not.toMatch(/screen-to/)
@@ -324,6 +431,24 @@ describe('화면 전환의 CSS(styles/screenMotion.css)', () => {
     expect(layout).toMatch(
       /:global\(:root\[data-screen-motion='forward'\]\) \.screen\s*\{\s*animation:\s*var\(--motion-base\) var\(--motion-ease-enter\) both/,
     )
+  })
+
+  // 찍힌 요소는 전환이 도는 동안 누름을 받지 않는다. 움직이는 중에 다시 누를 앞 달·다음 달 버튼은 찍지 않는다(architect #772)
+  it('달 넘기기는 달 이름과 그 달 내용만 찍고 같은 방향으로 민다. 버튼은 찍지 않는다(#772)', () => {
+    const month = readWebFile('src/components/MonthNavigation.module.css')
+    expect(month).toMatch(/:global\(:root\[data-screen-moving\^='month'\]:not\(\[data-screen-motion\]\)\) \.month\s*\{\s*view-transition-name:\s*month-label;/)
+    expect(month).toMatch(/:global\(:root\[data-screen-moving\^='month'\]:not\(\[data-screen-motion\]\)\) \.monthBody\s*\{\s*view-transition-name:\s*month-body;/)
+    expect(month.match(/view-transition-name/g)).toHaveLength(2)
+    expect(month).not.toMatch(/\d(ms|s|px)\b/)
+    // 다음 달은 오른쪽(끝)에서, 앞 달은 왼쪽(처음)에서 들어오고 앞 달 그림은 같은 쪽으로 밀려 나간다
+    expect(month).toMatch(/='month-next'\]\) \.monthBody\s*\{\s*animation:\s*var\(--motion-base\) var\(--motion-ease-enter\) both month-enter-from-end;/)
+    expect(month).toMatch(/='month-previous'\]\) \.monthBody\s*\{\s*animation:\s*var\(--motion-base\) var\(--motion-ease-enter\) both month-enter-from-start;/)
+    expect(css).toMatch(/='month-next'\]::view-transition-old\(month-body\)\s*\{\s*animation:\s*var\(--motion-fast\) var\(--motion-ease-enter\) both screen-leave-to-start;/)
+    expect(css).toMatch(/='month-previous'\]::view-transition-old\(month-body\)\s*\{\s*animation:\s*var\(--motion-fast\) var\(--motion-ease-enter\) both screen-leave-to-end;/)
+    for (const screenCss of ['src/features/transactions/TransactionList.module.css', 'src/features/transactions/CalendarPage.module.css']) {
+      expect(readWebFile(screenCss)).toContain("composes: monthBody from '../../components/MonthNavigation.module.css'")
+      expect(readWebFile(screenCss)).not.toMatch(/view-transition-name/)
+    }
   })
 
   it('앱이 처음 읽는 전역 CSS다', () => {

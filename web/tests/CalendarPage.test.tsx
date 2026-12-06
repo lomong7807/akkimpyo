@@ -25,6 +25,7 @@ import {
   type TransactionList,
 } from './support/transactionList'
 import { id, LEDGER, openApp, resetGlobals, saveAmount, settle, startServer, type Opened } from './support/transactionScreen'
+import { installViewTransitions } from './support/viewTransition'
 import { installMatchMedia, resetViewport, setViewportWidth } from './support/viewport'
 
 const CSS = 'src/features/transactions/CalendarPage.module.css'
@@ -834,6 +835,41 @@ describe('키보드(designer #300 Q8, 00-common 5.8)', () => {
 
   it('초점 테두리는 날짜 칸 안쪽에 그린다', () => {
     expect(readCssRule(CSS, '.day:focus-visible')).toContain('outline-offset: calc(-1 * var(--focus-ring-width))')
+  })
+})
+
+describe('달 넘기기와 목록 ↔ 달력의 움직임(#772, guide 7.3)', () => {
+  it('버튼과 키보드로 넘기면 같은 방향으로 날짜 줄을 민다. 같은 달의 날을 고르면 전환을 열지 않는다', async () => {
+    const { start, motions } = installViewTransitions()
+    november()
+    const opened = await openCalendar()
+
+    await opened.user.click(monthButton('이전 달')!)
+    await waitFor(() => expect(monthHeading().textContent).toBe('10월'))
+    await waitFor(() => expect(motions).toEqual(['month-previous']))
+    act(() => cell('10월 1일').focus())
+    await opened.user.keyboard('{ArrowUp}')
+    await waitFor(() => expect(monthHeading().textContent).toBe('9월'))
+    await opened.user.keyboard('{PageDown}')
+    await waitFor(() => expect(monthHeading().textContent).toBe('10월'))
+    await waitFor(() => expect(motions).toEqual(['month-previous', 'month-previous', 'month-next']))
+    await opened.user.click(cell('10월 15일'))
+    await waitFor(() => expect(dayHeading().textContent).toBe('10월 15일 (목)'))
+
+    expect(start).toHaveBeenCalledTimes(3)
+    expect(grid().querySelector('tbody')!.className).toMatch(/_days_/)
+  })
+
+  it('내역의 "달력"으로 오면 내용이 겹쳐 바뀌고(탭 움직임) 뒤로 가도 같다', async () => {
+    const { motions } = installViewTransitions()
+    november()
+    const opened = await openFromHistory()
+
+    await act(() => opened.router.navigate(-1))
+    await untilShown(opened.router)
+
+    expect(addressOf(opened)).toBe('/transactions?month=2026-11')
+    await waitFor(() => expect(motions).toEqual(['tab', 'tab']))
   })
 })
 

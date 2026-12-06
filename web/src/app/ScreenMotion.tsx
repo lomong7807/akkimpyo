@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigationType, useViewTransitionState } from 'react-router'
-import { reducesMotion, reverseOf, takePlannedMotion, type ScreenMotion as Motion } from '../components/screenMotion'
+import { plannedMotion, reducesMotion, reverseOf, takePlannedMotion, type ScreenMotion as Motion } from '../components/screenMotion'
 
 /** 앱 안에서 쌓은 방문 기록의 한 항목. 그 화면에 올 때 쓴 움직임을 함께 적는다 */
 interface Entry {
@@ -13,7 +13,9 @@ interface Entry {
  * 화면 전환의 움직임을 <html data-screen-motion>에 적는다(#771, guide 7.3). 공통 뿌리에 하나 둔다.
  * 라우터가 연 전환에서 새 화면을 그릴 때(바꾸는 함수 안, 새 화면을 찍기 전) 적고 전환이 끝나면 지운다. 모양은 styles/screenMotion.css가 고른다.
  * 전환이 열린 동안은 <html data-screen-moving>도 단다. 앞 화면을 찍기 전에 붙어 뿌리 대신 앞 화면 칸만 찍게 한다(찍힌 요소는 누를 수 없다).
+ * 값은 적어 둔 움직임이다. 달 넘기기(month-*)면 앞 화면 칸 대신 달 이름과 그 달 내용만 찍는다(#772, MonthNavigation).
  * - 옮김(PUSH, REPLACE): Link가 적어 둔 움직임(planScreenMotion). 적은 것이 없는 바꿔 넣기는 그 자리의 움직임을 이어 간다.
+ *   달 넘기기는 화면 안의 바뀜이라 그 자리에 올 때의 움직임을 지킨다. 뒤로 가면 그것을 거꾸로 돈다.
  * - 뒤로 가기(POP, 앞 항목으로): 떠나는 화면에 올 때 쓴 움직임을 거꾸로. 앞으로 가기(POP, 뒤 항목으로): 그 화면에 올 때 쓴 움직임.
  * - 움직임 없이 온 화면, 브라우저가 스스로 움직임을 보인 이동(hasUAVisualTransition, 밀어서 뒤로 가기), 움직임 줄이기는 none이다.
  *   라우터는 앞서 전환으로 오간 주소면 뒤로 가기에도 전환을 연다. none이면 CSS가 움직이지 않고 바로 바꾼다.
@@ -53,10 +55,11 @@ export default function ScreenMotion() {
     // 바꿔 넣기(REPLACE)는 같은 자리의 주소를 고친 것이다(예: 내역이 주소에 달을 더한다). 적어 둔 움직임이 없으면
     // 그 자리에 올 때의 움직임을 이어받고, 돌고 있는 전환의 모양도 그대로 둔다
     const kept = type === 'REPLACE' && at >= 0 && planned === undefined
+    const stays = type === 'REPLACE' && at >= 0 && planned?.startsWith('month')
 
     if (type !== 'POP') {
       const pushed = type === 'PUSH' || at < 0
-      const entry = { key: location.key, path, motion: kept ? entries[at].motion : planned }
+      const entry = { key: location.key, path, motion: kept || stays ? entries[at].motion : planned }
       if (pushed) entries.splice(at + 1, entries.length, entry)
       else entries[at] = entry
       visited.current.at = pushed ? at + 1 : at
@@ -89,7 +92,7 @@ export default function ScreenMotion() {
       delete root.dataset.screenMotion
     } else if (openedAt.current === undefined) {
       openedAt.current = location
-      root.dataset.screenMoving = ''
+      root.dataset.screenMoving = plannedMotion() ?? ''
     } else if (location !== openedAt.current) root.dataset.screenMotion = chosen.current
   }, [location, transitioning])
 
