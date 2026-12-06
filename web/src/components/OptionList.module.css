@@ -11,7 +11,8 @@
   background-color: var(--color-surface);
 }
 
-.searchInput {
+/* 특정성을 올려 Field의 .control을 파일 차례와 무관하게 덮는다(#806) */
+.searchInput.searchInput {
   padding-inline-end: calc(var(--space-12) + var(--size-icon-20) + var(--space-8));
 }
 

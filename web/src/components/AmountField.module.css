@@ -13,7 +13,8 @@
 }
 
 /* 칸의 안쪽 12px, "원"의 폭, 숫자와의 사이 8px을 비운다. 글꼴의 한글 폭은 글자 크기의 0.86배다 */
-.input {
+/* 특정성을 올려 Field의 .control을 파일 차례와 무관하게 덮는다(#806) */
+.input.input {
   padding-inline-end: calc(var(--space-12) + 0.875em + var(--space-8));
   text-align: end;
 }
@@ -31,8 +32,9 @@
 }
 
 /* 값만 키운다. "원"은 text-body(16px) 그대로이므로 비우는 폭은 값의 글자 크기(em)가 아니라 16px로 센다 */
-.title,
-.large {
+/* .input.input(0,2,0)에 지지 않도록 같은 방식으로 올린다(#806) */
+.title.title,
+.large.large {
   padding-inline-end: calc(var(--space-12) + 0.875 * var(--space-16) + var(--space-8));
 }
 
