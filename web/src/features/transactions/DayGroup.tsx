@@ -229,6 +229,7 @@ function TransactionRow({ transaction, names, leadChip, eventName, after, dateId
     <>
       <Link
         to={transaction.pending ? PENDING_PATH : `/transactions/${transaction.id}`}
+        motion="forward"
         className={className}
         aria-labelledby={labelledBy}
         aria-current={selected ? 'page' : undefined}

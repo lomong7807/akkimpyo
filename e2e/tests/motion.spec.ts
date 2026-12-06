@@ -1,6 +1,17 @@
 import type { Locator, Page } from '@playwright/test'
 import { fixBrowserClock } from './support/clock'
-import { createFirstBankAccount, deleteTransaction, enterTransaction, newUser, openHistory, signUp, toast, undoDelete } from './support/ledger'
+import {
+  createFirstBankAccount,
+  deleteTransaction,
+  enterTransaction,
+  moveHistoryToPreviousMonth,
+  newUser,
+  openHistory,
+  pressBack,
+  signUp,
+  toast,
+  undoDelete,
+} from './support/ledger'
 import { expect, test } from './support/test'
 
 /*
@@ -191,7 +202,110 @@ test.describe('움직임을 줄이지 않은 기기', () => {
       await expect.poll(() => foldLook(row.fold), { timeout: 15_000 }).toEqual(SETTLED)
     })
   })
+
+  /*
+   * 화면 전환(guide 7.3, #771). 탭 이동과 줄 열기·뒤로 가기는 브라우저의 View Transitions로 움직이고, 움직이는 동안
+   * <html data-screen-motion>에 움직임 종류가 있다(web/src/app/ScreenMotion.tsx, web/src/styles/screenMotion.css).
+   * 전환 중에도 누름은 지금 화면에 닿는다(7.2). 두 엔진 모두 찍힌 요소(뿌리를 찍으면 모든 곳)에 누름을 보내지 않으므로 앞 화면 칸만 찍는다.
+   * 누름이 막히면 Playwright는 누를 수 없다고 기다리다 실패한다. 움직임 줄이기와 View Transitions가 없는 브라우저는 web의 vitest가 본다.
+   */
+  test('탭 이동은 내용이 교차 페이드하고, 움직이는 중에도 새 화면을 누를 수 있다', async ({ page }) => {
+    const day = await fixBrowserClock(page)
+    const motions = await recordScreenMotions(page)
+    await signUp(page, newUser())
+    await createFirstBankAccount(page, '월급 통장', '1,000,000')
+    // 움직이는 중에 누르려고 시간을 20배(탭 이동 2.4초)로 늘린다
+    await page.addStyleTag({ content: ':root { --motion-scale: 20; }' })
+    await motions.take()
+
+    // 휴대폰은 하단 탭, 넓은 화면은 사이드바의 "내역"이다. 내역은 주소에 달을 더해 바꿔 넣는데, 그래도 움직임이 이어진다
+    await openHistory(page, day.month, day.monthName)
+    await expect(page.locator('html')).toHaveAttribute('data-screen-motion', 'tab')
+    // 앞 화면의 그림만 새 화면 위에서 사라진다. 새 화면은 찍지 않아 살아 있다
+    expect(await screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
+    await moveHistoryToPreviousMonth(page, day.previousMonth, day.previousMonthName)
+    expect(await page.locator('html').getAttribute('data-screen-motion'), '누른 때 전환이 아직 돈다').toBe('tab')
+
+    await expect(page.locator('html')).not.toHaveAttribute('data-screen-motion')
+    expect(await motions.take()).toEqual(['tab'])
+  })
+
+  /*
+   * 휴대폰 폭의 줄 열기와 뒤로 가기(guide 7.3, #771). 줄을 열면 거래 상세가 오른쪽에서 들어오고, 뒤로 가면(브라우저의 뒤로,
+   * 상단 바의 "뒤로") 거꾸로 돈다. 돌아온 목록은 다시 그려지므로 스크롤 위치(00-common 4.5)와 연 줄의 초점이 맞는지 본다.
+   * Chromium도 폭을 줄여 휴대폰 배치(1024px 미만)로 돈다. 높이를 줄여 거래 몇 개로도 목록이 스크롤된다.
+   */
+  test.describe('휴대폰 폭 내역의 줄 열기와 뒤로 가기', () => {
+    test.use({ viewport: { width: 390, height: 560 } })
+
+    test('줄을 열면 앞으로, 뒤로 오면 거꾸로 돌고, 목록은 보던 스크롤 위치이며 연 줄에 초점이 있다', async ({ page }) => {
+      const day = await fixBrowserClock(page)
+      const motions = await recordScreenMotions(page)
+      await signUp(page, newUser())
+      await createFirstBankAccount(page, '월급 통장', '1,000,000')
+      for (const amount of ['1,000', '2,000', '3,000', '4,000']) await enterTransaction(page, true, { type: '지출', amount, account: '월급 통장' })
+      await openHistory(page, day.month, day.monthName)
+      await settled(page)
+      // 목록 끝까지 내린다(모바일 WebKit은 mouse.wheel이 없다). 맨 아래 줄을 연다
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+      const row = page.getByRole('link', { name: `미분류 1,000원 ${day.dayName} 12:00 미분류 · 월급 통장`, exact: true })
+      await row.scrollIntoViewIfNeeded()
+      const scrolled = await page.evaluate(() => scrollY)
+      expect(scrolled, '목록이 스크롤된다').toBeGreaterThan(0)
+      await motions.take()
+
+      for (const goBack of [() => page.goBack(), () => pressBack(page)]) {
+        await row.click()
+        await expect(page.getByRole('heading', { level: 1, name: '거래 상세', exact: true })).toBeVisible()
+        await settled(page)
+        await goBack()
+        await expect(row).toBeFocused()
+        await expect.poll(() => page.evaluate(() => scrollY)).toBe(scrolled)
+        await settled(page)
+      }
+      expect(await motions.take()).toEqual(['forward', 'back', 'forward', 'back'])
+    })
+  })
 })
+
+/**
+ * <html data-screen-motion>에 적힌 움직임을 전환마다 하나씩 차례로 모은다(app/ScreenMotion). 페이지를 열기 전에 부른다.
+ * `take`는 모은 것을 돌려주고 비운다.
+ */
+async function recordScreenMotions(page: Page) {
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    let last: string | undefined
+    Object.assign(window, { __screenMotions: seen })
+    new MutationObserver(() => {
+      const motion = document.documentElement.dataset.screenMotion
+      if (motion !== undefined && motion !== last) seen.push(motion)
+      last = motion
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-screen-motion'] })
+  })
+  return {
+    take: () => page.evaluate(() => (window as unknown as { __screenMotions: string[] }).__screenMotions.splice(0)),
+  }
+}
+
+/** 화면 전환이 끝났다(표시가 지워졌다) */
+async function settled(page: Page) {
+  await expect(page.locator('html')).not.toHaveAttribute('data-screen-motion')
+}
+
+/** 지금 도는 화면 전환 그림(::view-transition-*)의 움직임 "그림 이름 시간(ms)", 이름순 */
+function screenAnimations(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    document
+      .getAnimations()
+      .flatMap((animation) => {
+        const effect = animation.effect as KeyframeEffect | null
+        if (!effect?.pseudoElement?.startsWith('::view-transition')) return []
+        return [`${effect.pseudoElement} ${(animation as CSSAnimation).animationName} ${Number(effect.getTiming().duration)}`]
+      })
+      .sort(),
+  )
+}
 
 /** 층(dialog) 안 면(시트나 창)의 transition 시간들 */
 function panelDurations(dialog: Locator): Promise<string[]> {

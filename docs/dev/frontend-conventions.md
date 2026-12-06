@@ -87,3 +87,4 @@ stylelint가 허용하는 것과 이유:
 
 - 경로 이동(주소가 바뀌는 것)은 react-router의 `viewTransition`, 주소가 바뀌지 않는 화면 안의 바뀜은 React `<ViewTransition>`으로 하고 한 이동에 둘을 섞지 않는다.
 - 경로 이동은 앱의 `Link`에 `motion`(종류는 `components/screenMotion.ts`)을 준다. 모양은 `styles/screenMotion.css`가 `<html data-screen-motion>`을 보고 고르고, 시간은 CSS의 `var(--motion-*)`다(JS로 읽지 않는다). 뒤로 가기는 `app/ScreenMotion.tsx`가 거꾸로 돌린다(#771).
+- 라우터가 연 전환은 뿌리(`:root`)를 찍지 않고 앞 화면 칸(AppLayout `.screen`)만 찍는다(`<html data-screen-moving>`). 새 화면과 하단 탭은 찍지 않고 살아 있는 채로 움직인다. Chromium·WebKit 모두 전환이 도는 동안 찍힌 요소에는 누름을 보내지 않고, 뿌리를 찍으면 모든 누름을 뿌리로 보내 화면을 누를 수 없다(guide 7.2). 움직이는 중에 누를 요소에 `view-transition-name`을 붙이지 않는다.

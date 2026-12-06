@@ -11,6 +11,15 @@
   min-width: 0;
 }
 
+/*
+ * 화면 전환(styles/screenMotion.css, #771). 라우터가 전환을 열면 앞 화면만 이 칸으로 찍는다(app/ScreenMotion이 <html>에 표시를 단다).
+ * 새 화면을 그리면(data-screen-motion) 이름을 떼어 새 화면은 찍지 않는다. 찍힌 요소는 전환이 도는 동안 누름을 받지 않기 때문이다.
+ * 새 화면은 앞 화면 그림 아래에서 살아 있는 채로 움직인다
+ */
+:global(:root[data-screen-moving]:not([data-screen-motion])) .screen {
+  view-transition-name: screen-from;
+}
+
 /* 키보드로 옮긴 초점이 상단 바와 하단 탭 뒤에 가려지지 않게 한다 */
 :root:has(.frame) {
   scroll-padding-block: calc(var(--size-topbar) + env(safe-area-inset-top) + var(--space-4))
@@ -20,6 +29,25 @@
 /* 토스트(ToastProvider)는 휴대폰 배치에서 하단 탭 위, 넓은 화면에서 사이드바 옆에 놓인다 */
 :root:has(.withTabs) {
   --toast-offset: calc(var(--size-tabbar) + env(safe-area-inset-bottom));
+}
+
+@media (width < 1024px) {
+  /* 휴대폰 폭의 줄 열기: 새 화면이 오른쪽에서 밀려 들어오며 나타난다(guide 7.3, 기본 시간·들어오는 곡선) */
+  :global(:root[data-screen-motion='forward']) .screen {
+    animation: var(--motion-base) var(--motion-ease-enter) both enter-from-end;
+  }
+
+  /* 앞 화면 그림이 하단 탭을 덮지 않게 그림 층의 아래를 하단 탭만큼 자른다. 하단 탭은 찍지 않아 움직이는 중에도 누를 수 있다 */
+  :root:has(.withTabs)::view-transition {
+    clip-path: inset(0 0 calc(var(--size-tabbar) + env(safe-area-inset-bottom)));
+  }
+}
+
+@keyframes enter-from-end {
+  from {
+    opacity: 0;
+    transform: translateX(var(--motion-shift));
+  }
 }
 
 @media (width >= 1024px) {

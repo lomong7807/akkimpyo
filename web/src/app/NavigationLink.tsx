@@ -10,7 +10,7 @@ interface NavigationLinkProps {
   children: ReactNode
 }
 
-/** 하단 탭과 사이드바의 항목. 이미 그 항목의 첫 화면이면 맨 위로 스크롤한다. */
+/** 하단 탭과 사이드바의 항목. 탭 움직임으로 옮긴다(guide 7.3). 이미 그 항목의 첫 화면이면 맨 위로 스크롤한다. */
 export default function NavigationLink({ item, current, className, children }: NavigationLinkProps) {
   const { pathname } = useLocation()
 
@@ -22,7 +22,13 @@ export default function NavigationLink({ item, current, className, children }: N
   }
 
   return (
-    <Link to={item.to} aria-current={current ? 'page' : undefined} className={className} onClick={handleClick}>
+    <Link
+      to={item.to}
+      motion="tab"
+      aria-current={current ? 'page' : undefined}
+      className={className}
+      onClick={handleClick}
+    >
       {children}
     </Link>
   )
