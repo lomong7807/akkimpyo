@@ -24,7 +24,10 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventTransactionList;
+import app.accountbook.event.EventQuery;
 import app.accountbook.event.EventService;
+import app.accountbook.event.EventTotal;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerMembership;
 import app.accountbook.ledger.LedgerRole;
@@ -34,6 +37,7 @@ import app.accountbook.ledger.LedgerService;
 import app.accountbook.ledger.LedgerStanding;
 import app.accountbook.ledger.LedgerSummary;
 import app.accountbook.stats.BalanceQuery;
+import app.accountbook.stats.DailyStatsQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
 import app.accountbook.stats.MonthlySummary;
 import app.accountbook.stats.YearlyStatsQuery;
@@ -41,6 +45,7 @@ import app.accountbook.support.Fixtures;
 import app.accountbook.support.IntegrationTest;
 import app.accountbook.support.TableRows;
 import app.accountbook.transaction.CategorySuggestionQuery;
+import app.accountbook.transaction.EventMode;
 import app.accountbook.transaction.ExportSink;
 import app.accountbook.transaction.ExportedTransaction;
 import app.accountbook.transaction.IdConflictException;
@@ -122,6 +127,7 @@ class CrossLedgerAccessTest {
     @Autowired AccountService accountService;
     @Autowired CategoryService categoryService;
     @Autowired EventService eventService;
+    @Autowired EventQuery eventQuery;
     @Autowired TransactionService transactionService;
     @Autowired TransactionListQuery transactionListQuery;
     @Autowired TransactionTrashQuery transactionTrashQuery;
@@ -129,6 +135,7 @@ class CrossLedgerAccessTest {
     @Autowired CategorySuggestionQuery categorySuggestionQuery;
     @Autowired TransactionExportQuery transactionExportQuery;
     @Autowired BalanceQuery balanceQuery;
+    @Autowired DailyStatsQuery dailyStatsQuery;
     @Autowired MonthlyStatsQuery monthlyStatsQuery;
     @Autowired YearlyStatsQuery yearlyStatsQuery;
     @Autowired LedgerAccess ledgerAccess;
@@ -225,6 +232,7 @@ class CrossLedgerAccessTest {
         accountService = recorded(accountService);
         categoryService = recorded(categoryService);
         eventService = recorded(eventService);
+        eventQuery = recorded(eventQuery);
         transactionService = recorded(transactionService);
         transactionListQuery = recorded(transactionListQuery);
         transactionTrashQuery = recorded(transactionTrashQuery);
@@ -232,6 +240,7 @@ class CrossLedgerAccessTest {
         categorySuggestionQuery = recorded(categorySuggestionQuery);
         transactionExportQuery = recorded(transactionExportQuery);
         balanceQuery = recorded(balanceQuery);
+        dailyStatsQuery = recorded(dailyStatsQuery);
         monthlyStatsQuery = recorded(monthlyStatsQuery);
         yearlyStatsQuery = recorded(yearlyStatsQuery);
         ledgerAccess = recorded(ledgerAccess);
@@ -319,14 +328,15 @@ class CrossLedgerAccessTest {
 
     /**
      * 장부 만들기(#610)도 대상 id를 받지 않는다. A가 부르면 A가 소유자인 새 장부만 생기고 B의 장부와 구성원은 그대로다.
-     * 만든 것은 SAVEPOINT로 되돌린다.
+     * 상한을 보는 만들기(#664)도 같다. 만든 것은 SAVEPOINT로 되돌린다.
      */
     void verifyOwnLedgerCreate() {
         Throwable failure = rolledBack(() -> {
             LedgerSummary created = asA(() -> ledgerService.create(a, "A새장부"));
-            assertThat(created.toString()).doesNotContain(secretsOfB);
-            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id = ?", UUID.class,
-                    created.id())).containsExactly(a);
+            LedgerSummary limited = asA(() -> ledgerService.createWithinLimit(a, "A새장부2"));
+            assertThat(created.toString() + limited).doesNotContain(secretsOfB);
+            assertThat(jdbc.queryForList("select user_id from ledger_member where ledger_id in (?, ?)", UUID.class,
+                    created.id(), limited.id())).containsExactly(a, a);
             assertThat(ledgerService.list(b, false)).as("대조: B의 장부는 그대로").extracting(LedgerSummary::id)
                     .containsExactly(ledgerB);
         });
@@ -383,11 +393,16 @@ class CrossLedgerAccessTest {
         assertThat(balanceQuery.balances(a, ledgerA))
                 .containsOnly(Map.entry(aBank, 96_700L), Map.entry(aCash, 2_200L));
         assertThat(transactionListQuery.dailyTotals(a, ledgerA, NOVEMBER)).containsExactly(new DayTotals(DAY, 0, 1_100));
-        MonthlySummary summary = monthlyStatsQuery.monthly(a, ledgerA, NOVEMBER);
+        assertThat(transactionListQuery.views(a, ledgerA, List.of(bExpense.id(), aExpense.id(), bTransfer.id())))
+                .as("id로 고르기는 그 장부의 거래만 준다").extracting(TransactionView::id).containsExactly(aExpense.id());
+        assertThat(eventQuery.transactions(a, ledgerA, aEvent, EventTransactionList.BOUND, null, 50).items())
+                .extracting(TransactionView::id).containsExactly(aExpense.id());
+        assertThat(eventQuery.list(a, ledgerA)).extracting(EventTotal::totalAmount).containsExactly(1_100L);
+        MonthlySummary summary = monthlyStatsQuery.monthly(a, ledgerA, NOVEMBER, false);
         assertThat(summary.expense()).isEqualTo(1_100);
         assertThat(summary.income()).isZero();
         assertThat(summary.categories()).extracting(total -> total.categoryId()).containsExactly(aFood);
-        assertThat(yearlyStatsQuery.yearly(a, ledgerA, Year.of(2026)).categories())
+        assertThat(yearlyStatsQuery.yearly(a, ledgerA, Year.of(2026), false).categories())
                 .extracting(total -> total.categoryId()).containsExactly(aFood);
     }
 
@@ -406,7 +421,26 @@ class CrossLedgerAccessTest {
                 denied("조회: 카테고리 목록", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> categoryService.list(actor, ledger)),
                 denied("조회: 이벤트 목록", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> eventService.list(actor, ledger)),
+                        (actor, ledger) -> eventQuery.list(actor, ledger)),
+                denied("조회: B의 이벤트 상세", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.detail(actor, ledgerB, event)),
+                foreign("조회: A의 장부로 B의 이벤트 상세", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.detail(actor, ledgerA, event)),
+                denied("조회: B의 이벤트 소속 거래", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerB, event,
+                                EventTransactionList.BOUND, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트 소속 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerA, event,
+                                EventTransactionList.BOUND, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트 제외 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.transactions(actor, ledgerA, event, EventTransactionList.EXCLUDED,
+                                null, 50)),
+                denied("조회: B의 이벤트에 넣을 수 있는 거래", NotLedgerMemberException.class, bEvent,
+                        (actor, event) -> eventQuery.candidates(actor, ledgerB, event, null, 50)),
+                foreign("조회: A의 장부로 B의 이벤트에 넣을 수 있는 거래", NotLedgerMemberException.class, bEvent, aEvent,
+                        (actor, event) -> eventQuery.candidates(actor, ledgerA, event, null, 50)),
+                denied("조회: id로 고른 거래", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> transactionListQuery.views(actor, ledger, List.of(bExpense.id()))),
                 denied("조회: 거래(지출)", NotFoundException.class, bExpense.id(),
                         (actor, tx) -> transactionService.get(actor, tx)),
                 denied("조회: 거래(이체)", NotFoundException.class, bTransfer.id(),
@@ -454,10 +488,16 @@ class CrossLedgerAccessTest {
                         (actor, account) -> balanceQuery.balance(actor, account)),
                 denied("조회: 장부의 모든 잔액", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> balanceQuery.balances(actor, ledger)),
+                denied("조회: 날짜별 합계(통계, 이벤트 제외)", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> dailyStatsQuery.daily(actor, ledger, NOVEMBER, true)),
+                denied("조회: 월 통계(이벤트 제외)", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, NOVEMBER, true)),
+                denied("조회: 연 통계(이벤트 제외)", NotLedgerMemberException.class, ledgerB,
+                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(2026), true)),
                 denied("조회: 월 통계", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, NOVEMBER)),
+                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, NOVEMBER, false)),
                 denied("조회: 연 통계", NotLedgerMemberException.class, ledgerB,
-                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(2026))),
+                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(2026), false)),
                 denied("구성원 확인: B의 장부", NotLedgerMemberException.class, ledgerB,
                         (actor, ledger) -> ledgerAccess.requireMember(actor, ledger)),
                 denied("구성원 확인과 시간대: B의 장부", NotLedgerMemberException.class, ledgerB,
@@ -530,6 +570,10 @@ class CrossLedgerAccessTest {
                 foreign("수정: A의 지출을 B의 카테고리로", invalid, bFood, aFood,
                         (actor, category) -> transactionService.update(actor, aExpense.id(), aExpense.version(),
                                 entry(aExpense.id(), aBank, category, 1_100), DEVICE)),
+                foreign("수정: A의 지출의 결제한 사람을 B로", invalid, b, a,
+                        (actor, payer) -> transactionService.update(actor, aExpense.id(), aExpense.version(),
+                                new Entry(aExpense.id(), TransactionType.EXPENSE, DAY, null, aBank, aFood, 1_100,
+                                        null, null, null, payer), DEVICE)),
                 foreign("수정: A의 이체에서 보내는 계좌를 B의 계좌로", invalid, bBank, aBank,
                         (actor, account) -> transactionService.update(actor, aTransfer.id(), aTransfer.version(),
                                 transfer(aTransfer.id(), account, aCash, 2_200), DEVICE)),
@@ -624,7 +668,17 @@ class CrossLedgerAccessTest {
                 denied("취소: B의 이체", NotFoundException.class, bTransfer.id(),
                         (actor, tx) -> transactionService.cancel(actor, tx, bTransfer.version(), DEVICE)),
                 denied("취소 되돌리기: B의 취소한 거래", NotFoundException.class, bCanceled.id(),
-                        (actor, tx) -> transactionService.uncancel(actor, tx, bCanceled.version(), DEVICE)));
+                        (actor, tx) -> transactionService.uncancel(actor, tx, bCanceled.version(), DEVICE)),
+                denied("이벤트 소속: B의 지출을 B의 이벤트에", NotFoundException.class, bExpense.id(),
+                        (actor, tx) -> eventService.changeTransactionEvent(actor, tx, bExpense.version(),
+                                EventMode.INCLUDED, bEvent, DEVICE)),
+                denied("이벤트 소속: B의 지출을 빼기", NotFoundException.class, bExpense.id(),
+                        (actor, tx) -> transactionService.changeEvent(actor, tx, bExpense.version(),
+                                EventMode.EXCLUDED, null, DEVICE, (ledger, event) -> { })),
+                // 본문의 하위 id만 B의 것이다(계약 3절: 400 eventId:NOT_FOUND). 대조는 A의 이벤트에 넣는 것이다.
+                foreign("이벤트 소속: A의 지출을 B의 이벤트에", InvalidRequestException.class, bEvent, aEvent,
+                        (actor, event) -> eventService.changeTransactionEvent(actor, aExpense.id(),
+                                aExpense.version(), EventMode.INCLUDED, event, DEVICE)));
     }
 
     /** 삭제·복원. */
@@ -700,13 +754,13 @@ class CrossLedgerAccessTest {
                 denied("순서: B의 장부에 빈 거래 요청", notMember, ledgerB, invalid,
                         (actor, ledger) -> transactionService.create(actor, ledger, null, DEVICE)),
                 denied("순서: B의 장부 월 통계를 달 없이", notMember, ledgerB, invalid,
-                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, null)),
+                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, null, false)),
                 denied("순서: B의 장부 월 통계를 범위 밖 달로", notMember, ledgerB, invalid,
-                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, YearMonth.of(1999, 12))),
+                        (actor, ledger) -> monthlyStatsQuery.monthly(actor, ledger, YearMonth.of(1999, 12), false)),
                 denied("순서: B의 장부 연 통계를 해 없이", notMember, ledgerB, invalid,
-                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, null)),
+                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, null, false)),
                 denied("순서: B의 장부 연 통계를 범위 밖 해로", notMember, ledgerB, invalid,
-                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(1999))),
+                        (actor, ledger) -> yearlyStatsQuery.yearly(actor, ledger, Year.of(1999), false)),
                 denied("순서: B의 장부 거래 목록을 범위 밖 limit으로", notMember, ledgerB, invalid,
                         (actor, ledger) -> transactionListQuery.page(actor, ledger, new Month(NOVEMBER),
                                 TransactionFilter.NONE, null, 0)),
@@ -721,6 +775,10 @@ class CrossLedgerAccessTest {
                         (actor, ledger) -> categorySuggestionQuery.suggest(actor, ledger, "가".repeat(101))),
                 denied("순서: B의 장부 날짜별 합계를 범위 밖 달로", notMember, ledgerB, invalid,
                         (actor, ledger) -> transactionListQuery.dailyTotals(actor, ledger, YearMonth.of(1999, 12))),
+                denied("순서: B의 장부 날짜별 합계(이벤트 제외)를 달 없이", notMember, ledgerB, invalid,
+                        (actor, ledger) -> dailyStatsQuery.daily(actor, ledger, null, true)),
+                denied("순서: B의 장부 날짜별 합계(이벤트 제외)를 범위 밖 달로", notMember, ledgerB, invalid,
+                        (actor, ledger) -> dailyStatsQuery.daily(actor, ledger, YearMonth.of(1999, 12), true)),
                 denied("순서: B의 지출을 낡은 version으로 취소", notFound, bExpense.id(), StaleVersionException.class,
                         (actor, tx) -> transactionService.cancel(actor, tx, bExpense.version() + 1, DEVICE)),
                 denied("순서: B의 지출을 빈 요청으로 수정", notFound, bExpense.id(), invalid,

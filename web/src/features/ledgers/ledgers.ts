@@ -18,13 +18,27 @@ export interface LedgerSummary extends Ledger {
 
 export const LEDGERS_KEY = ['ledgers']
 
+const roleTexts: Record<string, string> = { OWNER: '소유자', MEMBER: '편집 가능' }
+
+/** 내 권한의 글자. 모르는 값은 보기 전용처럼 다룬다(canEdit) */
+export function roleText(role: string): string {
+  return roleTexts[role] ?? '보기 전용'
+}
+
 /** 받은 목록을 그 사용자의 사본으로 남긴다. 보낼 때와 받은 뒤의 사용자가 같을 때만 남긴다. */
-async function fetchLedgers(): Promise<LedgerSummary[]> {
+export async function fetchLedgers(): Promise<LedgerSummary[]> {
   const user = currentUserId()
   const ledgers = parseLedgers((await request<{ items?: unknown }>('/ledgers')).items)
   if (!ledgers) throw ApiError.unreadable()
   if (user !== undefined && currentUserId() === user) void saveCopy(user, USER_SCOPE, 'ledgers', ledgers, now()).catch(() => {})
   return ledgers
+}
+
+/** 장부를 만든다(L-02). 나는 소유자다. 같은 요청을 두 번 보내면 장부가 둘 생긴다 */
+export async function createLedger(name: string): Promise<LedgerSummary> {
+  const body = await request<Partial<LedgerSummary> | null>('/ledgers', { method: 'POST', body: { name } })
+  if (!isLedger(body)) throw ApiError.unreadable()
+  return body
 }
 
 function parseLedgers(value: unknown): LedgerSummary[] | undefined {

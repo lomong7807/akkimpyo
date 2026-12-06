@@ -66,6 +66,15 @@ public class Transaction extends BaseEntity {
     @Column(name = "refund_kind")
     private RefundKind refundKind;
 
+    /** 이벤트 소속 방식(#619). 새 거래는 {@link EventMode#AUTO}다. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "event_mode", nullable = false)
+    private EventMode eventMode;
+
+    /** 직접 넣은 이벤트. {@link EventMode#INCLUDED}일 때만 있다(ck_transaction_manual_event). */
+    @Column(name = "manual_event_id")
+    private UUID manualEventId;
+
     @Column(name = "version", nullable = false)
     private long version;
 
@@ -94,6 +103,7 @@ public class Transaction extends BaseEntity {
         this.createdBy = createdBy;
         this.paidBy = paidBy;
         this.refundKind = refundKind;
+        this.eventMode = EventMode.AUTO;
         this.version = INITIAL_VERSION;
         this.updatedAt = getCreatedAt();
     }
@@ -138,6 +148,12 @@ public class Transaction extends BaseEntity {
         this.memo = memo;
         this.paidBy = paidBy;
         this.refundKind = refundKind;
+    }
+
+    /** 이벤트 소속을 바꾼다(#619). {@code eventId}는 {@link EventMode#INCLUDED}일 때만 있다. */
+    public void changeEvent(EventMode eventMode, UUID eventId) {
+        this.eventMode = eventMode;
+        this.manualEventId = eventId;
     }
 
     public void cancel() {
@@ -205,6 +221,14 @@ public class Transaction extends BaseEntity {
 
     public RefundKind getRefundKind() {
         return refundKind;
+    }
+
+    public EventMode getEventMode() {
+        return eventMode;
+    }
+
+    public UUID getManualEventId() {
+        return manualEventId;
     }
 
     public long getVersion() {

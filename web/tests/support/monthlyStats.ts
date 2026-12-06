@@ -36,26 +36,33 @@ export interface StatsRequest {
   month: string | null
   /** 쿼리의 이름(보낸 순서) */
   names: string[]
+  /** 보낸 `excludeEvents` 값. 보내지 않았으면 없다(toEqual이 없는 것과 같게 본다) */
+  excludeEvents?: string
 }
 
 /**
  * 월별 통계 API(`GET /ledgers/{ledgerId}/stats/monthly?month=YYYY-MM`)가 되는 가짜 서버. 달마다 `months`에 넣은 통계를 주고,
- * 넣지 않은 달은 거래가 없는 달(0원과 빈 목록)이다. `response`를 정하면 그 응답을 준다.
+ * 넣지 않은 달은 거래가 없는 달(0원과 빈 목록)이다. `excludeEvents=true`(계약 3절, 서버 #727)면 `withoutEvents`의 그 달을 주고
+ * 없으면 거래가 없는 달이다. `response`를 정하면 그 응답을 준다.
  */
 export function startMonthlyStats(server: SetupServer, backend: Backend) {
   const stats = {
     months: new Map<string, MonthlyStatsBody>(),
-    response: undefined as ((month: string | null) => Response | Promise<Response>) | undefined,
+    /** 이벤트 지출을 뺀 그 달(`excludeEvents=true`) */
+    withoutEvents: new Map<string, MonthlyStatsBody>(),
+    response: undefined as ((month: string | null, excludeEvents: string | undefined) => Response | Promise<Response>) | undefined,
     requests: [] as StatsRequest[],
   }
   server.use(
     http.get('/api/v1/ledgers/:ledgerId/stats/monthly', ({ request, params }) => {
       const query = new URL(request.url).searchParams
       const month = query.get('month')
-      stats.requests.push({ ledgerId: String(params.ledgerId), month, names: [...query.keys()] })
+      const excludeEvents = query.get('excludeEvents') ?? undefined
+      stats.requests.push({ ledgerId: String(params.ledgerId), month, names: [...query.keys()], excludeEvents })
       if (!backend.userOf(request)) return problem(401, 'UNAUTHENTICATED')
-      if (stats.response) return stats.response(month)
-      return HttpResponse.json(stats.months.get(month ?? '') ?? statsOf(month ?? ''))
+      if (stats.response) return stats.response(month, excludeEvents)
+      const months = excludeEvents === 'true' ? stats.withoutEvents : stats.months
+      return HttpResponse.json(months.get(month ?? '') ?? statsOf(month ?? ''))
     }),
   )
   return stats

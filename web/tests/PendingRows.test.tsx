@@ -4,9 +4,10 @@ import { byAmount } from './support/amount'
 import type { Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline } from './support/connection'
-import { seedPending } from './support/device'
+import { dropPending, seedPending } from './support/device'
 import { installIntersectionObserver } from './support/intersection'
 import { startMockServer } from './support/mockServer'
+import { installAnimate, MOVING } from './support/motion'
 import { problem } from './support/problem'
 import { readCssRule } from './support/cssRule'
 import { expenseOf, incomeOf, startTransactionList, type TransactionList } from './support/transactionList'
@@ -20,6 +21,10 @@ import { resetViewport } from './support/viewport'
  * 없는 건수를 알린다(designer #234 B). 보내지 않음 줄은 누르면 보내지 않은 입력 목록(B-05)으로 간다(0.4, #236).
  */
 
+/** 움직임 토큰(guide 7.1). jsdom은 var()를 풀지 않아 값을 정해 준다. 움직임은 그 테스트가 installAnimate로 켤 때만 돈다 */
+const tokens = vi.hoisted(() => ({}) as Record<string, number | string>)
+vi.mock(import('../src/components/motionToken'), () => ({ motionToken: ((name: string) => tokens[name]) as never }))
+
 const server = startMockServer()
 let backend: Backend
 let list: TransactionList
@@ -29,6 +34,7 @@ const now = Date.parse(NOW)
 
 beforeEach(() => {
   setDeviceClock(NOW)
+  Object.assign(tokens, MOVING)
   vi.stubGlobal('scrollTo', vi.fn())
   const started = startServer(server)
   backend = started.backend
@@ -108,7 +114,8 @@ const rejectedChipIn = (row: HTMLElement) => within(row).queryByText('보낼 수
 async function seedRejected(item: ReturnType<typeof pendingExpense>) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: now })
 }
@@ -263,6 +270,31 @@ describe('내역(D-01)', () => {
     await seedPending(pendingExpense({ payee: '다른 탭의 대기' }))
     expect(await screen.findByText('다른 탭의 대기')).toBeTruthy()
   })
+
+  it('새로 쌓은 줄은 서버 줄처럼 제자리에서 펴지며 들어오고, 버리면 흐려지며 접혀 빠진다(guide 7.3, #773)', async () => {
+    list.months.set('2026-11', [
+      expenseOf({ occurredOn: '2026-11-26', occurredTime: '12:30', accountId: id.salary, categoryId: id.food, amount: 8000, payee: '서버의 점심' }),
+    ])
+    await openHistory()
+    // 처음 그린 뒤 받는 움직임 조각(foldMotion)을 기다린다
+    await vi.dynamicImportSettled()
+    const started = installAnimate()
+    const item = pendingExpense({ occurredOn: '2026-11-26', payee: '새 대기' })
+    await seedPending(item)
+    await screen.findByText('새 대기')
+    expect(titles()).toEqual(['서버의 점심', '새 대기'])
+    expect(started.map(({ element }) => element)).toEqual([rowOf('새 대기')])
+    expect(started[0].keyframes).toEqual([{ gridTemplateRows: '0fr', opacity: 0 }, { gridTemplateRows: '1fr', opacity: 1 }])
+    await started[0].finish()
+    const row = rowOf('새 대기')
+    await dropPending(item.userId, item.body.id)
+    await waitFor(() => expect(started).toHaveLength(2))
+    expect(started[1].element).toBe(row)
+    expect(started[1].keyframes).toEqual([{ gridTemplateRows: '1fr', opacity: 1 }, { gridTemplateRows: '0fr', opacity: 0 }])
+    expect(within(row).queryByRole('link')).toBeNull()
+    await started[1].finish()
+    expect(screen.queryByText('새 대기')).toBeNull()
+  })
 })
 
 describe('홈 최근 거래(C-01)', () => {
@@ -322,14 +354,14 @@ describe('홈 최근 거래(C-01)', () => {
   it('이번 달 합계와 계좌 잔액에는 더하지 않는다(작성자 판단 43)', async () => {
     await seedPending(pendingExpense({ amount: 5000, payee: '대기' }))
     await openHome()
-    const totals = screen.getByRole('region', { name: /11월 합계/ })
+    const totals = screen.getByRole('region', { name: /11월에 쓴 돈/ })
     expect(within(totals).getAllByText(byAmount('0원')).length).toBeGreaterThan(0)
     expect(within(totals).queryByText(byAmount('5,000원'))).toBeNull()
     expect(screen.getByText('대기')).toBeTruthy()
   })
 
   describe('이번 달 합계 아래 줄(designer #234 B)', () => {
-    const totalsRegion = () => screen.getByRole('region', { name: /11월 합계/ })
+    const totalsRegion = () => screen.getByRole('region', { name: /11월에 쓴 돈/ })
 
     it('이번 달의 보내지 않은 수입·지출이 있으면 합계에 없는 건수를 알린다(이체, 다른 달은 세지 않는다)', async () => {
       await seedPending(pendingExpense({ occurredOn: '2026-11-01', amount: 5000 }))

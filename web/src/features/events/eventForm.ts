@@ -37,6 +37,30 @@ export function newEventValues(now: WallTime): EventValues {
   return { name: '', startDate: now.date, startTime: now.time, endDate: '', endTime: '', excludeRecurring: true }
 }
 
+/** 복제(F-412)의 처음 값. 이름과 반복 거래 제외만 원본을 따르고 시작·종료는 비어 있다(F-02 (3)). */
+export function copiedValues({ name, excludeRecurring }: LedgerEvent): EventValues {
+  return { name, startDate: '', startTime: '', endDate: '', endTime: '', excludeRecurring }
+}
+
+/** 기간의 길이(분). 장부 시간대(Asia/Seoul)는 서머타임이 없어 벽시계의 차이가 곧 길이다. */
+export function periodMinutes(period: Period): number {
+  return wallMinutes(period.endDate, period.endTime) - wallMinutes(period.startDate, period.startTime)
+}
+
+/** 복제에서 시작 일시가 모두 맞으면 종료를 원본 길이(`minutes`)만큼 뒤로 채운다(F-02 (4)). 아니면 종료를 건드리지 않는다. */
+export function followedEnd(values: EventValues, minutes: number): Partial<EventValues> {
+  if (!isDate(values.startDate) || !isValidTime(values.startTime)) return {}
+  const end = new Date((wallMinutes(values.startDate, values.startTime) + minutes) * MINUTE).toISOString()
+  return { endDate: end.slice(0, 10), endTime: end.slice(11, 16) }
+}
+
+const MINUTE = 60_000
+
+/** 날짜와 시각을 UTC로 읽은 분. 두 벽시계 값의 차이를 셀 때만 쓴다 */
+function wallMinutes(date: string, time: string): number {
+  return Date.parse(`${date}T${time}:00Z`) / MINUTE
+}
+
 /** 이 기기에 남긴 쓰던 값(00-common 4.1). 기기 저장소의 값은 믿지 않고 모양을 다시 본다. 글자는 채운 뒤 검사가 본다. */
 export function eventValuesOf(saved: unknown): EventValues | undefined {
   if (typeof saved !== 'object' || saved === null) return undefined
@@ -66,11 +90,16 @@ export function validateEvent(values: EventValues): FieldErrors<EventField> {
   return errors
 }
 
+/** 시작과 종료가 모두 맞다: 날짜와 시각이 다 있고 종료가 시작보다 뒤다(P-402). */
+export function isPeriodReady(period: Period): boolean {
+  const { startDate, startTime, endDate, endTime } = period
+  const filled = isDate(startDate) && isValidTime(startTime) && isDate(endDate) && isValidTime(endTime)
+  return filled && startOf(period) < endOf(period)
+}
+
 /** 걸친 날 수. 시작과 종료가 모두 맞을 때만 있다. */
 export function eventDays(values: EventValues): number | undefined {
-  const errors = validateEvent(values)
-  const periodReady = !errors.startDate && !errors.startTime && !errors.endDate && !errors.endTime
-  return periodReady ? dayCount(values) : undefined
+  return isPeriodReady(values) ? dayCount(values) : undefined
 }
 
 export function toEventRequest(values: EventValues): EventRequest {
@@ -102,10 +131,12 @@ export function isOverlap(error: Error): boolean {
 }
 
 /**
- * 기간이 겹치는 이벤트, 시작이 빠른 순(F-404). 시작은 넣고 종료는 넣지 않으므로 끝과 시작이 맞닿기만 하면 겹치지 않는다.
- * 고치는 중이면 그 이벤트 자신(`selfId`)은 뺀다.
+ * 기간이 겹치는 이벤트, 시작이 빠른 순(F-404). 시작과 종료가 모두 맞을 때만 견준다. 시작은 넣고 종료는 넣지 않으므로(P-401)
+ * 끝과 시작이 맞닿기만 하면 겹치지 않는다. 서버의 판정(EventRepository.existsOverlap: 다른 시작 < 새 종료 and 다른 종료 > 새 시작)과 같다.
+ * 고치는 중이면 그 이벤트 자신(`selfId`)은 뺀다(F-403).
  */
 export function overlappingEvents(events: LedgerEvent[], period: Period, selfId?: string): LedgerEvent[] {
+  if (!isPeriodReady(period)) return []
   return events
     .filter((event) => event.id !== selfId && startOf(event) < endOf(period) && startOf(period) < endOf(event))
     .sort((a, b) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0))

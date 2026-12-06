@@ -2,9 +2,11 @@ import { formatDate } from '../../lib/calendarDate'
 import { wallTimeOf } from '../../lib/clock'
 import { normalizeTime } from '../../lib/timeInput'
 import type { NameBook } from './listedText'
-import { refundOf, typeTextOf } from './refundText'
+import { payerLabelOf, payerNameOf, payerOf, WITHDRAWN, type PayerBook } from './payerText'
+import { refundOf } from './refundText'
 import { normalizePayee, transactionFields, type TransactionValues } from './transactionForm'
-import type { RefundKind, TransactionType } from './transactions'
+import type { Person, RefundKind, TransactionType } from './transactions'
+import { typeTextOf } from './typeText'
 
 /*
  * 수정 충돌 안내(N-04 (1)~(3), F-909)와 같은 거래를 다시 보낸 결과의 선택 판(ADR 006 결정 3)이 보이는 값.
@@ -20,11 +22,14 @@ const accountNames = { EXPENSE: '계좌', INCOME: '들어온 계좌', TRANSFER: 
 
 type CompareField = 'type' | (typeof transactionFields)[number]
 
+/** 비교 줄이 없는 칸. 다시 적용(reapplyMine)과 같은지 보기에는 들어간다 */
+type RowlessField = 'refundKind'
+
 /**
  * N-04 (2)의 순서. 유형은 선택 판에서 유형이 다를 때만 다르다(수정은 유형을 바꿀 수 없다, P-213).
  * 환불 구분은 따로 줄이 없고 "유형" 줄에 합쳐 "지출 · 환불"처럼 보인다(D-06 (2)와 같은 글자, planner 결정 #405).
  */
-const compareOrder: Exclude<CompareField, 'refundKind'>[] = [
+const compareOrder: Exclude<CompareField, RowlessField>[] = [
   'type',
   'amount',
   'occurredOn',
@@ -34,9 +39,10 @@ const compareOrder: Exclude<CompareField, 'refundKind'>[] = [
   'categoryId',
   'payee',
   'memo',
+  'paidBy',
 ]
 
-const fieldNames: Record<Exclude<CompareField, 'accountId' | 'refundKind'>, string> = {
+const fieldNames: Record<Exclude<CompareField, 'accountId' | 'paidBy' | RowlessField>, string> = {
   type: '유형',
   amount: '금액',
   occurredOn: '날짜',
@@ -52,8 +58,16 @@ export type CompareValue =
   | { kind: 'text'; text: string }
   | { kind: 'amount'; type: TransactionType; refundKind: RefundKind | null; value: number }
 
+/** 결제한 사람 줄(#732)의 이름을 찾는 곳 */
+export interface PayerNames {
+  /** 최신 내용(선택 판은 저장된 내용)의 거래 응답의 사람. 탈퇴는 null이다(#696) */
+  latest: Person | null | undefined
+  /** 내 입력의 사람을 정하고 이름을 찾는 곳. 빈 칸은 새 입력이면 나, 수정이면 저장된 사람이다(#628) */
+  mine: PayerBook
+}
+
 export interface CompareRow {
-  field: Exclude<CompareField, 'refundKind'>
+  field: Exclude<CompareField, RowlessField>
   /** 항목 이름. 칸의 이름과 같다 */
   name: string
   latest: CompareValue
@@ -63,20 +77,28 @@ export interface CompareRow {
 /**
  * 두 값이 다른 항목만 N-04 (2)의 순서로 준다. `latest`는 최신 내용(선택 판은 저장된 내용), `mine`은 내 입력이다.
  * 둘 다 검사에 맞은 값이어야 한다. `today`는 날짜를 보일 때의 기준(올해면 연도를 쓰지 않는다)이다.
+ * 결제한 사람은 내 입력의 빈 칸을 정한 사람(새 입력은 나, 수정은 저장된 사람)으로 견준다. 이름은 `payers`에서 찾는다.
  */
 export function compareRows(
   latest: TransactionValues,
   mine: TransactionValues,
   names: NameBook,
   today: string,
+  payers: PayerNames,
 ): CompareRow[] {
+  const payer = payerOf(mine.paidBy, payers.mine)
+  const chosen = { ...mine, paidBy: payer ?? '' }
+  const payerNames = {
+    latest: payers.latest === null ? WITHDRAWN : (payers.latest?.displayName ?? NONE),
+    mine: payerNameOf(payer, payers.mine),
+  }
   return compareOrder
-    .filter((field) => contentOf(latest, field) !== contentOf(mine, field))
+    .filter((field) => contentOf(latest, field) !== contentOf(chosen, field))
     .map((field) => ({
       field,
-      name: field === 'accountId' ? accountNameOf(latest.type, mine.type) : fieldNames[field],
-      latest: shownOf(latest, field, names, today),
-      mine: shownOf(mine, field, names, today),
+      name: rowNameOf(field, latest, mine),
+      latest: shownOf(latest, field, names, today, payerNames.latest),
+      mine: shownOf(mine, field, names, today, payerNames.mine),
     }))
 }
 
@@ -105,6 +127,18 @@ export function updatedTextOf(updatedAt: string, today: string): string {
   const { date, time } = wallTimeOf(Date.parse(updatedAt))
   const when = date === today ? time : `${formatDate(date, today)} ${time}`
   return `${when}에 고친 내용이 최신이에요`
+}
+
+function rowNameOf(field: CompareRow['field'], latest: TransactionValues, mine: TransactionValues): string {
+  if (field === 'accountId') return accountNameOf(latest.type, mine.type)
+  if (field === 'paidBy') return payerRowNameOf(latest, mine)
+  return fieldNames[field]
+}
+
+/** 이체가 아닌 쪽의 D-04 칸 이름(일반 지출 "결제한 사람", 수입·환불·돌려받음 "받은 사람"). 두 쪽이 다르면 "결제한 사람" */
+function payerRowNameOf(latest: TransactionValues, mine: TransactionValues): string {
+  const labels = new Set([latest, mine].filter(({ type }) => type !== 'TRANSFER').map(payerLabelOf))
+  return labels.size === 1 ? [...labels][0] : payerLabelOf({ type: 'EXPENSE', refundKind: null })
 }
 
 /** 두 유형이 같으면 그 유형의 계좌 칸 이름, 다르면 "계좌" */
@@ -139,14 +173,23 @@ function contentOf(values: TransactionValues, field: CompareField): string | num
     }
     case 'memo':
       return values.memo === '' ? null : values.memo.normalize('NFC')
+    case 'paidBy':
+      return transfer || values.paidBy === '' ? null : values.paidBy
   }
 }
 
-function shownOf(values: TransactionValues, field: CompareRow['field'], names: NameBook, today: string): CompareValue {
+/** `payer`는 그 쪽 결제한 사람의 이름이다 */
+function shownOf(
+  values: TransactionValues,
+  field: CompareRow['field'],
+  names: NameBook,
+  today: string,
+  payer: string,
+): CompareValue {
   if (field === 'amount') {
     return { kind: 'amount', type: values.type, refundKind: refundOf(values), value: values.amount ?? 0 }
   }
-  return { kind: 'text', text: textOf(values, field, names, today) }
+  return { kind: 'text', text: textOf(values, field, names, today, payer) }
 }
 
 function textOf(
@@ -154,9 +197,12 @@ function textOf(
   field: Exclude<CompareRow['field'], 'amount'>,
   names: NameBook,
   today: string,
+  payer: string,
 ): string {
   const content = contentOf(values, field)
   if (field === 'type') return typeTextOf(values)
+  // 빈 칸이 탈퇴한 사람일 수 있어 값이 없는지는 보지 않는다
+  if (field === 'paidBy') return values.type === 'TRANSFER' ? NONE : payer
   if (content === null) return NONE
   switch (field) {
     case 'occurredOn':

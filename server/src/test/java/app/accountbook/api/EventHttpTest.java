@@ -52,7 +52,9 @@ class EventHttpTest {
         assertThat(created.header("Content-Type")).isEqualTo("application/json");
         JsonNode event = created.json();
         assertThat(event.propertyNames()).containsExactly("id", "name", "startDate", "startTime", "endDate", "endTime",
-                "excludeRecurring", "createdAt", "updatedAt");
+                "excludeRecurring", "totalAmount", "createdAt", "updatedAt");
+        assertThat(event.get("totalAmount").isIntegralNumber()).as("소속 거래가 없어도 null이 아니라 0").isTrue();
+        assertThat(event.get("totalAmount").asLong()).isZero();
         assertThat(event.get("id").asString()).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
         assertThat(event.get("name").asString()).isEqualTo("제주 여행");
         assertThat(event.get("startDate").asString()).isEqualTo("2026-11-10");

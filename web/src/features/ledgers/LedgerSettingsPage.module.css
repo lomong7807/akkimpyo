@@ -1,0 +1,86 @@
+/* 상단 바 아래 첫 칸까지는 내보내기(K-01)와 같은 24px */
+.rename,
+.name,
+.skeleton {
+  padding-top: var(--space-24);
+}
+
+/* L-04 (2) 장부 이름. 저장은 이름 칸 오른쪽에 칸 높이로 두고, 실패 문구는 도움말 아래 두 칸 폭이다(designer #102) */
+.rename {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-8);
+}
+
+/* 칸 이름 줄(이름 글자 높이와 칸 사이 8px)만큼 내려 칸과 나란히 두고, 버튼을 칸 높이로 늘인다 */
+.save {
+  display: flex;
+  height: var(--size-field);
+  margin-top: calc(1lh + var(--space-8));
+  font: var(--text-label);
+}
+
+.failure {
+  grid-column: 1 / -1;
+  margin-top: var(--space-8);
+}
+
+/* (10) 소유자가 아니면 칸 이름과 같은 모양의 이름 아래 이름 글자만 */
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.name dd {
+  margin: 0;
+}
+
+.label {
+  font: var(--text-label);
+}
+
+/* (3) 구성원 줄. 이름 칸 아래 24px */
+.rows {
+  margin-top: var(--space-24);
+}
+
+/* (7)(8) 화면 맨 아래의 나가기와 나갈 수 없는 이유 */
+.leave {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin-top: var(--space-32);
+}
+
+.reason {
+  margin: 0;
+  font: var(--text-label);
+  color: var(--color-text-secondary);
+}
+
+/* 나가기 확인 창 (12)의 덧붙인 줄. 창의 설명과 같은 글자로 바로 아래 줄이다 */
+.unsent {
+  margin: var(--space-8) 0 0;
+  color: var(--color-text-secondary);
+  font: var(--text-body);
+}
+
+/* (13) 설명 아래 24px. 이유·실패 문구는 버튼 바로 위 8px, 결과는 버튼 아래 8px이다 */
+.exportBefore {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-24);
+}
+
+.exported {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--text-label);
+}

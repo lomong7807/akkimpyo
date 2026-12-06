@@ -4,6 +4,7 @@ import app.accountbook.category.CategoryKind;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.event.EventMembership;
 import app.accountbook.ledger.Ledger;
 import app.accountbook.ledger.LedgerAccess;
 import app.accountbook.ledger.LedgerDates;
@@ -50,9 +51,12 @@ public class MonthlyStatsQuery {
     /**
      * 구성원 확인이 달 검사보다 먼저다.
      *
-     * @param month 없으면 {@code month}의 {@code REQUIRED}, 범위 밖이면 {@code OUT_OF_RANGE}다(#15와 같다)
+     * @param month         없으면 {@code month}의 {@code REQUIRED}, 범위 밖이면 {@code OUT_OF_RANGE}다(#15와 같다)
+     * @param excludeEvents 참이면 지금 이벤트에 소속된 거래(직접 넣은 것과 기간으로 소속된 지출, 그 환불)의 라인을 뺀다(#621,
+     *                      ADR 010 결정 4). 판정은 event 모듈의 {@link EventMembership#NOT_BOUND}이고, 거래는 거짓일 때와
+     *                      같이 장부·날짜 인덱스로 그 달만 읽은 뒤 거른다. 거짓이면 문장이 이 값이 생기기 전과 같다
      */
-    public MonthlySummary monthly(UUID actorId, UUID ledgerId, YearMonth month) {
+    public MonthlySummary monthly(UUID actorId, UUID ledgerId, YearMonth month, boolean excludeEvents) {
         ledgerAccess.requireMember(actorId, ledgerId);
         if (month == null) {
             throw new InvalidRequestException("month", FieldErrorCode.REQUIRED, "조회할 달이 없습니다.");
@@ -68,10 +72,10 @@ public class MonthlyStatsQuery {
                            and t.ledgerId = :ledgerId
                            and t.occurredOn >= :from and t.occurredOn < :until
                            and t.deletedAt is null
-                           and t.status <> :canceled
+                           and t.status <> :canceled%s
                          group by c.parentId, c.id, c.kind
                         having sum(l.amount) <> 0
-                        """, Tuple.class)
+                        """.formatted(excludeEvents ? " and " + EventMembership.NOT_BOUND : ""), Tuple.class)
                 .setParameter("ledgerId", ledgerId)
                 .setParameter("from", month.atDay(1))
                 .setParameter("until", month.plusMonths(1).atDay(1))

@@ -7,6 +7,7 @@ import { meOf, type Backend } from './support/backend'
 import { readCssRule } from './support/cssRule'
 import { setDeviceClock } from './support/clock'
 import { startMockServer } from './support/mockServer'
+import { startMonthlyStats } from './support/monthlyStats'
 import { passTime } from './support/testClock'
 import { readWebFile } from './support/webFile'
 import {
@@ -224,6 +225,8 @@ describe('사이드바의 "거래 입력"(넓은 화면)', () => {
     ['/transactions', '내역'],
     ['/accounts', '계좌'],
   ])('%s에서 누르면 입력 동안 사이드바는 그 화면("%s")을 고른 것으로 보이고 "거래 입력"은 고르지 않는다', async (address, name) => {
+    // 통계 화면은 그 달 통계를 받는다
+    startMonthlyStats(server, backend)
     const opened = await openAt(address, 1280)
     await opened.user.click(sidebarButton())
     await untilForm(opened)

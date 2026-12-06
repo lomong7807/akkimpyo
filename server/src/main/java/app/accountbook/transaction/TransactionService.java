@@ -33,6 +33,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -135,7 +136,7 @@ public class TransactionService {
             return new CreateResult(replay(existing.get(), actorId, ledgerId, content), false);
         }
         requireNotPurged(content.id());
-        requireReferences(ledgerId, cmd, Set.of());
+        requireReferences(ledgerId, cmd, Set.of(), null);
         Transaction tx = Transaction.of(content.id(), ledgerId, content.type(), content.occurredOn(),
                 content.occurredTime(), content.payee(), content.memo(), actorId, content.paidBy(),
                 content.refundKind());
@@ -195,7 +196,7 @@ public class TransactionService {
         }
         requireVersion(tx, expectedVersion);
         requireNotDeleted(tx, "삭제된 거래는 수정할 수 없습니다.");
-        requireReferences(tx.getLedgerId(), cmd, accountIdsOf(tx));
+        requireReferences(tx.getLedgerId(), cmd, accountIdsOf(tx), tx.getPaidBy());
         if (Content.of(tx).sameAs(content)) {
             return view(tx);
         }
@@ -280,6 +281,62 @@ public class TransactionService {
         changeLogRepository.save(ChangeLog.of(tx.getId(), tx.getLedgerId(), expectedVersion + 1, ChangeAction.PURGE,
                 actorId, null, null, null, now));
         deletionLog.record(DeletionKind.TRANSACTION_PURGE, tx.getId(), now);
+    }
+
+    /**
+     * 거래의 이벤트 소속을 바꾼다(F-408~F-410, #619, 계약 {@code PUT .../transactions/{id}/event}). event 모듈이 이벤트를 확인하는
+     * {@code requireEvent}를 주고 부른다(ADR 010 결정 3: 소속은 거래 행에 쓰므로 version 비교와 이력은 여기서 한다).
+     * 검사 순서: 구성원(404) → 기기 값과 형식(400) → 지출이 아닌 거래를 넣기(400 {@code eventMode:NOT_ALLOWED}) → version
+     * (409) → 휴지통(409) → 넣을 이벤트(400, {@code requireEvent}). 취소한 거래도 바꿀 수 있다. 소속이 같으면 바꾸지 않고
+     * (version 그대로, 이력 없음) 지금 거래를 준다.
+     *
+     * @param eventId      넣을 이벤트. {@link EventMode#INCLUDED}일 때만 준다
+     * @param requireEvent 장부 id와 이벤트 id를 받아 그 장부의 이벤트가 아니면 {@code eventId:NOT_FOUND}로 거부한다.
+     *                     넣을 때만 부른다
+     */
+    @Transactional
+    public TransactionView changeEvent(UUID actorId, UUID txId, long expectedVersion, EventMode mode, UUID eventId,
+                                       String deviceId, BiConsumer<UUID, UUID> requireEvent) {
+        Transaction tx = loadAccessible(actorId, txId);
+        DeviceIds.requireValidFormat(deviceId);
+        requireEventFormat(mode, eventId);
+        if (mode == EventMode.INCLUDED && tx.getType() != TransactionType.EXPENSE) {
+            throw new InvalidRequestException("eventMode", FieldErrorCode.NOT_ALLOWED, "지출만 이벤트에 넣을 수 있습니다.");
+        }
+        requireVersion(tx, expectedVersion);
+        requireNotDeleted(tx, "삭제된 거래는 이벤트 소속을 바꿀 수 없습니다.");
+        if (mode == EventMode.INCLUDED) {
+            requireEvent.accept(tx.getLedgerId(), eventId);
+        }
+        if (tx.getEventMode() == mode && Objects.equals(tx.getManualEventId(), eventId)) {
+            return view(tx);
+        }
+        return write(tx, expectedVersion, ChangeAction.EVENT_CHANGE, actorId, deviceId,
+                now -> tx.changeEvent(mode, eventId));
+    }
+
+    /**
+     * 이벤트를 지울 때 그 이벤트를 직접 넣은 거래를 자동으로 되돌린다(#619). 이벤트 지우기가 구성원을 확인하고 장부와 그
+     * 이벤트 행을 잠근 뒤 같은 트랜잭션에서 부른다. 사람이 거래를 고친 것이 아니라 version, 고친 시각, 이력을 건드리지
+     * 않는다(ADR 010 결정 2).
+     *
+     * @return 되돌린 거래 수
+     */
+    @Transactional
+    public int releaseEvent(UUID ledgerId, UUID eventId) {
+        return transactionRepository.releaseEvent(ledgerId, eventId);
+    }
+
+    private static void requireEventFormat(EventMode mode, UUID eventId) {
+        if (mode == null) {
+            throw new InvalidRequestException("eventMode", FieldErrorCode.REQUIRED, "값이 없습니다.");
+        }
+        if (mode == EventMode.INCLUDED && eventId == null) {
+            throw new InvalidRequestException("eventId", FieldErrorCode.REQUIRED, "넣을 이벤트가 없습니다.");
+        }
+        if (mode != EventMode.INCLUDED && eventId != null) {
+            throw new InvalidRequestException("eventId", FieldErrorCode.NOT_ALLOWED, "이벤트에 넣을 때만 줍니다.");
+        }
     }
 
     /** 삭제된 거래도 돌려준다(deleted=true). */
@@ -462,16 +519,18 @@ public class TransactionService {
      * 참조 검증: 계좌와 카테고리가 이 장부에 있는지, 카테고리의 수입·지출 구분이 맞는지, 결제한 사람이 구성원인지.
      * {@link #normalize}를 통과한 요청에만 쓴다. 없거나 다른 장부의 것은 구분하지 않고 그 입력란의 {@code NOT_FOUND}다.
      * 숨긴 계좌는 그 입력란의 {@code NOT_ALLOWED}다(P-220). 단 고치는 거래가 이미 쓰는 계좌({@code keptAccountIds})는 숨겼어도
-     * 된다. 숨기기 전의 거래를 계좌를 바꾸지 않고 고칠 수 있게 한다.
+     * 된다. 숨기기 전의 거래를 계좌를 바꾸지 않고 고칠 수 있게 한다. 결제한 사람도 같다: 고치는 거래에 저장된 값
+     * ({@code keptPaidBy}, 만들기는 null)과 같으면 지금 구성원이 아니어도(나갔거나 내보내졌어도) 된다(#696, F-205).
      */
-    private void requireReferences(UUID ledgerId, TransactionCommand cmd, Set<UUID> keptAccountIds) {
+    private void requireReferences(UUID ledgerId, TransactionCommand cmd, Set<UUID> keptAccountIds,
+                                   UUID keptPaidBy) {
         switch (cmd) {
             case Entry entry -> {
                 requireAccountInLedger(ledgerId, "accountId", entry.accountId(), keptAccountIds);
                 if (entry.categoryId() != null) {
                     requireCategoryInLedger(ledgerId, categoryKind(entry), entry.categoryId());
                 }
-                if (entry.paidBy() != null) {
+                if (entry.paidBy() != null && !entry.paidBy().equals(keptPaidBy)) {
                     requirePayer(ledgerId, entry.paidBy());
                 }
             }

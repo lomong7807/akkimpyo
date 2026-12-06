@@ -9,7 +9,7 @@ import Skeleton, { SkeletonBar } from '../../components/Skeleton'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { deviceKey } from '../me/deviceKey'
 import type { Ledger, Me } from '../me/me'
-import { useLedgerList } from './ledgers'
+import { roleText, useLedgerList } from './ledgers'
 import { switchLedger } from './switchLedger'
 import styles from './LedgerPanel.module.css'
 
@@ -43,6 +43,11 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
     switchLedger(queryClient, user, ledger.id)
     setSwitched(ledger.name)
     if (denied || afterSwitch !== pathname + search) void navigate(afterSwitch, { replace: denied })
+  }
+
+  function create() {
+    onClose()
+    void navigate('/ledgers/new')
   }
 
   return (
@@ -86,16 +91,14 @@ export default function LedgerPanel({ open, onClose, afterSwitch, denied }: Ledg
               ))}
             </Skeleton>
           )}
+          {/* 1-4 장부 만들기(L-02). 화면이 아직 없는 1-3, 1-5 줄은 두지 않는다(designer #623, 00-common 6.3) */}
+          <hr className={styles.divider} />
+          <button type="button" className={styles.row} onClick={create}>
+            <span className={styles.action}>장부 만들기</span>
+          </button>
         </div>
         <div className={styles.scrim} aria-hidden="true" />
       </Overlay>
     </>
   )
-}
-
-const roleTexts: Record<string, string> = { OWNER: '소유자', MEMBER: '편집 가능' }
-
-/** 내 권한의 글자. 모르는 값은 보기 전용처럼 다룬다(canEdit) */
-function roleText(role: string): string {
-  return roleTexts[role] ?? '보기 전용'
 }

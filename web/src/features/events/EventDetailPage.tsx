@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { use, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Button } from '../../components/Button'
+import { Button, ButtonLink } from '../../components/Button'
 import ConfirmDialog, { type ConfirmFailure } from '../../components/ConfirmDialog'
+import { openedFromList } from '../../components/openedFromList'
 import { SubScreen } from '../../components/Screen'
+import { InPaneContext } from '../../components/sidePane'
 import { useToast } from '../../components/ToastContext'
 import BasisTime from '../connection/BasisTime'
 import { useShown } from '../connection/deviceFirst'
@@ -12,6 +14,7 @@ import { useConnection } from '../connection/useConnection'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import { canEdit } from '../me/me'
 import NotFoundPage from '../not-found/NotFoundPage'
+import EventDetailBody from './EventDetailBody'
 import { dayCount, ledgerNow, periodText } from './eventPeriod'
 import type { LedgerEvent } from './events'
 import EventsSkeleton from './EventsSkeleton'
@@ -20,8 +23,8 @@ import { eventsKey, useEvents } from './useEvents'
 import styles from './EventDetail.module.css'
 
 /**
- * F-03 이벤트 상세. W8(#629)에서는 기간과 일수(2)만 둔다. 숫자와 묶인 거래는 W9(#630)이 이벤트 숫자(E3)로 더한다.
- * 이벤트 하나를 받는 경로가 아직 없어 이벤트 목록에서 찾는다. 목록에 없으면 찾을 수 없음(N-01)이다.
+ * F-03 이벤트 상세. 이름과 기간(2)은 이벤트 목록에서 찾아 먼저 보이고, 숫자와 거래 목록은 이벤트 상세(E3)로 받는다(EventDetailBody).
+ * 목록에 없으면 찾을 수 없음(N-01)이다.
  */
 export default function EventDetailPage() {
   const { id } = useParams()
@@ -32,9 +35,30 @@ export default function EventDetailPage() {
     const event = shown.data.find((item) => item.id === id)
     if (!event) return <NotFoundPage />
     return (
-      <SubScreen title={event.name} parent="/events">
+      <SubScreen
+        title={event.name}
+        parent="/events"
+        action={
+          canEdit(ledger) && (
+            <PaneLink kind="text" to={`/events/${event.id}/edit`}>
+              수정
+            </PaneLink>
+          )
+        }
+      >
         <EventSummary event={event} basis={shown.basis} />
-        {canEdit(ledger) && <DeleteEvent key={event.id} event={event} />}
+        <EventDetailBody key={event.id} eventId={event.id} />
+        {canEdit(ledger) && (
+          <>
+            {/* (15) 복제(F-412). 반복 중지(16)가 생기면 옆에 둔다 */}
+            <div className={styles.copySlot}>
+              <PaneLink kind="secondary" to={`/events/${event.id}/copy`}>
+                복제
+              </PaneLink>
+            </div>
+            <DeleteEvent key={event.id} event={event} />
+          </>
+        )}
       </SubScreen>
     )
   }
@@ -62,6 +86,19 @@ function EventSummary({ event, basis }: { event: LedgerEvent; basis: number | un
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * (1) 수정(F-403)과 (15) 복제(F-412). 이벤트 수정·만들기(F-02)를 연다. 편집 이상만 본다.
+ * F-02는 연결이 없어도 열리고 저장만 막으므로 이 버튼은 막지 않는다. 넓은 화면 오른쪽 칸의 상세면 F-02도 그 칸에 연다.
+ */
+function PaneLink({ kind, to, children }: { kind: 'text' | 'secondary'; to: string; children: ReactNode }) {
+  const inPane = use(InPaneContext)
+  return (
+    <ButtonLink kind={kind} to={to} state={inPane ? openedFromList : undefined} preventScrollReset={inPane}>
+      {children}
+    </ButtonLink>
   )
 }
 

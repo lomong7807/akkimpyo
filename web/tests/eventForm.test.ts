@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../src/api/apiError'
 import {
+  copiedValues,
   eventDateRange,
   eventDays,
   eventValuesOf,
+  followedEnd,
   isOverlap,
   newEventValues,
   overlappingEvents,
+  periodMinutes,
   rejectedEventFields,
   startDateChanged,
   toEventRequest,
@@ -108,6 +111,35 @@ describe('일수와 보내는 값', () => {
   })
 })
 
+describe('복제(F-412)', () => {
+  const trip = eventOf('제주 여행', '2026-12-14 10:00', '2026-12-19 16:00', { excludeRecurring: false })
+
+  it('이름과 반복 거래 제외만 채우고 시작·종료는 비운다', () => {
+    expect(copiedValues(trip)).toEqual({ name: '제주 여행', startDate: '', startTime: '', endDate: '', endTime: '', excludeRecurring: false })
+  })
+
+  it('원본 길이는 분으로 센다', () => {
+    expect(periodMinutes(trip)).toBe(5 * 24 * 60 + 6 * 60)
+    expect(periodMinutes(eventOf('등산', '2026-12-05 07:00', '2026-12-05 15:30'))).toBe(8 * 60 + 30)
+  })
+
+  it('시작 일시가 모두 맞으면 종료를 원본 길이만큼 뒤로 채운다(달·해·윤일·자정 경계)', () => {
+    const start = (startDate: string, startTime: string) => ({ ...copiedValues(trip), startDate, startTime })
+    const length = periodMinutes(trip)
+    expect(followedEnd(start('2026-12-28', '10:00'), length)).toEqual({ endDate: '2027-01-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-11-28', '20:00'), length)).toEqual({ endDate: '2026-12-04', endTime: '02:00' })
+    expect(followedEnd(start('2028-02-25', '10:00'), length)).toEqual({ endDate: '2028-03-01', endTime: '16:00' })
+    expect(followedEnd(start('2027-02-25', '10:00'), length)).toEqual({ endDate: '2027-03-02', endTime: '16:00' })
+    expect(followedEnd(start('2026-12-31', '23:00'), 60)).toEqual({ endDate: '2027-01-01', endTime: '00:00' })
+  })
+
+  it('시작 날짜나 시각이 비었거나 틀리면 종료를 건드리지 않는다', () => {
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startDate: '2026-12-28', startTime: '25:00' }, 60)).toEqual({})
+    expect(followedEnd({ ...copiedValues(trip), startTime: '10:00' }, 60)).toEqual({})
+  })
+})
+
 describe('시작·종료 날짜 달력(planner #629)', () => {
   it('고를 수 있는 마지막 날은 둘 다 오늘+1년-1일이다(종료는 그날을 넣지 않는다)', () => {
     expect(eventDateRange(TODAY)).toEqual({ first: '2000-01-01', last: '2027-12-01' })
@@ -146,7 +178,7 @@ describe('서버가 거부한 칸', () => {
   })
 })
 
-describe('겹치는 이벤트(F-404)', () => {
+describe('겹치는 이벤트(F-404, P-401 시작 포함·종료 제외)', () => {
   const jeju = eventOf('제주 여행', '2026-12-10 10:00', '2026-12-15 16:00')
   const before = eventOf('앞 여행', '2026-12-08 09:00', '2026-12-10 10:00')
   const after = eventOf('뒤 모임', '2026-12-15 15:59', '2026-12-15 20:00')
@@ -162,5 +194,30 @@ describe('겹치는 이벤트(F-404)', () => {
 
   it('고치는 이벤트 자신은 뺀다', () => {
     expect(overlappingEvents([jeju], valid, jeju.id)).toEqual([])
+  })
+
+  // 서버(EventRepository.existsOverlap)와 같다: starts_at < 새 종료 and ends_at > 새 시작
+  it('맞닿은 경계는 양쪽 모두 겹치지 않고 1분이라도 들어오면 겹친다', () => {
+    const period = { startDate: '2026-12-10', startTime: '10:00', endDate: '2026-12-10', endTime: '12:00' }
+    const ending = eventOf('앞', '2026-12-10 08:00', '2026-12-10 10:00')
+    const starting = eventOf('뒤', '2026-12-10 12:00', '2026-12-10 13:00')
+    expect(overlappingEvents([ending, starting], period)).toEqual([])
+    expect(overlappingEvents([ending, starting], { ...period, startTime: '09:59' }).map((event) => event.name)).toEqual(['앞'])
+    expect(overlappingEvents([ending, starting], { ...period, endTime: '12:01' }).map((event) => event.name)).toEqual(['뒤'])
+  })
+
+  it('자정을 넘는 이벤트는 다음 날의 몫과도 견준다', () => {
+    const night = eventOf('야간 산행', '2026-12-02 22:00', '2026-12-03 02:00')
+    const nextDay = { startDate: '2026-12-03', startTime: '01:00', endDate: '2026-12-03', endTime: '05:00' }
+    expect(overlappingEvents([night], nextDay)).toEqual([night])
+    expect(overlappingEvents([night], { ...nextDay, startTime: '02:00' })).toEqual([])
+    expect(overlappingEvents([night], { ...nextDay, startDate: '2026-12-02', startTime: '21:00', endTime: '00:00' })).toEqual([night])
+  })
+
+  it('시작과 종료가 모두 맞지 않으면(빈 칸, 쓰는 중인 시각, 종료가 시작보다 앞) 견주지 않는다', () => {
+    expect(overlappingEvents([jeju], { ...valid, endTime: '' })).toEqual([])
+    expect(overlappingEvents([jeju], { ...valid, endTime: '16' })).toEqual([])
+    // 글자로만 견주면 [12-12, 12-11)이 제주 여행과 겹쳐 보인다
+    expect(overlappingEvents([jeju], { ...valid, startDate: '2026-12-12', endDate: '2026-12-11' })).toEqual([])
   })
 })

@@ -9,6 +9,7 @@
 - 보완: 2026-11-27, 결정 6에 승인취소 되돌리기(F-226)의 action 값 `UNCANCEL`을 더한다(#7)
 - 보완: 2026-11-28, 결정 4에 형식 버전 2(`refundKind`)와 버전 1 행을 읽는 규칙을 더한다(#8)
 - 보완: 2026-11-30, 배경의 삭제 구현 상태, 결정 4의 이력 API, 결정 6의 action 표와 앞 판으로 내릴 때, 결정 10의 기기 값을 받는 자리와 기기 값이 없는 요청, 결과의 받아들인 위험, 고칠 이슈 표의 #21을 main에 맞춘다(PR #436)
+- 보완: 2026-12-02, 결정 4에 형식 버전 3(이벤트 소속)과 그 버전을 쓰는 때, 결정 6에 action 값 `EVENT_CHANGE`와 앞 판으로 내릴 때를 더한다(#619)
 - 결정한 사람: owner(삭제 때 이력 처리 세 가지, 2026-11-24), dba(이력의 순서와 자동 삭제의 "누가", #60과 #102), planner(자동 삭제의 화면 문구, #102), architect(나머지). 검토: dba, security
 
 ## 배경
@@ -80,6 +81,12 @@ owner 결정(2026-11-24)은 다음 세 가지다.
 
 - 버전 1 행은 다시 쓰지 않는다. 읽을 때 "유형이 `EXPENSE`이고 라인 금액이 양수면 `REFUND`, 아니면 `null`"로 채운다. #8 전에는 양수 지출 라인이 곧 환불이었다. 거래 행을 옮긴 V24와 같은 규칙이고, 코드는 `ChangeLogValue.read` 한 곳이다(dba, #102).
 
+버전 3은 #619에서 거래 자리에 이벤트 소속 `eventMode`와 `manualEventId`(`refundKind` 다음)를 더한다. `eventMode`는 `AUTO`, `INCLUDED`, `EXCLUDED`이고 `manualEventId`는 `INCLUDED`일 때만 이벤트 id, 아니면 `null`이다(ADR 010 결정 2). 나머지 필드와 값은 버전 2와 같다.
+
+- 버전 3은 전후 값의 어느 한쪽이라도 소속이 `AUTO`가 아닐 때만 쓴다. 둘 다 `AUTO`이면(`CREATE`는 후 값만 본다) 두 필드를 빼고 버전 2로 쓴다. 이벤트 소속을 건드리지 않은 거래의 이력은 버전 3을 모르는 앞 판도 읽는다(#619, coordinator 결정). 버전을 고르는 코드는 `ChangeLogValue.formatVersionOf` 한 곳이다.
+- 버전 1·2 행은 읽을 때 `eventMode`와 `manualEventId`를 `null`(소속 기록 없음)로 둔다. 그때의 거래는 모두 `AUTO`였지만 값을 채우지 않는다. 한 행의 전후 값은 같은 버전으로 쓰므로, 이력 API의 `eventMode`와 `eventId` 칸은 버전 3 행에서만 나오고 소속이 바뀐 행에서만 바뀐 칸이 된다.
+- 이벤트를 지워 직접 넣은 거래가 `AUTO`로 돌아가는 것은 이력을 남기지 않는다(ADR 010 결정 2). 그 거래의 마지막 이력 행의 소속과 지금 거래 행의 소속은 다를 수 있다.
+
 ### 5. 사람을 가리키는 값과 탈퇴
 
 - `actor_id`는 NULL을 허용한다.
@@ -107,11 +114,14 @@ action 값은 다음과 같다(앱의 `ChangeAction`과 DB의 `ck_change_log_act
 | `AUTO_PURGE` | 서버 | 휴지통에서 30일이 지나 완전히 지웠다(F-232) | 값은 PR #175, DB CHECK는 V16(PR #210), 쓰는 곳은 PR #401 |
 | `CATEGORY_MOVE` | 사람(카테고리를 지운 사람) | 카테고리 삭제로 라인이 다른 카테고리로 옮겨졌다(F-512) | PR #370, V22 |
 | `UNCANCEL` | 사람 | 승인취소를 되돌렸다(F-226) | PR #375, V23 |
+| `EVENT_CHANGE` | 사람 | 거래의 이벤트 소속을 바꿨다(넣기, 빼기, 자동으로 돌리기. F-408~F-410) | #619, V41 |
 
 - 카테고리 삭제에 따른 이동(F-512)의 action 값은 `CATEGORY_MOVE`다. 옮긴 거래마다 한 행이고 거래 `version`을 올린 뒤의 값이며, 바꾼 사람은 카테고리를 지운 사람이다(#3). 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V22).
 - 승인취소 되돌리기(F-226)의 action 값은 `UNCANCEL`이다. 사람 동작이고 거래 `version`을 올린 뒤의 값이며, 전후 값의 `status`가 취소에서 취소 직전 상태로 바뀐다(#7). 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V23).
+- 거래의 이벤트 소속 바꾸기(F-408~F-410)의 action 값은 `EVENT_CHANGE`다. 사람 동작이고 거래 `version`을 올린 뒤의 값이며, 전후 값의 `eventMode`·`manualEventId`만 바뀐다. 전후 값의 형식은 결정 4의 버전 3이다(#619, ADR 010 결정 2). 이벤트를 지워 소속이 풀리는 것은 이 행을 남기지 않는다. 앱의 `ChangeAction`과 DB의 `ck_change_log_action_values`에 함께 더했다(V41).
 - action 값을 더할 때는 앱의 `ChangeAction`과 DB의 CHECK를 같은 PR에서 함께 고친다.
 - 이력 엔터티(`ChangeLog`)는 action을 열거형(`@Enumerated(EnumType.STRING)`)으로 읽는다. 거래 상세의 "고친 사람"과 이력 조회가 이 엔터티를 읽는다(확인, main `97c36e7`). 그래서 action 값을 더한 판에서 그 값이 저장된 뒤 이미지만 앞 판으로 내리면, 앞 판의 서버는 그 값을 읽지 못해 그 거래의 이력을 읽는 조회(상세의 "고친 사람" 포함)가 실패한다. action 값을 더한 배포를 되돌릴 때는 이것을 먼저 본다(ADR 005 결정 4, ADR 002 8절).
+- #619의 판(V41)을 앞 판으로 내리면 `EVENT_CHANGE` 행이 있는 거래와 형식 버전 3 행이 있는 거래(넣거나 뺀 채로 고치거나 취소·삭제한 거래)의 이력 조회와 상세가 앞 판에서 실패한다. 소속을 한 번도 바꾸지 않은 거래는 그대로 읽힌다. 되돌리기 전에 `select count(*) from change_log where action = 'EVENT_CHANGE' or format_version = 3`으로 영향을 센다.
 - 화면 문구는 planner가 "자동 삭제"로 정했다([#102 댓글](https://github.com/lomong7807/akkimpyo/issues/102#issuecomment-7126144686)). P-215와 F-232의 미정 문장을 고치는 것은 planner의 몫이다.
 
 ### 7. 순서와 장부 단위 처리

@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { StrictMode, useState, type ReactNode } from 'react'
 import { createMemoryRouter, Outlet, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadToastBody } from '../src/app/toastBody'
 import ToastProvider from '../src/app/ToastProvider'
 import { useToast } from '../src/components/ToastContext'
 import { readCssRule } from './support/cssRule'
@@ -13,6 +14,8 @@ import { readWebFile } from './support/webFile'
 const CSS = 'src/app/ToastProvider.module.css'
 const LAYOUT_CSS = 'src/app/AppLayout.module.css'
 const DURATION = 4000
+
+beforeAll(() => loadToastBody()) // 본체를 받아 둔다. 받기 전은 '토스트 본체를 받기 전'이 본다
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
@@ -91,9 +94,10 @@ describe('토스트의 자리', () => {
     expect(own).toBeGreaterThan(zIndexOf('src/app/TabBar.module.css', '.tabBar'))
   })
 
-  it('휴대폰 배치는 하단 탭이나 아래 안전 영역의 16px 위이고 좌우 16px을 뺀 폭이다', () => {
+  it('휴대폰 배치는 맨 아래 고정 영역이나 하단 탭이나 아래 안전 영역의 16px 위이고 좌우 16px을 뺀 폭이다', () => {
+    // 맨 아래 고정 영역(버튼, 글자 링크)의 윗선은 그 화면이 알린다(components/toastAbove, designer 결정 2026-12-02 #714)
     expect(readCssRule(CSS, '.region')).toContain(
-      'bottom: calc(var(--toast-offset, env(safe-area-inset-bottom)) + var(--space-16))',
+      'bottom: calc(var(--toast-above, var(--toast-offset, env(safe-area-inset-bottom))) + var(--space-16))',
     )
     expect(readCssRule(CSS, '.region')).toContain(
       'padding-inline: max(var(--space-16), env(safe-area-inset-left)) max(var(--space-16), env(safe-area-inset-right))',
@@ -116,10 +120,12 @@ describe('토스트의 자리', () => {
     expect(getComputedStyle(region()).justifyContent).toBe('center')
   })
 
-  it('넓은 화면은 사이드바 옆 내용 영역의 가운데이고 아래에서 24px이다', () => {
+  it('넓은 화면은 사이드바 옆 내용 영역의 가운데이고 아래에서 24px이다. 맨 아래 고정 영역이 알린 윗선은 쓰지 않는다', () => {
     renderToasts()
     setViewportWidth(1280)
+    document.documentElement.style.setProperty('--toast-above', '124px')
     expect(getComputedStyle(region()).bottom).toBe('calc(var(--space-24) + env(safe-area-inset-bottom))')
+    document.documentElement.style.removeProperty('--toast-above')
     expect(readCssRule(CSS, '.region')).toContain('inset-inline: var(--toast-start, 0) 0')
     expect(readWebFile(LAYOUT_CSS)).toContain('--toast-start: var(--width-sidebar)')
   })
@@ -252,6 +258,47 @@ describe('지속 시간', () => {
     press('알리기')
     unmount()
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+// 토스트 본체는 첫 화면 JS 밖의 조각이다(#805, architect 조건 A2). 받지 않은 공급자는 모듈을 새로 불러 만든다
+describe('토스트 본체를 받기 전(#805)', () => {
+  afterEach(() => vi.doUnmock('../src/app/Toast'))
+
+  async function renderFreshToasts() {
+    vi.resetModules()
+    const { default: FreshProvider } = await import('../src/app/ToastProvider')
+    const { useToast: useFreshToast } = await import('../src/components/ToastContext')
+    function FreshCaller() {
+      const showToast = useFreshToast()
+      return <button type="button" onClick={() => showToast('저장하지 못했어요')}>알리기</button>
+    }
+    renderScreen(<FreshProvider><FreshCaller /></FreshProvider>)
+    return (await import('../src/app/toastBody')).loadToastBody
+  }
+
+  it('받는 동안 알린 글은 받은 뒤에 보이고 그때부터 4초다', async () => {
+    const load = await renderFreshToasts()
+    press('알리기')
+    expect(message()).toBe('')
+    await act(() => load())
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(DURATION)
+    expect(message()).toBe('')
+  })
+
+  it('받지 못하면 알림 영역에 글만 보이고 4초 뒤에 걷는다', async () => {
+    vi.doMock('../src/app/Toast', () => {
+      throw new Error('연결 없음')
+    })
+    const load = await renderFreshToasts()
+    press('알리기')
+    await act(() => load().catch(() => {}))
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(DURATION - 1)
+    expect(message()).toBe('저장하지 못했어요')
+    await pass(1)
+    expect(message()).toBe('')
   })
 })
 
@@ -776,7 +823,7 @@ describe('되돌리기가 있는 토스트', () => {
       const router = open()
       await act(() => router.navigate('/new'))
       setViewportWidth(width)
-      expect(getComputedStyle(region()).bottom).toBe('calc(var(--toast-above-form, 0px) + var(--space-16))')
+      expect(getComputedStyle(region()).bottom).toBe('calc(var(--toast-above, 0px) + var(--space-16))')
     })
 
     it('되돌리기가 없는 토스트는 그대로 바로 걷는다', async () => {

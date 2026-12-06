@@ -46,12 +46,13 @@ const server = startMockServer()
 let backend: Backend
 let accounts: Accounts
 let categories: Categories
+let members: ReturnType<typeof startServer>['members']
 let transactions: Transactions
 
 beforeEach(() => {
   setDeviceClock('2026-11-26T12:30:00+09:00')
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, accounts, categories, transactions } = startServer(server))
+  ;({ backend, accounts, categories, members, transactions } = startServer(server))
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -136,14 +137,16 @@ describe('요소와 처음 값', () => {
     expect(card.contains(time())).toBe(true)
     expect(card.contains(saveButton())).toBe(false)
     expect(cardOf(saveButton())).toBeNull()
-    // 카드 안의 칸 사이는 지금처럼 16px이다
-    expect(getComputedStyle(amount().closest('[class*="cardFields"]')!).gap).toBe('var(--space-16)')
+    // 카드 안의 칸은 가장 긴 이름 폭의 이름 열과 값 열로 줄을 맞추고, 이름과 값 사이는 16px이다(guide 10.4)
+    const rows = amount().closest('[class*="cardFields"]')!
+    expect(getComputedStyle(rows).gridTemplateColumns).toBe('max-content minmax(0, 1fr)')
+    expect(getComputedStyle(rows).columnGap).toBe('var(--space-16)')
   })
 
   it('칸 이름은 보조 글자색이고 값은 본문 글자색 그대로다', async () => {
     await openForm()
     const label = (name: string) => screen.getByText(name, { selector: 'label' })
-    for (const name of ['금액', '가맹점/내용 (선택)', '날짜']) {
+    for (const name of ['금액', '가맹점/내용', '날짜']) {
       expect(labelColorOf(label(name))).toBe('var(--color-text-secondary)')
     }
     expect(getComputedStyle(amount()).color).toBe('var(--color-text)')
@@ -178,6 +181,62 @@ describe('요소와 처음 값', () => {
     await openForm()
     expect([amount(), payee(), accountField(), dateField()].map(errorOf)).toEqual([undefined, undefined, undefined, undefined])
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('밑줄 칸(guide 10.4, 00-common 5.2)', () => {
+  /** 칸이 놓인 밑줄 줄. 밑줄을 정하고 카드의 두 열을 이어 쓰는(subgrid) 가장 가까운 조상이다. 없으면 null */
+  function rowOf(control: Element): HTMLElement | null {
+    let node = control.parentElement
+    while (node) {
+      const style = getComputedStyle(node)
+      if (style.gridTemplateColumns === 'subgrid' && style.getPropertyValue('--underline-width')) return node
+      node = node.parentElement
+    }
+    return null
+  }
+
+  const underlined = (control: HTMLElement) => rowOf(control) !== null && getComputedStyle(control).borderTopWidth === '0px'
+
+  it('금액, 가맹점/내용, 카테고리, 계좌, 날짜, 더 보기의 시각은 밑줄 칸이고 유형 고르기, 메모, 환불 구분은 상자다', async () => {
+    const { user } = await openForm()
+    // 열리면 초점을 받은 금액 줄은 굵은 강조 밑줄, 다른 줄은 1px 밑줄이다
+    expect(document.activeElement).toBe(amount())
+    const underline = (control: HTMLElement) =>
+      ['--underline-width', '--underline-color'].map((name) => getComputedStyle(rowOf(control)!).getPropertyValue(name))
+    expect(underline(amount())).toEqual(['var(--border-width-strong)', 'var(--color-accent)'])
+    expect(underline(payee())).toEqual(['1px', 'var(--color-border-strong)'])
+    await user.click(moreButton())
+    const lines = { 금액: amount(), '가맹점/내용': payee(), 카테고리: categoryField(), 계좌: accountField(), 날짜: dateField(), 시각: time() }
+    expect(Object.values(lines).map(underlined)).toEqual(Object.values(lines).map(() => true))
+    const boxes = [screen.getByRole('radiogroup', { name: '유형' }), memo(), screen.getByRole('radiogroup', { name: '일반 지출·환불·돌려받음' })]
+    expect(boxes.map(rowOf)).toEqual([null, null, null])
+    expect(getComputedStyle(memo()).borderRadius).toBe('var(--radius-12)')
+  })
+
+  it('밑줄 칸의 높이는 48px이고 칸 순서와 이름은 그대로다', async () => {
+    await openForm()
+    expect(getComputedStyle(payee()).height).toBe('var(--size-field)')
+    expect(getComputedStyle(dateField()).minHeight).toBe('var(--size-field)')
+    // 화면 읽기 이름은 상자 칸과 같다
+    expect(screen.getByRole('textbox', { name: '가맹점/내용 (선택)' })).toBe(payee())
+  })
+
+  it('선택 칸은 이름 아래에 작은 "선택"이 보인다', async () => {
+    await openForm()
+    const mark = within(rowOf(payee())!).getByText('선택')
+    expect(mark.getAttribute('aria-hidden')).toBe('true')
+    expect(getComputedStyle(mark).font).toBe('var(--text-caption)')
+    expect(within(rowOf(categoryField())!).getByText('선택')).toBeTruthy()
+    expect(within(rowOf(amount())!).queryByText('선택')).toBeNull()
+  })
+
+  it('펼친 더 보기의 칸도 카드의 이름 열과 값 열을 이어 쓴다', async () => {
+    const { user } = await openForm()
+    await user.click(moreButton())
+    const folded = document.getElementById(moreButton().getAttribute('aria-controls')!)!
+    expect(getComputedStyle(folded).gridTemplateColumns).toBe('subgrid')
+    expect(folded.contains(time())).toBe(true)
   })
 })
 
@@ -549,8 +608,10 @@ describe('계좌', () => {
       // 로그인 뒤 연결이 끊겨 입력 화면의 요청(계좌, 카테고리)이 모두 서버에 닿지 못한다. 함께 보낸 카테고리에 답이 오면 앱은
       // 연결이 있다고 보고, 그 답이 계좌의 실패보다 조금 늦으면 연결이 돌아와 다시 받을 때를 실패한 계좌 조회가 끝나기 전에
       // 지나 버린다. 그러면 판이 연결 있음의 실패("다시 시도")가 된다. 그 순서는 앞서 돈 테스트에 따라 바뀌었다(#272)
+      // 결제한 사람 칸이 받는 구성원 목록(#628)도 같다
       accounts.response = () => HttpResponse.error()
       categories.response = () => HttpResponse.error()
+      members.response = () => HttpResponse.error()
       const opened = await openApp('/transactions/new')
       await screen.findByRole('heading', { level: 1, name: '거래 입력' })
       await waitFor(() => expect(accounts.requests.length).toBeGreaterThan(0))
@@ -561,6 +622,7 @@ describe('계좌', () => {
       expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull()
       accounts.response = undefined
       categories.response = undefined
+      members.response = undefined
       act(() => goOnline())
       expect(await screen.findByRole('option', { name: '지갑' })).toBeTruthy()
     })

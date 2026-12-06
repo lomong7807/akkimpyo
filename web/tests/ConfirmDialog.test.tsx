@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../src/components/ConfirmDialog'
 import { readCssRule } from './support/cssRule'
@@ -25,7 +25,7 @@ afterEach(() => {
 const onAction = vi.fn()
 afterEach(() => onAction.mockClear())
 
-function Sample() {
+function Sample(props: Partial<ComponentProps<typeof ConfirmDialog>>) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -40,6 +40,7 @@ function Sample() {
         actionLabel="버리기"
         onClose={() => setOpen(false)}
         onAction={onAction}
+        {...props}
       />
     </>
   )
@@ -51,10 +52,10 @@ const keep = () => screen.getByRole('button', { name: '계속 쓰기' })
 const discard = () => screen.getByRole('button', { name: '버리기' })
 const styleOf = (element: Element) => getComputedStyle(element)
 
-async function ask(width = 390) {
+async function ask(width = 390, props: Partial<ComponentProps<typeof ConfirmDialog>> = {}) {
   viewport.resizeTo(width)
   const user = setupUser()
-  render(<Sample />)
+  render(<Sample {...props} />)
   await user.click(opener())
   return user
 }
@@ -75,6 +76,18 @@ describe.each(layouts)('확인 창: %s', (_, width) => {
 
   it('첫 초점은 물러나는 버튼이다', async () => {
     await ask(width)
+    expect(document.activeElement).toBe(keep())
+  })
+
+  it('지우는 동작이 아니면(주 버튼) 첫 초점은 실행 버튼이다(00-common 5.6)', async () => {
+    await ask(width, { actionKind: 'primary' })
+    expect(document.activeElement).toBe(discard())
+  })
+
+  it('실행 버튼을 숨기면 물러나는 버튼만 있고, 실패 문구가 오면 초점이 물러나는 버튼이다', async () => {
+    await ask(width, { actionHidden: true, failure: { message: '이미 장부를 나간 구성원이에요', focus: 'action' } })
+    expect(screen.queryByRole('button', { name: '버리기' })).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe('이미 장부를 나간 구성원이에요')
     expect(document.activeElement).toBe(keep())
   })
 
@@ -201,13 +214,17 @@ describe('넓은 화면의 확인 창', () => {
     expect(styleOf(dialog()!.firstElementChild!).overflowY).toBe('auto')
   })
 
-  it('200ms 투명도로 나타나고 사라진다. 자리와 크기는 움직이지 않는다', () => {
+  it('200ms 동안 투명도와 크기(--motion-press-scale에서 1로)로 나타나고 거꾸로 사라진다. 자리는 움직이지 않는다(guide 7.3, #774)', () => {
     const rule = readCssRule(CENTER_CSS, '.window')
     expect(rule).toContain('animation: appear var(--motion-sheet-duration) var(--motion-sheet-easing)')
-    expect(rule).toContain('transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing)')
+    expect(rule).toContain(
+      'transition: opacity var(--motion-sheet-duration) var(--motion-sheet-easing), scale var(--motion-sheet-duration) var(--motion-sheet-easing)',
+    )
     expect(readCssRule(CENTER_CSS, 'from')).toContain('opacity: 0')
+    expect(readCssRule(CENTER_CSS, 'from')).toContain('scale: var(--motion-press-scale)')
     expect(readCssRule(CENTER_CSS, 'dialog[data-closing] > .window')).toContain('opacity: 0')
-    expect(rule).not.toMatch(/translate|transform|scale/)
+    expect(readCssRule(CENTER_CSS, 'dialog[data-closing] > .window')).toContain('scale: var(--motion-press-scale)')
+    expect(rule).not.toMatch(/translate|transform/)
   })
 
   it('고대비 모드에서도 경계가 보이게 투명한 테두리를 둔다', () => {

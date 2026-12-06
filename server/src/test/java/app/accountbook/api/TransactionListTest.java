@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.accountbook.account.AccountType;
 import app.accountbook.api.ServerClient.Reply;
+import app.accountbook.event.EventCommand;
+import app.accountbook.event.EventService;
 import app.accountbook.ledger.LedgerRole;
 import app.accountbook.support.Fixtures;
 import app.accountbook.support.StoppedClockConfig.StoppedClock;
+import app.accountbook.transaction.EventMode;
 import app.accountbook.transaction.TransactionCommand.Entry;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionType;
@@ -19,6 +22,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,13 +46,19 @@ class TransactionListTest {
     private static final Instant NOW = Instant.parse("2026-11-27T03:00:00Z");
     private static final LocalDate DAY = LocalDate.of(2026, 11, 18);
     private static final JsonMapper JSON = new JsonMapper();
-    /** 거래 목록 호출 하나의 SQL 수(#331). docs/perf/README.md 2장의 목표는 4회 이하다. */
-    private static final int STATEMENTS_PER_PAGE = 7;
+    /**
+     * 거래 목록 호출 하나의 SQL 수(#331). docs/perf/README.md 2장의 목표는 4회 이하다. 이벤트 소속(#619, ADR 010 결정 3)으로
+     * 7에서 8이 됐다.
+     */
+    private static final int STATEMENTS_PER_PAGE = 8;
+    /** 쪽의 거래가 지금 든 이벤트를 묻는 문장({@code EventRepository.findCurrent}). */
+    private static final String EVENT_QUERY = "join event e";
 
     @LocalServerPort int port;
     @Autowired StoppedClock clock;
     @Autowired Fixtures fixtures;
     @Autowired TransactionService transactionService;
+    @Autowired EventService eventService;
     @Autowired JdbcTemplate jdbc;
 
     private User owner;
@@ -73,6 +83,7 @@ class TransactionListTest {
         ledgers.forEach(ledger -> {
             jdbc.update("delete from change_log where ledger_id = ?", ledger);
             jdbc.update("delete from transaction where ledger_id = ?", ledger);
+            jdbc.update("delete from event where ledger_id = ?", ledger);
         });
     }
 
@@ -109,22 +120,35 @@ class TransactionListTest {
 
     /**
      * 호출당 SQL 수(docs/perf/README.md 2장과 점검표 1번, #331). 모드와 쪽에 상관없이 {@value #STATEMENTS_PER_PAGE}문장이고
-     * 거래·날짜·고친 사람이 늘어도 같다. 사용자 확인(토큰), 구성원 확인(인터셉터), 구성원 확인과 장부 시간대, 쪽(거래와 라인),
-     * 고친 사람, 합계, 구성원 확인과 이름이다. 합계는 한 문장이다. 달·하루 모드의 첫 쪽은 범위를 날마다 묶어 범위 합계와 쪽의
+     * 거래·날짜·고친 사람이 늘어도 같고 고친 사람이 장부를 나갔어도 같다. 사용자 확인(토큰), 구성원 확인(인터셉터), 구성원 확인과
+     * 장부 시간대, 쪽(거래와 라인), 고친 사람, 합계, 구성원 확인과 이름(지금 구성원과 지난 구성원을 한 문장으로, #696), 이벤트
+     * 소속이다. 합계는 한 문장이다. 이벤트 소속은 쪽의 거래 id로 한 번 묻는다(N+1
+     * 없음). 이벤트가 없는 장부도 "없다"를 알려면 그 한 문장이 필요해 8이고, 거래가 없는 쪽만 묻지 않는다. 달·하루 모드의 첫 쪽은 범위를 날마다 묶어 범위 합계와 쪽의
      * 날마다 합계를 함께 내고, 그 밖에는 쪽에 나온 날마다 합계만 읽는다.
      */
     @Test
     void 호출당_SQL_수는_모드와_쪽에_상관없이_고정이고_쪽의_거래_수와_무관하다() throws Exception {
-        expense(DAY, null);
-        assertThat(statements("month=2026-11")).hasSize(STATEMENTS_PER_PAGE);
+        UUID first = expense(DAY, null);
+        assertThat(statements("month=2026-11")).as("이벤트가 없는 장부").hasSize(STATEMENTS_PER_PAGE)
+                .filteredOn(sql -> sql.contains(EVENT_QUERY)).hasSize(1);
+        assertThat(statements("month=2025-11")).as("거래가 없는 쪽").filteredOn(sql -> sql.contains(EVENT_QUERY))
+                .isEmpty();
+        UUID trip = eventService.create(owner.getId(), ledgerId, new EventCommand("여행", DAY.minusDays(3),
+                LocalTime.of(9, 0), DAY.plusDays(1), LocalTime.of(9, 0), true)).getId();
+        UUID other = eventService.create(owner.getId(), ledgerId, new EventCommand("출장", DAY.minusDays(9),
+                LocalTime.of(9, 0), DAY.minusDays(8), LocalTime.of(9, 0), true)).getId();
+        eventService.changeTransactionEvent(owner.getId(), first, 1, EventMode.INCLUDED, other, "test-device");
         User member = user();
+        User former = user();
         fixtures.addMember(ledgerId, member, LedgerRole.MEMBER);
+        fixtures.addMember(ledgerId, former, LedgerRole.MEMBER);
         for (int i = 0; i < 30; i++) {
             UUID id = expense(DAY.minusDays(i % 10), i % 2 == 0 ? null : "12:00");
             if (i % 3 == 0) {
-                fixtures.cancel(member, transactionService.get(owner.getId(), id));
+                fixtures.cancel(i % 2 == 0 ? member : former, transactionService.get(owner.getId(), id));
             }
         }
+        fixtures.endMembership(ledgerId, former, "LEFT");
 
         String cursor = list("month=2026-11&limit=5").json().get("nextCursor").asString();
         for (String query : List.of("month=2026-11", "month=2026-11&limit=5&cursor=" + cursor, "date=2026-11-18",
@@ -132,7 +156,20 @@ class TransactionListTest {
             List<String> statements = statements(query);
             assertThat(statements).as(query).hasSize(STATEMENTS_PER_PAGE);
             assertThat(statements).as(query).filteredOn(sql -> sql.contains("sum(")).hasSize(1);
+            assertThat(statements).as(query).filteredOn(sql -> sql.contains(EVENT_QUERY)).hasSize(1);
         }
+        assertThat(list("").json().get("items").valueStream().map(item -> item.get("updatedBy")).toList())
+                .as("고친 사람에 지금 구성원과 나간 사람이 함께 있다(#696)")
+                .contains(person(member), person(former));
+        Map<String, JsonNode> byId = new HashMap<>();
+        list("date=" + DAY).json().get("items").forEach(item -> byId.put(item.get("id").asString(), item));
+        JsonNode included = byId.remove(first.toString());
+        assertThat(included.get("eventMode").asString()).isEqualTo("INCLUDED");
+        assertThat(included.get("event")).isEqualTo(json("{\"id\":\"" + other + "\",\"name\":\"출장\"}"));
+        assertThat(byId.values()).as("기간 안의 시각 없는 지출").isNotEmpty().allSatisfy(item -> {
+            assertThat(item.get("eventMode").asString()).isEqualTo("AUTO");
+            assertThat(item.get("event")).isEqualTo(json("{\"id\":\"" + trip + "\",\"name\":\"여행\"}"));
+        });
     }
 
     @Test
@@ -315,6 +352,10 @@ class TransactionListTest {
 
     private static JsonNode json(String text) {
         return JSON.readTree(text);
+    }
+
+    private static JsonNode person(User user) {
+        return json("{\"id\":\"" + user.getId() + "\",\"displayName\":\"" + user.getDisplayName() + "\"}");
     }
 
     private User user() {

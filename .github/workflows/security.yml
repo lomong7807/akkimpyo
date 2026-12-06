@@ -83,6 +83,13 @@ jobs:
           cache-provider: basic
           cache-read-only: true
 
+      # Maven Central 429(#759)를 피하려고 CI에서만 미러를 앞에 둔다. 앱의 저장소 설정은 그대로다.
+      - name: Gradle CI mirror
+        working-directory: .
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp .github/gradle/ci-mirror.init.gradle "$HOME/.gradle/init.d/"
+
       # sha256 출처: osv-scanner_SHA256SUMS (v2.7.1)
       - name: Install OSV-Scanner
         env:

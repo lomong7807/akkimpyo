@@ -31,6 +31,7 @@ class TransactionRequestTest {
     private static final UUID ID = UUID.fromString("0b9f6c1e-3d52-4a7e-9c11-5f2e8a7d4b60");
     private static final UUID ACCOUNT = UUID.fromString("7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f");
     private static final UUID OTHER_ACCOUNT = UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d");
+    private static final UUID PAYER = UUID.fromString("0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6");
     /** 이 값을 넣으면 그 칸을 본문에서 뺀다. */
     private static final String OMIT = "(빠짐)";
 
@@ -39,13 +40,56 @@ class TransactionRequestTest {
         Map<String, String> fields = expense();
         fields.put("id", quoted(ID.toString().toUpperCase()));
         fields.put("refund", "true");
-        fields.put("paidBy", quoted(OTHER_ACCOUNT));
         fields.put("fromAccountId", "1");
 
         TransactionCommand command = read(fields).command();
 
         assertThat(command).isEqualTo(new Entry(ID, TransactionType.EXPENSE, LocalDate.of(2026, 11, 18),
                 LocalTime.of(8, 5), ACCOUNT, OTHER_ACCOUNT, 12_000, null, "김밥천국", "점심", null));
+    }
+
+    /** 결제한 사람은 사용자 id다(#618, P-313). 구성원인지는 서비스가 본다. 수입에서는 받은 사람이다. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"EXPENSE", "INCOME"})
+    void 지출과_수입은_paidBy를_읽는다(String type) {
+        Map<String, String> fields = expense();
+        fields.put("type", quoted(type));
+        fields.put("paidBy", quoted(PAYER.toString().toUpperCase()));
+
+        assertThat(((Entry) read(fields).command()).paidBy()).isEqualTo(PAYER);
+    }
+
+    /** 이체에는 결제한 사람이 없다(P-313). 값이 있으면 무엇이든 거부하고, 빠지거나 null이면 받는다(#618). */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiterString = "|", quoteCharacter = '\'', textBlock = """
+            "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6"
+            "x"
+            1
+            """)
+    void 이체에_paidBy가_있으면_NOT_ALLOWED다(String value) {
+        Map<String, String> fields = transfer();
+        fields.put("paidBy", value);
+
+        assertRejected(json(fields), "paidBy:NOT_ALLOWED");
+        fields.put("paidBy", "null");
+        assertThat(read(fields).command()).isInstanceOf(Transfer.class);
+    }
+
+    @Test
+    void 고치기에서도_paidBy를_읽고_이체에_값이_있으면_NOT_ALLOWED다() {
+        Map<String, String> entry = expense();
+        entry.remove("id");
+        entry.put("version", "3");
+        entry.put("paidBy", quoted(PAYER));
+        Map<String, String> transfer = transfer();
+        transfer.remove("id");
+        transfer.put("version", "3");
+        transfer.put("paidBy", quoted(PAYER));
+
+        assertThat(((Entry) change(json(entry)).command()).paidBy()).isEqualTo(PAYER);
+        InvalidRequestException e = catchThrowableOfType(InvalidRequestException.class, () -> change(json(transfer)));
+        assertThat(e.errors()).extracting(error -> error.field() + ":" + error.code())
+                .containsExactly("paidBy:NOT_ALLOWED");
     }
 
     @Test
@@ -83,7 +127,7 @@ class TransactionRequestTest {
 
     /** 선택 칸은 null을 보내면 빠진 것과 같게 받는다. openapi.json에 null 허용으로 적는 근거다(#537). */
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"occurredTime", "categoryId", "payee", "memo"})
+    @CsvSource({"occurredTime", "categoryId", "payee", "memo", "paidBy"})
     void 지출의_선택_칸은_null이면_빠진_것과_같다(String field) {
         Map<String, String> nulled = expense();
         nulled.put(field, "null");
@@ -94,7 +138,7 @@ class TransactionRequestTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"occurredTime", "memo"})
+    @CsvSource({"occurredTime", "memo", "paidBy"})
     void 이체의_선택_칸은_null이면_빠진_것과_같다(String field) {
         Map<String, String> nulled = transfer();
         nulled.put(field, "null");
@@ -104,9 +148,9 @@ class TransactionRequestTest {
         assertThat(read(nulled).command()).isEqualTo(read(omitted).command());
     }
 
-    /** 고치기도 refundKind 밖의 선택 칸은 null과 빠진 것이 같다(#537). */
+    /** 고치기도 refundKind 밖의 선택 칸은 null과 빠진 것이 같다(#537). paidBy는 둘 다 저장된 값을 둔다(#618). */
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"occurredTime", "categoryId", "payee", "memo"})
+    @CsvSource({"occurredTime", "categoryId", "payee", "memo", "paidBy"})
     void 고치기의_선택_칸은_null이면_빠진_것과_같다(String field) {
         Map<String, String> nulled = expense();
         nulled.remove("id");
@@ -155,6 +199,10 @@ class TransactionRequestTest {
             refundKind    | ""                               | INVALID_FORMAT
             refundKind    | true                             | INVALID_FORMAT
             refundKind    | 1                                | INVALID_FORMAT
+            paidBy        | "x"                              | INVALID_FORMAT
+            paidBy        | ""                               | INVALID_FORMAT
+            paidBy        | 1                                | INVALID_FORMAT
+            paidBy        | {}                               | INVALID_FORMAT
             """)
     void 지출의_한_칸을_읽을_수_없으면_그_칸의_이유다(String field, String value, String code) {
         Map<String, String> fields = expense();

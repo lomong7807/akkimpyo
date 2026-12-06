@@ -1,12 +1,13 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { delayed, meOf, type Backend } from './support/backend'
+import { delayed, ledgerIdOf, meOf, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
 import { seedLedgerCopy, seedLogin, seedMeCopy, seedPending } from './support/device'
 import { untilOpened } from './support/dialog'
 import { installIntersectionObserver } from './support/intersection'
+import { memberId, memberOf } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { passTime } from './support/testClock'
@@ -51,6 +52,9 @@ import { installMatchMedia, resetViewport, setViewportWidth } from './support/vi
 const server = startMockServer()
 let backend: Backend
 let transactions: Transactions
+let accounts: ReturnType<typeof startServer>['accounts']
+let categories: ReturnType<typeof startServer>['categories']
+let members: ReturnType<typeof startServer>['members']
 
 const NOW = '2026-11-26T12:30:00+09:00'
 const now = Date.parse(NOW)
@@ -61,7 +65,7 @@ let visibility: DocumentVisibilityState = 'hidden'
 beforeEach(() => {
   setDeviceClock(NOW)
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, transactions } = startServer(server))
+  ;({ backend, transactions, accounts, categories, members } = startServer(server))
   startTransactionList(server, backend)
   installIntersectionObserver()
   server.use(http.head('/api/v1/', () => new HttpResponse(null, { status: 404, headers: { 'X-Request-Id': 'req-probe' } })))
@@ -142,7 +146,8 @@ const takenId = { status: 409, code: 'ID_CONFLICT' }
 async function seedRejected(item: Item, { status = 400, code = 'VALIDATION_FAILED', fieldErrors = [], current }: Refusal = {}) {
   await seedPending(item)
   vi.resetModules()
-  const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+  const { pendingOf } = await import('../src/device/pendingQueue')
+  const { settlePending } = await import('../src/device/pendingWrites')
   const seen = (await pendingOf(item.userId)).find(({ id: rowId }) => rowId === item.body.id)!
   const rejection = { kind: 'rejected' as const, status, code, fieldErrors, at: now, ...(current !== undefined && { current }) }
   await settlePending(seen, rejection)
@@ -341,6 +346,17 @@ describe('거래 입력(D-04) 열기와 보내지 못한 이유(33)', () => {
     expect(band()!.textContent).toBe('보내지 못한 이유: 입력한 값을 저장할 수 없어요')
     expect(errorOf(payee())).toBe('100자까지 쓸 수 있어요')
     expect(document.activeElement).toBe(payee())
+  })
+
+  it('고른 사람이 구성원이 아니라 거부됐으면 결제한 사람 칸에 문구를 붙이고 초점은 그 칸이다. 이름을 모르면 "나간 구성원"이다(designer #628 Q4)', async () => {
+    members.items = [memberOf('user-1', 'user-1의 이름', 'OWNER'), memberOf(memberId(3), '이하늘', 'MEMBER')]
+    const item = await seedRejected(expense({ paidBy: memberId(2) }), { fieldErrors: [{ field: 'paidBy', code: 'NOT_ALLOWED' }] })
+    await openFix(item)
+    expect(band()!.textContent).toBe('보내지 못한 이유: 입력한 값을 저장할 수 없어요')
+    const field = screen.getByRole('button', { name: /^결제한 사람( |$)/ })
+    expect(errorOf(field)).toBe('고른 사람이 이 장부의 구성원이 아니에요. 다른 사람을 골라 주세요.')
+    expect(document.activeElement).toBe(field)
+    await waitFor(() => expect(field.textContent).toBe('나간 구성원'))
   })
 
   it('서버가 칸을 알려 주지 않으면 저장 버튼 바로 위에 문구를 보이고, 초점은 금액 칸이다(designer #237 D3·D4)', async () => {
@@ -650,7 +666,7 @@ describe('저장', () => {
     await seedRejected(expense({ payee: '남는 것' }), accountGone)
     const opened = await openFix(item)
     await pickAccount(opened.user, '비상금')
-    const { removePending } = await import('../src/device/pendingQueue')
+    const { removePending } = await import('../src/device/pendingWrites')
     await act(() => removePending('user-1', item.body.id))
     await opened.user.click(saveButton())
     await backToList(opened)
@@ -662,7 +678,7 @@ describe('저장', () => {
   it('그사이 다른 탭이 먼저 고쳐 대기로 넣었으면 덮어쓰지 않는다', async () => {
     const item = await seedRejected(expense({ payee: '먼저 고침' }), accountGone)
     const opened = await openFix(item)
-    const { readPending, refilePending } = await import('../src/device/pendingQueue')
+    const { readPending, refilePending } = await import('../src/device/pendingWrites')
     const seen = (await readPending('user-1', item.body.id))!
     await act(() => refilePending(seen, { ...item.body, accountId: id.wallet }))
     await pickAccount(opened.user, '비상금')
@@ -770,6 +786,157 @@ describe('비로그인(D-04 예외 처리, planner #237 P3)', () => {
     await waitFor(() => expect(accountField().textContent).toContain('비상금'))
     // 다시 로그인한 뒤 저절로 보내기가 대기 줄을 보낸다. 고치던 줄은 보낼 수 없음 그대로다
     await waitFor(async () => expect((await queueOf()).map(({ body }) => body.payee)).toEqual(['쓰던 값']))
+  })
+})
+
+describe('다른 장부로 바꿔 보내기(F-108, D-04 (32), B-05 (7), #623)', () => {
+  const OTHER = ledgerIdOf('other')
+  const VIEWED = ledgerIdOf('viewed')
+  const otherAccounts = [{ id: '0193a000-0000-7000-8000-00000000aaa1', name: '공동 통장', type: 'BANK', balance: 0 }]
+  const ledgerField = () => screen.getByRole<HTMLButtonElement>('button', { name: /^장부/ })
+  const noLongerMember = { status: 403, code: 'NO_LONGER_MEMBER' }
+  const becameViewer = { status: 403, code: 'FORBIDDEN' }
+  const REFUSED = '이 장부에는 보낼 수 없어요. 다른 장부를 골라 주세요.'
+  const MOVED = '장부를 바꿔 계좌와 카테고리를 다시 골라야 해요'
+
+  const SPARE = ledgerIdOf('spare')
+  const other = { id: OTHER, name: '모임 통장', role: 'MEMBER' }
+
+  /** 내 장부. 원래 장부(LEDGER)의 권한은 `role`이고 없으면 그 장부의 구성원이 아니다. 보기 전용인 장부는 늘 있다 */
+  function myLedgers({ role, others = [other] }: { role?: string; others?: { id: string; name: string; role: string }[] } = {}) {
+    const ledgers = [
+      ...(role ? [{ id: LEDGER, name: '우리집', role }] : []),
+      ...others,
+      { id: VIEWED, name: '부모님 가계부', role: 'VIEWER' },
+    ]
+    backend.meResponse = () => HttpResponse.json({ ...meOf('user-1'), ledgers })
+  }
+
+  /** 다른 장부의 계좌. 원래 장부의 목록을 받으면 그 장부 id가 requests에 남는다 */
+  function otherLists(response?: () => Response) {
+    server.use(
+      http.get(`/api/v1/ledgers/${OTHER}/accounts`, () => response?.() ?? HttpResponse.json({ items: otherAccounts })),
+      http.get(`/api/v1/ledgers/${OTHER}/categories`, () => response?.() ?? HttpResponse.json({ items: [] })),
+    )
+  }
+
+  it('B-05: 고를 다른 장부(편집 이상)가 있으면 "고쳐서 보내기"가 있고 거부 이유는 다른 장부로 바꿔 보내기를 권한다', async () => {
+    myLedgers()
+    await seedRejected(expense({ payee: '나간 장부' }), noLongerMember)
+    await openPending()
+    const row = rowOf('나간 장부')
+    expect(fixIn(row)).not.toBeNull()
+    expect(within(row).getByText('이 장부의 구성원이 아니어서 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.')).toBeTruthy()
+  })
+
+  it('B-05: 고를 다른 장부가 없으면 "버리기"만 있고 줄을 눌러도 열지 않으며, 끝 문장이 "버려 주세요."다(designer #102)', async () => {
+    myLedgers({ role: 'VIEWER', others: [] })
+    await seedRejected(expense({ payee: '보기 전용' }), becameViewer)
+    const opened = await openPending()
+    const row = rowOf('보기 전용')
+    expect(fixIn(row)).toBeNull()
+    expect(within(row).getByText('이 장부에서 보기 전용이 되어 보낼 수 없어요. 버려 주세요.')).toBeTruthy()
+    await opened.user.click(within(row).getByText('보기 전용'))
+    await settle()
+    expect(path(opened)).toBe('/pending')
+  })
+
+  it('D-04: 띠는 장부 거부의 이유이고, 장부 칸은 원래 장부 이름과 칸 오류로 열리며 초점이 그 칸이다. 계좌·카테고리는 비우고 막으며 원래 장부의 목록을 받지 않는다', async () => {
+    myLedgers({ role: 'VIEWER' })
+    await seedLedgerCopy('user-1', LEDGER, 'accounts', { items: accountItems })
+    const item = await seedRejected(expense({ payee: '점심' }), becameViewer)
+    await openFix(item)
+    expect(band()!.textContent).toBe('보내지 못한 이유: 이 장부에서 보기 전용이 되었어요')
+    expect(ledgerField().textContent).toContain('우리집')
+    expect(errorOf(ledgerField())).toBe(REFUSED)
+    expect(document.activeElement).toBe(ledgerField())
+    for (const field of [accountField(), categoryField()]) {
+      expect(field.getAttribute('aria-disabled')).toBe('true')
+      expect(field.textContent).not.toMatch(/월급|식비|미분류/)
+    }
+    expect(accounts.requests.filter((ledger) => ledger === LEDGER)).toEqual([])
+    expect(categories.requests.filter((ledger) => ledger === LEDGER)).toEqual([])
+  })
+
+  it('현재 장부가 보기 전용이면 장부 거부가 아닌 입력의 고쳐서 보내기는 입력 칸 없이 N-02다(F-906)', async () => {
+    myLedgers({ role: 'VIEWER' })
+    const item = await seedRejected(expense(), accountGone)
+    await openApp(fixPath(item))
+    await screen.findByText('권한이 바뀌었을 수 있어요. 필요하면 장부 소유자에게 요청해 주세요.')
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('구성원이 아니게 된 입력의 띠는 "이 장부의 구성원이 아니에요"다. 장부 판은 편집 이상인 다른 장부만 보인다', async () => {
+    myLedgers()
+    otherLists()
+    const item = await seedRejected(expense(), noLongerMember)
+    const opened = await openFix(item)
+    expect(band()!.textContent).toBe('보내지 못한 이유: 이 장부의 구성원이 아니에요')
+    await opened.user.click(ledgerField())
+    await untilOpened()
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['모임 통장'])
+  })
+
+  it('장부를 고르면 칸 오류 대신 도움말을 보이고, 계좌·카테고리는 그 장부의 목록에서 고른다', async () => {
+    myLedgers({ role: 'VIEWER' })
+    otherLists()
+    const item = await seedRejected(expense(), becameViewer)
+    const opened = await openFix(item)
+    await pick(opened.user, ledgerField(), '모임 통장')
+    expect(ledgerField().textContent).toContain('모임 통장')
+    expect(errorOf(ledgerField())).toBeUndefined()
+    expect(screen.getByText(MOVED)).toBeTruthy()
+    expect(accountField().getAttribute('aria-disabled')).toBeNull()
+    expect(categoryField().textContent).toContain('미분류')
+    await pickAccount(opened.user, '공동 통장')
+    expect(accountField().textContent).toContain('공동 통장')
+  })
+
+  it('장부를 고르지 않고 저장하면 저장하지 않고 장부 칸으로 초점을 옮긴다', async () => {
+    myLedgers()
+    const item = await seedRejected(expense(), noLongerMember)
+    const opened = await openFix(item)
+    await opened.user.click(amount())
+    await opened.user.click(saveButton())
+    await settle()
+    expect(document.activeElement).toBe(ledgerField())
+    expect((await queueOf())[0].state.kind).toBe('rejected')
+  })
+
+  it('저장하면 그 줄은 고른 장부의 새 거래 id 대기로 원래 순서 자리에 남고 그 장부로 보낸다. 앱의 현재 장부는 그대로다', async () => {
+    myLedgers({ role: 'VIEWER' })
+    otherLists()
+    const item = await seedRejected(expense({ payee: '옮길 것' }), becameViewer)
+    const opened = await openFix(item)
+    const late = delayed()
+    transactions.response = () => late.respond()
+    await pick(opened.user, ledgerField(), '모임 통장')
+    await pickAccount(opened.user, '공동 통장')
+    await opened.user.click(saveButton())
+    await backToList(opened)
+    expect(toastText()).toBe(FIXED)
+    const [queued] = await queueOf()
+    expect([queued.ledgerId, queued.queuedAt, queued.state.kind]).toEqual([OTHER, item.queuedAt, 'waiting'])
+    expect(queued.id).not.toBe(item.body.id)
+    await late.arrived
+    expect(transactions.sent.map(({ ledgerId, body }) => [ledgerId, body.id, body.accountId, body.categoryId])).toEqual([
+      [OTHER, queued.id, otherAccounts[0].id, null],
+    ])
+    expect(within(rowOf('옮길 것')).getByText(/^모임 통장 · /)).toBeTruthy()
+  })
+
+  it('고른 장부의 목록이 거부되면 앱 전체 접근 권한 없음(N-02) 대신 장부 칸 오류를 보이고, 그 장부를 판에서 뺀다', async () => {
+    myLedgers({ role: 'VIEWER', others: [other, { id: SPARE, name: '여행', role: 'OWNER' }] })
+    otherLists(() => problem(403, 'NO_LONGER_MEMBER'))
+    const item = await seedRejected(expense(), becameViewer)
+    const opened = await openFix(item)
+    await pick(opened.user, ledgerField(), '모임 통장')
+    await waitFor(() => expect(errorOf(ledgerField())).toBe(REFUSED))
+    expect(screen.queryByText('이 장부를 볼 수 없어요.')).toBeNull()
+    expect(accountField().getAttribute('aria-disabled')).toBe('true')
+    await opened.user.click(ledgerField())
+    await untilOpened()
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual(['여행'])
   })
 })
 

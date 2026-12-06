@@ -1,4 +1,4 @@
-import { use, useMemo, useRef, useState } from 'react'
+import { use, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { ApiError } from '../../api/apiError'
 import { sessionUserId } from '../../api/session'
@@ -16,13 +16,15 @@ import { useGoBack } from '../../components/useGoBack'
 import { useLoadingMessage } from '../../components/useLoadingMessage'
 import { formatDate, today as todayOfDevice } from '../../lib/calendarDate'
 import { now } from '../../lib/clock'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { parseAccounts } from '../accounts/accounts'
 import { accountsKey, useAccounts } from '../accounts/useAccounts'
 import { parseCategories } from '../categories/categories'
 import { categoriesKey, useCategories } from '../categories/useCategories'
 import { useShown } from '../connection/deviceFirst'
 import LoadFailureHere from '../connection/LoadFailureHere'
+import { eventTransactionOf } from '../events/eventTransactions'
+import { EventActions, EventValue } from '../events/TransactionEvent'
 import { DELETE, failureTextOf, isConnectionLost, offlineReasonOf } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
 import { useCurrentLedger } from '../me/CurrentLedgerContext'
@@ -33,14 +35,15 @@ import ConflictPanel, { AgainQuestion, LatestRow, type PanelFailure } from './Co
 import { updatedTextOf } from './conflictValues'
 import { DetailPaneContext } from './detailPane'
 import { nameBookOf, titleOf, type NameBook } from './listedText'
-import { amountKindOf, typeTextOf } from './refundText'
+import { amountKindOf } from './refundText'
 import { DetailSkeleton, FieldsSkeleton } from './TransactionDetailSkeleton'
 import { purgeNoticeOf } from './purgeNotice'
 import { useKeptLastMonth } from './lastMonth'
-import { isConnectionLoss } from './pendingTransactions'
+import { isConnectionLoss } from './offlineSave'
 import { isTransactionDetail } from './transactionDetail'
 import type { ListedTransaction, TransactionDetail } from './transactions'
 import { isInvalidState, staleVersionOf } from './transactionWrites'
+import { typeTextOf } from './typeText'
 import { useDeleteTransaction, useOfferUndo } from './useDeleteTransaction'
 import { useListedTransaction, useTransactionDetail } from './useTransactionDetail'
 import styles from './TransactionDetail.module.css'
@@ -164,6 +167,8 @@ function DetailContent({ transaction, names, today, actions = true }: DetailCont
   // 안내 띠의 남은 날은 화면을 연 때로 센다
   const [openedAt] = useState(now)
   const deleted = transaction.deletedAt !== null
+  const event = eventTransactionOf(transaction)
+  const editing = !deleted && canEdit(ledger) && actions
   return (
     <>
       {transaction.purgeAt !== null && (
@@ -175,9 +180,12 @@ function DetailContent({ transaction, names, today, actions = true }: DetailCont
         <Summary transaction={transaction} names={names} />
         <dl className={styles.list}>
           <Fields transaction={transaction} names={names} today={today} />
+          {event && <Field name="이벤트" value={<EventValue item={event} />} />}
         </dl>
+        {/* (13) 이벤트 소속 바꾸기는 (12) 바로 아래 글자 버튼이다 */}
+        {event && editing && <EventActions item={event} names={names} />}
         {/* 휴지통에서 연 거래(1A는 주소로 연 것)에는 버튼이 없다. 복원과 완전히 지우기는 1C다 */}
-        {!deleted && canEdit(ledger) && actions && <DeleteAction transaction={transaction} names={names} />}
+        {editing && <DeleteAction transaction={transaction} names={names} />}
       </div>
     </>
   )
@@ -259,7 +267,7 @@ function Fields({ transaction, names, today }: DetailContentProps) {
 }
 
 /** 이름은 줄지 않는 한 줄, 값은 오른쪽 정렬이고 값만 줄을 바꾼다. 메모는 이름 아래에 왼쪽 정렬로 줄바꿈 그대로다. */
-function Field({ name, value, memo = false }: { name: string; value: string; memo?: boolean }) {
+function Field({ name, value, memo = false }: { name: string; value: ReactNode; memo?: boolean }) {
   return (
     <div className={memo ? `${styles.item} ${styles.memo}` : styles.item}>
       <dt className={styles.name}>{name}</dt>

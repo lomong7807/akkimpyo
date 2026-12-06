@@ -6,6 +6,8 @@
 - 보완: 2026-11-30, 배경의 컨트롤러 줄, 2절의 거래 고치기의 `refundKind`와 응답의 사람 값, 4절의 거래 예시와 헤더 오류의 `field`, 5절의 방화벽 거절과 검사 순서(출처, 본문 상한), 8절의 열거 값 추가를 지금 main에 맞춘다. "지금 코드와 다른 점"에서 끝난 줄을 적는다(PR #431)
 - 보완: 2026-11-30, 5절의 본문 상한에 설정 이름을 더한다(PR #436)
 - 보완: 2026-12-02, 1절의 장부 밖 경로에 `/api/v1/invites/...`를 적고, 4절의 `fieldErrors[].code` 목록에 `OVERLAP`을, 5절의 표에 2단계 오류 코드 여섯 개(`LAST_LEDGER`, `OWNER_MUST_TRANSFER`, `MEMBER_LIMIT_REACHED`, `INVITE_EXPIRED`, `INVITE_CANCELED`, `INVITE_UNUSABLE`)를 더한다(ADR 009, ADR 010, `docs/dev/phase2-contract.md`)
+- 보완: 2026-12-03, 5절의 표에 `LEDGER_LIMIT_REACHED`를 더한다(#664, 사용자마다 소유 장부 수 상한, `docs/dev/phase2-contract.md` 2절)
+- 보완: 2026-12-03, 5절의 `LEDGER_LIMIT_REACHED`에 소유권 넘겨받기를 더한다(#753, architect 판정, `docs/dev/phase2-contract.md` 3절)
 - 결정한 사람: architect (검토: owner, 의견: frontend)
 
 ## 배경
@@ -41,6 +43,7 @@
 - 응답에서 사람을 가리키는 값(거래의 `paidBy`, `createdBy`, `updatedBy`)은 모두 `{id, displayName}` 또는 `null`이다(확인, main `014821b`).
 - 거래의 `refundKind`는 `null`(일반 지출), `REFUND`, `REIMBURSEMENT`다. 같은 id 재전송의 내용 비교(6절)에 든다(#102, #8. 확인, main `014821b`).
 - 수정(`PUT`) 요청에는 본문에 그 필드가 없는 것과 `null`인 것을 다르게 읽는 필드가 있다. 거래의 `refundKind`는 없으면 저장된 값을 두고, `null`이면 일반 지출이 된다(#102, #8, #14. 확인, main `014821b`).
+- 불리언 쿼리 값은 소문자 `true`·`false`만 받는다. 없으면 그 경로가 정한 기본값이고, 그 밖의 값은 400 `VALIDATION_FAILED`, `field`는 쿼리 이름, `code`는 `INVALID_FORMAT`이다(#621).
 - 필드 하나하나(예: `purgeAt`, `deletedAt`)의 뜻은 이 ADR에 옮기지 않는다. `server/openapi.json`이 기준이다(1절).
 - 수정 요청과 상태 변경 `POST`는 `version`을 본문에 넣는다. 삭제는 `DELETE`로 하고 쿼리 문자열로 보낸다: `DELETE .../transactions/{id}?version=3`. DELETE에는 본문을 쓰지 않는다.
 - 삭제(`DELETE`)와 상태 변경 `POST`는 바뀐 자원 전체를 200으로 돌려준다. 삭제 직후 "되돌리기"가 새 `version`을 알아야 하기 때문이다(F-227). 완전히 지우기처럼 자원이 남지 않는 동작은 204다.
@@ -133,6 +136,7 @@
 | 409 | `LAST_LEDGER` | 2단계에 추가. 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다(P-307) |
 | 409 | `OWNER_MUST_TRANSFER` | 2단계에 추가. 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다(P-306) |
 | 409 | `MEMBER_LIMIT_REACHED` | 2단계에 추가. 구성원이 20명이라 초대를 만들거나 참여할 수 없다(P-303) |
+| 409 | `LEDGER_LIMIT_REACHED` | 2단계에 추가. 소유자인 장부가 20개라 장부를 만들거나(#664) 소유권을 넘겨받을 수 없다(#753, 받는 사람의 수). 삭제했지만 영구 삭제 전인 장부도 센다 |
 | 409 | `INVITE_EXPIRED` | 2단계에 추가. 참여하려는 초대가 만료됐다 |
 | 409 | `INVITE_CANCELED` | 2단계에 추가. 참여하려는 초대가 취소됐다 |
 | 409 | `INVITE_UNUSABLE` | 2단계에 추가. 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예) |

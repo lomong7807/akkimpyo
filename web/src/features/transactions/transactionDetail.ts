@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/apiError'
 import { request } from '../../api/request'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { ledgerPath } from '../me/ledgerPath'
 import { isListedTransaction, isPerson, type TransactionDetail } from './transactions'
 

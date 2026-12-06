@@ -63,9 +63,12 @@ describe('연 때의 값', () => {
       occurredOn: '2026-11-26',
       occurredTime: '12:30',
       memo: '팀 점심',
+      paidBy: '',
       refundKind: null,
     })
     expect(fixOpeningOf(pendingOf({ ...expenseBody, refundKind: 'REFUND' }, rejected()))?.values.refundKind).toBe('REFUND')
+    // 고른 결제한 사람(#628)
+    expect(fixOpeningOf(pendingOf({ ...expenseBody, paidBy: 'user-2' }, rejected()))?.values.paidBy).toBe('user-2')
     const blank = { ...expenseBody, type: 'INCOME', categoryId: null, payee: null, memo: null, occurredTime: null }
     expect(fixOpeningOf(pendingOf(blank, rejected()))?.values).toMatchObject({
       type: 'INCOME',
@@ -87,6 +90,7 @@ describe('연 때의 값', () => {
       occurredOn: '2026-11-25',
       occurredTime: '',
       memo: '',
+      paidBy: '',
       refundKind: null,
     })
   })
@@ -94,14 +98,13 @@ describe('연 때의 값', () => {
   it.each([
     ['대기인 입력(누를 수 없다)', expenseBody, { kind: 'waiting' } as const],
     ['current가 있는 409(비교해서 고르기, #280)', expenseBody, rejected({ status: 409, code: 'ID_CONFLICT', current: { id: ID } })],
-    ['장부에서 나감·내보내짐·장부 삭제(403 NO_LONGER_MEMBER, P-310)', expenseBody, rejected({ status: 403, code: 'NO_LONGER_MEMBER' })],
-    ['보기 전용으로 바뀜(403 FORBIDDEN, P-310)', expenseBody, rejected({ status: 403, code: 'FORBIDDEN' })],
     ['날짜를 읽을 수 없는 본문', { ...expenseBody, occurredOn: '2026-13-01' }, rejected()],
     ['금액이 정수가 아닌 본문', { ...expenseBody, amount: 12.5 }, rejected()],
     ['시각을 읽을 수 없는 본문', { ...expenseBody, occurredTime: '25:00' }, rejected()],
     ['계좌가 글자가 아닌 본문', { ...expenseBody, accountId: 7 }, rejected()],
     ['이체의 받는 계좌가 없는 본문', { ...transferBody, toAccountId: undefined }, rejected()],
     ['수입에 환불 구분이 있는 본문', { ...expenseBody, type: 'INCOME', refundKind: 'REFUND' }, rejected()],
+    ['결제한 사람이 글자가 아닌 본문', { ...expenseBody, paidBy: 1 }, rejected()],
     ['환불 구분을 읽을 수 없는 본문', { ...expenseBody, refundKind: 'GIFT' }, rejected()],
   ])('고칠 수 없으면 없다: %s', (_, body, state) => {
     expect(fixOpeningOf(pendingOf(body, state))).toBeUndefined()
@@ -109,6 +112,18 @@ describe('연 때의 값', () => {
 })
 
 describe('이유 칸과 띠(D-04 (33))', () => {
+  it.each([
+    ['NO_LONGER_MEMBER', '이 장부의 구성원이 아니에요'],
+    ['FORBIDDEN', '이 장부에서 보기 전용이 되었어요'],
+  ])('장부 거부(403 %s)는 다른 장부로 바꿔 보낸다. 계좌·카테고리를 비우고 새 거래 id다(F-108, designer #102)', (code, reason) => {
+    for (const body of [expenseBody, transferBody]) {
+      const opening = fixOpeningOf(pendingOf(body, rejected({ status: 403, code })))!
+      expect(opening).toMatchObject({ reason, moveLedger: true, newId: true, fieldErrors: {} })
+      expect(opening.unplaced).toBeUndefined()
+      expect([opening.values.accountId, opening.values.toAccountId, opening.values.categoryId]).toEqual(['', '', ''])
+    }
+  })
+
   it('계좌가 삭제됐으면 계좌를 비우고 그 칸에 문구를 붙인다. 띠의 이유는 "계좌가 삭제되었어요"다', () => {
     const opening = fixOpeningOf(pendingOf(expenseBody, rejected({ fieldErrors: [field('accountId', 'NOT_FOUND')] })))!
     expect(opening.values.accountId).toBe('')

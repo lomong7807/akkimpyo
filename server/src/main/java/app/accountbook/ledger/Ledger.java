@@ -17,6 +17,11 @@ public class Ledger extends BaseEntity {
     public static final String DEFAULT_TIMEZONE = "Asia/Seoul";
     /** 장부 이름의 상한(계약 2절). 앞뒤 공백을 뗀 1~30자이고 겹쳐도 된다. 글자 규칙은 {@code Names}가 본다. */
     public static final int NAME_MAX_LENGTH = 30;
+    /**
+     * 한 사용자가 소유자인 장부 수의 상한(계약 2절, #664). 설정값이 아니다. {@code POST /api/v1/ledgers}와 소유권 넘기기의
+     * 받는 사람(#753)이 이 값과 견주고, 가입과 속한 장부가 없어진 구성원의 장부(F-831)는 견주지 않지만 수에는 든다.
+     */
+    static final int PER_OWNER_LIMIT = 20;
 
     @Column(name = "name", nullable = false)
     private String name;

@@ -1,5 +1,6 @@
 import {
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -12,6 +13,7 @@ import { digitsOf, joinDigits, pastedDigits, positionAfterDigits } from '../lib/
 import { formatAmount } from '../lib/amountText'
 import { Button } from './Button'
 import Field, { type FieldLabels } from './Field'
+import { useFieldLook } from './fieldLook'
 import styles from './AmountField.module.css'
 
 /** 최대 자릿수(P-201)를 넘는 입력을 막을 때의 문구 */
@@ -54,9 +56,37 @@ export default function AmountField({
   // 최대 자릿수를 넘는 입력을 막았다
   const [refused, setRefused] = useState(false)
   const pressedToFocus = useRef(false)
+  const underline = useFieldLook(labels.look) === 'underline'
   const negative = sign?.negative ?? false
   const text = formatAmount(value, negative)
+  const shownText = composed ?? text
   const shownError = refused ? amountTooLarge : error
+  const input = useRef<HTMLInputElement>(null)
+  // 큰 금액이 칸에 다 들어가지 않으면 금액 글자만 한 단계 작은 text-title로 줄인다. 말줄임으로 자릿수를 잘못 읽지 않게 한다(designer #800)
+  const [shrunk, setShrunk] = useState(false)
+  const shownSize = size === 'large' && shrunk ? 'title' : size
+
+  useLayoutEffect(() => {
+    const element = input.current
+    if (size !== 'large' || !element) return
+    /** 큰 글자로 그려 보고 넘치는지 잰다. 그리기 전에 되돌리므로 화면에는 보이지 않는다 */
+    function measure() {
+      const drawn = element!.className
+      element!.classList.replace(styles.title, styles.large)
+      const overflowing = element!.scrollWidth > element!.clientWidth
+      element!.className = drawn
+      setShrunk(overflowing)
+    }
+    measure()
+    // 칸 폭이 바뀌거나(창 폭, 글자 키우기) 글꼴이 늦게 오면 다시 잰다
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    document.fonts?.addEventListener('loadingdone', measure)
+    return () => {
+      observer.disconnect()
+      document.fonts?.removeEventListener('loadingdone', measure)
+    }
+  }, [size, shownText])
 
   /** 커서가 숫자 `caret`개 뒤에 있게 그린다. 리액트가 그리면 커서가 끝으로 가므로 먼저 넣는다. */
   function show(input: HTMLInputElement, shownText: string, caret: number) {
@@ -123,7 +153,7 @@ export default function AmountField({
   return (
     <Field {...labels} error={shownError}>
       {(control, labelId) => (
-        <div className={styles.row}>
+        <div className={underline ? `${styles.row} ${styles.underline}` : styles.row}>
           {sign && (
             <Button
               kind="square"
@@ -137,14 +167,18 @@ export default function AmountField({
           <div className={styles.box}>
             <input
               {...control}
-              ref={ref}
+              ref={(element) => {
+                input.current = element
+                if (typeof ref === 'function') ref(element)
+                else if (ref) ref.current = element
+              }}
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              className={`${control.className} ${styles.input} ${size === 'body' ? '' : styles[size]} tabular-nums`}
+              className={`${control.className} ${styles.input} ${shownSize === 'body' ? '' : styles[shownSize]} tabular-nums`}
               aria-labelledby={`${labelId} ${unitId}`}
               aria-invalid={shownError ? true : undefined}
-              value={composed ?? text}
+              value={shownText}
               readOnly={readOnly}
               onChange={handleChange}
               onCompositionEnd={handleCompositionEnd}

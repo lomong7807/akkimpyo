@@ -1,24 +1,18 @@
 import { ApiError } from '../../api/apiError'
 import { connection } from '../../api/connection'
-import {
-  isSameRow,
-  readPending,
-  refilePending,
-  settlePending,
-  type PendingBody,
-  type PendingTransaction,
-  type Rejection,
-} from '../../device/pendingQueue'
+import { isSameRow, type PendingBody, type PendingTransaction, type Rejection } from '../../device/pendingQueue'
+import { readPending, refilePending, settlePending } from '../../device/pendingWrites'
 import { withQueueLock } from '../sync/queueLock'
 import { isRefusal, rejectionOf } from '../sync/sendQueue'
 import type { ChoiceLists } from '../transactions/choiceLists'
 import { KEPT_TOAST, RESEND_NOTICE, SAVE_FAILED, SAVE_LOST } from '../transactions/IdConflictChoice'
-import { isConnectionLoss } from '../transactions/pendingTransactions'
+import { isConnectionLoss } from '../transactions/offlineSave'
 import { isSameId, isTransactionDetail } from '../transactions/transactionDetail'
 import {
   hasSameContent,
   toNewTransaction,
   toTransactionUpdate,
+  withPayer,
   type TransactionValues,
 } from '../transactions/transactionForm'
 import type { TransactionDetail } from '../transactions/transactions'
@@ -88,13 +82,15 @@ export function fixSaved(
   mine: TransactionValues,
   lists: ChoiceLists,
 ): Promise<ChoiceResult> {
+  // 고르지 않은 결제한 사람은 입력한 사람이다. 저장된 거래를 내 입력으로 고치므로 그 사람으로 보낸다
+  const sent = withPayer(mine, seen.userId)
   return whileHolding(seen, SAVE_FAILED, async () => {
     try {
-      await updateTransaction(seen.ledgerId, seen.id, toTransactionUpdate(mine, current.version), seen.userId)
+      await updateTransaction(seen.ledgerId, seen.id, toTransactionUpdate(sent, current.version), seen.userId)
     } catch (error) {
       const stale = staleVersionOf(error, seen.id)
       const latest = stale?.current
-      if (latest && !(latest.deletedAt === null && hasSameContent(mine, lists.valuesOf(latest)))) {
+      if (latest && !(latest.deletedAt === null && hasSameContent(sent, lists.valuesOf(latest)))) {
         return redrawn(seen, latest)
       }
       if (!latest) {

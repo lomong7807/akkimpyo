@@ -16,7 +16,9 @@ function Here() {
   return <output aria-label="지금 주소">{`${location.pathname} ${JSON.stringify(location.state)}`}</output>
 }
 
-function open() {
+const listFirst = [{ label: '목록' }, { label: '달력', to: '/calendar', state: { from: 'list' } }]
+
+function open(items: readonly { label: string; to?: string; state?: unknown }[] = listFirst) {
   const router = createMemoryRouter(
     [
       {
@@ -24,7 +26,7 @@ function open() {
         element: (
           <>
             <Here />
-            <SegmentedLinks items={[{ label: '목록' }, { label: '달력', to: '/calendar', state: { from: 'list' } }]} />
+            <SegmentedLinks items={items} />
           </>
         ),
       },
@@ -56,7 +58,8 @@ describe('목록 | 달력 전환', () => {
     expect(current.parentElement).toBe(other.parentElement)
     expect(current.parentElement!.className).toMatch(/_box_/)
     expect(styleOf(current.parentElement!).minHeight).toBe('var(--size-field)')
-    expect(styleOf(current).backgroundColor).toBe('var(--color-accent-weak)')
+    // 옅은 강조 바탕은 칸이 아니라 상자의 고른 표시(SegmentedChoice.module.css의 .box::before)가 칠한다
+    expect(styleOf(current).backgroundColor.replace('rgba(0, 0, 0, 0)', 'transparent')).toBe('transparent')
     expect(styleOf(current).color).toBe('var(--color-accent)')
     expect(styleOf(current).font).toBe('var(--text-body-strong)')
     expect(styleOf(other).color).toBe('var(--color-text-secondary)')
@@ -69,5 +72,18 @@ describe('목록 | 달력 전환', () => {
     expect(readCssRule(CSS, '.link:active')).toContain('background-color: var(--color-press)')
     expect(readWebFile(CSS)).toMatch(/@media \(hover: hover\) \{\s*\.link:hover \{\s*background-color: var\(--color-press\);\s*\}\s*\}/)
     expect(readWebFile(CSS)).not.toMatch(/transform|transition/)
+  })
+})
+
+describe('목록 | 달력 전환의 고른 표시(guide 7.3 고르는 칸)', () => {
+  const place = () =>
+    ['--segment-index', '--segment-count'].map((name) => (screen.getByText('목록').parentElement as HTMLElement).style.getPropertyValue(name))
+
+  it('유형 고르기와 같은 표시를 쓴다. 상자는 지금 화면 칸의 번호(0부터)와 칸 수를 CSS 변수로 준다', () => {
+    open()
+    expect(place()).toEqual(['0', '2'])
+    cleanup()
+    open([{ label: '목록', to: '/list' }, { label: '달력' }])
+    expect(place()).toEqual(['1', '2'])
   })
 })

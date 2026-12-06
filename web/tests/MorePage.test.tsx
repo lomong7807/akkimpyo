@@ -57,16 +57,16 @@ describe('더보기(M-01)', () => {
     expect(bar.queryByRole('heading')).toBeNull()
   })
 
-  it('화면 이름 "더보기"는 내용 맨 위의 h1이고 text-title로 보인다(시안 D D-2, #529)', async () => {
+  it('화면 이름 "더보기"는 내용 맨 앞의 h1이고 휴대폰 배치에서도 화면 읽기에만 둔다(시안 E E-1, #783)', async () => {
     await open('/more')
     const title = await screen.findByRole('heading', { level: 1, name: '더보기' })
     expect(screen.getAllByRole('heading')).toEqual([title])
-    expect(getComputedStyle(title).font).toBe('var(--text-title)')
-    expect(getComputedStyle(title).position).not.toBe('absolute')
+    expect(getComputedStyle(title).position).toBe('absolute')
+    expect(getComputedStyle(title).clipPath).toBe('inset(50%)')
     expect(screen.getByRole('main').firstElementChild).toBe(title)
   })
 
-  it('계좌, 카테고리, 내보내기 묶음, 약관 묶음(M-01 (13), (14)), 로그아웃 묶음, 맨 아래의 회원 탈퇴(#509) 묶음만 있고 자리 표시가 없다', async () => {
+  it('계좌, 카테고리, 내보내기, 장부와 공유 묶음, 약관 묶음(M-01 (13), (14)), 로그아웃 묶음, 맨 아래의 회원 탈퇴(#509) 묶음만 있고 자리 표시가 없다', async () => {
     await open('/more')
     // 더보기는 따로 싣는다. 틀(상단 바와 불러오는 중)이 아니라 화면이 그려진 뒤에 센다
     await screen.findByRole('button', { name: '로그아웃' })
@@ -75,11 +75,11 @@ describe('더보기(M-01)', () => {
     const groups = content()
       .getAllByRole('list')
       .map((list) => within(list).getAllByRole('listitem').map((item) => item.textContent))
-    expect(groups).toEqual([['계좌', '카테고리', '내보내기'], ['이용약관', '개인정보 처리방침'], ['로그아웃'], ['회원 탈퇴']])
-    expect(content().getAllByRole('link')).toHaveLength(6)
+    expect(groups).toEqual([['계좌', '카테고리', '내보내기', '장부와 공유'], ['이용약관', '개인정보 처리방침'], ['로그아웃'], ['회원 탈퇴']])
+    expect(content().getAllByRole('link')).toHaveLength(7)
     expect(content().getAllByRole('button')).toHaveLength(1)
     expect(screen.getByRole('main').textContent).toBe(
-      '더보기계좌카테고리내보내기이용약관개인정보 처리방침로그아웃회원 탈퇴12:00에 맞춤',
+      '더보기계좌카테고리내보내기장부와 공유이용약관개인정보 처리방침로그아웃회원 탈퇴12:00에 맞춤',
     )
   })
 
@@ -116,14 +116,14 @@ describe('더보기(M-01)', () => {
     expect(row.lastElementChild!.querySelector('svg')).toBeTruthy()
   })
 
-  it('로그아웃 줄은 본문 글자색의 목록 줄이고 화살표가 없다. 첫 묶음 위는 8px이고 묶음 사이에 선이 있다', async () => {
+  it('로그아웃 줄은 본문 글자색의 목록 줄이고 화살표가 없다. 첫 묶음 위는 홈처럼 16px이고(designer #801) 묶음 사이에 선이 있다', async () => {
     await open('/more')
     const row = content().getByRole('button', { name: '로그아웃' })
     expect(getComputedStyle(row).minHeight).toBe('var(--size-row)')
     expect(getComputedStyle(row).color).toBe('var(--color-text)')
     expect(row.querySelectorAll('svg')).toHaveLength(1)
     const [first, last] = content().getAllByRole('list')
-    expect(getComputedStyle(first.parentElement!).paddingTop).toBe('var(--space-8)')
+    expect(getComputedStyle(first.parentElement!).paddingTop).toBe('var(--space-16)')
     expect(getComputedStyle(first).marginTop).not.toBe('var(--space-24)')
     expect(getComputedStyle(last).marginTop).toBe('var(--space-24)')
   })

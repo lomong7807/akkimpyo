@@ -53,7 +53,8 @@ public class ChangeLog extends BaseEntity {
     }
 
     private ChangeLog(UUID transactionId, UUID ledgerId, long version, ChangeAction action, UUID actorId,
-                      String deviceId, JsonNode beforeValue, JsonNode afterValue, Instant createdAt) {
+                      String deviceId, short formatVersion, JsonNode beforeValue, JsonNode afterValue,
+                      Instant createdAt) {
         super(UUID.randomUUID(), createdAt);
         this.transactionId = transactionId;
         this.ledgerId = ledgerId;
@@ -63,18 +64,22 @@ public class ChangeLog extends BaseEntity {
         this.deviceId = deviceId;
         this.beforeValue = beforeValue;
         this.afterValue = afterValue;
-        this.formatVersion = ChangeLogValue.FORMAT_VERSION;
+        this.formatVersion = formatVersion;
     }
 
-    /** 이력 행을 만드는 유일한 길이다. 기기 값은 여기서 목록의 값이나 unknown으로 바뀐다({@link DeviceIds#storable}). */
+    /**
+     * 이력 행을 만드는 유일한 길이다. 기기 값은 여기서 목록의 값이나 unknown으로 바뀐다({@link DeviceIds#storable}).
+     * 형식 버전은 전후 값의 이벤트 소속으로 정한다({@link ChangeLogValue#formatVersionOf}).
+     */
     public static ChangeLog of(UUID transactionId, UUID ledgerId, long version, ChangeAction action, UUID actorId,
                                String deviceId, ChangeLogValue before, ChangeLogValue after, Instant createdAt) {
+        short formatVersion = ChangeLogValue.formatVersionOf(before, after);
         return new ChangeLog(transactionId, ledgerId, version, action, actorId, DeviceIds.storable(deviceId),
-                toJson(before), toJson(after), createdAt);
+                formatVersion, toJson(before, formatVersion), toJson(after, formatVersion), createdAt);
     }
 
-    private static JsonNode toJson(ChangeLogValue value) {
-        return value == null ? null : value.toJson();
+    private static JsonNode toJson(ChangeLogValue value, short formatVersion) {
+        return value == null ? null : value.toJson(formatVersion);
     }
 
     public UUID getTransactionId() {

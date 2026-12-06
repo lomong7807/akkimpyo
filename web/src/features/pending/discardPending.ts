@@ -1,4 +1,4 @@
-import { readPending, removePending } from '../../device/pendingQueue'
+import { readPending, removePending } from '../../device/pendingWrites'
 import { withQueueLock } from '../sync/queueLock'
 
 /** discarded: 지웠다. gone: 잠금을 기다리는 사이 보내져(또는 다른 탭이 버려) 이미 없다 */

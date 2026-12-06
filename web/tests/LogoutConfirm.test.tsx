@@ -108,7 +108,8 @@ describe('보내지 않은 입력이 있으면', () => {
     const second = pending()
     await seedPending(second)
     vi.resetModules()
-    const { pendingOf, settlePending } = await import('../src/device/pendingQueue')
+    const { pendingOf } = await import('../src/device/pendingQueue')
+    const { settlePending } = await import('../src/device/pendingWrites')
     const seen = (await pendingOf('user-1')).find(({ id }) => id === second.body.id)!
     await settlePending(seen, { kind: 'rejected', status: 400, code: 'VALIDATION_FAILED', fieldErrors: [], at: NOW })
     const { user } = await open('/more')

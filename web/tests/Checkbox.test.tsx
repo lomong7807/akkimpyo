@@ -58,6 +58,21 @@ describe('확인란(A-03 (6))', () => {
     expect(box().checked).toBe(false)
   })
 
+  it('여러 줄 글자도 통째로 이름이고, 글자는 남은 폭을 채운다(거래 넣기 판의 거래 줄)', () => {
+    render(
+      <Checkbox
+        label={
+          <span>
+            <span>카페</span> <span>6,000원</span>
+          </span>
+        }
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.getByRole('checkbox', { name: '카페 6,000원' })).toBeTruthy()
+    expect(rule('.label')).toContain('flex: 1')
+  })
+
   it('누르는 줄의 높이는 44px 이상이다', () => {
     render(<Sample />)
     expect(getComputedStyle(box().closest('label')!).minHeight).toBe('var(--size-touch)')

@@ -54,6 +54,13 @@ export const accountsItem: NavigationItem = { label: '계좌', to: '/accounts' }
 export const categoriesItem: NavigationItem = { label: '카테고리', to: '/categories' }
 /** K-01(#240). 1·2단계 이름은 "내보내기"이고 3단계부터 "가져오기·내보내기"다(F-901, M-01 (6)) */
 export const exportItem: NavigationItem = { label: '내보내기', to: '/export' }
+/** L-01(#623). 사이드바 더보기 항목은 내보내기 다음이다(5-6) */
+export const ledgersItem: NavigationItem = { label: '장부와 공유', to: '/ledgers' }
+/**
+ * 설정 목록(M-02 (13), #784). 넓은 화면 사이드바 더보기 항목의 끝이다(00-common 6.1). 회원 탈퇴는 이 안으로 간다(guide 10.10 C-8).
+ * 휴대폰에는 이 줄이 없고 더보기가 같은 줄을 가진다
+ */
+export const settingsItem: NavigationItem = { label: '설정', to: '/settings' }
 /** 거래 입력(D-04)을 지출 유형으로 연다. 화면이 아니라 여는 버튼이라 강조하지 않는다. */
 export const quickEntryItem: NavigationItem = { label: '거래 입력', to: '/transactions/new' }
 
@@ -66,5 +73,8 @@ export const navigation: Navigation = {
   tabs: [homeItem, transactionsItem, QUICK_ENTRY, statsItem, eventsItem, moreItem],
   quickEntry: quickEntryItem,
   fallbackTab: moreItem,
-  sidebar: { main: [homeItem, transactionsItem, statsItem, eventsItem], more: [accountsItem, categoriesItem, exportItem] },
+  sidebar: {
+    main: [homeItem, transactionsItem, statsItem, eventsItem],
+    more: [accountsItem, categoriesItem, exportItem, ledgersItem, settingsItem],
+  },
 }

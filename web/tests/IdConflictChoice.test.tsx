@@ -5,6 +5,7 @@ import { delayed, type Backend } from './support/backend'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
 import { untilOpened } from './support/dialog'
+import { memberId, memberOf, type Members } from './support/members'
 import { startMockServer } from './support/mockServer'
 import { problem } from './support/problem'
 import { startTransactionDetail, type TransactionDetailServer } from './support/transactionDetail'
@@ -40,11 +41,12 @@ const server = startMockServer()
 let backend: Backend
 let transactions: Transactions
 let detail: TransactionDetailServer
+let members: Members
 
 beforeEach(() => {
   setDeviceClock('2026-11-26T12:30:00+09:00')
   vi.stubGlobal('scrollTo', vi.fn())
-  ;({ backend, transactions } = startServer(server))
+  ;({ backend, transactions, members } = startServer(server))
   detail = startTransactionDetail(server, backend)
   detail.uncategorized = { EXPENSE: id.expenseNone, INCOME: id.incomeNone }
   localStorage.clear()
@@ -157,6 +159,25 @@ describe('유형이 같을 때', () => {
     await untilOpened()
     expect(sentIds()).toHaveLength(2)
     expect(sentIds()[1]).toBe(sentIds()[0])
+  })
+})
+
+describe('결제한 사람 줄(#732)', () => {
+  const partner = { id: memberId(2), displayName: '박서준' }
+
+  beforeEach(() => {
+    members.items = [memberOf(partner.id, partner.displayName, 'OWNER'), memberOf('user-1', 'user-1의 이름', 'MEMBER')]
+  })
+
+  it('결제한 사람만 다르면 그 줄 하나다. 고르지 않은 내 입력은 나(구성원의 이름)다', async () => {
+    await conflictOnSave({ paidBy: partner })
+    expect(within(board()!).getAllByRole('term').map((term) => term.textContent)).toEqual(['결제한 사람'])
+    expect(compareRows()).toEqual([['결제한 사람', '박서준', 'user-1의 이름']])
+  })
+
+  it('저장된 사람이 탈퇴했으면(null) "탈퇴한 사용자"다', async () => {
+    await conflictOnSave({ paidBy: null })
+    expect(compareRows()).toEqual([['결제한 사람', '탈퇴한 사용자', 'user-1의 이름']])
   })
 })
 

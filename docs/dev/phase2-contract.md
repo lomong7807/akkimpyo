@@ -20,11 +20,12 @@ ADR 002를 따른다.
 | 메서드와 경로 | 누가 | 요청 | 응답 |
 |---|---|---|---|
 | `GET /api/v1/ledgers` | 로그인 | 쿼리 `deleted`(기본 `false`) | `{items: [Ledger]}`. `deleted=true`면 내가 소유한 삭제된 장부만 |
-| `POST /api/v1/ledgers` | 로그인 | `{name}` (앞뒤 공백을 뗀 1~30자, 겹쳐도 됨) | `201 Ledger`(기본 카테고리와 미분류가 들어 있다) |
+| `POST /api/v1/ledgers` | 로그인 | `{name}` (앞뒤 공백을 뗀 1~30자, 겹쳐도 됨) | `201 Ledger`(기본 카테고리와 미분류가 들어 있다). 내가 소유자인 장부가 20개면 `409 LEDGER_LIMIT_REACHED`이고 아무것도 만들지 않는다 |
 | `POST /api/v1/invites/lookup` | 토큰은 로그인 없이, 코드는 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 InvitePreview`. 없으면 `404`, 막혔으면 `429`. `Cache-Control: no-store` |
 | `POST /api/v1/invites/accept` | 로그인 | `{token}` 또는 `{code}` 가운데 하나 | `200 {ledgerId, role, alreadyMember}`. 없으면 `404`, 막혔으면 `429`(`lookup`과 같은 실패 횟수를 센다). 이미 구성원이면 역할을 바꾸지 않는다 |
 
 - `Ledger`: `{id, name, role, memberCount, deletedAt, purgeAt}`. 살아 있는 장부는 `deletedAt`과 `purgeAt`이 `null`.
+- 장부 수 상한(#664): 내가 소유자인 장부를 센다. 삭제했지만 영구 삭제 전인 장부도 세므로 복구에는 따로 검사가 없다. 다른 사람의 장부에 구성원으로 들어간 것은 세지 않는다. 상한을 보는 것은 이 경로와 소유권 넘기기(3절, 받는 사람의 수, #753)이고, 가입과 속한 장부가 없어진 구성원의 "내 가계부"(F-831)는 상한을 보지 않지만 수에는 든다. 이름이 틀리면 개수와 무관하게 `400`이다.
 - `InvitePreview`: `{status, ledgerId, ledgerName, inviterDisplayName, role}`.
   - `status`가 `USABLE`일 때만 `ledgerName`, `inviterDisplayName`, `role`이 있다. `ALREADY_MEMBER`일 때만 `ledgerId`가 있다. 나머지는 `null`.
   - 초대한 사람은 id 없이 표시 이름만 준다. 로그인 없이 열리는 응답이라 ADR 002의 사람 값 모양(`{id, displayName}`)을 쓰지 않는다.
@@ -42,7 +43,7 @@ ADR 002를 따른다.
 | `DELETE` (장부 자신) | 소유자만 | 없음 | `204`. 마지막 장부면 `409 LAST_LEDGER` |
 | `POST /restore` | 소유자만, 삭제된 장부 | 없음 | `200 Ledger`. 삭제된 장부가 아니면 `409 INVALID_STATE` |
 | `POST /leave` | 구성원 전체 | 없음 | `204`. 소유자면 `409 OWNER_MUST_TRANSFER`, 마지막 장부면 `409 LAST_LEDGER` |
-| `POST /transfer-ownership` | 소유자만 | `{userId}` | `204`. 받는 사람이 `MEMBER`가 아니면 `409 INVALID_STATE` |
+| `POST /transfer-ownership` | 소유자만 | `{userId}` | `204`. 받는 사람이 `MEMBER`가 아니면 `409 INVALID_STATE`. 받는 사람이 탈퇴 유예 중이면 `409 INVALID_STATE`(#685). 그 밖에 받는 사람이 소유자인 장부가 20개면 `409 LEDGER_LIMIT_REACHED`(#753, 세는 법은 2절과 같다). 거절되면 역할과 초대가 그대로다 |
 | `GET /members` | 구성원 전체 | | `{items: [Member]}` |
 | `PUT /members/{userId}/role` | 소유자만 | `{role}`(`MEMBER` 또는 `VIEWER`) | `200 Member`. 대상이 소유자이거나 자신이면 `409 INVALID_STATE` |
 | `DELETE /members/{userId}` | 소유자만 | | `204`. 대상이 자신이면 `409 INVALID_STATE` |
@@ -77,7 +78,11 @@ ADR 002를 따른다.
   - 일수와 하루 평균이 서버에서 오는 화면은 서버 값을 쓴다. 화면이 직접 세는 일수는 서버 값이 없는 곳에서만 쓰고 계산은 위와 같다.
 - 이벤트의 날짜와 시각은 장부 시간대의 값이다. 화면이 진행 중·예정·지난 것을 가를 때의 "지금"(F-401)도 기기의 지금을 장부 시간대의 날짜·시각으로 바꿔서 견준다.
 - `Transaction`(지금의 `TransactionResponse`)에 더한다: `eventMode`(`AUTO`·`INCLUDED`·`EXCLUDED`), `event`(`{id, name}` 또는 `null`, 지금 소속된 이벤트).
+- 거래 응답의 사람 값(`createdBy`, `paidBy`, `updatedBy`)은 그 장부의 지난 구성원 기록(`ledger_past_member`, 나갔거나 내보내진 사람)에 있는 사람에게도 `{id, displayName}`을 준다(#696, P-309, F-205). 모양은 지금 구성원과 같고 새 칸은 없다. 변경 이력 응답의 `actor`도 같다.
+  - 화면은 그 id가 `GET /members`에 없으면 "나간 구성원"으로 본다. 나간 사람의 이메일은 어디에도 주지 않는다. 다른 장부의 지난 구성원은 이름이 없다.
+  - 탈퇴가 확정되면 저장된 사람 값이 비워지므로(#109, ADR 007 결정 5) 그때부터 `null`이고 화면은 "탈퇴한 사용자"로 보인다. `null`의 뜻은 지금처럼 탈퇴뿐이다. 지난 구성원 기록과 사용자 행도 그때 지워져 값을 비우기 전에도 이름은 나오지 않는다.
 - `TransactionRequest`에 더한다: `paidBy`(사용자 id, 없어도 됨). 없으면 입력한 사람이고, 이체는 값이 없다. 지금 그 장부의 구성원이 아니면 `400`(`fieldErrors[].code`=`NOT_ALLOWED`)(P-313).
+  - 고치기에서 저장된 값과 같으면 그 사람이 지금 구성원이 아니어도 받는다(#696, 숨긴 계좌를 그대로 둔 고치기를 받는 것과 같다). 다른 사람으로 바꿀 때와 만들기에서는 지금 구성원이 아니면 위의 `400`이다. 고치기에서 빼거나 `null`이면 저장된 값을 둔다.
 - 통계 경로 넷(`stats/categories`, `daily`, `monthly`, `yearly`)에 쿼리 `excludeEvents`(기본 `false`)를 더한다.
 
 ### 만들지 않는 것
@@ -166,6 +171,7 @@ ADR 002 5절의 표에 더한다.
 | 409 | `LAST_LEDGER` | 살아 있는 마지막 장부는 삭제하거나 나갈 수 없다 |
 | 409 | `OWNER_MUST_TRANSFER` | 소유자는 소유권을 넘긴 뒤에만 나갈 수 있다 |
 | 409 | `MEMBER_LIMIT_REACHED` | 구성원이 20명이라 초대를 만들거나 참여할 수 없다 |
+| 409 | `LEDGER_LIMIT_REACHED` | 소유자인 장부가 20개라 장부를 만들거나(#664, 2절) 소유권을 넘겨받을 수 없다(#753, 3절. 받는 사람의 수) |
 | 409 | `INVITE_EXPIRED` | 참여하려는 초대가 만료됐다 |
 | 409 | `INVITE_CANCELED` | 참여하려는 초대가 취소됐다 |
 | 409 | `INVITE_UNUSABLE` | 더 이상 쓸 수 없는 초대다(장부 삭제, 소유권 이전, 초대한 사람의 탈퇴 유예, 내보내진 사람이 내보내기 전에 만든 초대를 쓸 때) |

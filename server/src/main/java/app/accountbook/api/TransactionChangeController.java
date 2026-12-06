@@ -3,11 +3,12 @@ package app.accountbook.api;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.NotFoundException;
+import app.accountbook.event.EventService;
 import app.accountbook.transaction.StaleVersionException;
 import app.accountbook.transaction.TransactionService;
 import app.accountbook.transaction.TransactionView;
-import app.accountbook.user.UserService;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -44,11 +45,14 @@ class TransactionChangeController {
     private static final Pattern VERSION_TEXT = Pattern.compile("-?[0-9]{1,19}");
 
     private final TransactionService transactionService;
-    private final UserService userService;
+    private final EventService eventService;
+    private final TransactionLabels.Reader labelReader;
 
-    TransactionChangeController(TransactionService transactionService, UserService userService) {
+    TransactionChangeController(TransactionService transactionService, EventService eventService,
+                                TransactionLabels.Reader labelReader) {
         this.transactionService = transactionService;
-        this.userService = userService;
+        this.eventService = eventService;
+        this.labelReader = labelReader;
     }
 
     /** 200이고 본문은 고친 거래다. 같은 내용이면 version을 올리지 않고 지금 거래를 준다. */
@@ -145,6 +149,25 @@ class TransactionChangeController {
     }
 
     /**
+     * 거래의 이벤트 소속을 바꾼다(F-408~F-410, #619). 200이고 본문은 바뀐 거래(version+1, {@code eventMode}와 {@code event})다.
+     * 소속이 같으면 version을 올리지 않고 지금 거래를 준다. 지출이 아닌 거래를 넣으면 400 {@code eventMode:NOT_ALLOWED},
+     * 그 장부의 이벤트가 아니면 400 {@code eventId:NOT_FOUND}다. 휴지통의 거래는 409 {@code INVALID_STATE}다.
+     */
+    @PutMapping(path = "/event", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.OK)
+    @ApiResponse(responseCode = "409", ref = ApiDoc.CONFLICT)
+    TransactionResponse changeTransactionEvent(@AuthenticationPrincipal UUID actorId, @PathVariable UUID ledgerId,
+                                               @PathVariable UUID transactionId,
+                                               @RequestHeader(name = TransactionController.DEVICE_HEADER,
+                                                       required = false) String device,
+                                               @RequestBody TransactionEventRequest request) {
+        requireInLedger(actorId, ledgerId, transactionId);
+        TransactionEventRequest.Change change = request.read();
+        return changed(actorId, ledgerId, () -> eventService.changeTransactionEvent(actorId, transactionId,
+                change.expectedVersion(), change.eventMode(), change.eventId(), deviceOf(device)));
+    }
+
+    /**
      * 경로의 장부의 거래가 아니면 없는 거래와 같은 404다. 내가 구성원인 다른 장부의 거래, 완전히 지운 거래도 같다(ADR 002
      * "지금 코드와 다른 점"). 서비스는 거래 id만 받으므로 바꾸기 전에 여기서 본다. 거래의 장부는 바뀌지 않으므로
      * (만든 뒤 {@code ledger_id}를 쓰는 곳이 없다) 이 확인과 서비스의 쓰기 사이에 어긋나지 않는다.
@@ -169,7 +192,7 @@ class TransactionChangeController {
     }
 
     private TransactionResponse response(UUID actorId, UUID ledgerId, TransactionView tx) {
-        return TransactionResponse.of(tx, userService.memberDisplayNames(actorId, ledgerId));
+        return TransactionResponse.of(tx, labelReader.read(actorId, ledgerId, List.of(tx)));
     }
 
     /**

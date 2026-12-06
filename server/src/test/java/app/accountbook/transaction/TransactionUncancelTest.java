@@ -92,7 +92,7 @@ class TransactionUncancelTest {
         transactionService.uncancel(owner.getId(), canceled.id(), 2, DEVICE);
 
         assertCounted(true);
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, DECEMBER).expense()).isZero();
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, DECEMBER, false).expense()).isZero();
         assertThat(transactionListQuery.dailyTotals(owner.getId(), ledgerId, DECEMBER)).isEmpty();
     }
 
@@ -163,7 +163,7 @@ class TransactionUncancelTest {
         entityManager.flush();
         long expense = counted ? 12_000 : 0;
         assertThat(balanceQuery.balances(owner.getId(), ledgerId)).containsEntry(bank.getId(), 100_000 - expense);
-        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER).expense()).isEqualTo(expense);
+        assertThat(monthlyStatsQuery.monthly(owner.getId(), ledgerId, NOVEMBER, false).expense()).isEqualTo(expense);
         assertThat(transactionListQuery.dailyTotals(owner.getId(), ledgerId, NOVEMBER))
                 .isEqualTo(counted ? List.of(new DayTotals(NOV_30, 0, 12_000)) : List.of());
     }

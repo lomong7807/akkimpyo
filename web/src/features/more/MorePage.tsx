@@ -1,4 +1,4 @@
-import { DownloadSimple, FileText, ShieldCheck, SignOut, Tag, UserMinus, Wallet } from '../../components/icons'
+import { DownloadSimple, FileText, ShieldCheck, SignOut, Tag, UserMinus, Users, Wallet } from '../../components/icons'
 import { ListButton, ListGroup, ListLink } from '../../components/ListRow'
 import { MainScreen } from '../../components/Screen'
 import SyncedTime from '../sync/SyncedTime'
@@ -20,6 +20,10 @@ export default function MorePage({ onLogout }: { onLogout: () => void }) {
           <ListLink icon={DownloadSimple} to="/export">
             내보내기
           </ListLink>
+          {/* (7) 장부 목록(L-01, #623) */}
+          <ListLink icon={Users} to="/ledgers">
+            장부와 공유
+          </ListLink>
         </ListGroup>
         {/* 약관 묶음(M-01 (13), (14)). 문서를 공통 틀 안에 연다(A-08, A-09) */}
         <ListGroup>
@@ -35,7 +39,7 @@ export default function MorePage({ onLogout }: { onLogout: () => void }) {
             로그아웃
           </ListButton>
         </ListGroup>
-        {/* M-05 회원 탈퇴. 로그아웃 아래 따로 떨어진 묶음이다. 프로필(M-02)이 들어오면 함께 옮긴다(designer #509, #557) */}
+        {/* M-05 회원 탈퇴(M-01 (15)). 로그아웃 아래 따로 떨어진 맨 아래 묶음이다. 휴대폰이 탈퇴로 가는 길이다(guide 10.10 C-8) */}
         <ListGroup>
           <ListLink icon={UserMinus} to="/settings/withdrawal">
             회원 탈퇴

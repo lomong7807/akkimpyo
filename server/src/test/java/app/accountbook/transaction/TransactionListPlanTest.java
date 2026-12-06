@@ -3,6 +3,7 @@ package app.accountbook.transaction;
 import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.accountbook.stats.DailyStatsQuery;
 import app.accountbook.stats.MonthlyStatsQuery;
 import app.accountbook.stats.YearlyStatsQuery;
 import app.accountbook.support.IntegrationTest;
@@ -44,16 +45,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 계획을 흔들리지 않게 하는 방법은 {@code LookupIndexPlanTest}와 같다: 고정 id를 SQL로 만들고, 테이블마다 3만 행 이하라
  * ANALYZE가 모든 행을 읽는다. 계획은 "[plan] " 줄로 빌드 로그에 남는다.
  *
- * <p>seed는 클래스당 한 번, 트랜잭션 밖에서 넣고 커밋한다(#520). 순서는 seed → {@code REINDEX} → {@code VACUUM ANALYZE}이고,
+ * <p>seed는 클래스당 한 번, 트랜잭션 밖에서 넣고 커밋한다(#520). 순서는 seed → {@code VACUUM FULL} → {@code VACUUM ANALYZE}이고,
  * 그 뒤 각 테스트(트랜잭션을 열고 롤백한다)는 읽기만 한다. 테스트마다 2만 행을 넣고 되돌리면 테스트 사이에 시간이 들고
  * (#485 뒤 main CI가 10분 시간 초과로 취소됐다) 롤백된 행이 쌓여 계획이 앞선 테스트에 따라 바뀌었다. VACUUM은 가시성 맵을
  * 채워 Index Only Scan의 모습과 읽은 행 수를 고정한다. 트랜잭션 밖이라 ANALYZE도 VACUUM도 자기 잠금을 롤백까지 쥐지 않는다.
  * seed는 클래스가 끝나면 지운다. 같은 DB를 쓰는 접근 테스트들의 스냅샷({@code TableRows})에 남지 않게 하려는 것이다.
  *
- * <p>REINDEX는 {@code BalancePlanTest}와 같은 이유다. 다른 테스트가 넣고 롤백한 행의 인덱스 항목이 인덱스 파일을 키우고, 플래너는
- * 인덱스 경로의 비용을 그 실제 페이지 수로 내므로 앞서 돈 테스트에 따라 계획이 바뀐다. #535의 CI 측정에서 REINDEX 전 장부·계좌
- * 인덱스는 1,785쪽, 뒤는 286쪽이었고, 확장 통계가 없을 때 필터 합계의 generic 계획이 REINDEX 전에는 라인 2만 행을 바깥에 두는
- * 계획(4.3초), 뒤에는 그 달의 거래를 바깥에 두는 계획(0.4ms)이었다.
+ * <p>VACUUM FULL은 {@code BalancePlanTest}의 REINDEX와 같은 이유에 테이블까지 더한 것이다. 다른 테스트가 넣고 롤백한 행의 인덱스
+ * 항목이 인덱스 파일을 키우고, 플래너는 인덱스 경로의 비용을 그 실제 페이지 수로 내므로 앞서 돈 테스트에 따라 계획이 바뀐다.
+ * #535의 CI 측정에서 REINDEX 전 장부·계좌 인덱스는 1,785쪽, 뒤는 286쪽이었고, 확장 통계가 없을 때 필터 합계의 generic 계획이
+ * REINDEX 전에는 라인 2만 행을 바깥에 두는 계획(4.3초), 뒤에는 그 달의 거래를 바깥에 두는 계획(0.4ms)이었다. 테이블의 빈자리는
+ * REINDEX로 줄지 않아 라인 테이블이 CI 실행마다 466~1,717쪽으로 달랐고, 466쪽인 실행에서만 두 테스트가 빨강이었다(#737).
  */
 @IntegrationTest
 @Import(StoppedClockConfig.class)
@@ -76,6 +78,9 @@ class TransactionListPlanTest {
     private static final int CATEGORY = 5;
     private static final int TRANSACTION = 6;
     private static final int LINE = 7;
+    private static final int EVENT = 8;
+    /** 장부마다의 이벤트 수(#621). 73일마다 3일 8시간 30분짜리로 10년에 걸친다. 1번은 2026-11-10 09:30 ~ 11-13 18:00. */
+    private static final int EVENTS = 50;
 
     private static final UUID BIG_OWNER = id(USER, 1);
     private static final UUID BIG_LEDGER = id(LEDGER, 1);
@@ -83,7 +88,7 @@ class TransactionListPlanTest {
     /**
      * 그 달의 거래(약 160건)와 라인을 잇는 계획은 이 데이터에서 둘로 갈린다. 거래마다 라인을 거래 id의 인덱스로 찾는
      * Nested Loop(비용 약 1,480)와 라인 테이블(약 3만 행)을 통째로 읽는 Hash Join(약 1,365)의 비용이 비슷해, 통계와 행 수가
-     * 같아도 앞선 테스트가 넣고 지운 라인의 빈자리로 라인 테이블의 쪽 수가 달라지면(CI에서 462쪽과 1,387쪽) 계획이 바뀐다.
+     * 같아도 라인 테이블의 쪽 수가 달라지면(VACUUM FULL 전 CI에서 462쪽과 1,387쪽) 계획이 바뀐다.
      * 운영 크기에서는 라인 테이블이 커서 Nested Loop다(큰 데이터의 확인은 #171). 그래서 이 노드만 읽은 행 상한에서 뺀다.
      */
     private static final String LINE_SEQ_SCAN = "Seq Scan on transaction_line";
@@ -99,6 +104,7 @@ class TransactionListPlanTest {
     private static final AtomicInteger PREPARED = new AtomicInteger();
 
     @Autowired TransactionListQuery listQuery;
+    @Autowired DailyStatsQuery dailyStatsQuery;
     @Autowired MonthlyStatsQuery monthlyStatsQuery;
     @Autowired YearlyStatsQuery yearlyStatsQuery;
     @Autowired StoppedClock clock;
@@ -109,7 +115,7 @@ class TransactionListPlanTest {
         clock.stopAt(Instant.parse("2026-11-27T03:00:00Z"));
     }
 
-    /** 클래스당 한 번, 트랜잭션 밖에서(커밋한다) seed를 넣고 REINDEX, VACUUM ANALYZE까지 끝낸다. */
+    /** 클래스당 한 번, 트랜잭션 밖에서(커밋한다) seed를 넣고 VACUUM FULL, VACUUM ANALYZE까지 끝낸다. */
     @BeforeAll
     void seedManyLedgersOnce() {
         deleteSeed();
@@ -136,22 +142,49 @@ class TransactionListPlanTest {
                 "date '2026-11-27' - mod(t, 3650)");
         insertTransactions("l", "generate_series(2, %d) l, generate_series(1, %d) t".formatted(LEDGERS, SMALL),
                 "%d + (l - 2) * %d + t".formatted(BIG, SMALL), "date '2026-11-27' - mod(l * 37 + t * 365, 3650)");
+        // 라인 번호는 그 거래의 번호와 같다. 운영처럼 거래 날짜 차례로 넣어 장부와 카테고리가 라인 테이블에 섞이게 한다.
+        // 장부 차례로 넣으면 큰 장부의 라인 2만 행이 테이블 앞에 몰려 카테고리 인덱스의 상관이 0.97이 되고, 라인을 그
+        // 인덱스로 모두 읽는 비용이 Seq Scan보다 싸게 나온다(#737). 운영에서는 생기지 않는 계획이다.
+        jdbc.update("""
+                insert into transaction_line (id, transaction_id, ledger_id, account_id, category_id, amount, created_at)
+                select ('0000000%d' || substr(t.id::text, 9))::uuid, t.id, t.ledger_id,
+                       ('0000000%d' || substr(t.ledger_id::text, 9))::uuid,
+                       ('0000000%d' || substr(t.ledger_id::text, 9))::uuid, -1000, now()
+                from transaction t where t.ledger_id::text like '0000000%d-0000-4000-8000-%%'
+                order by t.occurred_on, t.id
+                """.formatted(LINE, ACCOUNT, CATEGORY, LEDGER));
         jdbc.update("update transaction set payee = 'P 7' where ledger_id = ? and occurred_on = ?", BIG_LEDGER,
                 DUPLICATE_DAY);
-        // 다른 테스트가 넣고 롤백한 행의 인덱스 항목을 지운다.
-        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 전", pages());
-        jdbc.execute("reindex table transaction_line");
-        jdbc.execute("reindex table transaction");
-        print("라인·거래 테이블과 인덱스의 페이지 수: REINDEX 뒤", pages());
+        // 이벤트 번호: 장부 g의 k번째는 (g - 1) * EVENTS + k. 큰 장부의 11-11 거래는 직접 빼고, 11-20 거래는 1번에 직접 넣는다.
+        jdbc.update("""
+                insert into event (id, ledger_id, name, starts_at, ends_at, created_at, updated_at)
+                select %s, %s, 'e' || k,
+                       timestamp '2026-11-10 09:30' - (k - 1) * interval '73 days',
+                       timestamp '2026-11-13 18:00' - (k - 1) * interval '73 days', now(), now()
+                from generate_series(1, %d) g, generate_series(1, %d) k
+                """.formatted(idSql(EVENT, "(g - 1) * %d + k".formatted(EVENTS)), idSql(LEDGER, "g"), LEDGERS,
+                EVENTS));
+        jdbc.update("update transaction set event_mode = 'EXCLUDED' where ledger_id = ? and occurred_on = ?",
+                BIG_LEDGER, LocalDate.of(2026, 11, 11));
+        jdbc.update("""
+                update transaction set event_mode = 'INCLUDED', manual_event_id = ?
+                where ledger_id = ? and occurred_on = ?
+                """, id(EVENT, 1), BIG_LEDGER, LocalDate.of(2026, 11, 20));
+        // 다른 테스트가 넣고 롤백한 행의 빈자리와 인덱스 항목을 지운다. REINDEX만 하면 테이블의 쪽 수가 앞선 테스트와
+        // autovacuum에 따라 달라져(CI에서 라인 466~1,717쪽) 계획이 바뀌었다(#737). VACUUM FULL은 인덱스도 다시 만든다.
+        print("라인·거래 테이블과 인덱스의 페이지 수: VACUUM FULL 전", pages());
+        jdbc.execute("vacuum full transaction_line, transaction");
+        print("라인·거래 테이블과 인덱스의 페이지 수: VACUUM FULL 뒤", pages());
         jdbc.execute(
-                "vacuum analyze users, ledger, ledger_member, account, category, transaction, transaction_line");
+                "vacuum analyze users, ledger, ledger_member, account, category, transaction, transaction_line, event");
     }
 
     /** 다른 테스트 클래스(접근 테스트의 DB 스냅샷)에 seed가 남지 않게 한다. 시작에도 불러 앞선 실행이 남긴 것을 치운다. */
     @AfterAll
     void deleteSeed() {
         String seeded = "ledger_id::text like '00000002-0000-4000-8000-%'";
-        for (String table : List.of("transaction_line", "transaction", "category", "account", "ledger_member")) {
+        for (String table : List.of("transaction_line", "transaction", "event", "category", "account",
+                "ledger_member")) {
             jdbc.update("delete from " + table + " where " + seeded);
         }
         jdbc.update("delete from ledger where id::text like '00000002-0000-4000-8000-%'");
@@ -180,11 +213,6 @@ class TransactionListPlanTest {
                 from %s
                 """.formatted(idSql(TRANSACTION, n), idSql(LEDGER, ledger), date, n, n, idSql(USER, ledger),
                 idSql(USER, ledger), rows));
-        jdbc.update("""
-                insert into transaction_line (id, transaction_id, ledger_id, account_id, category_id, amount, created_at)
-                select %s, %s, %s, %s, %s, -1000, now() from %s
-                """.formatted(idSql(LINE, n), idSql(TRANSACTION, n), idSql(LEDGER, ledger), idSql(ACCOUNT, ledger),
-                idSql(CATEGORY, ledger), rows));
     }
 
     /** 홈의 최근 거래와 오프라인 사본(#238)이 쓰는 장부 전체 모드: 첫 쪽과, 시각 있는 키 뒤의 쪽, 그 쪽의 날마다 합계. */
@@ -238,7 +266,7 @@ class TransactionListPlanTest {
      *
      * <p>그 달의 합계는 generic 계획도 그 달만 읽는다(#535). 계좌는 장부 하나에 속하는데, 플래너가 그 종속을 모르면 장부와
      * 계좌 조건의 선택도를 곱해 큰 장부의 라인 2만 행을 1행으로 추정하고, 장부·계좌 인덱스(V29)로 라인을 바깥에 두는 계획을
-     * 고를 수 있다. V30의 확장 통계가 그 종속을 알려 준다. REINDEX 뒤에는 통계 없이도 그 달의 거래를 바깥에 두는 계획이
+     * 고를 수 있다. V30의 확장 통계가 그 종속을 알려 준다. VACUUM FULL 뒤에는 통계 없이도 그 달의 거래를 바깥에 두는 계획이
      * 나와 읽은 행만으로는 통계가 빠진 것을 잡지 못해, 추정 행도 본다.
      */
     @Test
@@ -308,7 +336,7 @@ class TransactionListPlanTest {
     @Test
     void 월별_통계는_큰_장부에서_그_달의_거래만_읽는다() {
         List<Statement> monthly = statements("월별 통계 2026-11", () -> assertThat(
-                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11)).expense()).isPositive());
+                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).expense()).isPositive());
 
         Statement sums = pick(monthly, Kind.TOTALS);
         String custom = explain(sums, "force_custom_plan");
@@ -325,13 +353,61 @@ class TransactionListPlanTest {
     @Test
     void 연_단위_통계는_큰_장부에서_그해의_거래만_한_문장으로_읽는다() {
         List<Statement> yearly = statements("연 단위 통계 2025", () -> assertThat(
-                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025)).expense()).isEqualTo(2_190_000));
+                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025), false).expense()).isEqualTo(2_190_000));
 
         Statement sums = pick(yearly, Kind.YEAR_MONTHS);
         String custom = explain(sums, "force_custom_plan");
         assertThat(custom).contains("ix_transaction_ledger_occurred_on").doesNotContain("ix_transaction_line_category");
         assertThat(mostRowsRead(custom, ON_TRANSACTION_TABLE)).as("큰 장부 %d건 가운데 거래 테이블에서 읽은 행", BIG)
                 .isLessThan(3_000);
+        assertThat(explain(sums, "force_generic_plan")).doesNotContain("Seq Scan");
+    }
+
+    /**
+     * 이벤트를 뺀 날짜별 합계(#621, ADR 010 결정 4)도 거래는 장부·날짜 인덱스로 그 달만 읽는다. 이벤트는 그 장부의 것만
+     * 장부·시작 인덱스로 읽는다(새 인덱스 없음). 11월은 1번 이벤트(11-10 09:30 ~ 11-13 18:00)와 직접 넣은 11-20이 빠진다.
+     */
+    @Test
+    void 이벤트를_뺀_날짜별_합계도_그_달의_거래만_읽는다() {
+        long all = dailyStatsQuery.daily(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).stream()
+                .mapToLong(TransactionPage.DayTotals::expense).sum();
+        List<Statement> daily = statements("이벤트를 뺀 날짜별 합계 2026-11", () -> assertThat(
+                dailyStatsQuery.daily(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), true).stream()
+                        .mapToLong(TransactionPage.DayTotals::expense).sum()).isPositive().isLessThan(all));
+
+        assertReadsMonthThenLedgerEvents(pick(daily, Kind.MONTH_DAYS), 500);
+    }
+
+    @Test
+    void 이벤트를_뺀_월별_통계도_그_달의_거래만_읽는다() {
+        long all = monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), false).expense();
+        List<Statement> monthly = statements("이벤트를 뺀 월별 통계 2026-11", () -> assertThat(
+                monthlyStatsQuery.monthly(BIG_OWNER, BIG_LEDGER, YearMonth.of(2026, 11), true).expense())
+                .isPositive().isLessThan(all));
+
+        assertReadsMonthThenLedgerEvents(pick(monthly, Kind.TOTALS), 500);
+    }
+
+    /** 2025년에는 이벤트가 다섯 개 걸린다(73일마다). 거래는 그해의 2,190건만 읽는다. */
+    @Test
+    void 이벤트를_뺀_연_단위_통계도_그해의_거래만_읽는다() {
+        List<Statement> yearly = statements("이벤트를 뺀 연 단위 통계 2025", () -> assertThat(
+                yearlyStatsQuery.yearly(BIG_OWNER, BIG_LEDGER, Year.of(2025), true).expense())
+                .isPositive().isLessThan(2_190_000));
+
+        assertReadsMonthThenLedgerEvents(pick(yearly, Kind.YEAR_MONTHS), 3_000);
+    }
+
+    /**
+     * 날짜 조건이 먼저다: 거래는 장부·날짜 인덱스로 그 구간만 읽고(거래 테이블에서 읽은 행이 상한 아래), 이벤트는 장부·시작
+     * 인덱스로 그 장부의 것만 읽는다(이벤트 테이블 전체 {@value #LEDGERS} × {@value #EVENTS}건을 훑지 않는다).
+     */
+    private void assertReadsMonthThenLedgerEvents(Statement sums, long transactionRows) {
+        String custom = explain(sums, "force_custom_plan");
+        assertThat(custom).contains("ix_transaction_ledger_occurred_on", "ix_event_ledger_starts_at")
+                .doesNotContain("Seq Scan on event", "ix_transaction_line_category");
+        assertThat(mostRowsRead(custom, ON_TRANSACTION_TABLE)).as("큰 장부 %d건 가운데 거래 테이블에서 읽은 행", BIG)
+                .isLessThan(transactionRows);
         assertThat(explain(sums, "force_generic_plan")).doesNotContain("Seq Scan");
     }
 

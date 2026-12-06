@@ -9,12 +9,13 @@ import { useConnection } from '../connection/useConnection'
 import { duplicateQueryOf, findDuplicates, type DuplicateQuery } from './duplicates'
 import { choiceListsOf } from './choiceLists'
 import { KEPT_TOAST, RESEND_NOTICE, SAVE_FAILED, SAVE_LOST, type Choice } from './IdConflictChoice'
-import { isConnectionLoss, QUEUED_TOAST, queueNewTransaction } from './pendingTransactions'
+import { isConnectionLoss, QUEUED_TOAST, queueNewTransaction } from './offlineSave'
 import {
   hasSameContent,
   toNewTransaction,
   toTransactionUpdate,
   validateTransaction,
+  withPayer,
   type TransactionField,
 } from './transactionForm'
 import { rejectedFields } from './transactionRejection'
@@ -137,8 +138,9 @@ export function useNewTransactionSave({
     }
   }, [])
   const lists = useMemo(
-    () => (accounts && categories ? choiceListsOf(accounts, categories) : undefined),
-    [accounts, categories],
+    // 새 입력은 지금 장부에 저장한다(D-04, D-05)
+    () => (accounts && categories ? choiceListsOf(accounts, categories, { id: owner.ledgerId, current: true }) : undefined),
+    [accounts, categories, owner.ledgerId],
   )
 
   const busy =
@@ -281,14 +283,16 @@ export function useNewTransactionSave({
   function fixSaved(current: TransactionDetail) {
     if (busy || !lists) return
     setSender('choice')
+    // 고르지 않은 결제한 사람은 나다. 저장된 거래를 내 입력으로 고치므로 그대로 두지 않고 나로 보낸다
+    const mine = withPayer(form.effective, owner.userId)
     updating.mutate(
-      { update: toTransactionUpdate(form.effective, current.version), user: owner.userId },
+      { update: toTransactionUpdate(mine, current.version), user: owner.userId },
       {
         onSuccess: (saved) => onDone('저장했어요', saved.id),
         onError: (error) => {
           const latest = staleVersionOf(error, current.id)?.current
           if (latest) {
-            if (latest.deletedAt === null && hasSameContent(form.effective, lists.valuesOf(latest))) {
+            if (latest.deletedAt === null && hasSameContent(mine, lists.valuesOf(latest))) {
               onDone('저장했어요', latest.id)
               return
             }

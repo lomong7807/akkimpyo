@@ -77,12 +77,14 @@ function fieldErrorsOf(fieldErrors: readonly unknown[]): { field: string; code: 
 /** 보낸 필드 이름에서 화면의 칸. 이체의 보내는 계좌는 계좌 칸이 맡는다. */
 function fieldOf(field: string): TransactionField | undefined {
   if (field === 'fromAccountId') return 'accountId'
-  const known: string[] = ['amount', 'payee', 'categoryId', 'accountId', 'toAccountId', 'occurredOn', 'occurredTime', 'memo']
+  const known: string[] = ['amount', 'payee', 'categoryId', 'accountId', 'toAccountId', 'occurredOn', 'occurredTime', 'memo', 'paidBy']
   return known.includes(field) ? (field as TransactionField) : undefined
 }
 
 const accountGone = '고른 계좌가 삭제되었어요. 다른 계좌를 골라 주세요.'
 const categoryGone = '고른 카테고리가 삭제되었어요. 다시 골라 주세요.'
+/** 고른 사람이 그사이 나갔거나 내보내졌다(P-313). 둘을 나누지 않는다(designer #628 Q3) */
+const payerNotMember = '고른 사람이 이 장부의 구성원이 아니에요. 다른 사람을 골라 주세요.'
 /** 나눈 줄의 빈 카테고리 문구(D-04). 카테고리 칸에는 오류가 없어 가장 가까운 문구로 쓴다. */
 const categoryRequired = '카테고리를 골라 주세요'
 
@@ -95,6 +97,7 @@ function messageFor(field: TransactionField, code: string): string | undefined {
     },
     payee: { TOO_LONG: payeeTooLong, INVALID_FORMAT: unusableCharacter },
     memo: { TOO_LONG: memoTooLong, INVALID_FORMAT: unusableCharacter },
+    paidBy: { NOT_ALLOWED: payerNotMember },
     // 화면은 지출에만 고르기를 두고 모르는 구분을 보내지 않는다. 서버가 거부하면 칸에 두지 않고 화면 위 문구로 보인다(fieldOf)
     refundKind: {},
     occurredOn: { REQUIRED: dateRequired, INVALID_FORMAT: dateRequired, OUT_OF_RANGE: dateOutOfRange(today()) },

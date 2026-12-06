@@ -52,6 +52,17 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
             """)
     List<Transaction> findWithLinesUsingCategories(UUID ledgerId, Collection<UUID> categoryIds);
 
+    /**
+     * 그 장부에서 그 이벤트를 직접 넣은 거래를 자동으로 되돌린다(이벤트 지우기, #619). 휴지통의 거래도 든다. version과
+     * 고친 시각은 그대로다(ADR 010 결정 2). 영속성 컨텍스트에 읽어 둔 거래가 옛 값을 다시 쓰지 않게 비운다.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            update transaction set event_mode = 'AUTO', manual_event_id = null
+             where ledger_id = :ledgerId and manual_event_id = :eventId
+            """, nativeQuery = true)
+    int releaseEvent(UUID ledgerId, UUID eventId);
+
     /** 그 카테고리들의 라인이 있는 거래의 version을 1씩 올린다. 라인을 옮기기 전에 부른다. */
     @Modifying(flushAutomatically = true)
     @Query("""

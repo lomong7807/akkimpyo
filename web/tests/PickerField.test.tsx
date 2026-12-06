@@ -352,12 +352,13 @@ describe('모양', () => {
 
   it('줄은 56px 이상, 하위는 16px 더 들여 쓴다', () => {
     expect(rule('.option')).toContain('min-height: var(--size-row)')
-    expect(rule('.option')).toContain('padding: var(--space-8) var(--space-16)')
+    expect(rule('.option')).toContain('--pressable-inset: var(--space-16)')
+    expect(rule('.option')).toContain('padding: var(--space-8) var(--pressable-inset)')
     expect(rule('.child')).toContain('padding-inline-start: var(--space-32)')
   })
 
-  it('눌림과 마우스 올림은 color-press, Check는 color-accent다', () => {
-    expect(rule('.option:active')).toContain('background-color: var(--color-press)')
+  it('눌림과 마우스 올림은 누를 수 있는 줄의 면(guide 7.4), Check는 color-accent다', () => {
+    expect(rule('.option')).toContain("composes: row from './PressableRow.module.css'")
     expect(rule('.check')).toContain('color: var(--color-accent)')
   })
 

@@ -46,7 +46,7 @@ record TransactionListRequest(TransactionScope scope, TransactionFilter filter, 
     private static final Pattern MONTH = Pattern.compile("[0-9]{4}-[0-9]{2}");
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     /** 아홉 자리까지라 int를 넘지 않는다. 범위(1~50) 밖은 서비스의 {@code OUT_OF_RANGE}다. */
-    private static final Pattern INTEGER = Pattern.compile("[+-]?[0-9]{1,9}");
+    static final Pattern INTEGER = Pattern.compile("[+-]?[0-9]{1,9}");
     /** 승인 대기({@code PENDING})는 3단계에서 더한다(F-219). */
     private static final Set<TransactionStatus> STATUSES = Set.of(TransactionStatus.POSTED, TransactionStatus.CANCELED);
 
@@ -170,7 +170,7 @@ record TransactionListRequest(TransactionScope scope, TransactionFilter filter, 
         }
     }
 
-    private static InvalidRequestException invalidFormat(String field, String message) {
+    static InvalidRequestException invalidFormat(String field, String message) {
         return new InvalidRequestException(field, FieldErrorCode.INVALID_FORMAT, message);
     }
 }

@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Button } from '../src/components/Button'
 import StatusChip from '../src/components/StatusChip'
 import { accountOf, startAccounts, type Accounts } from './support/accounts'
-import { delayed, ledgerIdOf, startBackend, type Backend } from './support/backend'
+import { delayed, ledgerIdOf, meOf, startBackend, type Backend } from './support/backend'
 import { categoryOf, defaultExpenses, defaultIncomes, startCategories, type Categories } from './support/categories'
 import { setDeviceClock } from './support/clock'
 import { goOffline, goOnline } from './support/connection'
+import { startInvites, type Invites } from './support/invites'
 import { readCssRule } from './support/cssRule'
 import { holdClock, passTime, releaseClock } from './support/testClock'
 import { readWebFile } from './support/webFile'
@@ -48,6 +49,7 @@ const server = startMockServer()
 let backend: Backend
 let accounts: Accounts
 let categories: Categories
+let invites: Invites
 
 /** 기기의 지금(서울) */
 const NOW = '2026-11-26T12:00:00+09:00'
@@ -61,6 +63,9 @@ beforeEach(() => {
   backend.cookieUser = 'user-1'
   accounts = startAccounts(server, backend)
   categories = startCategories(server, backend)
+  invites = startInvites(server, backend)
+  // 기본은 편집 가능이라 두 장으로 끝난다. 소유자의 셋째 장(초대)은 '셋째 장' 묶음이 본다(C-02 권한별 차이, #714)
+  playAs('MEMBER')
   localStorage.clear()
   sessionStorage.clear()
   window.history.replaceState(null, '', '/')
@@ -74,6 +79,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
+
+/** 내 정보의 현재 장부 권한을 바꾼다. 앱을 열기 전에 부른다 */
+function playAs(role: 'OWNER' | 'MEMBER') {
+  const me = meOf('user-1')
+  backend.meResponse = () => HttpResponse.json({ ...me, ledgers: me.ledgers.map((ledger) => ({ ...ledger, role })) })
+}
 
 type Opened = Awaited<ReturnType<typeof openApp>>
 type User = Opened['user']
@@ -1084,6 +1095,229 @@ describe('이어서 두드린 것을 막는 덮개(G-02의 저장과 같다)', (
     expect(shield()).toBeNull()
   })
 })
+
+describe('셋째 장: 사람 초대하기(소유자, C-02 (14)~(16), #714)', () => {
+  const thirdTitle = '함께 쓸 사람을 초대해 보세요'
+  const thirdDescription = '배우자나 모임 사람을 초대하면 같은 장부를 함께 써요'
+  const thirdHeading = () => screen.findByRole('heading', { level: 1, name: thirdTitle })
+  const inviteLink = () => screen.getByRole('link', { name: '사람 초대하기' })
+  const laterLink = () => screen.getByRole('link', { name: '나중에' })
+  const inviteNew = `/ledgers/${ledgerIdOf('user-1')}/invites/new`
+  /** L-06이 열렸다. 칸이 그려질 때까지 기다린다 */
+  async function untilInviteNew() {
+    await screen.findByRole('heading', { level: 1, name: '초대 만들기' })
+    await screen.findByRole('radiogroup', { name: '권한' })
+  }
+
+  beforeEach(() => playAs('OWNER'))
+
+  /** 둘째 장에서 계좌를 만들어 셋째 장을 연다 */
+  async function openThird(leave: (user: User) => Promise<void> = (user) => user.click(skipButton())) {
+    const opened = await openSecond()
+    await leave(opened.user)
+    await thirdHeading()
+    return opened
+  }
+
+  it('소유자는 세 장이다. 진행 표시는 "1/3", "2/3"이고 화면 읽기에는 "3장 중 1장", "3장 중 2장"이다', async () => {
+    const { user } = await openFirst()
+    expect(screen.getByText('1/3').getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByText('3장 중 1장')).toBeTruthy()
+    await user.click(nextButton())
+    await secondHeading()
+    expect(screen.getByText('2/3')).toBeTruthy()
+    expect(screen.getByText('3장 중 2장')).toBeTruthy()
+  })
+
+  it('"계좌 만들기"로 만들면 /welcome?step=3으로 replace하고 셋째 장에서 토스트 "계좌를 만들었어요"를 보인다', async () => {
+    const opened = await openThird(async (user) => {
+      await fill(user)
+      await user.click(createButton())
+    })
+    expect(path(opened)).toBe('/welcome?step=3')
+    expect(opened.router.state.historyAction).toBe('REPLACE')
+    expect(toast()).toBe('계좌를 만들었어요')
+    expect(created()).toHaveLength(1)
+  })
+
+  it('"건너뛰기"도 셋째 장으로 가고 토스트 "현금 계좌를 만들었어요"를 보인다', async () => {
+    const opened = await openThird()
+    expect(path(opened)).toBe('/welcome?step=3')
+    expect(toast()).toBe('현금 계좌를 만들었어요')
+  })
+
+  it('"현금"이 이미 있다고 거부돼도(다른 구성원이 먼저 만듦) 셋째 장으로 가고 토스트는 없다', async () => {
+    accounts.addResponse = refuse(['name', 'DUPLICATE'])
+    const opened = await openThird()
+    expect(path(opened)).toBe('/welcome?step=3')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(toast()).toBeUndefined()
+  })
+
+  it('진행 표시 "3/3"("3장 중 3장"), 제목, 설명, "사람 초대하기", "나중에"가 위에서부터 놓이고 제목에 초점이 간다', async () => {
+    await openThird()
+    expect(screen.getByText('3/3').getAttribute('aria-hidden')).toBe('true')
+    expect(screen.getByText('3장 중 3장')).toBeTruthy()
+    const all = [...document.querySelectorAll('*')]
+    const title = screen.getByRole('heading', { level: 1 })
+    const parts = [screen.getByText('3/3'), title, screen.getByText(thirdDescription), inviteLink(), laterLink()]
+    const positions = parts.map((part) => all.indexOf(part))
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b))
+    expect(title.textContent).toBe(thirdTitle)
+    await waitFor(() => expect(document.activeElement).toBe(title))
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it('"사람 초대하기"는 주 버튼 모양이고 "나중에"는 글자 버튼 모양의 링크다. 둘 다 맨 아래 고정한 영역에 있다', async () => {
+    await openThird()
+    expect(inviteLink().className).toBe(primaryClass())
+    expect(laterLink().className).toBe(textClass())
+    const bottom = inviteLink().closest('[class*="bottom"]')!
+    expect(bottom.contains(laterLink())).toBe(true)
+    expect(getComputedStyle(laterLink().parentElement!).alignItems).toBe('center')
+  })
+
+  it('"사람 초대하기"를 누르면 이 장부의 초대 만들기(L-06)를 전체 화면으로 연다', async () => {
+    const opened = await openThird()
+    await opened.user.click(inviteLink())
+    await untilInviteNew()
+    expect(path(opened)).toBe(inviteNew)
+    expect(opened.router.state.historyAction).toBe('PUSH')
+    expect(screen.queryByRole('navigation', { name: '주 메뉴' })).toBeNull()
+  })
+
+  it('키보드로: 셋째 장의 제목에서 Tab 한 번이면 "사람 초대하기"이고 엔터로 L-06을 연다', async () => {
+    const opened = await openThird()
+    const title = screen.getByRole('heading', { level: 1, name: thirdTitle })
+    await waitFor(() => expect(document.activeElement).toBe(title))
+    await opened.user.tab()
+    expect(document.activeElement).toBe(inviteLink())
+    await opened.user.keyboard('{Enter}')
+    await untilInviteNew()
+    expect(path(opened)).toBe(inviteNew)
+  })
+
+  it('L-06에서 만들지 않고 닫으면 홈(C-01)으로 간다', async () => {
+    const opened = await openThird()
+    await opened.user.click(inviteLink())
+    await untilInviteNew()
+    await opened.user.click(screen.getByRole('button', { name: '닫기' }))
+    await home()
+    expect(path(opened)).toBe('/home')
+    expect(opened.router.state.historyAction).toBe('REPLACE')
+    expect(invites.created).toEqual([])
+  })
+
+  it('L-06에서 초대를 만든 뒤 닫아도 홈(C-01)으로 간다', async () => {
+    const opened = await openThird()
+    await opened.user.click(inviteLink())
+    await untilInviteNew()
+    await opened.user.click(screen.getByRole('button', { name: '초대 만들기' }))
+    await screen.findByText('초대 코드')
+    expect(invites.created).toEqual([[ledgerIdOf('user-1'), { role: 'MEMBER', expiresInDays: 7 }]])
+    await opened.user.click(screen.getByRole('button', { name: '닫기' }))
+    await home()
+    expect(path(opened)).toBe('/home')
+  })
+
+  it('L-06에서 브라우저의 뒤로를 눌러도 안내로 돌아가지 않고 홈이다', async () => {
+    const opened = await openThird()
+    await opened.user.click(inviteLink())
+    await untilInviteNew()
+    await act(() => opened.router.navigate(-1))
+    await home()
+    expect(path(opened)).toBe('/home')
+    expect(screen.queryByRole('heading', { level: 1, name: thirdTitle })).toBeNull()
+  })
+
+  it('"나중에"를 누르면 토스트 없이 /home으로 replace한다', async () => {
+    const opened = await openThird()
+    // 셋째 장의 토스트("현금 계좌를 만들었어요")와 섞이지 않게, 셋째 장에서 새로 뜬 토스트가 없는지 본다
+    const before = toast()
+    await opened.user.click(laterLink())
+    await home()
+    expect(path(opened)).toBe('/home')
+    expect(opened.router.state.historyAction).toBe('REPLACE')
+    expect([undefined, before]).toContain(toast())
+  })
+
+  it('토스트는 휴대폰 배치에서 맨 아래 고정 영역의 윗선 위 16px에 놓여 "나중에"를 덮지 않는다. 안내를 떠나면 제자리다(designer 결정 2026-12-02)', async () => {
+    // 맨 아래 고정 영역만 높이가 있다. 토스트의 자리(ToastProvider)는 이 값을 읽는다(Toast.test)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.className.includes('bottom') ? 124 : 0
+    })
+    const toastAbove = () => document.documentElement.style.getPropertyValue('--toast-above')
+    const opened = await openThird()
+    expect(toast()).toBe('현금 계좌를 만들었어요')
+    expect(toastAbove()).toBe('124px')
+    await opened.user.click(laterLink())
+    await home()
+    expect(toastAbove()).toBe('')
+  })
+
+  it('셋째 장에서 뒤로 가면 안내를 다시 보이지 않고 /home으로 replace한다(계좌가 생겼다)', async () => {
+    const opened = await openThird()
+    await act(() => opened.router.navigate(-1))
+    await home()
+    expect(path(opened)).toBe('/home')
+    expect(opened.router.state.historyAction).toBe('REPLACE')
+    expect(screen.queryByRole('heading', { level: 1, name: firstTitle })).toBeNull()
+    expect(created()).toHaveLength(1)
+  })
+
+  it('계좌를 만들기 전에 /welcome?step=3 주소로 열면 첫 장이다', async () => {
+    await openFirst('/welcome?step=3')
+    expect(screen.getByText('1/3')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: thirdTitle })).toBeNull()
+  })
+
+  it('"계좌 만들기"로 셋째 장에 가면 둘째 두드림이 같은 자리의 "사람 초대하기"에 닿지 않게 잠깐 덮는다', async () => {
+    const { user } = await openSecond()
+    await untilUnshielded()
+    await fill(user)
+    await user.click(createButton())
+    await thirdHeading()
+    expect(fireEvent.mouseDown(shield()!)).toBe(false)
+    expect(fireEvent.touchStart(shield()!)).toBe(false)
+    await untilUnshielded()
+  })
+
+  it('"나중에"로 안내를 떠나면 둘째 두드림이 홈의 하단 탭에 닿지 않게 잠깐 덮는다', async () => {
+    const { user } = await openThird()
+    await untilUnshielded()
+    await user.click(laterLink())
+    await home()
+    expect(fireEvent.mouseDown(shield()!)).toBe(false)
+    await untilUnshielded()
+  })
+})
+
+describe('셋째 장이 없는 권한(C-02 권한별 차이: 초대는 소유자만, F-813)', () => {
+  it('편집 가능은 "1/2", "2/2"로 두 장이고 계좌를 만들면 셋째 장 없이 홈이다', async () => {
+    const opened = await openFirst()
+    expect(screen.getByText('1/2')).toBeTruthy()
+    await opened.user.click(nextButton())
+    await secondHeading()
+    expect(screen.getByText('2/2')).toBeTruthy()
+    await opened.user.click(skipButton())
+    await home()
+    expect(path(opened)).toBe('/home')
+    expect(screen.queryByRole('link', { name: '사람 초대하기' })).toBeNull()
+  })
+
+  it('편집 가능이 /welcome?step=3 주소로 열어도 첫 장이다', async () => {
+    await openFirst('/welcome?step=3')
+    expect(screen.getByText('1/2')).toBeTruthy()
+  })
+})
+
+/** 글자 버튼의 모양. 다른 화면의 글자 버튼과 같다. */
+function textClass(): string {
+  const { container } = render(<Button kind="text">글자</Button>)
+  const className = container.querySelector('button')!.className
+  container.remove()
+  return className
+}
 
 describe('배치', () => {
   const bottomOf = (button: HTMLElement) => button.closest('[class*="bottom"]')!

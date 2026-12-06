@@ -22,15 +22,26 @@ export const NO_LONGER_MEMBER = '이 장부의 구성원이 아니어서 보낼 
 /** 보기 전용으로 바뀌었다(403 FORBIDDEN, F-810) */
 export const BECAME_VIEWER = '이 장부에서 보기 전용이 되어 보낼 수 없어요. 다른 장부로 바꿔 보내거나 버려 주세요.'
 
-/** 장부 권한으로 거부됐다. 같은 장부로 고쳐 보내도 다시 거부되므로 고쳐서 보내기가 없다 */
+/** 장부 거부인데 고를 다른 장부가 없을 때 끝 문장(designer 결정 2026-12-02, #102) */
+const DISCARD_ONLY = '버려 주세요.'
+
+/** 장부 권한으로 거부됐다. 같은 장부로는 다시 거부되므로 다른 장부로 바꿔 보낸다(F-108, #623) */
 export function isLedgerRejection(code: string): boolean {
   return code === 'NO_LONGER_MEMBER' || code === 'FORBIDDEN'
 }
 
-/** 서버 응답의 code와 칸에서 (6)의 문구 */
-export function rejectionText({ code, fieldErrors, current }: Pick<Rejection, 'code' | 'fieldErrors' | 'current'>): string {
-  if (code === 'NO_LONGER_MEMBER') return NO_LONGER_MEMBER
-  if (code === 'FORBIDDEN') return BECAME_VIEWER
+/**
+ * 서버 응답의 code와 칸에서 (6)의 문구. 장부 거부인데 고를 다른 장부(편집 이상)가 없으면(`movable` false) 할 수 없는 일을 권하지
+ * 않도록 끝 문장을 "버려 주세요."로 바꾼다(designer #102)
+ */
+export function rejectionText(
+  { code, fieldErrors, current }: Pick<Rejection, 'code' | 'fieldErrors' | 'current'>,
+  movable = true,
+): string {
+  if (isLedgerRejection(code)) {
+    const text = code === 'NO_LONGER_MEMBER' ? NO_LONGER_MEMBER : BECAME_VIEWER
+    return movable ? text : text.replace(/다른 장부로 바꿔 보내거나 버려 주세요\.$/, DISCARD_ONLY)
+  }
   if (code === 'ID_CONFLICT') return current === undefined ? TAKEN_ID : DIFFERENT_CONTENT
   const gone = goneReference(code, fieldErrors)
   if (gone === 'account') return ACCOUNT_GONE

@@ -10,12 +10,13 @@ import { useToast } from '../../components/ToastContext'
 import { useGoBack } from '../../components/useGoBack'
 import { useLeaveGuard } from '../../components/useLeaveGuard'
 import { today as todayOfDevice } from '../../lib/calendarDate'
-import { isUuid } from '../../lib/uuid'
+import { isUuid } from '../../lib/isUuid'
 import { useAccounts } from '../accounts/useAccounts'
 import { useCategories } from '../categories/useCategories'
 import LoadFailureHere from '../connection/LoadFailureHere'
 import { failureTextOf, isConnectionLost, offlineReasonOf, SAVE } from '../connection/offlineAction'
 import { useConnection } from '../connection/useConnection'
+import { useCurrentLedger } from '../me/CurrentLedgerContext'
 import NotFoundPage from '../not-found/NotFoundPage'
 import ConflictPanel, { ConflictCompare } from './ConflictPanel'
 import { compareRows, reapplyMine, updatedTextOf } from './conflictValues'
@@ -32,9 +33,10 @@ import {
 import TransactionFieldsSkeleton from './TransactionFieldsSkeleton'
 import { rejectedFields } from './transactionRejection'
 import { isNotFound } from './transactionDetail'
-import type { TransactionDetail } from './transactions'
+import type { Person, TransactionDetail } from './transactions'
 import { isInvalidState, staleVersionOf } from './transactionWrites'
 import { useTransactionToEdit } from './useTransactionDetail'
+import { usePayerBook } from './usePayerBook'
 import { useMoreFold, useTransactionForm } from './useTransactionForm'
 import { useKeepDraft } from '../drafts/useKeepDraft'
 import { useRestoredDraft } from '../drafts/restoreDraft'
@@ -48,7 +50,8 @@ import { useUpdateTransaction } from './useUpdateTransaction'
  * 내가 보낸 값과 같으면(앞 저장이 들어간 경우) 저장에 성공한 것으로 본다(planner #239). 최신 거래가 오지 않았거나 읽을 수
  * 없으면 판을 그릴 수 없어 1A처럼 저장 위에 안내와 "최신 내용 보기"만 보인다. version은 맞는데 휴지통이면(INVALID_STATE)
  * 같은 자리에 문구와 "삭제된 거래 보기"만 보인다(planner·designer #102, #239 P3).
- * 연결 없음의 비활성 저장과 그 안내(#238), 숨긴 계좌의 도움말(1C), 결제한 사람(2단계)은 없다.
+ * 연결 없음의 비활성 저장과 그 안내(#238), 숨긴 계좌의 도움말(1C)은 없다. 결제한 사람은 저장된 거래의 사람으로 열고, 지금
+ * 구성원이 아니어도(나감·탈퇴, #696) 그 이름을 보인다.
  */
 export default function TransactionEditPage() {
   const { id } = useParams()
@@ -346,7 +349,14 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
         }
       >
         {filled ? (
-          <TransactionFields form={form} readOnly={busy} moreOpen={moreOpen} onMoreOpenChange={setMoreOpen} editing />
+          <TransactionFields
+            form={form}
+            readOnly={busy}
+            moreOpen={moreOpen}
+            onMoreOpenChange={setMoreOpen}
+            editing
+            savedPayer={opened?.transaction.paidBy}
+          />
         ) : (
           waiting
         )}
@@ -376,14 +386,35 @@ function EditForm({ id, opened, lists, waiting, onGone, onRebase }: EditFormProp
             action={{ label: '내 입력 다시 적용', kind: 'primary', onClick: reapply }}
             redraws={conflict.redraws}
           >
-            <ConflictCompare
-              latestLabel="최신 내용"
-              rows={compareRows(lists.valuesOf(conflict.current), form.effective, lists.names, conflict.today)}
+            <EditCompare
+              latest={conflict.current}
+              mine={form.effective}
+              kept={opened?.transaction.paidBy}
+              lists={lists}
+              today={conflict.today}
             />
           </ConflictPanel>
         )}
       </DialogFrame>
     </>
+  )
+}
+
+interface EditCompareProps {
+  latest: TransactionDetail
+  mine: TransactionValues
+  /** 연 거래의 결제한 사람(탈퇴는 null). 내 입력의 빈 칸은 이 사람이다 */
+  kept: Person | null | undefined
+  lists: Lists
+  today: string
+}
+
+/** 최신 내용과 내 입력의 비교(N-04 (2)). 결제한 사람의 내 입력 쪽 이름은 칸(D-04 (11))과 같게 찾는다(#732) */
+function EditCompare({ latest, mine, kept, lists, today }: EditCompareProps) {
+  const ledger = useCurrentLedger()
+  const payers = { latest: latest.paidBy, mine: usePayerBook({ id: ledger.id, current: true }, mine, kept) }
+  return (
+    <ConflictCompare latestLabel="최신 내용" rows={compareRows(lists.valuesOf(latest), mine, lists.names, today, payers)} />
   )
 }
 

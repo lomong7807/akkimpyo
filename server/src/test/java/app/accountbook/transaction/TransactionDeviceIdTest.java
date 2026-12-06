@@ -180,6 +180,8 @@ class TransactionDeviceIdTest {
                     deviceId);
             case "delete" -> transactionService.delete(owner, posted.id(), posted.version() + staleBy, deviceId);
             case "restore" -> transactionService.restore(owner, trashed.id(), trashed.version() + staleBy, deviceId);
+            case "changeEvent" -> transactionService.changeEvent(owner, posted.id(), posted.version() + staleBy,
+                    EventMode.EXCLUDED, null, deviceId, (ledger, event) -> { });
             default -> throw new IllegalArgumentException("이 테스트에 없는 메서드: " + method);
         };
         return changed.id();

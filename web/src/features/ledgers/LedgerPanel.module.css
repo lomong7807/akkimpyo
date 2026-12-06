@@ -74,34 +74,24 @@ dialog[data-closing] > .scrim {
   list-style: none;
 }
 
+/* 누름·올림 바탕과 초점 테두리는 누를 수 있는 줄의 면이다(guide 7.4) */
 .row {
+  composes: row from '../../components/PressableRow.module.css';
+
+  --pressable-inset: var(--space-16);
+
   display: flex;
   align-items: center;
   gap: var(--space-12);
   width: 100%;
   min-height: var(--size-row);
   padding-block: var(--space-8);
-  padding-inline: var(--space-16);
+  padding-inline: var(--pressable-inset);
   border: 0;
   background-color: transparent;
   color: var(--color-accent);
   text-align: start;
   cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.row:active {
-  background-color: var(--color-press);
-}
-
-@media (hover: hover) {
-  .row:hover {
-    background-color: var(--color-press);
-  }
-}
-
-.row:focus-visible {
-  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .text {
@@ -121,6 +111,18 @@ dialog[data-closing] > .scrim {
 .sub {
   color: var(--color-text-secondary);
   font: var(--text-caption);
+}
+
+/* 장부 줄 아래 구분선 뒤의 동작 줄(1-4). 장부 줄과 같은 높이이고 글자 버튼처럼 강조색이다 */
+.divider {
+  margin-block: var(--space-8);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.action {
+  flex: 1;
+  font: var(--text-body);
 }
 
 /* 바꾼 뒤의 알림. 화면 읽기에만 들린다 */

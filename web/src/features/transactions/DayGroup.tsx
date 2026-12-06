@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import Amount from '../../components/Amount'
 import { totalKind } from '../../components/amountDisplay'
 import Card from '../../components/Card'
 import CategoryIcon from '../../components/CategoryIcon'
+import FoldingItems from '../../components/FoldingItems'
 import { Link } from '../../components/Link'
 import StatusChip from '../../components/StatusChip'
 import { formatDate } from '../../lib/calendarDate'
@@ -19,13 +20,19 @@ import styles from './TransactionList.module.css'
  * 줄의 좌우 여백은 놓는 곳이 CSS 변수 --row-inset으로 바꾼다(기본 16px, 홈의 최근 거래 카드는 0, 내역의 날짜 카드는 20px).
  */
 
-interface DayGroupProps {
+interface DayGroupProps<T extends ShownTransaction> {
   date: string
   today: string
   /** 서버가 준 그날 전체 합계(보이는 보내지 않음 줄을 더한 것) */
   total: DayTotal | undefined
-  items: ShownTransaction[]
+  items: T[]
   names: NameBook
+  /** 줄마다 상태 칩 앞에 붙일 칩의 글자. 이벤트 상세의 "직접 넣음"(F-03 (11))이 쓴다 */
+  leadChipOf?: (item: T) => string | undefined
+  /** 줄(링크) 바로 아래에 둘 것. 이벤트 상세의 줄 동작(F-03 (12)(13))이 쓴다 */
+  afterRow?: (item: T) => ReactNode
+  /** 셋째 줄에 이벤트 이름을 둔다(D-01 (12)). 한 이벤트의 거래만 보이는 이벤트 상세는 끈다 */
+  showEvent?: boolean
   /** 강조할 거래 id */
   highlighted?: string
   /** 넓은 화면 오른쪽 칸에 상세를 연 거래 id(D-01 (13)). 지금 것으로 표시하고 면 색으로 칠한다 */
@@ -38,15 +45,32 @@ interface DayGroupProps {
   card?: boolean
   /** 이미 카드 안에 놓인다(홈의 최근 거래 카드, guide 10.2). 날짜 머리는 카드 면 색이고 날짜는 내역의 날짜 카드와 같은 모양이다 */
   onCard?: boolean
+  /** 처음 뒤에 들어오고 빠지는 줄을 펴고 접는다(guide 7.3, FoldingItems). 내역이 켠다 */
+  moving?: boolean
+  /** 켜진 렌더에서 들어오고 빠진 줄은 움직이지 않는다(FoldingItems의 still). 내역이 다음 쪽을 받은 렌더에 켠다 */
+  still?: boolean
 }
 
-export function DayGroup(props: DayGroupProps) {
-  const { date, today, total, items, names, highlighted, selected, preventScrollReset, headingLevel, card = false, onCard = false } =
-    props
+export function DayGroup<T extends ShownTransaction>(props: DayGroupProps<T>) {
+  const { date, today, total, items, names, leadChipOf, afterRow, showEvent = true, highlighted, selected, preventScrollReset, headingLevel } = props
+  const { card = false, onCard = false, moving = false, still } = props
   const headingId = useId()
   const Heading = `h${headingLevel}` as const
+  const row = (item: T) => (
+    <TransactionRow
+      transaction={item}
+      names={names}
+      leadChip={leadChipOf?.(item)}
+      eventName={showEvent ? eventNameOf(item) : undefined}
+      after={afterRow?.(item)}
+      dateId={headingId}
+      highlighted={item.id === highlighted}
+      selected={item.id === selected}
+      preventScrollReset={preventScrollReset}
+    />
+  )
   const group = (
-    <div className={card ? styles.cardGroup : undefined}>
+    <div className={card ? styles.cardGroup : styles.group}>
       <div className={onCard ? `${styles.dayHead} ${styles.onCard}` : styles.dayHead}>
         <Heading id={headingId} className={styles.date}>
           {formatDate(date, today)}
@@ -56,17 +80,14 @@ export function DayGroup(props: DayGroupProps) {
       {/* Safari는 점을 없앤 목록을 목록으로 알리지 않으므로 role을 적는다. 줄이 없으면(달력의 빈 날) 목록을 두지 않는다 */}
       {items.length > 0 && (
         <ul role="list" aria-labelledby={headingId} className={styles.rows}>
-          {items.map((item) => (
-            <TransactionRow
-              key={item.id}
-              transaction={item}
-              names={names}
-              dateId={headingId}
-              highlighted={item.id === highlighted}
-              selected={item.id === selected}
-              preventScrollReset={preventScrollReset}
-            />
-          ))}
+          {moving ? (
+            // 보내지 않은 줄이 서버에 닿아 같은 id의 서버 줄이 되어도 같은 줄로 본다(id 대소문자를 가리지 않는다)
+            <FoldingItems items={items} keyOf={({ id }) => id.toLowerCase()} as="li" still={still}>
+              {row}
+            </FoldingItems>
+          ) : (
+            items.map((item) => <li key={item.id}>{row(item)}</li>)
+          )}
         </ul>
       )}
     </div>
@@ -105,6 +126,9 @@ function DaySums({ total }: { total: DayTotal }) {
 interface TransactionRowProps {
   transaction: ShownTransaction
   names: NameBook
+  leadChip: string | undefined
+  eventName: string | undefined
+  after: ReactNode
   /** 날짜 묶음 머리의 id. 링크 이름에 날짜를 넣는다. */
   dateId: string
   highlighted: boolean
@@ -122,9 +146,15 @@ interface TransactionRowProps {
  * 없어 상세를 열 수 없으므로 누르면 보내지 않은 입력 목록(B-05)으로 간다(0.4, C-01 (10), 작성자 판단 42, #236).
  * 제목과 둘째 줄은 한 덩어리(lead)다. 휴대폰 배치는 둘째 줄이 금액 아래로 내려가고, 넓은 화면 내역은 제목 옆에 둔다(D-01 넓은 화면).
  * 환불·돌려받음 지출은 수입과 같은 강조색과 "+"이고 칩 글자로 수입과 구분한다(00-common 2.2, 판단 7, #395). 칩이 여럿이면
- * 0.4의 순서(보내지 않음·보낼 수 없음, 취소, 환불·돌려받음)로 한 자리에 놓는다.
+ * 0.4의 순서(보내지 않음·보낼 수 없음, 취소, 환불·돌려받음)로 한 자리에 놓는다. 이벤트 상세의 "직접 넣음"은 그 앞이다(designer #630).
  */
-function TransactionRow({ transaction, names, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
+/** 지금 속한 이벤트의 이름(계약 3절 Transaction.event). 소속이 실리지 않은 거래(기기에 남긴 것)는 없다 */
+function eventNameOf(transaction: object): string | undefined {
+  const { event } = transaction as { event?: { name?: unknown } | null }
+  return typeof event?.name === 'string' ? event.name : undefined
+}
+
+function TransactionRow({ transaction, names, leadChip, eventName, after, dateId, highlighted, selected, preventScrollReset }: TransactionRowProps) {
   const id = useId()
   const title = titleOf(transaction, names)
   const detail = detailOf(transaction, names)
@@ -133,6 +163,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
   const canceled = transaction.status === 'CANCELED'
   const refund = refundNameOf(transaction)
   const chips = [
+    leadChip && <StatusChip key="lead">{leadChip}</StatusChip>,
     transaction.pending &&
       (transaction.rejected ? (
         <StatusChip key="pending" danger>
@@ -150,7 +181,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
     dateId,
     time && `${id}-time`,
     detail && `${id}-detail`,
-    chips.length > 0 && `${id}-status`,
+    (eventName || chips.length > 0) && `${id}-status`,
   ]
     .filter(Boolean)
     .join(' ')
@@ -183,16 +214,19 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
             <Amount kind={amountKindOf(transaction)} value={transaction.amount} canceled={canceled} />
           </span>
         </span>
-        {chips.length > 0 && (
+        {/* 셋째 줄(0.4): 이벤트 이름, 상태 칩 차례다 */}
+        {(eventName || chips.length > 0) && (
           <span id={`${id}-status`} className={styles.status}>
+            {eventName && <span className={styles.event}>{eventName}</span>}
             {chips}
           </span>
         )}
       </span>
     </>
   )
+  // 줄을 감싸는 li는 놓는 쪽(DayGroup)이 둔다
   return (
-    <li>
+    <>
       <Link
         to={transaction.pending ? PENDING_PATH : `/transactions/${transaction.id}`}
         className={className}
@@ -202,6 +236,7 @@ function TransactionRow({ transaction, names, dateId, highlighted, selected, pre
       >
         {content}
       </Link>
-    </li>
+      {after}
+    </>
   )
 }

@@ -231,9 +231,10 @@ class OpenApiDocTest {
         JsonNode schemas = root().path("components").path("schemas");
         List<String> fields = List.of("TransactionRequest/occurredTime", "TransactionRequest/categoryId",
                 "TransactionRequest/payee", "TransactionRequest/memo", "TransactionRequest/refundKind",
-                "TransactionUpdateRequest/occurredTime", "TransactionUpdateRequest/categoryId",
-                "TransactionUpdateRequest/payee", "TransactionUpdateRequest/memo",
-                "TransactionUpdateRequest/refundKind", "CategoryRequest/parentId");
+                "TransactionRequest/paidBy", "TransactionUpdateRequest/occurredTime",
+                "TransactionUpdateRequest/categoryId", "TransactionUpdateRequest/payee",
+                "TransactionUpdateRequest/memo", "TransactionUpdateRequest/refundKind",
+                "TransactionUpdateRequest/paidBy", "CategoryRequest/parentId");
         List<String> notNullable = new ArrayList<>();
         for (String field : fields) {
             String[] parts = field.split("/");

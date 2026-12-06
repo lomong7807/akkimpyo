@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import app.accountbook.common.FieldErrorCode;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.LedgerLimitReachedException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
@@ -118,6 +119,63 @@ class LedgerServiceTest {
                     .isInstanceOf(InvalidRequestException.class);
         }
         assertThat(ledgerService.list(user.getId(), false)).as("틀린 이름으로는 만들지 않는다").hasSize(3);
+    }
+
+    // --- 소유 장부 수 상한(#664) ---
+
+    @Test
+    void 소유한_장부가_19개면_20개째를_만들고_20개면_21개째는_상한이며_아무_행도_늘지_않는다() {
+        User user = fixtures.user("limit@example.com");
+        ownLedgers(user, 18);
+        assertThat(owned(user)).as("가입의 장부도 센다").isEqualTo(19);
+
+        LedgerSummary twentieth = ledgerService.createWithinLimit(user.getId(), "스무째");
+
+        assertThat(twentieth.role()).isEqualTo(LedgerRole.OWNER);
+        assertThat(owned(user)).isEqualTo(20);
+        Map<String, Object> before = rowCounts();
+        assertThatThrownBy(() -> ledgerService.createWithinLimit(user.getId(), "스물한째"))
+                .isExactlyInstanceOf(LedgerLimitReachedException.class);
+        assertThatThrownBy(() -> ledgerService.createWithinLimit(user.getId(), " ")).as("입력 검증이 먼저다")
+                .isInstanceOf(InvalidRequestException.class);
+        assertThat(rowCounts()).as("장부·구성원·카테고리 수가 그대로").isEqualTo(before);
+        assertThat(owned(user)).isEqualTo(20);
+    }
+
+    @Test
+    void 다른_사용자의_장부와_구성원으로만_들어간_장부는_세지_않는다() {
+        User me = fixtures.user("limit-me@example.com");
+        User other = fixtures.user("limit-other@example.com");
+        ownLedgers(me, 18);
+        List<UUID> others = ownLedgers(other, 19);
+        // 나는 다른 사람의 장부 셋에 편집 가능·보기 전용으로 들어가 속한 장부가 22개지만 소유한 장부는 19개다.
+        member(others.get(0), me, LedgerRole.MEMBER, "2026-01-01T00:00:00Z");
+        member(others.get(1), me, LedgerRole.MEMBER, "2026-01-01T00:00:00Z");
+        member(others.get(2), me, LedgerRole.VIEWER, "2026-01-01T00:00:00Z");
+        // 다른 사람은 내 장부의 구성원이고 소유한 장부가 이미 20개다.
+        member(fixtures.personalLedgerId(me), other, LedgerRole.MEMBER, "2026-01-01T00:00:00Z");
+
+        ledgerService.createWithinLimit(me.getId(), "내 스무째");
+
+        assertThat(owned(me)).isEqualTo(20);
+        assertThatThrownBy(() -> ledgerService.createWithinLimit(other.getId(), "남의 스물한째"))
+                .isExactlyInstanceOf(LedgerLimitReachedException.class);
+        assertThat(owned(other)).isEqualTo(20);
+    }
+
+    @Test
+    void 가입과_내보내기의_자동_장부가_쓰는_만들기는_상한을_보지_않지만_수에는_든다() {
+        User user = fixtures.user("limit-unchecked@example.com");
+        ownLedgers(user, 19);
+        assertThat(owned(user)).isEqualTo(20);
+
+        // 가입(UserService)과 속한 장부가 없어진 구성원의 "내 가계부"(F-831)는 create를 쓴다(architect 판정, #664).
+        ledgerService.create(user.getId(), Ledger.PERSONAL_LEDGER_NAME);
+
+        assertThat(owned(user)).isEqualTo(21);
+        assertThatThrownBy(() -> ledgerService.createWithinLimit(user.getId(), "스물두째"))
+                .isExactlyInstanceOf(LedgerLimitReachedException.class);
+        assertThat(owned(user)).isEqualTo(21);
     }
 
     @Test
@@ -289,5 +347,30 @@ class LedgerServiceTest {
     void member(UUID ledgerId, User user, LedgerRole role, String createdAt) {
         jdbc.update("insert into ledger_member (id, ledger_id, user_id, role, created_at) values (?, ?, ?, ?, ?)",
                 UUID.randomUUID(), ledgerId, user.getId(), role.name(), Timestamp.from(Instant.parse(createdAt)));
+    }
+
+    /** 그 사용자가 소유자인 장부를 카테고리 없이 {@code count}개 더 넣는다. */
+    List<UUID> ownLedgers(User user, int count) {
+        return IntStream.range(0, count).mapToObj(i -> {
+            UUID ledgerId = ledger(UUID.randomUUID().toString(), "소유" + i, "2026-01-01T00:00:00Z");
+            member(ledgerId, user, LedgerRole.OWNER, "2026-01-01T00:00:00Z");
+            return ledgerId;
+        }).toList();
+    }
+
+    /** 그 사용자가 소유자인 장부 수. */
+    long owned(User user) {
+        entityManager.flush();
+        return jdbc.queryForObject("select count(*) from ledger_member where user_id = ? and role = 'OWNER'",
+                Long.class, user.getId());
+    }
+
+    /** 장부, 구성원, 카테고리 행의 수. */
+    Map<String, Object> rowCounts() {
+        entityManager.flush();
+        return jdbc.queryForMap("""
+                select (select count(*) from ledger) as ledgers, (select count(*) from ledger_member) as members,
+                       (select count(*) from category) as categories
+                """);
     }
 }

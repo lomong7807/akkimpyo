@@ -505,7 +505,7 @@ interface FieldsProps {
   onTypeChange: (type: TransactionType) => void
 }
 
-/** D-05 (2)~(8). 모양과 검증은 D-04의 같은 칸과 같다. 넓은 화면은 (4)~(6)이 한 줄, (7)~(8)이 한 줄이다 */
+/** D-05 (2)~(8). 모양과 검증은 D-04의 같은 칸과 같다. 넓은 화면도 홈 오른쪽 칸 안이라 칸을 한 줄에 하나씩 쌓는다 */
 function OneLineFields({ form, readOnly, text, suggestion, onTypeChange }: FieldsProps) {
   const { values, effective, change, control, check } = form
   const dateTimeId = useId()
