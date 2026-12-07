@@ -8,6 +8,6 @@
     "test:build": "playwright test -c playwright.build.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.2"
   }
 }
