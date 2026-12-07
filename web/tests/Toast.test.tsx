@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { StrictMode, useState, type ReactNode } from 'react'
+import { StrictMode, useEffect, useState, type ReactNode } from 'react'
 import { createMemoryRouter, Outlet, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -326,6 +326,41 @@ describe('겹침', () => {
     press('또 알리기')
     await act(async () => motion.resolve())
     expect(message()).toBe('다른 알림')
+    expect(toast()!.hasAttribute('data-closing')).toBe(false)
+  })
+
+  // 응답 뒤의 알림은 React 이벤트 밖에서 와 바로 그려지지 않는다. 그 사이 앞 토스트의 움직임이 끝나도 새 토스트는 남는다(#826)
+  it.each([
+    ['휴지통으로 옮겼어요', { label: '되돌리기', onAction: () => {} }],
+    ['되돌렸어요', undefined],
+    ['되돌리지 못했어요', { label: '다시 시도', onAction: () => {} }],
+  ])('사라지는 중에 이벤트 밖에서 온 새 토스트(%s)를 앞의 것이 지우지 않는다', async (text, action) => {
+    let show: ReturnType<typeof useToast> | undefined
+    function Grab() {
+      const showToast = useToast()
+      useEffect(() => {
+        show = showToast
+      }, [showToast])
+      return null
+    }
+    const motion = Promise.withResolvers<void>()
+    vi.spyOn(Element.prototype, 'getAnimations').mockReturnValueOnce([
+      { finished: motion.promise } as unknown as Animation,
+    ])
+    renderScreen(
+      <ToastProvider>
+        <Caller />
+        <Grab />
+      </ToastProvider>,
+    )
+    press('알리기')
+    await pass(DURATION)
+    expect(toast()!.hasAttribute('data-closing')).toBe(true)
+    await act(async () => {
+      show!(text, action)
+      motion.resolve()
+    })
+    expect(message()).toContain(text)
     expect(toast()!.hasAttribute('data-closing')).toBe(false)
   })
 

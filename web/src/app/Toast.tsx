@@ -13,6 +13,7 @@ interface ToastProps {
   action: ToastAction | undefined
   /** 보이는 시간(밀리초) */
   duration: number
+  /** 이 토스트를 걷는다. 공급자가 이 토스트의 id로 묶어 넘겨, 늦게 불려도 그 사이 온 새 토스트는 걷지 않는다(#826) */
   onClosed: () => void
 }
 

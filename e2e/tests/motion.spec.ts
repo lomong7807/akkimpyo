@@ -227,7 +227,7 @@ test.describe('움직임을 줄이지 않은 기기', () => {
     await openHistory(page, day.month, day.monthName)
     await expect(page.locator('html')).toHaveAttribute('data-screen-motion', 'tab')
     // 앞 화면의 그림만 새 화면 위에서 사라진다. 새 화면은 찍지 않아 살아 있다
-    expect(await screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
+    await expect.poll(() => screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
     // 달 넘기기는 돌던 탭 이동을 끊고 제 전환을 연다(#772)
     await moveHistoryToPreviousMonth(page, day.previousMonth, day.previousMonthName)
 
@@ -254,11 +254,11 @@ test.describe('움직임을 줄이지 않은 기기', () => {
 
     await page.getByRole('button', { name: '다음 달', exact: true }).click()
     await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
-    expect(await screenAnimations(page)).toEqual([
+    await expect.poll(() => screenAnimations(page)).toEqual([
       '::view-transition-old(month-body) screen-leave-to-start 2400',
       '::view-transition-old(month-label) screen-leave-to-start 2400',
     ])
-    expect(await monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
+    await expect.poll(() => monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
     await previous.click()
     await previous.click()
     await previous.click()
@@ -290,11 +290,11 @@ test.describe('움직임을 줄이지 않은 기기', () => {
 
     await page.getByRole('button', { name: '다음 달', exact: true }).click()
     await expect(html).toHaveAttribute('data-screen-motion', 'month-next')
-    expect(await screenAnimations(page)).toEqual([
+    await expect.poll(() => screenAnimations(page)).toEqual([
       '::view-transition-old(month-body) screen-leave-to-start 2400',
       '::view-transition-old(month-label) screen-leave-to-start 2400',
     ])
-    expect(await monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
+    await expect.poll(() => monthAnimations(page)).toEqual(['DIV month-enter-from-end 4000', 'H2 month-enter-from-end 4000'])
     await previous.click()
     await previous.click()
     await previous.click()
@@ -323,16 +323,16 @@ test.describe('움직임을 줄이지 않은 기기', () => {
 
     await page.getByRole('link', { name: '달력', exact: true }).click()
     await expect(html).toHaveAttribute('data-screen-motion', 'tab')
-    expect(await screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
+    await expect.poll(() => screenAnimations(page)).toEqual(['::view-transition-old(screen-from) screen-fade-out 2400'])
     await expect(page.getByRole('grid')).toBeVisible()
     await settled(page)
     await page.getByRole('button', { name: '이전 달', exact: true }).click()
     await expect(html).toHaveAttribute('data-screen-motion', 'month-previous')
-    expect(await screenAnimations(page)).toEqual([
+    await expect.poll(() => screenAnimations(page)).toEqual([
       '::view-transition-old(month-body) screen-leave-to-end 2400',
       '::view-transition-old(month-label) screen-leave-to-end 2400',
     ])
-    expect(await monthAnimations(page)).toEqual(['H2 month-enter-from-start 4000', 'TBODY month-enter-from-start 4000'])
+    await expect.poll(() => monthAnimations(page)).toEqual(['H2 month-enter-from-start 4000', 'TBODY month-enter-from-start 4000'])
     await settled(page)
     await page.goBack()
 
@@ -555,7 +555,10 @@ async function settled(page: Page) {
   await expect(page.locator('html')).not.toHaveAttribute('data-screen-motion')
 }
 
-/** 지금 도는 화면 전환 그림(::view-transition-*)의 움직임 "그림 이름 시간(ms)", 이름순 */
+/**
+ * 지금 도는 화면 전환 그림(::view-transition-*)의 움직임 "그림 이름 시간(ms)", 이름순.
+ * <html data-screen-motion>은 새 화면을 찍기 전에 붙고 움직임은 그 뒤 프레임에 생긴다. 속성을 본 뒤에는 expect.poll로 읽는다(#826)
+ */
 function screenAnimations(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     document

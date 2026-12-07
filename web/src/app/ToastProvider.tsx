@@ -48,10 +48,20 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
     )
   }, [])
 
+  // 닫힌 그 토스트만 걷는다. 이벤트 밖에서 온 새 토스트는 바로 그려지지 않아, 그 사이 앞 토스트의 움직임이 끝나도
+  // 아직 그리지 않은 새 토스트를 지우지 않는다(#826)
   const removeToast = useCallback(
-    () => setToast((last) => (last?.next === undefined ? undefined : { id: last.id + 1, message: last.next })),
+    (id: number) =>
+      setToast((last) => {
+        if (last?.id !== id) return last
+        return last.next === undefined ? undefined : { id: id + 1, message: last.next }
+      }),
     [],
   )
+  const shownId = toast?.id
+  const closeShown = useCallback(() => {
+    if (shownId !== undefined) removeToast(shownId)
+  }, [shownId, removeToast])
 
   // 그린 뒤 바로 본체를 받는다. 그 전에 알린 글은 받을 때까지 기다렸다 보이고, 받지 못하면 글만 보이고 같은 시간 뒤에 걷는다
   const body = loadedToastBody()
@@ -72,7 +82,7 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
   const plain = !body && toast?.id === failed ? failed : undefined
   useEffect(() => {
     if (plain === undefined) return
-    const timer = setTimeout(removeToast, DURATION_MS)
+    const timer = setTimeout(() => removeToast(plain), DURATION_MS)
     return () => clearTimeout(timer)
   }, [plain, removeToast])
 
@@ -87,7 +97,7 @@ export default function ToastProvider({ children }: { children: ReactNode }) {
             message={toast.message}
             action={toast.action}
             duration={toast.action ? ACTION_DURATION_MS : DURATION_MS}
-            onClosed={removeToast}
+            onClosed={closeShown}
           />
         )}
         {plain !== undefined && (
