@@ -55,7 +55,8 @@ public class Transaction extends BaseEntity {
     @Column(name = "status", nullable = false)
     private TransactionStatus status;
 
-    @Column(name = "created_by", nullable = false, updatable = false)
+    /** 탈퇴 정리(#109)로 비워질 수 있다. 앱은 만들 때만 채우고 고치지 않는다. */
+    @Column(name = "created_by", updatable = false)
     private UUID createdBy;
 
     @Column(name = "paid_by")

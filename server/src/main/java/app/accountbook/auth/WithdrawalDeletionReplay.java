@@ -13,7 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 탈퇴 신청, 취소, 영구 삭제의 다시 적용(#140). 신청은 접수 시각으로 유예를 적고 refresh 계열을 폐기한다. 영구 삭제는 매일 도는
- * {@link WithdrawalPurge}의 계정 하나 처리를 그대로 불러 장부 삭제(와 앞으로의 공유 장부 처리)를 똑같이 되풀이한다(dba).
+ * {@link WithdrawalPurge}의 계정 하나 처리를 그대로 불러 장부 삭제와 공유 장부 처리(#109)를 똑같이 되풀이한다(dba).
  * 매일 작업처럼 커밋 뒤에 보안 감사 기록(#599)을 남긴다. 시각은 다시 적용한 때다.
  */
 @Component
