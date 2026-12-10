@@ -336,6 +336,30 @@ class LedgerExitAndTransferHttpTest {
         assertThat(endReason(inviteId)).isEqualTo("OWNERSHIP_TRANSFERRED");
     }
 
+    /** 받는 사람이 삭제했지만 영구 삭제 전인 장부도 센다(#753, #664 결정, #614). 살아 있는 장부는 19개여도 넘겨받을 수 없다. */
+    @Test
+    void 받는_사람의_살아_있는_장부_19개와_삭제된_1개면_409_LEDGER_LIMIT_REACHED이고_그대로다() throws Exception {
+        User heir = joined(LedgerRole.MEMBER);
+        UUID deleted = ownLedgers(heir, 19).getFirst();
+        Reply delete = signedIn(heir).send("DELETE", "/api/v1/ledgers/" + deleted, null);
+        assertThat(delete.status()).as(delete.body()).isEqualTo(204);
+        assertThat(owned(heir)).as("가입의 장부와 삭제된 장부를 더해").isEqualTo(20);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from ledger_member m join ledger l on l.id = m.ledger_id
+                 where m.user_id = ? and m.role = 'OWNER' and l.deleted_at is null
+                """, Long.class, heir.getId())).as("살아 있는 장부").isEqualTo(19);
+        Reply invite = asOwner.postJson(ledger() + "/invites", "{\"role\":\"MEMBER\",\"expiresInDays\":7}");
+        assertThat(invite.status()).as(invite.body()).isEqualTo(201);
+        UUID inviteId = UUID.fromString(invite.json().get("id").asString());
+
+        transfer(asOwner, heir.getId()).assertProblem(409, "Conflict", "LEDGER_LIMIT_REACHED");
+
+        assertThat(role(owner)).isEqualTo("OWNER");
+        assertThat(role(heir)).isEqualTo("MEMBER");
+        assertThat(endReason(inviteId)).as("초대가 끝나지 않는다").isNull();
+        assertThat(owned(heir)).isEqualTo(20);
+    }
+
     /**
      * 장부 수는 다른 거절 사유를 모두 본 뒤에 본다(#753). 그래서 구성원이 아닌 사람의 장부 수는 응답에 드러나지 않고, 보기
      * 전용·탈퇴 유예인 사람도 장부 수와 무관하게 {@code INVALID_STATE}다.

@@ -11,6 +11,7 @@ import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
 import app.accountbook.common.OwnerMustTransferException;
 import app.accountbook.common.Times;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -48,13 +49,13 @@ public class LedgerService {
     }
 
     /**
-     * 내 장부 목록(계약 2절 {@code GET /api/v1/ledgers}, #610). 순서는 {@link #memberships}와 같고 구성원 수가 붙는다.
-     * 장부 수와 무관하게 조회 한 번이다. {@code deleted}면 내가 소유한 삭제된 장부인데, 장부 삭제(#614) 전에는 삭제된 장부가
-     * 없어 빈 목록이다. 장부 삭제가 이 둘을 나눈다.
+     * 내 장부 목록(계약 2절 {@code GET /api/v1/ledgers}, #610). 살아 있는 장부만이고 순서는 {@link #memberships}와 같으며
+     * 구성원 수가 붙는다. {@code deleted}면 내가 소유한 삭제된 장부만이고 최근에 삭제한 것이 앞이다(#614). 소유하지 않은
+     * 삭제된 장부는 어느 쪽에도 없다. 장부 수와 무관하게 조회 한 번이다.
      */
     @Transactional(readOnly = true)
     public List<LedgerSummary> list(UUID actorId, boolean deleted) {
-        return deleted ? List.of() : memberRepository.findSummaries(actorId);
+        return deleted ? memberRepository.findDeletedSummaries(actorId) : memberRepository.findSummaries(actorId);
     }
 
     /**
@@ -95,7 +96,7 @@ public class LedgerService {
         Ledger ledger = ledgerRepository.save(Ledger.of(name, Ledger.DEFAULT_TIMEZONE));
         memberRepository.save(LedgerMember.of(ledger.getId(), actorId, LedgerRole.OWNER));
         contentSeed.seed(ledger.getId());
-        return new LedgerSummary(ledger.getId(), ledger.getName(), LedgerRole.OWNER, 1);
+        return new LedgerSummary(ledger.getId(), ledger.getName(), LedgerRole.OWNER, 1, null);
     }
 
     /**
@@ -114,7 +115,7 @@ public class LedgerService {
         String name = Names.normalize(rawName, Ledger.NAME_MAX_LENGTH);
         Ledger ledger = ledgerRepository.findById(ledgerId).orElseThrow(NotLedgerMemberException::new);
         ledger.rename(name);
-        return new LedgerSummary(ledger.getId(), ledger.getName(), role, memberRepository.countByLedgerId(ledgerId));
+        return summary(ledger, role);
     }
 
     /**
@@ -158,7 +159,8 @@ public class LedgerService {
      *   <li>장부 행을 FOR UPDATE로 잠근 뒤 내 역할을 읽는다(ADR 009 결정 6). 구성원이 아니면(장부가 없어도)
      *       {@link NotLedgerMemberException}.</li>
      *   <li>소유자면 {@link OwnerMustTransferException}(P-306). 소유권을 넘긴 뒤에 나간다.</li>
-     *   <li>내 구성원 행을 잠그고 세어 이 장부가 마지막이면 {@link LastLedgerException}(P-307). 지난 구성원 기록은 세지 않는다.</li>
+     *   <li>내 구성원 행을 잠근 뒤 이 장부 말고 살아 있는 장부가 없으면 {@link LastLedgerException}(P-307). 지난 구성원 기록과
+     *       삭제된 장부(#614)는 세지 않는다.</li>
      * </ol>
      * 통과하면 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#LEFT}로 쓴다. 내가 쓴 거래와 기록은 남는다.
      * 장부 행보다 먼저 내 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751).
@@ -173,7 +175,7 @@ public class LedgerService {
         if (me.getRole() == LedgerRole.OWNER) {
             throw new OwnerMustTransferException();
         }
-        if (memberRepository.lockMembershipsOf(actorId).size() <= 1) {
+        if (!hasOtherLiveLedger(actorId, ledgerId)) {
             throw new LastLedgerException();
         }
         end(me, PastMemberReason.LEFT);
@@ -189,8 +191,9 @@ public class LedgerService {
      * </ol>
      * 구성원 행을 지우고 지난 구성원 기록을 {@link PastMemberReason#REMOVED}와 지운 시각으로 쓴다. 그 시각 전에 만든 초대로는
      * 다시 들어올 수 없다(ADR 009 결정 6, 초대 참여 S8). 내보내도 열린 초대는 그대로다. 그 사람이 쓴 거래와 기록은 남는다.
-     * 그 사람에게 남은 장부가 없으면 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를 만들어
-     * 준다(F-831). 남은 장부 수는 대상의 구성원 행을 잠그고 세므로, 두 장부에서 동시에 내보내도 한 번만 만든다.
+     * 그 사람에게 살아 있는 장부가 남지 않으면 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를
+     * 만들어 준다(F-831). 삭제된 장부(#614)는 남은 장부로 치지 않는다. 남은 장부 수는 대상의 구성원 행을 잠그고 세므로, 두
+     * 장부에서 동시에 내보내도 한 번만 만든다.
      * 장부 행보다 먼저 대상의 사용자 행을 {@code FOR KEY SHARE}로 잠근다({@link WithdrawalStanding#lockForExit}, #751). 판정은
      * 그 뒤라 대상이 구성원인지와 상관없이 잠그지만, 영구 삭제만 잠시 기다리게 하고 응답은 바뀌지 않는다.
      */
@@ -206,7 +209,7 @@ public class LedgerService {
         if (target.getUserId().equals(actorId)) {
             throw new InvalidStateException("나 자신은 내보낼 수 없어요. 소유권을 넘긴 뒤에 나가 주세요.");
         }
-        boolean lastLedger = memberRepository.lockMembershipsOf(userId).size() <= 1;
+        boolean lastLedger = !hasOtherLiveLedger(userId, ledgerId);
         end(target, PastMemberReason.REMOVED);
         if (lastLedger) {
             create(userId, Ledger.PERSONAL_LEDGER_NAME);
@@ -265,6 +268,84 @@ public class LedgerService {
         memberRepository.flush();
         heir.changeRole(LedgerRole.OWNER);
         inviteService.endOpen(ledgerId, InviteEndReason.OWNERSHIP_TRANSFERRED);
+    }
+
+    /**
+     * 장부 삭제(휴지통으로 보내기, 계약 3절 {@code DELETE} 장부 자신, #614, ADR 009 결정 4). 소유자만이고 30일 뒤
+     * 영구 삭제된다({@link LedgerAutoPurge}).
+     * <ol>
+     *   <li>장부 행보다 먼저 구성원들의 사용자 행을 사용자 id 순으로 {@code FOR KEY SHARE}로 잠근다
+     *       ({@link WithdrawalStanding#lockForExit}, #751, ADR 009 결정 6). 아래 F-831로 만드는 구성원 행의 외래 키 확인이
+     *       같은 잠금을 잡는데, 장부 행 뒤에 처음 잡으면 영구 삭제(사용자 행 → 장부 행)와 교착한다. 목록은 잠그기 전에
+     *       읽으므로 그사이 들어온 구성원은 잠그지 않지만, 그 사람에게는 다른 살아 있는 장부가 있어(P-307) 만들 일이 없다.</li>
+     *   <li>장부 행을 잠근 뒤 내 역할을 읽는다. 판정은 {@link #remove}와 같다.</li>
+     *   <li>이미 삭제된 장부면 {@link InvalidStateException}(409). 장부 경로는 인터셉터가 먼저 403
+     *       {@code NO_LONGER_MEMBER}로 막으므로 그사이 다른 요청이 삭제한 경우다.</li>
+     *   <li>구성원마다 사용자 id 순으로 구성원 행을 잠근다({@link LedgerMemberRepository#lockMembershipsOf}). 나가기·내보내기와
+     *       같은 순서라 교착하지 않는다.</li>
+     *   <li>이 장부 말고 내 살아 있는 장부가 없으면 {@link LastLedgerException}(P-307).</li>
+     * </ol>
+     * 통과하면 삭제 시각을 쓰고 구성원 행은 그대로 둔다(복구하면 그대로 돌아온다). 다른 살아 있는 장부가 없는 구성원에게는
+     * 같은 트랜잭션에서 {@link #create}로 {@value Ledger#PERSONAL_LEDGER_NAME}를 만들어 준다(F-831). 마지막으로 같은
+     * 잠금 안에서 이 장부의 끝나지 않은 초대를 모두 {@link InviteEndReason#LEDGER_DELETED}로 끝낸다(#686). 복구해도
+     * 초대는 되살아나지 않는다.
+     */
+    @Transactional
+    public void delete(UUID actorId, UUID ledgerId) {
+        memberRepository.findUserIdsOfLedger(ledgerId).forEach(withdrawalStanding::lockForExit);
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new).getRole());
+        Ledger ledger = ledgerRepository.findById(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        if (ledger.getDeletedAt() != null) {
+            throw new InvalidStateException("이미 삭제된 장부예요.");
+        }
+        List<UUID> stranded = new ArrayList<>();
+        for (UUID userId : memberRepository.findUserIdsOfLedger(ledgerId)) {
+            if (!hasOtherLiveLedger(userId, ledgerId)) {
+                if (userId.equals(actorId)) {
+                    throw new LastLedgerException();
+                }
+                stranded.add(userId);
+            }
+        }
+        ledger.delete(Times.now());
+        stranded.forEach(userId -> create(userId, Ledger.PERSONAL_LEDGER_NAME));
+        inviteService.endOpen(ledgerId, InviteEndReason.LEDGER_DELETED);
+    }
+
+    /**
+     * 삭제된 장부 복구(계약 3절 {@code POST /restore}, #614, ADR 009 결정 4). 소유자만이고 장부 경로 가운데 삭제된 장부에서도
+     * 통과하는 하나다. 장부 행을 잠근 뒤 내 역할을 읽고(판정은 {@link #remove}와 같다), 삭제되지 않은 장부면
+     * {@link InvalidStateException}(409)이다. 삭제 시각을 지우면 남겨 둔 구성원이 그대로 돌아온다. 삭제 때 끝난 초대와 F-831로
+     * 생긴 {@value Ledger#PERSONAL_LEDGER_NAME}는 그대로 둔다.
+     */
+    @Transactional
+    public LedgerSummary restore(UUID actorId, UUID ledgerId) {
+        ledgerRepository.lockForMemberChange(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        requireOwnerRole(memberRepository.findByLedgerIdAndUserId(ledgerId, actorId)
+                .orElseThrow(NotLedgerMemberException::new).getRole());
+        Ledger ledger = ledgerRepository.findById(ledgerId).orElseThrow(NotLedgerMemberException::new);
+        if (ledger.getDeletedAt() == null) {
+            throw new InvalidStateException("삭제된 장부가 아니에요.");
+        }
+        ledger.restore();
+        return summary(ledger, LedgerRole.OWNER);
+    }
+
+    /**
+     * 그 사람에게 이 장부 말고 살아 있는 장부가 있는가(P-307, F-831). 그 사람의 구성원 행을 잠근 뒤 새 문장으로 센다
+     * ({@link LedgerMemberRepository#countOtherLiveLedgers}). 서로 다른 장부에서 같은 사람을 동시에 빼거나 장부를 동시에
+     * 삭제하면 뒤에 온 쪽이 앞의 커밋을 기다린 뒤 센다.
+     */
+    private boolean hasOtherLiveLedger(UUID userId, UUID ledgerId) {
+        memberRepository.lockMembershipsOf(userId);
+        return memberRepository.countOtherLiveLedgers(userId, ledgerId) > 0;
+    }
+
+    private LedgerSummary summary(Ledger ledger, LedgerRole role) {
+        return new LedgerSummary(ledger.getId(), ledger.getName(), role,
+                memberRepository.countByLedgerId(ledger.getId()), ledger.getDeletedAt());
     }
 
     /** 구성원 행을 지우고 지난 구성원 기록을 쓴다(ADR 009 결정 3). 지우기를 먼저 보내 기록과 같은 순서로 남긴다. */

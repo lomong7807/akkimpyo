@@ -213,7 +213,7 @@ class LedgerServiceTest {
 
         LedgerSummary renamed = ledgerService.rename(owner.getId(), ledgerId, " 우리집 ");
 
-        assertThat(renamed).isEqualTo(new LedgerSummary(ledgerId, "우리집", LedgerRole.OWNER, 3));
+        assertThat(renamed).isEqualTo(new LedgerSummary(ledgerId, "우리집", LedgerRole.OWNER, 3, null));
         assertThat(ledgerService.rename(owner.getId(), ledgerId, "우리집")).as("같은 이름").isEqualTo(renamed);
         assertThatThrownBy(() -> ledgerService.rename(member.getId(), ledgerId, "바꿈"))
                 .isInstanceOf(NotLedgerOwnerException.class);

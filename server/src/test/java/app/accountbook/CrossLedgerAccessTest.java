@@ -18,6 +18,7 @@ import app.accountbook.category.CategoryService;
 import app.accountbook.common.AccountHasTransactionsException;
 import app.accountbook.common.InvalidRequestException;
 import app.accountbook.common.InvalidStateException;
+import app.accountbook.common.LastLedgerException;
 import app.accountbook.common.NotFoundException;
 import app.accountbook.common.NotLedgerMemberException;
 import app.accountbook.common.NotLedgerOwnerException;
@@ -293,7 +294,7 @@ class CrossLedgerAccessTest {
         List<LedgerSummary> summaries = asA(() -> ledgerService.list(a, false));
         assertThat(summaries).extracting(LedgerSummary::id).containsExactly(ledgerA);
         assertThat(summaries.toString()).doesNotContain(secretsOfB);
-        assertThat(asA(() -> ledgerService.list(a, true))).as("삭제된 장부(#614 전에는 없다)").isEmpty();
+        assertThat(asA(() -> ledgerService.list(a, true))).as("삭제된 장부: A가 소유한 것만이라 B의 것은 없다").isEmpty();
         // 비밀번호 바꾸기(#31)도 대상 없이 호출자의 것만 본다. 틀린 현재 비밀번호로는 아무것도 바꾸지 않는다.
         assertThat(asA(() -> userService.checkPasswordChange(a, "password1", "password2")).userId()).isEqualTo(a);
         assertThat(asA(() -> catchThrowable(() -> passwordChangeService.changePassword(a, "wrong-pass1", "password2",
@@ -623,6 +624,11 @@ class CrossLedgerAccessTest {
                 denied("소유권 넘기기: B의 장부를 B에게", NotLedgerMemberException.class, ledgerB,
                         InvalidStateException.class,
                         (actor, ledger) -> ledgerService.transferOwnership(actor, ledger, b)),
+                // 장부 삭제·복구(#614). 대조: B에게는 이 장부뿐이라 삭제는 마지막 장부, 복구는 삭제되지 않은 장부의 상태 오류까지 간다.
+                denied("삭제: B의 장부", NotLedgerMemberException.class, ledgerB, LastLedgerException.class,
+                        (actor, ledger) -> ledgerService.delete(actor, ledger)),
+                denied("복구: B의 장부", NotLedgerMemberException.class, ledgerB, InvalidStateException.class,
+                        (actor, ledger) -> ledgerService.restore(actor, ledger)),
                 // 다른 장부의 사용자 id는 경로의 장부 안에서 찾지 못해 없는 사용자와 같다. 경로의 값이면 404, 본문의 값(받는
                 // 사람)이면 그 입력란의 NOT_FOUND다(계약 3절). 대조: A가 자신을 고르면 상태 오류까지 간다.
                 new Row("내보내기: A의 장부로 B", NotFoundException.class, b,
