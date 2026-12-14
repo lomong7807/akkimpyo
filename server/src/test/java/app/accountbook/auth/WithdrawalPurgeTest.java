@@ -2,6 +2,9 @@ package app.accountbook.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import app.accountbook.account.Account;
 import app.accountbook.account.AccountType;
@@ -63,7 +66,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * 탈퇴 영구 삭제(#506, F-020, P-110, ADR 001·007). 계정마다 실제로 커밋해야 하므로 테스트 트랜잭션 없이 돌고, 남은 행은 끝에
  * 지운다. 작업은 고정 시계로 직접 만들어 부른다(예약 실행은 테스트 설정이 끈다). 공유 장부는 2단계 전이라 ledger_member 행을 직접
- * 넣는다.
+ * 넣는다. 공유 장부에 남는 값 비우기(#109)는 {@link WithdrawalSharedLedgerTest}가 본다.
  */
 @IntegrationTest
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -271,9 +274,9 @@ class WithdrawalPurgeTest {
     }
 
     /**
-     * 나간 사람의 이름(#696)은 탈퇴가 확정되면 거래 응답에 나오지 않는다(#696 정한 것 2). 그 사람이 승인취소한 남의 장부 거래의
-     * 변경 이력(actor_id)에는 FK가 없어 지금도 계정을 지울 수 있고, 그 값을 비우는 것은 #109의 몫이다. 비우기 전이어도 지난 구성원
-     * 기록과 사용자 행이 지워져 이름이 없으므로 응답의 사람 값(updatedBy, 이력의 actor)은 null이다.
+     * 나간 사람의 이름(#696)은 탈퇴가 확정되면 거래 응답에 나오지 않는다(#696 정한 것 2). 지난 구성원 기록과 사용자 행이 지워져
+     * 이름이 없다. 그 사람이 승인취소한 남의 장부 거래의 변경 이력 누가(actor_id)는 탈퇴 정리(#109)가 비운다. 지난 구성원 기록이
+     * 있는 사람도 값을 비운 뒤 기록을 지운다(ADR 007 결정 5).
      */
     @Test
     void 나간_사람의_이름은_탈퇴가_확정되면_주지_않는다() {
@@ -291,8 +294,11 @@ class WithdrawalPurgeTest {
         assertThat(purgeAt(NEXT_DAY).purgeDue()).isEqualTo(new WithdrawalPurge.Result(1, 0, List.of()));
 
         assertThat(exists("users", user.getId())).isFalse();
-        assertThat(canceled.updatedBy()).as("#109 전이라 고친 사람 값은 남는다").isEqualTo(user.getId());
-        assertThat(count("change_log", "actor_id", user.getId())).isEqualTo(1);
+        assertThat(canceled.updatedBy()).as("지우기 전 응답의 고친 사람").isEqualTo(user.getId());
+        assertThat(count("change_log", "actor_id", user.getId())).as("이력의 누가는 #109가 비운다").isZero();
+        assertThat(jdbc.queryForObject("select count(*) from change_log where transaction_id = ? and actor_id is null",
+                Long.class, canceled.id())).as("승인취소 이력 행은 남고 누가만 비었다").isEqualTo(1);
+        assertThat(count("ledger_past_member", "user_id", user.getId())).as("지난 구성원 기록").isZero();
         assertThat(userService.memberDisplayNames(other.getId(), othersLedger)).as("탈퇴 확정 뒤")
                 .isEqualTo(Map.of(other.getId(), NAME));
     }
@@ -343,7 +349,7 @@ class WithdrawalPurgeTest {
     /**
      * 지운 계정마다 보안 감사 기록에 WITHDRAWAL_PURGE 한 줄을 남긴다(#599, P-118). 이메일 해시는 지우기 전에 읽은 그 계정의
      * 것이고, 요청 밖이라 IP는 비어 있다. 사용자 id와 이메일 원문은 없다. 건너뛴 계정(다른 구성원이 있는 장부의 소유자)과 실패한
-     * 계정은 지우지 않았으므로 남기지 않는다.
+     * 계정은 지우지 않았으므로 남기지 않는다. 실패는 마지막 단계(사용자 행 삭제)가 그 계정에서만 예외를 내게 해 만든다.
      */
     @Test
     void 지운_계정마다_보안_감사_기록에_그_계정의_이메일_해시로_한_줄을_남긴다() {
@@ -353,13 +359,9 @@ class WithdrawalPurgeTest {
         User failing = signUp("audit-failing");
         User other = signUp("audit-other");
         fixtures.addMember(fixtures.personalLedgerId(shared), other, LedgerRole.MEMBER);
-        UUID othersLedger = fixtures.personalLedgerId(other);
-        Account cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY);
-        TransactionView paid = fixtures.expense(other, othersLedger, cash.getId(), null, DAY, 1_000);
-        jdbc.update("update transaction set created_by = ? where id = ?", failing.getId(), paid.id());
         List.of(first, second, shared, failing).forEach(user -> withdraw(user, LAST_DAY));
 
-        WithdrawalPurge.Result result = purgeAt(NEXT_DAY).purgeDue();
+        WithdrawalPurge.Result result = purgeAt(NEXT_DAY, failsOnDeleteOf(failing)).purgeDue();
 
         assertThat(result).isEqualTo(new WithdrawalPurge.Result(2, 1, List.of(failing.getId())));
         assertThat(purgeEvents()).containsExactlyInAnyOrder(
@@ -373,14 +375,16 @@ class WithdrawalPurgeTest {
                 .doesNotContainIgnoringCase("marker").doesNotContainIgnoringCase("example.com");
     }
 
-    /** 다른 구성원이 있는 장부(내가 OWNER든 MEMBER든)에 속한 계정은 공유 장부 처리(#109) 전까지 지우지 않는다. */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void 다른_구성원이_있는_장부에_속하면_지우지_않고_사용자_id만_WARN으로_남긴다(boolean ownsShared) {
+    /**
+     * 다른 구성원이 있는 장부의 소유자인 계정은 지우지 않는다(탈퇴 요청 뒤 소유권을 받은 경우, F-018). 구성원으로만 속한 공유
+     * 장부는 나가고 지운다(#109, {@link WithdrawalSharedLedgerTest}).
+     */
+    @Test
+    void 다른_구성원이_있는_장부의_소유자이면_지우지_않고_사용자_id만_WARN으로_남긴다() {
         User user = signUp("shared");
         User other = signUp("other");
-        UUID shared = fixtures.personalLedgerId(ownsShared ? user : other);
-        fixtures.addMember(shared, ownsShared ? other : user, LedgerRole.MEMBER);
+        UUID shared = fixtures.personalLedgerId(user);
+        fixtures.addMember(shared, other, LedgerRole.MEMBER);
         withdraw(user, LAST_DAY);
 
         WithdrawalPurge.Result result;
@@ -390,20 +394,21 @@ class WithdrawalPurgeTest {
             assertThat(logs.events())
                     .filteredOn(event -> event.getLevel() == Level.WARN && from(event, WithdrawnUsers.class))
                     .extracting(ILoggingEvent::getFormattedMessage)
-                    .containsExactly("탈퇴 영구 삭제 건너뜀: 사용자 " + user.getId() + ", 다른 구성원이 있는 장부가 있음");
+                    .containsExactly("탈퇴 영구 삭제 건너뜀: 사용자 " + user.getId() + ", 다른 구성원이 있는 장부의 소유자임");
             assertThat(logs.text()).doesNotContain(user.getEmail(), other.getEmail(), NAME);
         }
 
         assertThat(result).isEqualTo(new WithdrawalPurge.Result(0, 1, List.of()));
         assertThat(exists("users", user.getId())).isTrue();
-        assertThat(exists("ledger", fixtures.personalLedgerId(user))).isTrue();
+        assertThat(exists("ledger", shared)).isTrue();
+        assertThat(count("ledger_member", "ledger_id", shared)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select withdrawal_last_day from users where id = ?", LocalDate.class,
                 user.getId())).as("유예는 그대로다").isEqualTo(LAST_DAY);
     }
 
     /**
-     * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고 다음 계정은 지운다. 실패는 다른 장부의 거래가 지울
-     * 사용자를 가리키게 해 만든다(2단계 전에는 생기지 않는 행). 로그에는 실패한 사용자 id만 남는다.
+     * 계정마다 트랜잭션 하나라 한 계정이 실패하면 그 계정만 통째로 되돌아가고(장부 삭제와 공유 장부의 값 비우기까지) 다음 계정은
+     * 지운다. 실패는 마지막 단계(사용자 행 삭제)가 그 계정에서만 예외를 내게 해 만든다. 로그에는 실패한 사용자 id만 남는다.
      */
     @Test
     void 한_계정이_실패해도_나머지는_지우고_실패한_사용자_id를_남긴다() {
@@ -411,14 +416,14 @@ class WithdrawalPurgeTest {
         User next = signUp("next");
         User other = signUp("other");
         UUID othersLedger = fixtures.personalLedgerId(other);
+        fixtures.addMember(othersLedger, failing, LedgerRole.MEMBER);
         Account cash = fixtures.account(other, othersLedger, "현금", AccountType.CASH, 0, DAY);
-        TransactionView paid = fixtures.expense(other, othersLedger, cash.getId(), null, DAY, 1_000);
-        jdbc.update("update transaction set created_by = ? where id = ?", failing.getId(), paid.id());
+        TransactionView written = fixtures.expense(failing, othersLedger, cash.getId(), null, DAY, 1_000);
         withdraw(failing, LAST_DAY.minusDays(1));
         withdraw(next, LAST_DAY);
 
         try (CapturedLogs logs = CapturedLogs.start()) {
-            purgeAt(NEXT_DAY).run();
+            purgeAt(NEXT_DAY, failsOnDeleteOf(failing)).run();
 
             assertThat(logs.events())
                     .filteredOn(event -> event.getLevel() == Level.ERROR && from(event, WithdrawalPurge.class))
@@ -432,6 +437,9 @@ class WithdrawalPurgeTest {
         assertThat(exists("users", next.getId())).isFalse();
         assertThat(exists("users", failing.getId())).isTrue();
         assertThat(exists("ledger", fixtures.personalLedgerId(failing))).as("실패한 계정은 장부까지 되돌아간다").isTrue();
+        assertThat(jdbc.queryForObject("select created_by from transaction where id = ?", UUID.class, written.id()))
+                .as("공유 장부의 값 비우기도 되돌아간다").isEqualTo(failing.getId());
+        assertThat(count("ledger_member", "user_id", failing.getId())).as("구성원 행도 되돌아간다").isEqualTo(2);
         assertThat(TestDeletionLog.writtenFor(failing.getId())).as("되돌아간 계정은 기록하지 않는다(#140)").isEmpty();
         assertThat(TestDeletionLog.writtenFor(next.getId()))
                 .containsExactly(new DeletionRecord(DeletionKind.WITHDRAWAL_PURGE, next.getId(), NEXT_DAY));
@@ -522,8 +530,20 @@ class WithdrawalPurgeTest {
     }
 
     private WithdrawalPurge purgeAt(Instant now) {
-        return new WithdrawalPurge(withdrawnUsers, userService, audit, jdbcClient, transactionTemplate,
+        return purgeAt(now, withdrawnUsers);
+    }
+
+    private WithdrawalPurge purgeAt(Instant now, WithdrawnUsers users) {
+        return new WithdrawalPurge(users, userService, audit, jdbcClient, transactionTemplate,
                 Clock.fixed(now, ZoneOffset.UTC), deletionLog);
+    }
+
+    /** 그 계정의 사용자 행 삭제(마지막 단계)에서만 예외를 낸다. 그 계정의 트랜잭션은 통째로 되돌아간다. */
+    private WithdrawnUsers failsOnDeleteOf(User failing) {
+        WithdrawnUsers users = spy(withdrawnUsers);
+        doThrow(new IllegalStateException("test failure")).when(users)
+                .delete(argThat(due -> due.userId().equals(failing.getId())));
+        return users;
     }
 
     /** 가입한 사용자: 사용자, 개인 장부, OWNER 구성원, 기본 카테고리가 커밋된다. */
