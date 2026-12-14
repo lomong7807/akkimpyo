@@ -24,9 +24,10 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * 본문 검증이 먼저면 400이 나가 장부가 있다는 것이 드러난다. 형식이 틀린 장부 id도 없는 장부와 같은 404다.
  * 서비스의 구성원 확인은 그대로 둔다.
  *
- * <p>판정 순서(ADR 009 결정 3): 지금 구성원이면 역할대로, 아니고 그 장부의 지난 구성원 기록이 있으면
- * {@code 403 NO_LONGER_MEMBER}, 아니면 404다. 응답에 장부의 값을 넣지 않는다. 역할과 지난 기록은 문장 하나로 읽는다.
- * 삭제된 장부의 구성원도 {@code NO_LONGER_MEMBER}를 받는 판정은 {@code ledger.deleted_at}과 함께 #614가 더한다.
+ * <p>판정 순서(ADR 009 결정 3): 지금 구성원이고 장부가 살아 있으면 역할대로, 지금 구성원인데 장부가 삭제됐으면(#614)
+ * {@code 403 NO_LONGER_MEMBER}(복구만 예외, {@link AllowsDeletedLedger}), 구성원이 아니고 그 장부의 지난 구성원 기록이
+ * 있으면 {@code 403 NO_LONGER_MEMBER}, 아니면 404다. 삭제된 장부여도 구성원이 아닌 사람은 404라 장부가 있다는 것이 드러나지
+ * 않는다. 응답에 장부의 값을 넣지 않는다. 역할, 지난 기록, 삭제 여부는 문장 하나로 읽는다.
  *
  * <p>권한은 기본 규칙으로 정한다: {@code GET}·{@code HEAD}는 구성원 전체, 그 밖의 메서드는 편집 이상({@code OWNER},
  * {@code MEMBER})이다. 새 쓰기 경로는 따로 적지 않아도 보기 전용에게 닫힌다. 기본과 다른 경로만 핸들러에 표시한다:
@@ -54,7 +55,8 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
 
     /**
      * 본문은 {@link ApiErrorController}가 쓴다. 404는 없는 경로와 같은 응답이고, 권한이 모자란 구성원의 403은
-     * {@code FORBIDDEN}, 지난 구성원의 403은 {@code NO_LONGER_MEMBER}다.
+     * {@code FORBIDDEN}, 지난 구성원과 삭제된 장부 구성원의 403은 {@code NO_LONGER_MEMBER}다. 삭제된 장부의 복구는 역할
+     * 판정으로 가서 소유자가 아닌 구성원은 {@code FORBIDDEN}이다.
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -69,6 +71,11 @@ final class LedgerMemberInterceptor implements HandlerInterceptor {
             } else {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
             }
+            return false;
+        }
+        if (standing.deleted() && !(handler instanceof HandlerMethod handlerMethod
+                && handlerMethod.hasMethodAnnotation(AllowsDeletedLedger.class))) {
+            ApiErrorController.send(ErrorCode.NO_LONGER_MEMBER, request, response);
             return false;
         }
         if (!allows(role.get(), request.getMethod(), handler)) {

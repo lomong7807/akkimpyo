@@ -28,7 +28,7 @@ public class LedgerAccess {
     public LedgerStanding standing(UUID actorId, UUID ledgerId) {
         return memberRepository.findStanding(ledgerId, actorId)
                 .map(row -> new LedgerStanding(Optional.ofNullable(row.getRole()).map(LedgerRole::valueOf),
-                        Boolean.TRUE.equals(row.getPastMember())))
+                        Boolean.TRUE.equals(row.getPastMember()), Boolean.TRUE.equals(row.getDeleted())))
                 .orElse(LedgerStanding.NONE);
     }
 

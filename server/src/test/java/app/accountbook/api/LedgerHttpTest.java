@@ -159,6 +159,32 @@ class LedgerHttpTest {
         client.postJson(LEDGERS, body("")).assertFieldErrors("name:REQUIRED");
     }
 
+    /** 삭제했지만 영구 삭제 전인 장부도 소유한 장부로 센다(#664 결정, #614). 그래서 복구는 상한을 따로 보지 않는다. */
+    @Test
+    void 삭제된_장부도_세어_살아_있는_19개와_삭제된_1개면_409_LEDGER_LIMIT_REACHED다() throws Exception {
+        for (int i = 0; i < 18; i++) {
+            ownLedger();
+        }
+        UUID deleted = UUID.fromString(client.postJson(LEDGERS, body("휴지통")).json().get("id").asString());
+        Reply delete = client.send("DELETE", LEDGERS + "/" + deleted, null);
+        assertThat(delete.status()).as(delete.body()).isEqualTo(204);
+        assertThat(ownedLedgers()).as("가입의 장부와 삭제된 장부를 더해").hasSize(20);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from ledger_member m join ledger l on l.id = m.ledger_id
+                 where m.user_id = ? and m.role = 'OWNER' and l.deleted_at is null
+                """, Long.class, me.getId())).as("살아 있는 장부").isEqualTo(19);
+        long rows = rows();
+
+        client.postJson(LEDGERS, body("스무째")).assertProblem(409, "Conflict", "LEDGER_LIMIT_REACHED");
+
+        assertThat(ownedLedgers()).hasSize(20);
+        assertThat(rows()).as("장부·구성원·카테고리 행이 늘지 않는다").isEqualTo(rows);
+        assertThat(jdbc.queryForObject("select count(*) from ledger where name = ?", Long.class, "스무째")).isZero();
+        Reply restored = client.send("POST", LEDGERS + "/" + deleted + "/restore", null);
+        assertThat(restored.status()).as(restored.body()).isEqualTo(200);
+        client.postJson(LEDGERS, body("스무째")).assertProblem(409, "Conflict", "LEDGER_LIMIT_REACHED");
+    }
+
     @Test
     void 이름은_30자까지다() throws Exception {
         Reply reply = client.postJson(LEDGERS, body(THIRTY));
