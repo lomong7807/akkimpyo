@@ -30,7 +30,7 @@ dependencies {
     // access token(JWT)의 서명과 검증. 리소스 서버 스타터는 쓰지 않는다(공개 주소를 스스로 연다, ADR 001·#12).
     implementation 'org.springframework.security:spring-security-oauth2-jose'
     // 장부 거래 내보내기의 엑셀(xlsx) 쓰기(#57). 쓰기 artifact만 쓴다(읽기인 fastexcel-reader는 넣지 않는다).
-    implementation 'org.dhatim:fastexcel:0.20.3'
+    implementation 'org.dhatim:fastexcel:0.20.4'
     // OpenAPI 문서의 어노테이션(ADR 003 결정 2). 컴파일에만 쓰고 운영 jar와 bootRun에는 들어가지 않는다.
     compileOnly 'io.swagger.core.v3:swagger-annotations:3.0.0'
     runtimeOnly 'org.postgresql:postgresql'
