@@ -42,7 +42,7 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testImplementation 'com.tngtech.archunit:archunit-junit6:1.5.1'
     // 문서 테스트(OpenApiDocTest)가 server/openapi.json을 만든다(ADR 003 결정 1, 2). 테스트에만 둔다.
-    testImplementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.1'
+    testImplementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:3.3.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
