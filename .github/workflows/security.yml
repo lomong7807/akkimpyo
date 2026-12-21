@@ -78,7 +78,7 @@ jobs:
 
       # basic 캐시의 키는 Gradle 파일 해시라서 server.yml의 server job과 같다. main push에서 이 job이 먼저 저장하면
       # 테스트 의존성이 빠진 캐시가 그 키를 차지하므로 읽기만 한다.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
           cache-read-only: true
