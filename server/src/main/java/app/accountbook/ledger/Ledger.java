@@ -4,8 +4,10 @@ import app.accountbook.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "ledger")
@@ -28,6 +30,10 @@ public class Ledger extends BaseEntity {
     @Column(name = "timezone", nullable = false)
     private String timezone;
 
+    /** 삭제(휴지통으로 보내기, #614)한 시각. 살아 있으면 null이고 복구하면 null로 돌아간다. */
+    @Column(name = "deleted_at")
+    private @Nullable Instant deletedAt;
+
     protected Ledger() {
     }
 
@@ -49,6 +55,19 @@ public class Ledger extends BaseEntity {
     /** 이름은 {@link LedgerService}가 맞춘 값이다. */
     void rename(String name) {
         this.name = name;
+    }
+
+    /** 시각은 {@link LedgerService}가 정한 값이다. */
+    void delete(Instant at) {
+        this.deletedAt = at;
+    }
+
+    void restore() {
+        this.deletedAt = null;
+    }
+
+    public @Nullable Instant getDeletedAt() {
+        return deletedAt;
     }
 
     public String getName() {

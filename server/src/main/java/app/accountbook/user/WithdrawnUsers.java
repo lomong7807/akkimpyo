@@ -5,8 +5,10 @@ import app.accountbook.ledger.LedgerMemberRepository;
 import app.accountbook.ledger.LedgerPurge;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,16 +64,19 @@ public class WithdrawnUsers {
      * 가능일이 지났어도 영구 삭제 전 로그인(#505)은 탈퇴를 취소하므로, 그사이 취소가 커밋됐거나 마지막 취소 가능일이 오늘 이후로
      * 바뀌었거나 사용자가 없으면 빈 값이다.
      * 잠근 뒤에는 로그인·취소·비밀번호 바꾸기와 그 사용자를 가리키는 새 행이 이 트랜잭션이 끝날 때까지 기다린다. 이어서 속한 장부
-     * 행을 id 순으로 잠그고, 다른 구성원이 있는 장부(내가 OWNER든 MEMBER든)가 하나라도 있으면 공유 장부 처리(#109) 전까지
-     * 지우지 않고 사용자 id만 WARN으로 남긴 뒤 빈 값을 준다.
+     * 행을 id 순으로 잠그고, 지울 장부는 혼자 쓰는 살아 있는 장부와 내가 소유한 삭제된 장부(#614, ADR 009 결정 4)다. 그 밖의
+     * 장부(다른 구성원이 있는 살아 있는 장부, 남이 소유한 삭제된 장부)가 하나라도 있으면 공유 장부 처리(#109) 전까지 지우지
+     * 않고 사용자 id만 WARN으로 남긴 뒤 빈 값을 준다. 장부 행을 잠근 뒤라 그사이 삭제·복구는 이 트랜잭션이 끝날 때까지 기다린다.
      */
     public Optional<DueWithdrawal> lockDue(UUID userId, LocalDate today) {
         if (userRepository.lockDueWithdrawal(userId, today).isEmpty()) {
             return Optional.empty();
         }
         List<UUID> ledgerIds = userRepository.lockLedgersOf(userId);
-        List<WithdrawalLedger> ledgers = userRepository.findLedgersForWithdrawal(userId);
-        if (!ledgers.stream().allMatch(WithdrawalLedger::solo)) {
+        Set<UUID> purgeable = new HashSet<>(userRepository.findOwnedDeletedLedgerIds(userId));
+        userRepository.findLedgersForWithdrawal(userId).stream()
+                .filter(WithdrawalLedger::solo).map(WithdrawalLedger::id).forEach(purgeable::add);
+        if (!purgeable.containsAll(ledgerIds)) {
             log.warn("탈퇴 영구 삭제 건너뜀: 사용자 {}, 다른 구성원이 있는 장부가 있음", userId);
             return Optional.empty();
         }

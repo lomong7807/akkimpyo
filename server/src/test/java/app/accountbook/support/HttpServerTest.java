@@ -23,8 +23,9 @@ import org.springframework.context.annotation.Import;
         properties = {"spring.datasource.hikari.maximum-pool-size=2", "WEB_ORIGIN=" + HttpServerTest.ORIGIN,
                 HttpServerTest.SIGNUP_ALLOWLIST, HttpServerTest.NO_SCHEDULED_JOBS,
                 HttpServerTest.NO_REFRESH_TOKEN_CLEANUP, HttpServerTest.NO_PASSWORD_RESET_TOKEN_CLEANUP,
-                HttpServerTest.NO_WITHDRAWAL_PURGE, HttpServerTest.NO_SECURITY_AUDIT_CLEANUP,
-                HttpServerTest.NO_DELETION_LOG_CLEANUP, HttpServerTest.NO_ORIGIN_REJECTION_FLUSH,
+                HttpServerTest.NO_WITHDRAWAL_PURGE, HttpServerTest.NO_LEDGER_PURGE,
+                HttpServerTest.NO_SECURITY_AUDIT_CLEANUP, HttpServerTest.NO_DELETION_LOG_CLEANUP,
+                HttpServerTest.NO_ORIGIN_REJECTION_FLUSH,
                 HttpServerTest.CONSENT_TERMS_VERSION, HttpServerTest.CONSENT_PRIVACY_VERSION})
 @Import({PostgresContainerConfig.class, TestPasswordHasherConfig.class, TestAccessTokens.KeyConfig.class,
         TestDeletionLog.Config.class, SignedInUser.class})
@@ -47,6 +48,9 @@ public @interface HttpServerTest {
 
     /** 매일 도는 탈퇴 영구 삭제를 끈다. 테스트는 고정 시계로 작업을 만들어 직접 부른다(WithdrawalPurgeTest). */
     String NO_WITHDRAWAL_PURGE = "accountbook.withdrawal-purge.cron=-";
+
+    /** 매일 도는 삭제된 장부 영구 삭제(#614)를 끈다. 테스트는 작업 메서드를 직접 부른다(LedgerAutoPurgeTest). */
+    String NO_LEDGER_PURGE = "accountbook.ledger-purge.cron=-";
 
     /** 매일 도는 보안 감사 기록 정리(#567)를 끈다. 테스트는 작업 메서드를 직접 부른다(SecurityAuditCleanupTest). */
     String NO_SECURITY_AUDIT_CLEANUP = "accountbook.security-audit-cleanup.cron=-";

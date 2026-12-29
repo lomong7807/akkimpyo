@@ -34,7 +34,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *
  * <p>단계는 기본 규칙(GET·HEAD는 구성원 전체, 그 밖은 편집 이상)과 핸들러의 표시로 정한다. {@link OwnerOnly}는 소유자만이고
  * (#610), {@link AllMembers}는 GET이 아닌데 구성원 전체다(나가기, #615). 표의 소유자만인 줄과 GET이 아닌 구성원 전체인 줄이
- * 각각 표시가 있는 핸들러와 같은지도 본다. 삭제된 장부에서도 되는 경로의 표시는 처음 쓰는 경로(S5)가 더한다.
+ * 각각 표시가 있는 핸들러와 같은지도 본다. 삭제된 장부에서도 되는 경로({@link AllowsDeletedLedger}, 복구 #614)도 표의
+ * {@link #ALLOWS_DELETED}와 같은지 본다.
  */
 @LedgerApiTest
 class LedgerPermissionTableTest {
@@ -51,6 +52,8 @@ class LedgerPermissionTableTest {
     /** 계약 4.1절과 4.2절의 표 그대로다. 키는 "메서드 경로"이고 경로는 {@value #PREFIX} 아래다. 줄을 바꾸면 계약의 표도 바꾼다. */
     static final Map<String, String> TABLE = table(
             "PUT " + SELF, OWNER_ONLY,
+            "DELETE " + SELF, OWNER_ONLY,
+            "POST /restore", OWNER_ONLY,
             "GET /members", ALL_MEMBERS,
             "PUT /members/{userId}/role", OWNER_ONLY,
             "DELETE /members/{userId}", OWNER_ONLY,
@@ -96,6 +99,9 @@ class LedgerPermissionTableTest {
             "POST /transactions/{transactionId}/purge", EDITORS,
             "POST /transactions/{transactionId}/restore", EDITORS,
             "POST /transactions/{transactionId}/uncancel", EDITORS);
+
+    /** 계약 4.1절에서 "삭제된 장부에서도 통과한다"인 경로. 줄을 바꾸면 계약의 표도 바꾼다. */
+    static final Set<String> ALLOWS_DELETED = Set.of("POST /restore");
 
     @LocalServerPort int port;
     @Autowired StoppedClock clock;
@@ -147,6 +153,13 @@ class LedgerPermissionTableTest {
                         .filter(row -> row.getValue().equals(ALL_MEMBERS)
                                 && !row.getKey().startsWith("GET ") && !row.getKey().startsWith("HEAD "))
                         .map(Map.Entry::getKey).toList());
+    }
+
+    @Test
+    void 삭제된_장부에서도_통과_표시가_있는_핸들러는_표의_그_경로와_같다() {
+        assertThat(ledgerRoutes().stream().filter(Route::allowsDeleted).map(Route::key).toList())
+                .as("@AllowsDeletedLedger가 있는 핸들러. 표시를 더하거나 빼면 계약 4절을 같이 바꾼다")
+                .containsExactlyInAnyOrderElementsOf(ALLOWS_DELETED);
     }
 
     @Test
@@ -254,13 +267,14 @@ class LedgerPermissionTableTest {
                     RequestMappingInfo info = handler.getKey();
                     boolean ownerOnly = handler.getValue().hasMethodAnnotation(OwnerOnly.class);
                     boolean allMembers = handler.getValue().hasMethodAnnotation(AllMembers.class);
+                    boolean allowsDeleted = handler.getValue().hasMethodAnnotation(AllowsDeletedLedger.class);
                     return info.getPathPatternsCondition().getPatternValues().stream()
                             .filter(pattern -> (pattern.equals(PREFIX) || pattern.startsWith(PREFIX + "/"))
                                     && !pattern.equals(LedgerProbeController.PATH))
                             .flatMap(pattern -> methods(info).map(method -> new Route(method, pattern,
                                     first(info.getConsumesCondition().getConsumableMediaTypes(), "application/json"),
                                     first(info.getProducesCondition().getProducibleMediaTypes(), "*/*"),
-                                    ownerOnly, allMembers)));
+                                    ownerOnly, allMembers, allowsDeleted)));
                 })
                 .toList();
     }
@@ -291,7 +305,7 @@ class LedgerPermissionTableTest {
     }
 
     private record Route(String method, String pattern, String consumes, String produces, boolean ownerOnly,
-                         boolean allMembers) {
+                         boolean allMembers, boolean allowsDeleted) {
 
         String key() {
             String below = pattern.substring(PREFIX.length());

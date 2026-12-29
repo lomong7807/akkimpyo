@@ -1,7 +1,10 @@
 package app.accountbook.ledger;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +19,17 @@ public interface LedgerRepository extends JpaRepository<Ledger, UUID> {
      */
     @Query(value = "select id from ledger where id = :id for update", nativeQuery = true)
     Optional<UUID> lockForMemberChange(@Param("id") UUID id);
+
+    /**
+     * 삭제한 시각이 {@code cutoff} 이전(같은 시각 포함)인 장부의 id(#614, {@link LedgerAutoPurge}). 오래된 것부터이고
+     * 부분 인덱스 {@code ix_ledger_deleted_at}을 쓴다. 잠그지 않으므로 지우기 전에 잠그고 다시 본다.
+     */
+    @Query("select l.id from Ledger l where l.deletedAt <= :cutoff order by l.deletedAt, l.id")
+    List<UUID> findPurgeDue(Instant cutoff);
+
+    /** 장부를 삭제한 시각. 살아 있거나 장부가 없으면 null이다({@link LedgerAutoPurge}가 잠근 뒤 다시 본다). */
+    @Query("select l.deletedAt from Ledger l where l.id = :id")
+    @Nullable Instant findDeletedAt(UUID id);
 
     /** 장부 삭제(#506, {@link LedgerPurge})만 쓴다. 지운 행의 수(없으면 0)다. */
     @Modifying(flushAutomatically = true)
