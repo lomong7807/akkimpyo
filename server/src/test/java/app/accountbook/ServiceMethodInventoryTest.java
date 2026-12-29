@@ -112,8 +112,8 @@ class ServiceMethodInventoryTest {
             "WithdrawnUsers.due",
             "탈퇴 영구 삭제(#506) 예약 작업의 대상 조회. 날짜만 받고 마지막 취소 가능일이 지난 사용자 id만 준다",
             "WithdrawnUsers.lockDue",
-            "탈퇴 영구 삭제(#506)가 계정마다 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본다. 혼자 쓰는 장부만 있을 때만 "
-                    + "user 밖에서 만들 수 없는 결과를 준다",
+            "탈퇴 영구 삭제(#506)가 계정마다 사용자 행을 잠그고 아직 유예가 지난 상태인지 다시 본다. 다른 구성원이 있는 장부의 "
+                    + "소유자가 아닐 때만 user 밖에서 만들 수 없는 결과를 준다(#109)",
             "WithdrawnUsers.deleteLedgers",
             "탈퇴 영구 삭제(#506). lockDue가 준 결과(잠그고 확인한 사용자와 그 혼자 쓰는 장부)만 지운다. 다른 장부를 고를 인자가 "
                     + "없다",
@@ -146,6 +146,13 @@ class ServiceMethodInventoryTest {
             "삭제 기록(#140). 영구 삭제와 탈퇴 신청·취소·삭제를 한 서비스·작업이 그 트랜잭션 안에서 부른다. DB를 읽거나 바꾸지 "
                     + "않고 커밋된 뒤 서버 디스크의 파일에 한 줄만 더하며 아무것도 돌려주지 않는다"),
             Map.of(
+            "WithdrawnUsers.leaveSharedLedgers",
+            "탈퇴 정리(#109). lockDue가 준 결과(잠그고 확인한 사용자)를 가리키는 값만 비우고 그 사용자의 구성원 행만 지운다. "
+                    + "다른 사용자를 고를 인자가 없다",
+            "WithdrawnMembers.remove",
+            "탈퇴 정리(#109). WithdrawnUsers.leaveSharedLedgers가 사용자 행을 잠그고 유예가 지났는지 확인한 뒤에만 부른다",
+            "TransactionWithdrawnMemberTraces.clear",
+            "탈퇴 정리용 포트(WithdrawnMemberTraces) 구현(#109). WithdrawnMembers가 구성원 행을 지우기 전에 부른다",
             "EventService.currentEvents",
             "거래 응답에 지금 소속된 이벤트를 붙이는 조회(#619, ADR 010 결정 3). api가 구성원 확인(memberDisplayNames) 뒤에 그 "
                     + "장부에서 읽은 거래의 id로 부른다. 장부 조건으로 그 장부의 거래만 보고 이벤트 id와 이름만 준다",

@@ -184,6 +184,31 @@ class TransactionCreateSameIdTest {
                         null, "인출", null)));
     }
 
+    /**
+     * 탈퇴 정리는 공유 장부에 남는 거래의 결제한 사람을 비운다(#109, ADR 007 결정 5). 비워진 지출·수입은 결제한 사람을 빼고
+     * 비교해 나머지가 같으면 재전송이다(ADR 006 결정 3). 탈퇴한 사람은 이미 구성원이 아니라 그 id를 적은 요청도 재전송으로
+     * 본다. 결제한 사람 말고 다른 값이 다르면 그대로 충돌이다.
+     */
+    @TestFactory
+    Stream<DynamicTest> 탈퇴_정리로_결제한_사람이_비워진_지출과_수입은_결제한_사람을_빼고_비교한다() {
+        Entry expense = expense(id, cash, null, 12_000, member.getId());
+        Entry income = new Entry(UUID.randomUUID(), TransactionType.INCOME, DAY, NOON, bank, null, 30_000, null, "회사",
+                "월급", member.getId());
+        createAs(owner, expense);
+        createAs(owner, income);
+        jdbc.update("update transaction set paid_by = null where id in (?, ?)", id, income.id());
+        jdbc.update("delete from ledger_member where ledger_id = ? and user_id = ?", ledgerId, member.getId());
+        flushAndClear();
+
+        return Stream.of(
+                replayed("지출, 비우기 전과 같은 요청", expense),
+                replayed("지출, 결제한 사람을 비운 요청(나로 채워진다)", expense(id, cash, null, 12_000, null)),
+                replayed("수입, 비우기 전과 같은 요청", income),
+                conflicts("지출, 금액이 다른 요청", expense(id, cash, null, 13_000, member.getId())),
+                conflicts("수입, 메모가 다른 요청", new Entry(income.id(), TransactionType.INCOME, DAY, NOON, bank, null,
+                        30_000, null, "회사", "상여", member.getId())));
+    }
+
     // ---------------------------------------------------------------- 4줄: 내 것, 이미 고쳐졌다
 
     @Test
